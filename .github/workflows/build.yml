@@ -25,7 +25,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: ctest --test-dir build -C Release --output-on-failure --verbose
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
         run: |
