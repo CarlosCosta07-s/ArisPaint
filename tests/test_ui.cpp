@@ -135,7 +135,8 @@ private slots:
         w.canvas()->settings().size = 37;
         search->setText(QStringLiteral("Aerógrafo"));
         QCOMPARE(presets->count(), 1);
-        QCOMPARE(presets->currentText(), QStringLiteral("Aerógrafo"));
+        QCOMPARE(presets->findText(QStringLiteral("Aerógrafo")) >= 0, true);
+        QCOMPARE(presets->currentIndex(), -1);
         QCOMPARE(w.canvas()->settings().size, qreal(37));
 
         search->clear();
@@ -235,9 +236,11 @@ private slots:
         presets->setCurrentIndex(presets->findText(QStringLiteral("Pincel duro")));
         w.canvas()->settings().size = 111;
         search->setText(QStringLiteral("Aerógrafo"));
-        QCOMPARE(presets->currentText(), QStringLiteral("Aerógrafo"));
-        search->clear();
-        QCOMPARE(w.canvas()->settings().size, qreal(111));
+        QCOMPARE(presets->findText(QStringLiteral("Aerógrafo")) >= 0, true);
+        QCOMPARE(presets->currentIndex(), -1);
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Aerógrafo")));
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
+        w.canvas()->settings().size = 111;
 
         const QString copyName = QStringLiteral("Copia-%1").arg(
             QUuid::createUuid().toString(QUuid::Id128).left(8));

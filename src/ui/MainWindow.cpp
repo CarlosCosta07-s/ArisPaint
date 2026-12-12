@@ -669,9 +669,13 @@ void MainWindow::buildPanels()
         if (m_brushPresetStore.remove(name)) {
             const bool removedActive =
                 name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
-            if (removedActive)
+            if (removedActive) {
                 m_activeBrushPresetName.clear();
-            reloadBrushPresets();
+                m_brushPresetSearch->clear();
+                m_brushPresetCategory->setCurrentIndex(
+                    m_brushPresetCategory->findData(QString()));
+            }
+            reloadBrushPresets(removedActive ? QStringLiteral("Pincel básico") : QString());
             if (removedActive)
                 activateBrushPreset(m_brushPresets->currentIndex());
             statusBar()->showMessage(tr("Predefinição excluída."), 3000);
@@ -718,6 +722,8 @@ void MainWindow::reloadBrushPresetCategories()
 void MainWindow::reloadBrushPresets(const QString &preferredName)
 {
     QString selectedName = preferredName;
+    if (selectedName.isEmpty())
+        selectedName = m_activeBrushPresetName;
     if (selectedName.isEmpty() && m_brushPresets->currentIndex() >= 0)
         selectedName = m_brushPresets->currentText();
     if (selectedName.isEmpty())
@@ -753,19 +759,6 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
                 selectedIsActive =
                     preset.name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
                 selectedCategory = preset.category;
-            }
-        }
-        if (selectedIndex < 0 && m_brushPresets->count() > 0) {
-            selectedIndex = 0;
-            selectedIsCustom = m_brushPresets->itemData(0).toBool();
-            const QString firstName = m_brushPresets->itemText(0);
-            for (const BrushPreset &preset : available) {
-                if (preset.name == firstName) {
-                    selectedCategory = preset.category;
-                    selectedIsActive =
-                        preset.name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
-                    break;
-                }
             }
         }
         m_brushPresets->setCurrentIndex(selectedIndex);
