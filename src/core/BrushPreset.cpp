@@ -153,6 +153,7 @@ bool BrushPresetStore::save(const QString &rawName, const BrushSettings &setting
         return false;
     }
 
+    m_settings.sync();
     const QVariantList stored = m_settings.value(QString::fromLatin1(PresetsKey)).toList();
     QVariantList updated;
     bool replaced = false;
@@ -191,6 +192,7 @@ bool BrushPresetStore::remove(const QString &rawName)
         return false;
     }
 
+    m_settings.sync();
     const QVariantList stored = m_settings.value(QString::fromLatin1(PresetsKey)).toList();
     QVariantList updated;
     bool removed = false;
