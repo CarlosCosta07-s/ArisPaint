@@ -89,6 +89,11 @@ void MainWindow::buildMenus()
         [this] { m_canvas->flipSelection(Qt::Horizontal); });
     add(transform, tr("Espelhar verticalmente"), QKeySequence(),
         [this] { m_canvas->flipSelection(Qt::Vertical); });
+    add(transform, tr("Recortar tela à seleção"), QKeySequence(),
+        [this] {
+            if (!m_canvas->cropToSelection())
+                statusBar()->showMessage(tr("Faça uma seleção menor que a tela para recortar."), 3000);
+        });
     edit->addSeparator();
     add(edit, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); });
     add(edit, tr("Apagar pixels selecionados"), QKeySequence(Qt::Key_Delete),
