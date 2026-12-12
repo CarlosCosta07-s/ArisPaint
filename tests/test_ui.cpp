@@ -326,6 +326,22 @@ private slots:
         QCOMPARE(w.canvas()->settings().textureIntensity, qreal(68));
     }
 
+    void customBrushTextureControlsAreAvailable()
+    {
+        MainWindow w;
+        auto *load = w.findChild<QPushButton *>(
+            QStringLiteral("loadCustomBrushTextureButton"));
+        auto *clear = w.findChild<QPushButton *>(
+            QStringLiteral("clearCustomBrushTextureButton"));
+        auto *pattern = w.findChild<QComboBox *>(
+            QStringLiteral("brushTexturePatternCombo"));
+        QVERIFY(load);
+        QVERIFY(clear);
+        QVERIFY(pattern);
+        QVERIFY(!clear->isEnabled());
+        QVERIFY(pattern->isEnabled());
+    }
+
     void customBrushTipControlsAreAvailable()
     {
         MainWindow w;

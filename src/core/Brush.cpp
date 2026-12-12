@@ -41,6 +41,7 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
             || source.customTip.width() * source.customTip.height() > 65536)) {
         settings.customTip = QImage();
     }
+    settings.customTexture = normalizeBrushTextureImage(source.customTexture);
 
     const int shape = static_cast<int>(source.tipShape);
     if (shape < static_cast<int>(BrushTipShape::Round)
@@ -107,6 +108,32 @@ QImage brushTextureMask(BrushTexturePattern pattern)
     return mask;
 }
 
+QImage normalizeBrushTextureImage(const QImage &source)
+{
+    if (source.isNull() || source.width() > 256 || source.height() > 256
+        || static_cast<qint64>(source.width()) * source.height() > 65536) {
+        return {};
+    }
+
+    const QImage argb = source.convertToFormat(QImage::Format_ARGB32);
+    QImage mask(argb.size(), QImage::Format_Grayscale8);
+    if (argb.isNull() || mask.isNull())
+        return {};
+
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *sourceRow = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        uchar *targetRow = mask.scanLine(y);
+        for (int x = 0; x < argb.width(); ++x) {
+            const QRgb pixel = sourceRow[x];
+            const int luminance = (qRed(pixel) * 54 + qGreen(pixel) * 183
+                                   + qBlue(pixel) * 19 + 128) / 256;
+            targetRow[x] = static_cast<uchar>(
+                (luminance * qAlpha(pixel) + 127) / 255);
+        }
+    }
+    return mask;
+}
+
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter)
 {
     const qreal radius = qMax(0.5, diameter / 2.0);
@@ -161,8 +188,11 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
 {
     m_color.setAlpha(255);
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
-    if (m_settings.textureIntensity > 0.0)
-        m_textureMask = brushTextureMask(m_settings.texturePattern);
+    if (m_settings.textureIntensity > 0.0) {
+        m_textureMask = m_settings.customTexture.isNull()
+            ? brushTextureMask(m_settings.texturePattern)
+            : normalizeBrushTextureImage(m_settings.customTexture);
+    }
 }
 
 QRect Stroke::addPoint(const QPointF &pos, qreal pressure)

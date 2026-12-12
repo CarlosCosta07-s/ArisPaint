@@ -13,6 +13,7 @@ enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dot
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
 // Returns a deterministic 32x32 grayscale tile, or a null image for None.
 QImage brushTextureMask(BrushTexturePattern pattern);
+QImage normalizeBrushTextureImage(const QImage &source);
 QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
 
 struct BrushSettings {
@@ -24,6 +25,7 @@ struct BrushSettings {
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima
+    QImage customTexture;         // azulejo em tons de cinza importado de PNG
     qreal tipRotation = 0.0;  // rotação da ponta em graus
     BrushTipShape tipShape = BrushTipShape::Round;
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente

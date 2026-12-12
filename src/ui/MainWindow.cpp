@@ -66,9 +66,10 @@ QIcon brushPresetIcon(const BrushPreset &preset)
 
     painter.end();
 
-    if (preset.settings.textureIntensity > 0.0
-        && preset.settings.texturePattern != BrushTexturePattern::None) {
-        const QImage texture = brushTextureMask(preset.settings.texturePattern);
+    if (preset.settings.textureIntensity > 0.0) {
+        const QImage texture = preset.settings.customTexture.isNull()
+            ? brushTextureMask(preset.settings.texturePattern)
+            : normalizeBrushTextureImage(preset.settings.customTexture);
         if (!texture.isNull()) {
             const int strength = qBound(
                 0, qRound(preset.settings.textureIntensity), 100);
@@ -511,6 +512,74 @@ void MainWindow::buildPanels()
     m_textureIntensity->setToolTip(
         tr("Controla quanto o padrão reduz a opacidade dos carimbos do pincel."));
 
+    auto *customTextureRow = new QWidget;
+    auto *customTextureLayout = new QHBoxLayout(customTextureRow);
+    customTextureLayout->setContentsMargins(0, 0, 0, 0);
+    m_loadCustomTextureButton = new QPushButton(tr("Importar PNG"));
+    m_loadCustomTextureButton->setObjectName(
+        QStringLiteral("loadCustomBrushTextureButton"));
+    m_clearCustomTextureButton = new QPushButton(tr("Remover"));
+    m_clearCustomTextureButton->setObjectName(
+        QStringLiteral("clearCustomBrushTextureButton"));
+    m_customTextureInfo = new QLabel(tr("Sem textura importada"));
+    m_customTextureInfo->setMinimumWidth(90);
+    customTextureLayout->addWidget(m_loadCustomTextureButton);
+    customTextureLayout->addWidget(m_clearCustomTextureButton);
+    customTextureLayout->addWidget(m_customTextureInfo, 1);
+    form->addRow(tr("Textura personalizada"), customTextureRow);
+
+    connect(m_loadCustomTextureButton, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Importar textura do pincel"), QString(),
+            tr("Imagens PNG (*.png)"));
+        if (path.isEmpty())
+            return;
+
+        QImageReader reader(path, QByteArrayLiteral("png"));
+        const QSize sourceSize = reader.size();
+        if (!sourceSize.isValid() || sourceSize.width() > 4096
+            || sourceSize.height() > 4096
+            || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
+            QMessageBox::warning(this, tr("Textura inválida"),
+                tr("A imagem precisa ter no máximo 4096 × 4096 pixels."));
+            return;
+        }
+
+        QImage image = reader.read();
+        if (image.isNull()) {
+            QMessageBox::warning(this, tr("Textura inválida"),
+                tr("Não foi possível ler essa imagem PNG."));
+            return;
+        }
+        if (image.width() > 256 || image.height() > 256) {
+            image = image.scaled(QSize(256, 256), Qt::KeepAspectRatio,
+                                 Qt::SmoothTransformation);
+        }
+
+        const QImage texture = normalizeBrushTextureImage(image);
+        if (texture.isNull()) {
+            QMessageBox::warning(this, tr("Textura inválida"),
+                tr("Não foi possível preparar a imagem como uma máscara de textura."));
+            return;
+        }
+
+        BrushSettings updated = m_canvas->settings();
+        updated.customTexture = texture;
+        if (updated.textureIntensity <= 0.0)
+            updated.textureIntensity = 75.0;
+        applyBrushSettings(updated);
+        statusBar()->showMessage(
+            tr("Textura importada: %1 × %2 px. Branco mantém a tinta; preto reduz a cobertura.")
+                .arg(texture.width()).arg(texture.height()), 5000);
+    });
+
+    connect(m_clearCustomTextureButton, &QPushButton::clicked, this, [this] {
+        BrushSettings updated = m_canvas->settings();
+        updated.customTexture = QImage();
+        applyBrushSettings(updated);
+        statusBar()->showMessage(tr("Textura personalizada removida."), 3000);
+    });
+
     slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
         m_canvas->setStabilizer(v / 100.0);
     });
@@ -888,6 +957,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     const int texturePattern = static_cast<int>(requested.texturePattern);
     safe.texturePattern = texturePattern >= 0 && texturePattern <= 4
         ? requested.texturePattern : BrushTexturePattern::None;
+    safe.customTexture = normalizeBrushTextureImage(requested.customTexture);
     safe.tipRotation = qBound(qreal(0.0),
                               std::isfinite(requested.tipRotation) ? requested.tipRotation : 0.0,
                               qreal(359.0));
@@ -913,6 +983,13 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
+    const bool hasCustomTexture = !safe.customTexture.isNull();
+    m_texturePattern->setEnabled(!hasCustomTexture);
+    m_clearCustomTextureButton->setEnabled(hasCustomTexture);
+    m_customTextureInfo->setText(hasCustomTexture
+        ? tr("%1 × %2 px").arg(safe.customTexture.width())
+              .arg(safe.customTexture.height())
+        : tr("Sem textura importada"));
     m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
     const bool hasCustomTip = !safe.customTip.isNull();
     m_tipShape->setEnabled(!hasCustomTip);

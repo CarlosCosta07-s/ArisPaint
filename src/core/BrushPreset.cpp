@@ -1,6 +1,7 @@
 #include "core/BrushPreset.h"
 
 #include <QBuffer>
+#include <QImageReader>
 #include <QSettings>
 #include <QStringList>
 #include <QVariantList>
@@ -93,6 +94,7 @@ BrushSettings normalizedSettings(const BrushSettings &source)
     } else {
         result.customTip = QImage();
     }
+    result.customTexture = normalizeBrushTextureImage(source.customTexture);
     return result;
 }
 
@@ -105,6 +107,12 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         QBuffer buffer(&customTipData);
         if (buffer.open(QIODevice::WriteOnly))
             settings.customTip.save(&buffer, "PNG");
+    }
+    QByteArray customTextureData;
+    if (!settings.customTexture.isNull()) {
+        QBuffer buffer(&customTextureData);
+        if (buffer.open(QIODevice::WriteOnly))
+            settings.customTexture.save(&buffer, "PNG");
     }
     return {
         {QStringLiteral("name"), name},
@@ -120,6 +128,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("tipRotation"), settings.tipRotation},
         {QStringLiteral("tipShape"), static_cast<int>(settings.tipShape)},
         {QStringLiteral("customTipPng"), customTipData},
+        {QStringLiteral("customTexturePng"), customTextureData},
         {QStringLiteral("pressureSize"), settings.pressureSize},
         {QStringLiteral("antialias"), settings.antialias},
         {QStringLiteral("mirror"), settings.mirror}
@@ -149,6 +158,20 @@ BrushPreset fromVariantMap(const QVariantMap &map)
         if (!image.isNull() && image.width() <= 256 && image.height() <= 256
             && image.width() * image.height() <= 65536) {
             settings.customTip = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        }
+    }
+    const QByteArray customTextureData =
+        map.value(QStringLiteral("customTexturePng")).toByteArray();
+    if (!customTextureData.isEmpty() && customTextureData.size() <= 262144) {
+        QBuffer buffer;
+        buffer.setData(customTextureData);
+        if (buffer.open(QIODevice::ReadOnly)) {
+            QImageReader reader(&buffer, "png");
+            const QSize size = reader.size();
+            if (size.isValid() && size.width() <= 256 && size.height() <= 256
+                && static_cast<qint64>(size.width()) * size.height() <= 65536) {
+                settings.customTexture = normalizeBrushTextureImage(reader.read());
+            }
         }
     }
     settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();

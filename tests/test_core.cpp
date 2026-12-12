@@ -271,6 +271,42 @@ private slots:
         QVERIFY(brushTextureMask(BrushTexturePattern::None).isNull());
     }
 
+    void customTextureImageConvertsLuminanceAndAlphaToMask()
+    {
+        QImage source(2, 1, QImage::Format_ARGB32);
+        source.setPixelColor(0, 0, QColor(0, 0, 0, 255));
+        source.setPixelColor(1, 0, QColor(255, 255, 255, 128));
+
+        const QImage mask = normalizeBrushTextureImage(source);
+        QCOMPARE(mask.size(), QSize(2, 1));
+        QCOMPARE(mask.format(), QImage::Format_Grayscale8);
+        QCOMPARE(mask.constScanLine(0)[0], uchar(0));
+        QVERIFY(qAbs(int(mask.constScanLine(0)[1]) - 128) <= 1);
+        QVERIFY(normalizeBrushTextureImage(QImage(257, 1, QImage::Format_Grayscale8))
+                    .isNull());
+    }
+
+    void customTextureTileRepeatsAcrossBrushStamp()
+    {
+        QImage texture(2, 2, QImage::Format_ARGB32);
+        texture.fill(Qt::white);
+        for (int y = 0; y < 2; ++y)
+            texture.setPixelColor(0, y, Qt::black);
+
+        BrushSettings settings;
+        settings.size = 20;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.textureIntensity = 100.0;
+        settings.customTexture = texture;
+
+        Stroke stroke(QSize(48, 48), settings, Qt::black);
+        stroke.addPoint(QPointF(20, 20), 1.0);
+        QCOMPARE(stroke.buffer().pixelColor(20, 20).alpha(), 0);
+        QCOMPARE(stroke.buffer().pixelColor(21, 20).alpha(), 255);
+    }
+
     void texturedBrushUsesDeterministicRepeatingPattern()
     {
         BrushSettings plain;
@@ -385,6 +421,10 @@ private slots:
             custom.scatterCount = 7;
             custom.texturePattern = BrushTexturePattern::Canvas;
             custom.textureIntensity = 76;
+            QImage customTexture(3, 2, QImage::Format_ARGB32);
+            customTexture.fill(Qt::white);
+            customTexture.setPixelColor(0, 0, Qt::black);
+            custom.customTexture = customTexture;
             custom.tipRotation = 47;
             custom.tipShape = BrushTipShape::Diamond;
             QImage customTip(4, 4, QImage::Format_ARGB32);
@@ -427,6 +467,11 @@ private slots:
             QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
             QCOMPARE(presets.last().settings.textureIntensity, qreal(76));
+            QCOMPARE(presets.last().settings.customTexture.size(), QSize(3, 2));
+            QCOMPARE(presets.last().settings.customTexture.pixelColor(0, 0),
+                     QColor(Qt::black));
+            QCOMPARE(presets.last().settings.customTexture.pixelColor(1, 0),
+                     QColor(Qt::white));
             QCOMPARE(presets.last().settings.scatterCount, 7);
             QCOMPARE(presets.last().settings.tipRotation, qreal(47));
             QCOMPARE(static_cast<int>(presets.last().settings.tipShape),
