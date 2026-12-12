@@ -31,8 +31,10 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          & .\build\Release\test_ui.exe -v2
-          exit $LASTEXITCODE
+          & .\build\Release\test_ui.exe -o -,txt -v2
+          $testExit = $LASTEXITCODE
+          Write-Host "QtTest test_ui exit code: $testExit"
+          exit $testExit
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
         run: |
