@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QTabletEvent>
 #include <QtMath>
+#include <cmath>
 
 Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
 {

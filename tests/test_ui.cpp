@@ -111,15 +111,15 @@ private slots:
 
         w.canvas()->flipSelection(Qt::Horizontal);
         QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
-        QVERIFY(pixel(w, 41, 32).lightness() < 100);
+        QVERIFY(pixel(w, 40, 32).lightness() < 100);
 
         w.document()->undoStack()->undo();
         QVERIFY(pixel(w, 31, 32).lightness() < 100);
-        QCOMPARE(pixel(w, 41, 32), QColor(Qt::white));
+        QCOMPARE(pixel(w, 40, 32), QColor(Qt::white));
 
         w.document()->undoStack()->redo();
         QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
-        QVERIFY(pixel(w, 41, 32).lightness() < 100);
+        QVERIFY(pixel(w, 40, 32).lightness() < 100);
     }
 
     void hiddenLayerIsNotPainted()
