@@ -246,8 +246,17 @@ void MainWindow::newDocument()
     form->addRow(buttons);
     if (dialog.exec() != QDialog::Accepted)
         return;
+
+    const quint64 pixelCount = static_cast<quint64>(width->value())
+        * static_cast<quint64>(height->value());
+    if (pixelCount > Document::MaxPixels) {
+        QMessageBox::warning(this, tr("Tela muito grande"),
+                             tr("O limite desta versão é de 32 milhões de pixels."));
+        return;
+    }
     if (!confirmDiscard())
         return;
+
     m_doc.reset(QSize(width->value(), height->value()), background->currentData().value<QColor>());
     setProjectPath(QString());
     m_canvas->fitToWindow();
