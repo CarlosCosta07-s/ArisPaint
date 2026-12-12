@@ -96,6 +96,38 @@ private:
     int m_mergeKey;
 };
 
+
+// A tela e todas as camadas são armazenadas em conjunto para que o recorte
+// possa ser desfeito e refeito sem perder os dados que ficaram fora da área.
+class CropCommand : public QUndoCommand {
+public:
+    CropCommand(Document *doc, const QSize &afterSize, const QVector<Layer> &afterLayers)
+        : QUndoCommand(QObject::tr("Recortar tela")), m_doc(doc),
+          m_beforeSize(doc->m_size), m_afterSize(afterSize),
+          m_beforeLayers(doc->m_layers), m_afterLayers(afterLayers),
+          m_active(doc->m_active) {}
+
+    void undo() override { apply(m_beforeSize, m_beforeLayers); }
+    void redo() override { apply(m_afterSize, m_afterLayers); }
+
+private:
+    void apply(const QSize &size, const QVector<Layer> &layers)
+    {
+        m_doc->m_size = size;
+        m_doc->m_layers = layers;
+        m_doc->m_active = qBound(0, m_active, m_doc->m_layers.size() - 1);
+        emit m_doc->layersChanged();
+        emit m_doc->pixelsChanged(m_doc->rect());
+    }
+
+    Document *m_doc;
+    QSize m_beforeSize;
+    QSize m_afterSize;
+    QVector<Layer> m_beforeLayers;
+    QVector<Layer> m_afterLayers;
+    int m_active;
+};
+
 Document::Document(QObject *parent) : QObject(parent)
 {
     m_undo.setUndoLimit(60);
@@ -142,6 +174,24 @@ void Document::load(const QSize &size, const QVector<Layer> &layers)
     m_active = m_layers.size() - 1;
     emit layersChanged();
     emit pixelsChanged(rect());
+}
+
+
+bool Document::cropToRect(const QRect &area)
+{
+    if (area.isEmpty() || !rect().contains(area) || area == rect())
+        return false;
+
+    QVector<Layer> croppedLayers = m_layers;
+    for (int i = 0; i < croppedLayers.size(); ++i) {
+        QImage cropped = m_layers.at(i).image.copy(area);
+        if (cropped.isNull() || cropped.size() != area.size())
+            return false;
+        croppedLayers[i].image = cropped;
+    }
+
+    m_undo.push(new CropCommand(this, area.size(), croppedLayers));
+    return true;
 }
 
 void Document::setActiveIndex(int i)
