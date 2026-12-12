@@ -287,6 +287,28 @@ private slots:
         QCOMPARE(w.canvas()->settings().scatterCount, 9);
     }
 
+    void brushTextureControlsUpdateSettings()
+    {
+        MainWindow w;
+        auto *pattern = w.findChild<QComboBox *>(
+            QStringLiteral("brushTexturePatternCombo"));
+        auto *intensity = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureIntensitySlider"));
+        QVERIFY(pattern);
+        QVERIFY(intensity);
+        QCOMPARE(pattern->currentData().toInt(), int(BrushTexturePattern::None));
+        QCOMPARE(intensity->minimum(), 0);
+        QCOMPARE(intensity->maximum(), 100);
+        QCOMPARE(w.canvas()->settings().textureIntensity, qreal(0));
+
+        pattern->setCurrentIndex(
+            pattern->findData(int(BrushTexturePattern::Canvas)));
+        intensity->setValue(68);
+        QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
+                 static_cast<int>(BrushTexturePattern::Canvas));
+        QCOMPARE(w.canvas()->settings().textureIntensity, qreal(68));
+    }
+
     void customBrushTipControlsAreAvailable()
     {
         MainWindow w;

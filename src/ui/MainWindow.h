@@ -55,6 +55,8 @@ private:
     QSlider *m_spacing = nullptr;
     QSlider *m_scatterAmount = nullptr;
     QSlider *m_scatterCount = nullptr;
+    QComboBox *m_texturePattern = nullptr;
+    QSlider *m_textureIntensity = nullptr;
     QComboBox *m_tipShape = nullptr;
     QLabel *m_customTipInfo = nullptr;
     QPushButton *m_clearCustomTipButton = nullptr;

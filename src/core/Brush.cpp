@@ -26,6 +26,13 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     settings.scatterAmount = std::isfinite(source.scatterAmount)
         ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
+    settings.textureIntensity = std::isfinite(source.textureIntensity)
+        ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
+    const int texturePattern = static_cast<int>(source.texturePattern);
+    if (texturePattern < static_cast<int>(BrushTexturePattern::None)
+        || texturePattern > static_cast<int>(BrushTexturePattern::Dots)) {
+        settings.texturePattern = BrushTexturePattern::None;
+    }
     settings.tipRotation = std::isfinite(source.tipRotation)
         ? qBound(qreal(0.0), source.tipRotation, qreal(359.0)) : qreal(0.0);
 
@@ -41,6 +48,61 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         settings.tipShape = BrushTipShape::Round;
     }
     return settings;
+}
+
+QImage makeBrushTextureMask(BrushTexturePattern pattern)
+{
+    if (pattern == BrushTexturePattern::None)
+        return {};
+
+    constexpr int TileSize = 32;
+    QImage mask(TileSize, TileSize, QImage::Format_Grayscale8);
+    if (mask.isNull())
+        return {};
+    mask.fill(255);
+
+    for (int y = 0; y < TileSize; ++y) {
+        uchar *row = mask.scanLine(y);
+        for (int x = 0; x < TileSize; ++x) {
+            quint32 noise = static_cast<quint32>(x)
+                ^ (static_cast<quint32>(y) * 0x9e3779b9U);
+            noise ^= noise >> 16;
+            noise *= 0x7feb352dU;
+            noise ^= noise >> 15;
+            noise *= 0x846ca68bU;
+            noise ^= noise >> 16;
+
+            int value = 255;
+            switch (pattern) {
+            case BrushTexturePattern::Paper:
+                value = 205 + static_cast<int>(noise & 0x3fU);
+                if (y % 11 == 5)
+                    value = qMin(value, 190);
+                break;
+            case BrushTexturePattern::Canvas: {
+                const bool warp = x % 8 == 0;
+                const bool weft = y % 8 == 0;
+                value = warp && weft ? 72 : (warp || weft ? 132 : 246);
+                break;
+            }
+            case BrushTexturePattern::Grain:
+                value = 82 + static_cast<int>(noise % 174U);
+                break;
+            case BrushTexturePattern::Dots: {
+                const int dx = x % 8 - 4;
+                const int dy = y % 8 - 4;
+                value = dx * dx + dy * dy <= 2 ? 42 : 255;
+                break;
+            }
+            case BrushTexturePattern::None:
+            default:
+                value = 255;
+                break;
+            }
+            row[x] = static_cast<uchar>(value);
+        }
+    }
+    return mask;
 }
 
 } // namespace
@@ -99,6 +161,8 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
 {
     m_color.setAlpha(255);
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
+    if (m_settings.textureIntensity > 0.0)
+        m_textureMask = makeBrushTextureMask(m_settings.texturePattern);
 }
 
 QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
@@ -148,31 +212,54 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
     const qreal radius = qMax(0.5, m_settings.size * scale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
+    const bool textureEnabled = !m_textureMask.isNull()
+        && m_settings.textureIntensity > 0.0;
 
     QPainter painter(&m_buffer);
     painter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
     painter.setPen(Qt::NoPen);
 
-    auto paintAt = [&](const QPointF &center) {
+    auto stampBounds = [&](const QPointF &center) {
         if (!m_customTip.isNull()) {
-            const qreal scaleToSize = (radius * 2.0) / qMax(m_customTip.width(), m_customTip.height());
-            const qreal width = m_customTip.width() * scaleToSize;
-            const qreal height = m_customTip.height() * scaleToSize;
-            const qreal halfWidth = width / 2.0;
-            const qreal halfHeight = height / 2.0;
+            const qreal scaleToSize = (radius * 2.0)
+                / qMax(m_customTip.width(), m_customTip.height());
+            const qreal halfWidth = m_customTip.width() * scaleToSize / 2.0;
+            const qreal halfHeight = m_customTip.height() * scaleToSize / 2.0;
             const qreal radians = qDegreesToRadians(m_settings.tipRotation);
             const qreal extentX = qAbs(qCos(radians)) * halfWidth
                 + qAbs(qSin(radians)) * halfHeight;
             const qreal extentY = qAbs(qSin(radians)) * halfWidth
                 + qAbs(qCos(radians)) * halfHeight;
+            return QRectF(center.x() - extentX, center.y() - extentY,
+                          extentX * 2.0, extentY * 2.0)
+                .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+        }
+        return QRectF(center.x() - extent, center.y() - extent,
+                      extent * 2.0, extent * 2.0)
+            .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+    };
 
-            painter.save();
-            painter.translate(center);
-            painter.rotate(m_settings.tipRotation);
-            painter.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
-            painter.drawImage(QRectF(-halfWidth, -halfHeight, width, height), m_customTip);
-            painter.restore();
+    auto renderStamp = [&](QPainter &target, const QPointF &center) {
+        if (!m_customTip.isNull()) {
+            const qreal scaleToSize = (radius * 2.0)
+                / qMax(m_customTip.width(), m_customTip.height());
+            const qreal width = m_customTip.width() * scaleToSize;
+            const qreal height = m_customTip.height() * scaleToSize;
+            const qreal halfWidth = width / 2.0;
+            const qreal halfHeight = height / 2.0;
+            const qreal radians = qDegreesToRadians(m_settings.tipRotation);
 
+            target.save();
+            target.translate(center);
+            target.rotate(m_settings.tipRotation);
+            target.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
+            target.drawImage(QRectF(-halfWidth, -halfHeight, width, height), m_customTip);
+            target.restore();
+
+            const qreal extentX = qAbs(qCos(radians)) * halfWidth
+                + qAbs(qSin(radians)) * halfHeight;
+            const qreal extentY = qAbs(qSin(radians)) * halfWidth
+                + qAbs(qCos(radians)) * halfHeight;
             return QRectF(center.x() - extentX, center.y() - extentY,
                           extentX * 2.0, extentY * 2.0)
                 .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
@@ -185,7 +272,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
         path = transform.map(path);
 
         if (!m_settings.antialias || m_settings.hardness >= 0.99) {
-            painter.fillPath(path, m_color);
+            target.fillPath(path, m_color);
         } else {
             QRadialGradient gradient(center, extent);
             QColor transparent = m_color;
@@ -193,12 +280,53 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
             gradient.setColorAt(0.0, m_color);
             gradient.setColorAt(m_settings.hardness, m_color);
             gradient.setColorAt(1.0, transparent);
-            painter.fillPath(path, gradient);
+            target.fillPath(path, gradient);
         }
 
         return QRectF(center.x() - extent, center.y() - extent,
                       extent * 2, extent * 2)
-                   .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+            .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+    };
+
+    auto paintAt = [&](const QPointF &center) {
+        if (!textureEnabled)
+            return renderStamp(painter, center);
+
+        const QRect area = stampBounds(center);
+        if (area.isEmpty())
+            return QRect();
+
+        QImage stamp(area.size(), QImage::Format_ARGB32_Premultiplied);
+        if (stamp.isNull())
+            return QRect();
+        stamp.fill(Qt::transparent);
+        {
+            QPainter stampPainter(&stamp);
+            stampPainter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
+            stampPainter.setPen(Qt::NoPen);
+            const QPointF localCenter = center - QPointF(area.topLeft());
+            renderStamp(stampPainter, localCenter);
+        }
+
+        const int strength = qBound(0, qRound(m_settings.textureIntensity), 100);
+        const int maskWidth = m_textureMask.width();
+        const int maskHeight = m_textureMask.height();
+        for (int y = 0; y < stamp.height(); ++y) {
+            QRgb *pixels = reinterpret_cast<QRgb *>(stamp.scanLine(y));
+            const int textureY = (area.y() + y) % maskHeight;
+            const uchar *textureRow = m_textureMask.constScanLine(textureY);
+            for (int x = 0; x < stamp.width(); ++x) {
+                const int texture = textureRow[(area.x() + x) % maskWidth];
+                const int alphaScale = 255 - ((255 - texture) * strength / 100);
+                const QRgb pixel = pixels[x];
+                pixels[x] = qRgba(qRed(pixel) * alphaScale / 255,
+                                  qGreen(pixel) * alphaScale / 255,
+                                  qBlue(pixel) * alphaScale / 255,
+                                  qAlpha(pixel) * alphaScale / 255);
+            }
+        }
+        painter.drawImage(area.topLeft(), stamp);
+        return area;
     };
 
     QRect dirty;

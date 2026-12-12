@@ -463,6 +463,31 @@ void MainWindow::buildPanels()
     m_scatterCount->setToolTip(
         tr("Número total de carimbos por ponto; 1 mantém o pincel normal."));
 
+    m_texturePattern = new QComboBox;
+    m_texturePattern->setObjectName(QStringLiteral("brushTexturePatternCombo"));
+    m_texturePattern->addItem(tr("Nenhuma"), int(BrushTexturePattern::None));
+    m_texturePattern->addItem(tr("Papel"), int(BrushTexturePattern::Paper));
+    m_texturePattern->addItem(tr("Tela"), int(BrushTexturePattern::Canvas));
+    m_texturePattern->addItem(tr("Grãos"), int(BrushTexturePattern::Grain));
+    m_texturePattern->addItem(tr("Pontos"), int(BrushTexturePattern::Dots));
+    m_texturePattern->setCurrentIndex(
+        m_texturePattern->findData(int(settings.texturePattern)));
+    connect(m_texturePattern, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this, &settings](int index) {
+                if (index >= 0) {
+                    settings.texturePattern = static_cast<BrushTexturePattern>(
+                        m_texturePattern->itemData(index).toInt());
+                }
+            });
+    form->addRow(tr("Padrão de textura"), m_texturePattern);
+
+    m_textureIntensity = slider(tr("Intensidade da textura"), 0, 100,
+                                qRound(settings.textureIntensity),
+                                [&settings](int v) { settings.textureIntensity = v; });
+    m_textureIntensity->setObjectName(QStringLiteral("brushTextureIntensitySlider"));
+    m_textureIntensity->setToolTip(
+        tr("Controla quanto o padrão reduz a opacidade dos carimbos do pincel."));
+
     slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
         m_canvas->setStabilizer(v / 100.0);
     });
@@ -834,6 +859,12 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         qreal(0.0), std::isfinite(requested.scatterAmount)
             ? requested.scatterAmount : qreal(0.0), qreal(100.0));
     safe.scatterCount = qBound(1, requested.scatterCount, 16);
+    safe.textureIntensity = qBound(
+        qreal(0.0), std::isfinite(requested.textureIntensity)
+            ? requested.textureIntensity : qreal(0.0), qreal(100.0));
+    const int texturePattern = static_cast<int>(requested.texturePattern);
+    safe.texturePattern = texturePattern >= 0 && texturePattern <= 4
+        ? requested.texturePattern : BrushTexturePattern::None;
     safe.tipRotation = qBound(qreal(0.0),
                               std::isfinite(requested.tipRotation) ? requested.tipRotation : 0.0,
                               qreal(359.0));
@@ -856,6 +887,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_spacing->setValue(qRound(safe.spacing));
     m_scatterAmount->setValue(qRound(safe.scatterAmount));
     m_scatterCount->setValue(safe.scatterCount);
+    m_texturePattern->setCurrentIndex(
+        m_texturePattern->findData(int(safe.texturePattern)));
+    m_textureIntensity->setValue(qRound(safe.textureIntensity));
     m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
     const bool hasCustomTip = !safe.customTip.isNull();
     m_tipShape->setEnabled(!hasCustomTip);

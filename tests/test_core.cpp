@@ -245,6 +245,38 @@ private slots:
         QVERIFY(firstSpread.bounds().width() > normalStroke.bounds().width());
     }
 
+    void texturedBrushUsesDeterministicRepeatingPattern()
+    {
+        BrushSettings plain;
+        plain.size = 32;
+        plain.hardness = 1.0;
+        plain.pressureSize = false;
+        plain.antialias = false;
+
+        BrushSettings textured = plain;
+        textured.texturePattern = BrushTexturePattern::Dots;
+        textured.textureIntensity = 100.0;
+
+        Stroke baseline(QSize(64, 64), plain, Qt::black);
+        Stroke first(QSize(64, 64), textured, Qt::black);
+        Stroke second(QSize(64, 64), textured, Qt::black);
+        baseline.addPoint(QPointF(20, 20), 1.0);
+        first.addPoint(QPointF(20, 20), 1.0);
+        second.addPoint(QPointF(20, 20), 1.0);
+
+        QVERIFY(first.buffer() == second.buffer());
+        QVERIFY(first.buffer().pixelColor(20, 20).alpha()
+                < baseline.buffer().pixelColor(20, 20).alpha());
+        QVERIFY(first.buffer().pixelColor(26, 20).alpha()
+                > first.buffer().pixelColor(20, 20).alpha());
+
+        BrushSettings disabled = textured;
+        disabled.textureIntensity = 0.0;
+        Stroke noTexture(QSize(64, 64), disabled, Qt::black);
+        noTexture.addPoint(QPointF(20, 20), 1.0);
+        QVERIFY(noTexture.buffer() == baseline.buffer());
+    }
+
     void brushSpacingControlsStampDistance()
     {
         BrushSettings settings;
@@ -287,6 +319,8 @@ private slots:
             custom.spacing = 135;
             custom.scatterAmount = 64;
             custom.scatterCount = 7;
+            custom.texturePattern = BrushTexturePattern::Canvas;
+            custom.textureIntensity = 76;
             custom.tipRotation = 47;
             custom.tipShape = BrushTipShape::Diamond;
             QImage customTip(4, 4, QImage::Format_ARGB32);
@@ -326,6 +360,9 @@ private slots:
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));
             QCOMPARE(presets.last().settings.spacing, qreal(135));
             QCOMPARE(presets.last().settings.scatterAmount, qreal(64));
+            QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
+                     static_cast<int>(BrushTexturePattern::Canvas));
+            QCOMPARE(presets.last().settings.textureIntensity, qreal(76));
             QCOMPARE(presets.last().settings.scatterCount, 7);
             QCOMPARE(presets.last().settings.tipRotation, qreal(47));
             QCOMPARE(static_cast<int>(presets.last().settings.tipShape),

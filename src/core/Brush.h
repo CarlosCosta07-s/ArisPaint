@@ -7,6 +7,7 @@
 #include <QtGlobal>
 
 enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
+enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dots = 4 };
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
@@ -19,6 +20,8 @@ struct BrushSettings {
     qreal spacing = 8.0;      // distância entre carimbos, em % do tamanho
     qreal scatterAmount = 0.0; // dispersão radial máxima, em % do tamanho
     int scatterCount = 1;      // total de carimbos por ponto-base
+    BrushTexturePattern texturePattern = BrushTexturePattern::None;
+    qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima
     qreal tipRotation = 0.0;  // rotação da ponta em graus
     BrushTipShape tipShape = BrushTipShape::Round;
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente
@@ -47,6 +50,7 @@ private:
     QColor m_color;
     QImage m_buffer;
     QImage m_customTip;
+    QImage m_textureMask;
     QRect m_bounds;
     QPointF m_last;
     qreal m_lastPressure = 1;

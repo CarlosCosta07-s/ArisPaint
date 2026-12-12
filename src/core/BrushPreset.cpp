@@ -72,6 +72,13 @@ BrushSettings normalizedSettings(const BrushSettings &source)
     result.scatterAmount = std::isfinite(source.scatterAmount)
         ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
     result.scatterCount = qBound(1, source.scatterCount, 16);
+    result.textureIntensity = std::isfinite(source.textureIntensity)
+        ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
+    const int texturePattern = static_cast<int>(source.texturePattern);
+    if (texturePattern < static_cast<int>(BrushTexturePattern::None)
+        || texturePattern > static_cast<int>(BrushTexturePattern::Dots)) {
+        result.texturePattern = BrushTexturePattern::None;
+    }
     result.tipRotation = std::isfinite(source.tipRotation)
         ? qBound(qreal(0.0), source.tipRotation, qreal(359.0)) : qreal(0.0);
     const int shape = static_cast<int>(source.tipShape);
@@ -108,6 +115,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("spacing"), settings.spacing},
         {QStringLiteral("scatterAmount"), settings.scatterAmount},
         {QStringLiteral("scatterCount"), settings.scatterCount},
+        {QStringLiteral("texturePattern"), static_cast<int>(settings.texturePattern)},
+        {QStringLiteral("textureIntensity"), settings.textureIntensity},
         {QStringLiteral("tipRotation"), settings.tipRotation},
         {QStringLiteral("tipShape"), static_cast<int>(settings.tipShape)},
         {QStringLiteral("customTipPng"), customTipData},
@@ -126,6 +135,10 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.spacing = map.value(QStringLiteral("spacing"), 8.0).toDouble();
     settings.scatterAmount = map.value(QStringLiteral("scatterAmount"), 0.0).toDouble();
     settings.scatterCount = map.value(QStringLiteral("scatterCount"), 1).toInt();
+    const int texturePattern = map.value(QStringLiteral("texturePattern"), 0).toInt();
+    settings.texturePattern = texturePattern >= 0 && texturePattern <= 4
+        ? static_cast<BrushTexturePattern>(texturePattern) : BrushTexturePattern::None;
+    settings.textureIntensity = map.value(QStringLiteral("textureIntensity"), 0.0).toDouble();
     settings.tipRotation = map.value(QStringLiteral("tipRotation"), 0.0).toDouble();
     const int shape = map.value(QStringLiteral("tipShape"), 0).toInt();
     settings.tipShape = shape >= 0 && shape <= 2
