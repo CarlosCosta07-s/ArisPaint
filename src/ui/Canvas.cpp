@@ -209,6 +209,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         return;
     m_layer = m_doc->activeIndex();
     m_start = m_end = m_smoothed = at;
+    m_endPressure = pressure;
 
     switch (m_tool) {
     case Tool::Brush:
@@ -264,6 +265,7 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         // Estabilizador: o traço persegue o cursor com um leve atraso.
         m_smoothed += (at - m_smoothed) * (1.0 - m_stabilizer);
         m_end = at;
+        m_endPressure = pressure;
         updateImage(m_stroke->addPoint(m_smoothed, pressure));
         break;
     case Action::Shape: {
@@ -300,7 +302,7 @@ void Canvas::release()
 
     if (action == Action::Painting) {
         if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
-            m_stroke->addPoint(m_end, 0.0);
+            m_stroke->addPoint(m_end, m_endPressure);
         const QRect area = m_stroke->bounds();
         const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
         m_action = Action::None;
