@@ -29,6 +29,7 @@ public:
     // Substituem o documento inteiro e limpam o histórico.
     void reset(const QSize &size, const QColor &background);
     void load(const QSize &size, const QVector<Layer> &layers);
+    bool cropToRect(const QRect &area);
 
     QSize size() const { return m_size; }
     QRect rect() const { return QRect(QPoint(0, 0), m_size); }
