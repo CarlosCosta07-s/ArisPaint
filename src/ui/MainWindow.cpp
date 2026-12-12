@@ -17,6 +17,8 @@
 #include <QFileInfo>
 #include <QFontComboBox>
 #include <QFormLayout>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -25,6 +27,8 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QTextEdit>
+#include <QVBoxLayout>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canvas(&m_doc))
 {
@@ -111,7 +115,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canv
                                  : editor->toPlainText());
             preview->setAlignment(Qt::Alignment(alignment->currentData().toInt())
                                   | Qt::AlignTop);
-            preview->setStyleSheet(QStringLiteral("color:%1;").arg(m_canvas->color().name()));
+            preview->setFixedWidth(qBound(120, boxWidth->value(), 420));
+            QColor previewColor = m_canvas->color();
+            previewColor.setAlphaF(m_canvas->settings().opacity);
+            preview->setStyleSheet(
+                QStringLiteral("color: rgba(%1, %2, %3, %4);")
+                    .arg(previewColor.red()).arg(previewColor.green())
+                    .arg(previewColor.blue()).arg(previewColor.alpha()));
             insertButton->setEnabled(!editor->toPlainText().trimmed().isEmpty());
         };
 
