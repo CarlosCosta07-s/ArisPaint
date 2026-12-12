@@ -48,11 +48,25 @@ jobs:
           exit $testExit
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          mkdir dist
-          copy build\Release\ArisPaint.exe dist
-          copy LICENSE dist
-          windeployqt --release --compiler-runtime dist\ArisPaint.exe
+          New-Item -ItemType Directory -Path package, dist | Out-Null
+          Copy-Item build\Release\ArisPaint.exe package
+          Copy-Item LICENSE package
+          windeployqt --release --compiler-runtime package\ArisPaint.exe
+          choco install innosetup --yes --no-progress
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $compiler = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) {
+            $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          }
+          $sourceDir = (Resolve-Path package).Path
+          $outputDir = (Resolve-Path dist).Path
+          & $compiler "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" installer\ArisPaint.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup falhou com código $LASTEXITCODE"
+          }
+          Compress-Archive -Path package\* -DestinationPath dist\ArisPaint-Portable.zip -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

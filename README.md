@@ -24,8 +24,10 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 ## Baixar para Windows
 
 Na aba **Actions** do repositório, abra a execução mais recente do fluxo **Build** e baixe
-o artefato **ArisPaint-Windows** (é preciso estar conectado ao GitHub).
-Extraia o `.zip` e execute `ArisPaint.exe`.
+o artefato **ArisPaint-Windows** (é preciso estar conectado ao GitHub). Ele contém:
+
+- `ArisPaint-Setup.exe`: instalador por usuário, sem exigir permissões de administrador;
+- `ArisPaint-Portable.zip`: versão portátil, basta extrair e executar `ArisPaint.exe`.
 
 ## Compilar
 
