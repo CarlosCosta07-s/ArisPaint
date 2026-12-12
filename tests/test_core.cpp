@@ -277,6 +277,32 @@ private slots:
         QVERIFY(noTexture.buffer() == baseline.buffer());
     }
 
+    void paperTextureKeepsAlphaWithinValidRange()
+    {
+        BrushSettings settings;
+        settings.size = 24;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.texturePattern = BrushTexturePattern::Paper;
+        settings.textureIntensity = 100.0;
+
+        Stroke stroke(QSize(40, 40), settings, Qt::black);
+        stroke.addPoint(QPointF(20, 20), 1.0);
+
+        int texturedPixels = 0;
+        for (int y = 0; y < 40; ++y) {
+            for (int x = 0; x < 40; ++x) {
+                const int alpha = stroke.buffer().pixelColor(x, y).alpha();
+                if (alpha == 0)
+                    continue;
+                QVERIFY(alpha >= 190);
+                ++texturedPixels;
+            }
+        }
+        QVERIFY(texturedPixels > 0);
+    }
+
     void brushSpacingControlsStampDistance()
     {
         BrushSettings settings;

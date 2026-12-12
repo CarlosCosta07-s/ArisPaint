@@ -75,8 +75,8 @@ QImage makeBrushTextureMask(BrushTexturePattern pattern)
             int value = 255;
             switch (pattern) {
             case BrushTexturePattern::Paper:
-                value = 205 + static_cast<int>(noise & 0x3fU);
-                if (y % 11 == 5)
+                value = 195 + static_cast<int>(noise % 61U);
+                if (y % 8 == 4)
                     value = qMin(value, 190);
                 break;
             case BrushTexturePattern::Canvas: {
