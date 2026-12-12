@@ -203,6 +203,48 @@ private slots:
         QCOMPARE(stroke.buffer().pixelColor(25, 25).green(), 0);
     }
 
+    void scatteredBrushCreatesDeterministicWiderCoverage()
+    {
+        BrushSettings normal;
+        normal.size = 8;
+        normal.hardness = 1.0;
+        normal.pressureSize = false;
+        normal.antialias = false;
+
+        BrushSettings spread = normal;
+        spread.scatterAmount = 100.0;
+        spread.scatterCount = 8;
+
+        Stroke normalStroke(QSize(80, 80), normal, Qt::black);
+        Stroke firstSpread(QSize(80, 80), spread, Qt::black);
+        Stroke secondSpread(QSize(80, 80), spread, Qt::black);
+        normalStroke.addPoint(QPointF(40, 40), 1.0);
+        firstSpread.addPoint(QPointF(40, 40), 1.0);
+        secondSpread.addPoint(QPointF(40, 40), 1.0);
+        firstSpread.addPoint(QPointF(56, 42), 1.0);
+        secondSpread.addPoint(QPointF(56, 42), 1.0);
+
+        QVERIFY(firstSpread.buffer() == secondSpread.buffer());
+
+        BrushSettings noScatterMany = normal;
+        noScatterMany.scatterCount = 12;
+        Stroke noScatterStroke(QSize(80, 80), noScatterMany, Qt::black);
+        noScatterStroke.addPoint(QPointF(40, 40), 1.0);
+        QVERIFY(noScatterStroke.buffer() == normalStroke.buffer());
+        QVERIFY(firstSpread.buffer().pixelColor(40, 40).alpha() > 0);
+
+        int normalPixels = 0;
+        int spreadPixels = 0;
+        for (int y = 0; y < 80; ++y) {
+            for (int x = 0; x < 80; ++x) {
+                normalPixels += normalStroke.buffer().pixelColor(x, y).alpha() > 0;
+                spreadPixels += firstSpread.buffer().pixelColor(x, y).alpha() > 0;
+            }
+        }
+        QVERIFY(spreadPixels > normalPixels * 2);
+        QVERIFY(firstSpread.bounds().width() > normalStroke.bounds().width());
+    }
+
     void brushSpacingControlsStampDistance()
     {
         BrushSettings settings;
@@ -243,6 +285,8 @@ private slots:
             custom.antialias = false;
             custom.mirror = true;
             custom.spacing = 135;
+            custom.scatterAmount = 64;
+            custom.scatterCount = 7;
             custom.tipRotation = 47;
             custom.tipShape = BrushTipShape::Diamond;
             QImage customTip(4, 4, QImage::Format_ARGB32);
@@ -281,6 +325,8 @@ private slots:
             QCOMPARE(presets.last().settings.opacity, qreal(0.42));
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));
             QCOMPARE(presets.last().settings.spacing, qreal(135));
+            QCOMPARE(presets.last().settings.scatterAmount, qreal(64));
+            QCOMPARE(presets.last().settings.scatterCount, 7);
             QCOMPARE(presets.last().settings.tipRotation, qreal(47));
             QCOMPARE(static_cast<int>(presets.last().settings.tipShape),
                      static_cast<int>(BrushTipShape::Diamond));

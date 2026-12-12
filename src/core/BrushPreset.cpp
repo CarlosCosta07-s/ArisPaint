@@ -69,6 +69,9 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.hardness, qreal(1.0)) : qreal(0.8);
     result.spacing = std::isfinite(source.spacing)
         ? qBound(qreal(5.0), source.spacing, qreal(300.0)) : qreal(8.0);
+    result.scatterAmount = std::isfinite(source.scatterAmount)
+        ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
+    result.scatterCount = qBound(1, source.scatterCount, 16);
     result.tipRotation = std::isfinite(source.tipRotation)
         ? qBound(qreal(0.0), source.tipRotation, qreal(359.0)) : qreal(0.0);
     const int shape = static_cast<int>(source.tipShape);
@@ -103,6 +106,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("opacity"), settings.opacity},
         {QStringLiteral("hardness"), settings.hardness},
         {QStringLiteral("spacing"), settings.spacing},
+        {QStringLiteral("scatterAmount"), settings.scatterAmount},
+        {QStringLiteral("scatterCount"), settings.scatterCount},
         {QStringLiteral("tipRotation"), settings.tipRotation},
         {QStringLiteral("tipShape"), static_cast<int>(settings.tipShape)},
         {QStringLiteral("customTipPng"), customTipData},
@@ -119,6 +124,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.opacity = map.value(QStringLiteral("opacity"), 1.0).toDouble();
     settings.hardness = map.value(QStringLiteral("hardness"), 0.8).toDouble();
     settings.spacing = map.value(QStringLiteral("spacing"), 8.0).toDouble();
+    settings.scatterAmount = map.value(QStringLiteral("scatterAmount"), 0.0).toDouble();
+    settings.scatterCount = map.value(QStringLiteral("scatterCount"), 1).toInt();
     settings.tipRotation = map.value(QStringLiteral("tipRotation"), 0.0).toDouble();
     const int shape = map.value(QStringLiteral("tipShape"), 0).toInt();
     settings.tipShape = shape >= 0 && shape <= 2

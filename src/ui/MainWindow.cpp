@@ -450,6 +450,18 @@ void MainWindow::buildPanels()
                         });
     m_spacing = slider(tr("Espaçamento"), 5, 300, qRound(settings.spacing),
                        [&settings](int v) { settings.spacing = v; });
+    m_scatterAmount = slider(tr("Dispersão"), 0, 100,
+                             qRound(settings.scatterAmount),
+                             [&settings](int v) { settings.scatterAmount = v; });
+    m_scatterAmount->setObjectName(QStringLiteral("brushScatterAmountSlider"));
+    m_scatterAmount->setToolTip(
+        tr("Distância máxima dos carimbos extras, em porcentagem do tamanho do pincel."));
+    m_scatterCount = slider(tr("Quantidade dispersa"), 1, 16,
+                            settings.scatterCount,
+                            [&settings](int v) { settings.scatterCount = v; });
+    m_scatterCount->setObjectName(QStringLiteral("brushScatterCountSlider"));
+    m_scatterCount->setToolTip(
+        tr("Número total de carimbos por ponto; 1 mantém o pincel normal."));
 
     slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
         m_canvas->setStabilizer(v / 100.0);
@@ -818,6 +830,10 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.spacing = qBound(qreal(5.0),
                            std::isfinite(requested.spacing) ? requested.spacing : 8.0,
                            qreal(300.0));
+    safe.scatterAmount = qBound(
+        qreal(0.0), std::isfinite(requested.scatterAmount)
+            ? requested.scatterAmount : qreal(0.0), qreal(100.0));
+    safe.scatterCount = qBound(1, requested.scatterCount, 16);
     safe.tipRotation = qBound(qreal(0.0),
                               std::isfinite(requested.tipRotation) ? requested.tipRotation : 0.0,
                               qreal(359.0));
@@ -838,6 +854,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_hardness->setValue(qRound(safe.hardness * 100.0));
     m_rotation->setValue(qRound(safe.tipRotation));
     m_spacing->setValue(qRound(safe.spacing));
+    m_scatterAmount->setValue(qRound(safe.scatterAmount));
+    m_scatterCount->setValue(safe.scatterCount);
     m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
     const bool hasCustomTip = !safe.customTip.isNull();
     m_tipShape->setEnabled(!hasCustomTip);

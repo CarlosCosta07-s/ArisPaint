@@ -7,6 +7,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSlider>
 #include <QTextEdit>
 #include <QTimer>
 #include <QUuid>
@@ -262,6 +263,28 @@ private slots:
         QVERIFY(presets->itemData(copyIndex).toBool());
         QCOMPARE(categories->currentData().toString(), QStringLiteral("Efeitos"));
         QCOMPARE(w.canvas()->settings().size, qreal(80));
+    }
+
+    void brushScatterControlsUpdateSettings()
+    {
+        MainWindow w;
+        auto *amount = w.findChild<QSlider *>(
+            QStringLiteral("brushScatterAmountSlider"));
+        auto *count = w.findChild<QSlider *>(
+            QStringLiteral("brushScatterCountSlider"));
+        QVERIFY(amount);
+        QVERIFY(count);
+        QCOMPARE(amount->minimum(), 0);
+        QCOMPARE(amount->maximum(), 100);
+        QCOMPARE(count->minimum(), 1);
+        QCOMPARE(count->maximum(), 16);
+        QCOMPARE(w.canvas()->settings().scatterAmount, qreal(0));
+        QCOMPARE(w.canvas()->settings().scatterCount, 1);
+
+        amount->setValue(72);
+        count->setValue(9);
+        QCOMPARE(w.canvas()->settings().scatterAmount, qreal(72));
+        QCOMPARE(w.canvas()->settings().scatterCount, 9);
     }
 
     void customBrushTipControlsAreAvailable()

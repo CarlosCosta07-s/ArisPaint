@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QPainterPath>
 #include <QPointF>
+#include <QtGlobal>
 
 enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
 
@@ -16,6 +17,8 @@ struct BrushSettings {
     qreal opacity = 1.0;      // opacidade do traço inteiro
     qreal hardness = 0.8;     // 1 = borda dura
     qreal spacing = 8.0;      // distância entre carimbos, em % do tamanho
+    qreal scatterAmount = 0.0; // dispersão radial máxima, em % do tamanho
+    int scatterCount = 1;      // total de carimbos por ponto-base
     qreal tipRotation = 0.0;  // rotação da ponta em graus
     BrushTipShape tipShape = BrushTipShape::Round;
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente
@@ -38,6 +41,7 @@ public:
 
 private:
     QRect dab(const QPointF &pos, qreal pressure);
+    quint32 nextRandom();
 
     BrushSettings m_settings;
     QColor m_color;
@@ -47,5 +51,6 @@ private:
     QPointF m_last;
     qreal m_lastPressure = 1;
     qreal m_carry = 0;
+    quint32 m_randomState = 0x9e3779b9U;
     bool m_started = false;
 };

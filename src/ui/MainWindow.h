@@ -53,6 +53,8 @@ private:
     QSlider *m_hardness = nullptr;
     QSlider *m_rotation = nullptr;
     QSlider *m_spacing = nullptr;
+    QSlider *m_scatterAmount = nullptr;
+    QSlider *m_scatterCount = nullptr;
     QComboBox *m_tipShape = nullptr;
     QLabel *m_customTipInfo = nullptr;
     QPushButton *m_clearCustomTipButton = nullptr;

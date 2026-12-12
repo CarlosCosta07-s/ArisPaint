@@ -23,6 +23,9 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.hardness, qreal(1.0)) : qreal(0.8);
     settings.spacing = std::isfinite(source.spacing)
         ? qBound(qreal(5.0), source.spacing, qreal(300.0)) : qreal(8.0);
+    settings.scatterAmount = std::isfinite(source.scatterAmount)
+        ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
+    settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.tipRotation = std::isfinite(source.tipRotation)
         ? qBound(qreal(0.0), source.tipRotation, qreal(359.0)) : qreal(0.0);
 
@@ -104,6 +107,13 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
     QRect dirty;
     if (!m_started) {
         m_started = true;
+        const quint32 xSeed = static_cast<quint32>(qRound64(pos.x() * 1024.0));
+        const quint32 ySeed = static_cast<quint32>(qRound64(pos.y() * 1024.0));
+        const quint32 sizeSeed = static_cast<quint32>(qRound64(m_settings.size * 4096.0));
+        m_randomState = xSeed ^ (ySeed * 0x85ebca6bU)
+            ^ (sizeSeed * 0xc2b2ae35U) ^ 0x9e3779b9U;
+        if (m_randomState == 0)
+            m_randomState = 0x9e3779b9U;
         dirty = dab(pos, pressure);
     } else {
         // Carimbos a distância regular, mesmo entre eventos distantes.
@@ -121,6 +131,15 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
     m_lastPressure = pressure;
     m_bounds |= dirty;
     return dirty;
+}
+
+quint32 Stroke::nextRandom()
+{
+    // Xorshift32: deterministic and inexpensive; each Stroke owns its sequence.
+    m_randomState ^= m_randomState << 13;
+    m_randomState ^= m_randomState >> 17;
+    m_randomState ^= m_randomState << 5;
+    return m_randomState;
 }
 
 QRect Stroke::dab(const QPointF &pos, qreal pressure)
@@ -182,11 +201,27 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
                    .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
     };
 
-    QRect dirty = paintAt(pos);
-    if (m_settings.mirror) {
-        const QPointF mirrored(m_buffer.width() - pos.x(), pos.y());
-        if (qAbs(mirrored.x() - pos.x()) > 0.001)
-            dirty |= paintAt(mirrored);
+    QRect dirty;
+    const qreal maxScatter = m_settings.size * scale
+        * m_settings.scatterAmount / 100.0;
+    constexpr qreal TwoPi = 6.28318530717958647692;
+    const int stampCount = maxScatter > 0.0 ? m_settings.scatterCount : 1;
+    for (int stamp = 0; stamp < stampCount; ++stamp) {
+        QPointF center = pos;
+        if (stamp > 0 && maxScatter > 0.0) {
+            const qreal angle = (nextRandom() / qreal(4294967295.0)) * TwoPi;
+            const qreal distance = std::sqrt(nextRandom() / qreal(4294967295.0))
+                * maxScatter;
+            center += QPointF(std::cos(angle) * distance,
+                              std::sin(angle) * distance);
+        }
+
+        dirty |= paintAt(center);
+        if (m_settings.mirror) {
+            const QPointF mirrored(m_buffer.width() - center.x(), center.y());
+            if (qAbs(mirrored.x() - center.x()) > 0.001)
+                dirty |= paintAt(mirrored);
+        }
     }
     return dirty;
 }
