@@ -556,6 +556,7 @@ void MainWindow::buildPanels()
         }
         m_brushPresetCategory->setCurrentIndex(
             m_brushPresetCategory->findData(QStringLiteral("Personalizados")));
+        m_brushPresetSearch->clear();
         reloadBrushPresets(name);
         activateBrushPreset(m_brushPresets->currentIndex());
         statusBar()->showMessage(tr("Predefinição salva."), 3000);
@@ -567,12 +568,18 @@ void MainWindow::buildPanels()
 
         const QString sourceName = m_brushPresets->itemText(currentIndex);
         QString category = QStringLiteral("Personalizados");
+        BrushSettings sourceSettings;
+        bool sourceFound = false;
         for (const BrushPreset &preset : m_brushPresetStore.presets()) {
             if (preset.name.compare(sourceName, Qt::CaseInsensitive) == 0) {
                 category = preset.category;
+                sourceSettings = preset.settings;
+                sourceFound = true;
                 break;
             }
         }
+        if (!sourceFound)
+            return;
 
         bool accepted = false;
         const QString copyName = QInputDialog::getText(
@@ -581,7 +588,7 @@ void MainWindow::buildPanels()
         if (!accepted)
             return;
 
-        if (!m_brushPresetStore.save(copyName, m_canvas->settings(), category)) {
+        if (!m_brushPresetStore.save(copyName, sourceSettings, category)) {
             QMessageBox::warning(
                 this, tr("Cópia não criada"),
                 tr("Use um nome único de até 32 caracteres. O limite é de 30 predefinições personalizadas."));
@@ -590,7 +597,9 @@ void MainWindow::buildPanels()
 
         m_brushPresetCategory->setCurrentIndex(
             m_brushPresetCategory->findData(category));
+        m_brushPresetSearch->clear();
         reloadBrushPresets(copyName);
+        activateBrushPreset(m_brushPresets->currentIndex());
         statusBar()->showMessage(tr("Predefinição duplicada."), 3000);
     });
     connect(m_updateBrushPresetButton, &QPushButton::clicked, this, [this] {
@@ -599,6 +608,8 @@ void MainWindow::buildPanels()
             return;
 
         const QString name = m_brushPresets->currentText();
+        if (name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) != 0)
+            return;
         for (const BrushPreset &preset : m_brushPresetStore.presets()) {
             if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
                 if (m_brushPresetStore.save(preset.name, m_canvas->settings(),
@@ -656,8 +667,13 @@ void MainWindow::buildPanels()
             return;
         }
         if (m_brushPresetStore.remove(name)) {
+            const bool removedActive =
+                name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
+            if (removedActive)
+                m_activeBrushPresetName.clear();
             reloadBrushPresets();
-            activateBrushPreset(m_brushPresets->currentIndex());
+            if (removedActive)
+                activateBrushPreset(m_brushPresets->currentIndex());
             statusBar()->showMessage(tr("Predefinição excluída."), 3000);
         }
     });
@@ -713,6 +729,7 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
 
     int selectedIndex = -1;
     bool selectedIsCustom = false;
+    bool selectedIsActive = false;
     QString selectedCategory;
     {
         const QSignalBlocker blocker(m_brushPresets);
@@ -733,6 +750,8 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
             if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0) {
                 selectedIndex = itemIndex;
                 selectedIsCustom = !preset.builtIn;
+                selectedIsActive =
+                    preset.name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
                 selectedCategory = preset.category;
             }
         }
@@ -743,6 +762,8 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
             for (const BrushPreset &preset : available) {
                 if (preset.name == firstName) {
                     selectedCategory = preset.category;
+                    selectedIsActive =
+                        preset.name.compare(m_activeBrushPresetName, Qt::CaseInsensitive) == 0;
                     break;
                 }
             }
@@ -753,7 +774,8 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
     const bool hasSelection = selectedIndex >= 0;
     m_duplicateBrushPresetButton->setEnabled(hasSelection);
     m_deleteBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
-    m_updateBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
+    m_updateBrushPresetButton->setEnabled(
+        hasSelection && selectedIsCustom && selectedIsActive);
     m_moveBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
     if (hasSelection) {
         const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
@@ -773,6 +795,7 @@ void MainWindow::activateBrushPreset(int index)
     const QList<BrushPreset> available = m_brushPresetStore.presets();
     for (const BrushPreset &preset : available) {
         if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
+            m_activeBrushPresetName = preset.name;
             applyBrushSettings(preset.settings);
             m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
             m_duplicateBrushPresetButton->setEnabled(true);

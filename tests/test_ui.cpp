@@ -224,10 +224,20 @@ private slots:
             QStringLiteral("duplicateBrushPresetButton"));
         auto *categories = w.findChild<QComboBox *>(
             QStringLiteral("brushPresetCategoryCombo"));
+        auto *search = w.findChild<QLineEdit *>(
+            QStringLiteral("brushPresetSearch"));
         QVERIFY(presets);
         QVERIFY(duplicate);
         QVERIFY(categories);
+        QVERIFY(search);
         QVERIFY(duplicate->isEnabled());
+
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Pincel duro")));
+        w.canvas()->settings().size = 111;
+        search->setText(QStringLiteral("Aerógrafo"));
+        QCOMPARE(presets->currentText(), QStringLiteral("Aerógrafo"));
+        search->clear();
+        QCOMPARE(w.canvas()->settings().size, qreal(111));
 
         const QString copyName = QStringLiteral("Copia-%1").arg(
             QUuid::createUuid().toString(QUuid::Id128).left(8));
@@ -247,8 +257,8 @@ private slots:
         const int copyIndex = presets->findText(copyName);
         QVERIFY(copyIndex >= 0);
         QVERIFY(presets->itemData(copyIndex).toBool());
-        QCOMPARE(categories->currentData().toString(), QStringLiteral("Básico"));
-        QCOMPARE(w.canvas()->settings().size, qreal(12));
+        QCOMPARE(categories->currentData().toString(), QStringLiteral("Efeitos"));
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
     }
 
     void customBrushTipControlsAreAvailable()
