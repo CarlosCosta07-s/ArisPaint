@@ -1,5 +1,11 @@
 #include "ui/MainWindow.h"
 
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QTextEdit>
+#include <QTimer>
 #include <QtTest>
 
 class UiTest : public QObject {
@@ -58,6 +64,23 @@ private slots:
         QVERIFY(pixel(w, probe.x(), probe.y()).lightness() < 100);
         w.document()->undoStack()->undo();
         QCOMPARE(pixel(w, probe.x(), probe.y()), QColor(Qt::white));
+    }
+
+    void builtInBrushPresetUpdatesCanvasSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+        const int airbrushIndex = presets->findText(QStringLiteral("Aerógrafo"));
+        QVERIFY(airbrushIndex >= 0);
+
+        presets->setCurrentIndex(airbrushIndex);
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
+        QCOMPARE(w.canvas()->settings().opacity, qreal(0.35));
+        QCOMPARE(w.canvas()->settings().hardness, qreal(0.1));
+        QVERIFY(w.canvas()->settings().pressureSize);
+        QVERIFY(w.canvas()->settings().antialias);
+        QVERIFY(!w.canvas()->settings().mirror);
     }
 
     void eraserRemovesAndMoveShifts()
@@ -231,15 +254,28 @@ private slots:
         w.canvas()->fitToWindow();
 
         QSignalSpy textRequests(w.canvas(), &Canvas::textRequested);
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Inserir texto"))
+                    continue;
+                auto *editor = dialog->findChild<QTextEdit *>();
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (editor && buttons) {
+                    editor->setPlainText(QStringLiteral("ArisPaint\\nTexto"));
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+
         w.canvas()->setTool(Canvas::Tool::Text);
         const QPoint click = w.canvas()->toWidget(QPointF(40, 40)).toPoint();
         QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, click);
         QCOMPARE(textRequests.count(), 1);
 
         const QPoint position = qvariant_cast<QPoint>(textRequests.takeFirst().at(0));
-        QFont font(QStringLiteral("Sans Serif"));
-        font.setPixelSize(24);
-        QVERIFY(w.canvas()->insertTextAt(position, QStringLiteral("ArisPaint\nTexto"), font));
+        QVERIFY(w.document()->rect().contains(position));
 
         const QImage afterInsert = w.document()->composite();
         int changedPixels = 0;

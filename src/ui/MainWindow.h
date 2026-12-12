@@ -1,11 +1,15 @@
 #pragma once
 
+#include "core/BrushPreset.h"
 #include "core/Document.h"
 #include "ui/Canvas.h"
 
 #include <QMainWindow>
+#include <QSettings>
 
+class QCheckBox;
 class ColorPicker;
+class QComboBox;
 class QPushButton;
 class QSlider;
 
@@ -33,12 +37,25 @@ private:
     void setProjectPath(const QString &path);
     void setColor(const QColor &color);
     void swapColors();
+    void reloadBrushPresets(const QString &preferredName = QString());
+    void activateBrushPreset(int index);
+    void applyBrushSettings(const BrushSettings &settings);
 
     Document m_doc;
     Canvas *m_canvas;
     ColorPicker *m_picker = nullptr;
     QPushButton *m_swatch = nullptr;
     QSlider *m_size = nullptr;
+    QSlider *m_opacity = nullptr;
+    QSlider *m_hardness = nullptr;
+    QCheckBox *m_pressureSize = nullptr;
+    QCheckBox *m_antialias = nullptr;
+    QCheckBox *m_mirror = nullptr;
+    QComboBox *m_brushPresets = nullptr;
+    QPushButton *m_saveBrushPresetButton = nullptr;
+    QPushButton *m_deleteBrushPresetButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris
+    QSettings m_settings;
+    BrushPresetStore m_brushPresetStore;
 };

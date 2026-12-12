@@ -1,9 +1,11 @@
 #include "core/Brush.h"
+#include "core/BrushPreset.h"
 #include "core/Document.h"
 #include "core/FileIO.h"
 #include "core/FloodFill.h"
 
 #include <QFile>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -131,6 +133,54 @@ private slots:
         Stroke stroke(QSize(100, 40), s, Qt::black);
         stroke.addPoint(QPointF(20, 20), 1);
         QVERIFY(stroke.buffer().pixelColor(80, 20).alpha() > 0);
+    }
+
+    void brushPresetsPersistAndCanBeReplacedOrRemoved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString settingsPath = dir.filePath(QStringLiteral("brush-presets.ini"));
+
+        {
+            QSettings settings(settingsPath, QSettings::IniFormat);
+            BrushPresetStore store(settings);
+            QCOMPARE(store.presets().size(), 4);
+
+            BrushSettings custom;
+            custom.size = 36;
+            custom.opacity = 0.42;
+            custom.hardness = 0.15;
+            custom.pressureSize = false;
+            custom.antialias = false;
+            custom.mirror = true;
+
+            QVERIFY(store.save(QStringLiteral("Textura azul"), custom));
+            QCOMPARE(store.presets().size(), 5);
+            QVERIFY(!store.save(QStringLiteral("   "), custom));
+            QVERIFY(!store.save(QStringLiteral("Pincel básico"), custom));
+            QVERIFY(!store.remove(QStringLiteral("Pincel básico")));
+
+            custom.size = 48;
+            QVERIFY(store.save(QStringLiteral("textura azul"), custom));
+        }
+
+        {
+            QSettings settings(settingsPath, QSettings::IniFormat);
+            BrushPresetStore store(settings);
+            const QList<BrushPreset> presets = store.presets();
+            QCOMPARE(presets.size(), 5);
+            QCOMPARE(presets.last().name, QStringLiteral("textura azul"));
+            QCOMPARE(presets.last().settings.size, qreal(48));
+            QCOMPARE(presets.last().settings.opacity, qreal(0.42));
+            QCOMPARE(presets.last().settings.hardness, qreal(0.15));
+            QVERIFY(!presets.last().settings.pressureSize);
+            QVERIFY(!presets.last().settings.antialias);
+            QVERIFY(presets.last().settings.mirror);
+
+            QVERIFY(store.remove(QStringLiteral("TEXTURA AZUL")));
+            QVERIFY(!store.remove(QStringLiteral("Textura azul")));
+            QCOMPARE(store.presets().size(), 4);
+        }
     }
 
     void fillStopsAtBorders()

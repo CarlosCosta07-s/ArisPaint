@@ -1,0 +1,211 @@
+#include "core/BrushPreset.h"
+
+#include <QSettings>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+constexpr int MaxCustomPresets = 30;
+constexpr int MaxPresetNameLength = 32;
+constexpr auto PresetsKey = "brushPresets/custom";
+
+bool normalizeName(QString &name)
+{
+    name = name.trimmed();
+    if (name.isEmpty() || name.size() > MaxPresetNameLength)
+        return false;
+
+    for (const QChar character : name) {
+        if (character.isNull() || character.unicode() < 0x20
+            || character.unicode() == 0x7f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool sameName(const QString &left, const QString &right)
+{
+    return left.compare(right, Qt::CaseInsensitive) == 0;
+}
+
+BrushSettings normalizedSettings(const BrushSettings &source)
+{
+    BrushSettings result = source;
+    result.size = std::isfinite(source.size)
+        ? qBound(qreal(1.0), source.size, qreal(500.0)) : qreal(12.0);
+    result.opacity = std::isfinite(source.opacity)
+        ? qBound(qreal(0.0), source.opacity, qreal(1.0)) : qreal(1.0);
+    result.hardness = std::isfinite(source.hardness)
+        ? qBound(qreal(0.0), source.hardness, qreal(1.0)) : qreal(0.8);
+    return result;
+}
+
+QVariantMap toVariantMap(const QString &name, const BrushSettings &source)
+{
+    const BrushSettings settings = normalizedSettings(source);
+    return {
+        {QStringLiteral("name"), name},
+        {QStringLiteral("size"), settings.size},
+        {QStringLiteral("opacity"), settings.opacity},
+        {QStringLiteral("hardness"), settings.hardness},
+        {QStringLiteral("pressureSize"), settings.pressureSize},
+        {QStringLiteral("antialias"), settings.antialias},
+        {QStringLiteral("mirror"), settings.mirror}
+    };
+}
+
+BrushPreset fromVariantMap(const QVariantMap &map)
+{
+    BrushSettings settings;
+    settings.size = map.value(QStringLiteral("size"), 12.0).toDouble();
+    settings.opacity = map.value(QStringLiteral("opacity"), 1.0).toDouble();
+    settings.hardness = map.value(QStringLiteral("hardness"), 0.8).toDouble();
+    settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();
+    settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();
+    settings.mirror = map.value(QStringLiteral("mirror"), false).toBool();
+    return {map.value(QStringLiteral("name")).toString(),
+            normalizedSettings(settings), false};
+}
+} // namespace
+
+BrushPresetStore::BrushPresetStore(QSettings &settings)
+    : m_settings(settings)
+{
+}
+
+QList<BrushPreset> BrushPresetStore::builtInPresets()
+{
+    BrushSettings basic;
+    basic.size = 12;
+    basic.opacity = 1.0;
+    basic.hardness = 0.8;
+    basic.pressureSize = true;
+
+    BrushSettings hard = basic;
+    hard.size = 8;
+    hard.hardness = 1.0;
+
+    BrushSettings airbrush = basic;
+    airbrush.size = 80;
+    airbrush.opacity = 0.35;
+    airbrush.hardness = 0.1;
+
+    BrushSettings pixel = basic;
+    pixel.size = 1;
+    pixel.hardness = 1.0;
+    pixel.pressureSize = false;
+    pixel.antialias = false;
+
+    return {
+        {QStringLiteral("Pincel básico"), basic, true},
+        {QStringLiteral("Pincel duro"), hard, true},
+        {QStringLiteral("Aerógrafo"), airbrush, true},
+        {QStringLiteral("Lápis de pixel"), pixel, true}
+    };
+}
+
+QList<BrushPreset> BrushPresetStore::presets() const
+{
+    QList<BrushPreset> result = builtInPresets();
+    m_settings.sync();
+
+    const QVariantList stored = m_settings.value(QString::fromLatin1(PresetsKey)).toList();
+    QList<BrushPreset> custom;
+    for (const QVariant &entry : stored) {
+        BrushPreset preset = fromVariantMap(entry.toMap());
+        if (!normalizeName(preset.name))
+            continue;
+
+        const bool conflictsWithBuiltIn = std::any_of(
+            result.cbegin(), result.cend(), [&preset](const BrushPreset &existing) {
+                return sameName(existing.name, preset.name);
+            });
+        const bool duplicateCustom = std::any_of(
+            custom.cbegin(), custom.cend(), [&preset](const BrushPreset &existing) {
+                return sameName(existing.name, preset.name);
+            });
+        if (!conflictsWithBuiltIn && !duplicateCustom)
+            custom.append(preset);
+    }
+
+    std::sort(custom.begin(), custom.end(), [](const BrushPreset &left,
+                                                const BrushPreset &right) {
+        return QString::localeAwareCompare(left.name, right.name) < 0;
+    });
+    result.append(custom);
+    return result;
+}
+
+bool BrushPresetStore::save(const QString &rawName, const BrushSettings &settings)
+{
+    QString name = rawName;
+    if (!normalizeName(name))
+        return false;
+
+    const QList<BrushPreset> builtIns = builtInPresets();
+    if (std::any_of(builtIns.cbegin(), builtIns.cend(), [&name](const BrushPreset &preset) {
+            return sameName(preset.name, name);
+        })) {
+        return false;
+    }
+
+    const QVariantList stored = m_settings.value(QString::fromLatin1(PresetsKey)).toList();
+    QVariantList updated;
+    bool replaced = false;
+    for (const QVariant &entry : stored) {
+        const QVariantMap map = entry.toMap();
+        if (sameName(map.value(QStringLiteral("name")).toString(), name)) {
+            if (!replaced) {
+                updated.append(toVariantMap(name, settings));
+                replaced = true;
+            }
+            continue;
+        }
+        updated.append(entry);
+    }
+
+    if (!replaced && updated.size() >= MaxCustomPresets)
+        return false;
+    if (!replaced)
+        updated.append(toVariantMap(name, settings));
+
+    m_settings.setValue(QString::fromLatin1(PresetsKey), updated);
+    m_settings.sync();
+    return m_settings.status() == QSettings::NoError;
+}
+
+bool BrushPresetStore::remove(const QString &rawName)
+{
+    QString name = rawName;
+    if (!normalizeName(name))
+        return false;
+
+    const QList<BrushPreset> builtIns = builtInPresets();
+    if (std::any_of(builtIns.cbegin(), builtIns.cend(), [&name](const BrushPreset &preset) {
+            return sameName(preset.name, name);
+        })) {
+        return false;
+    }
+
+    const QVariantList stored = m_settings.value(QString::fromLatin1(PresetsKey)).toList();
+    QVariantList updated;
+    bool removed = false;
+    for (const QVariant &entry : stored) {
+        if (sameName(entry.toMap().value(QStringLiteral("name")).toString(), name)) {
+            removed = true;
+            continue;
+        }
+        updated.append(entry);
+    }
+
+    if (!removed)
+        return false;
+
+    m_settings.setValue(QString::fromLatin1(PresetsKey), updated);
+    m_settings.sync();
+    return m_settings.status() == QSettings::NoError;
+}

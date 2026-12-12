@@ -16,21 +16,30 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontComboBox>
+#include <QInputDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSlider>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QTextEdit>
 #include <QVBoxLayout>
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canvas(&m_doc))
+#include <cmath>
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent),
+      m_canvas(new Canvas(&m_doc)),
+      m_settings(QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
+      m_brushPresetStore(m_settings)
 {
     setCentralWidget(m_canvas);
     buildPanels();
@@ -104,7 +113,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canv
         insertButton->setEnabled(false);
         layout->addWidget(buttons);
 
-        const auto updatePreview = [=, this] {
+        const auto updatePreview = [=] {
             QFont font = fontFamily->currentFont();
             font.setPixelSize(fontSize->value());
             font.setBold(bold->isChecked());
@@ -311,34 +320,178 @@ void MainWindow::buildPanels()
         form->addRow(label, row);
         return s;
     };
+
     BrushSettings &settings = m_canvas->settings();
-    m_size = slider(tr("Tamanho"), 1, 500, 12, [this, &settings](int v) {
+    m_size = slider(tr("Tamanho"), 1, 500, qRound(settings.size), [this, &settings](int v) {
         settings.size = v;
         m_canvas->update();
     });
-    slider(tr("Opacidade"), 1, 100, 100, [&settings](int v) { settings.opacity = v / 100.0; });
-    slider(tr("Dureza"), 0, 100, 80, [&settings](int v) { settings.hardness = v / 100.0; });
-    slider(tr("Estabilizar"), 0, 95, 20, [this](int v) { m_canvas->setStabilizer(v / 100.0); });
-    slider(tr("Tolerância"), 0, 255, 24, [this](int v) { m_canvas->setFillTolerance(v); });
+    m_opacity = slider(tr("Opacidade"), 0, 100, qRound(settings.opacity * 100),
+                       [&settings](int v) { settings.opacity = v / 100.0; });
+    m_hardness = slider(tr("Dureza"), 0, 100, qRound(settings.hardness * 100),
+                        [&settings](int v) { settings.hardness = v / 100.0; });
+    slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
+        m_canvas->setStabilizer(v / 100.0);
+    });
+    slider(tr("Tolerância"), 0, 255, 24, [this](int v) {
+        m_canvas->setFillTolerance(v);
+    });
 
-    auto check = [form](const QString &label, bool value, auto onChange) {
-        auto *box = new QCheckBox(label);
-        box->setChecked(value);
-        box->setFocusPolicy(Qt::NoFocus);
-        QObject::connect(box, &QCheckBox::toggled, box, onChange);
-        form->addRow(box);
-    };
-    check(tr("Pressão altera o tamanho"), true, [&settings](bool on) { settings.pressureSize = on; });
-    check(tr("Simetria horizontal"), false, [this, &settings](bool on) {
+    m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
+    m_pressureSize->setChecked(settings.pressureSize);
+    m_pressureSize->setFocusPolicy(Qt::NoFocus);
+    connect(m_pressureSize, &QCheckBox::toggled, this, [&settings](bool on) {
+        settings.pressureSize = on;
+    });
+    form->addRow(m_pressureSize);
+
+    m_antialias = new QCheckBox(tr("Suavização de borda"));
+    m_antialias->setChecked(settings.antialias);
+    m_antialias->setFocusPolicy(Qt::NoFocus);
+    connect(m_antialias, &QCheckBox::toggled, this, [this, &settings](bool on) {
+        settings.antialias = on;
+        m_canvas->update();
+    });
+    form->addRow(m_antialias);
+
+    m_mirror = new QCheckBox(tr("Simetria horizontal"));
+    m_mirror->setChecked(settings.mirror);
+    m_mirror->setFocusPolicy(Qt::NoFocus);
+    connect(m_mirror, &QCheckBox::toggled, this, [this, &settings](bool on) {
         settings.mirror = on;
         m_canvas->update();
     });
-    check(tr("Balde considera todas as camadas"), false,
-          [this](bool on) { m_canvas->setFillAllLayers(on); });
+    form->addRow(m_mirror);
+
+    auto *fillAllLayers = new QCheckBox(tr("Balde considera todas as camadas"));
+    fillAllLayers->setFocusPolicy(Qt::NoFocus);
+    connect(fillAllLayers, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->setFillAllLayers(on);
+    });
+    form->addRow(fillAllLayers);
+
+    auto *presetRow = new QWidget;
+    auto *presetLayout = new QHBoxLayout(presetRow);
+    presetLayout->setContentsMargins(0, 0, 0, 0);
+    m_brushPresets = new QComboBox;
+    m_brushPresets->setObjectName(QStringLiteral("brushPresetCombo"));
+    m_saveBrushPresetButton = new QPushButton(tr("Salvar"));
+    m_deleteBrushPresetButton = new QPushButton(tr("Excluir"));
+    presetLayout->addWidget(m_brushPresets, 1);
+    presetLayout->addWidget(m_saveBrushPresetButton);
+    presetLayout->addWidget(m_deleteBrushPresetButton);
+    form->addRow(tr("Predefinições"), presetRow);
+
+    connect(m_brushPresets, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &MainWindow::activateBrushPreset);
+    connect(m_saveBrushPresetButton, &QPushButton::clicked, this, [this] {
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, tr("Salvar predefinição de pincel"), tr("Nome da predefinição:"),
+            QLineEdit::Normal, QString(), &accepted).trimmed();
+        if (!accepted)
+            return;
+        if (!m_brushPresetStore.save(name, m_canvas->settings())) {
+            QMessageBox::warning(
+                this, tr("Predefinição não salva"),
+                tr("Use um nome único de até 32 caracteres. O limite é de 30 predefinições personalizadas."));
+            return;
+        }
+        reloadBrushPresets(name);
+        activateBrushPreset(m_brushPresets->currentIndex());
+        statusBar()->showMessage(tr("Predefinição salva."), 3000);
+    });
+    connect(m_deleteBrushPresetButton, &QPushButton::clicked, this, [this] {
+        if (m_brushPresets->currentIndex() < 0
+            || !m_brushPresets->currentData().toBool()) {
+            return;
+        }
+        const QString name = m_brushPresets->currentText();
+        if (QMessageBox::question(
+                this, tr("Excluir predefinição"),
+                tr("Deseja excluir a predefinição “%1”?").arg(name))
+            != QMessageBox::Yes) {
+            return;
+        }
+        if (m_brushPresetStore.remove(name)) {
+            reloadBrushPresets();
+            activateBrushPreset(m_brushPresets->currentIndex());
+            statusBar()->showMessage(tr("Predefinição excluída."), 3000);
+        }
+    });
+
+    reloadBrushPresets();
+    activateBrushPreset(m_brushPresets->currentIndex());
     makeDock(tr("Pincel"), brush);
 
     makeDock(tr("Camadas"), new LayerPanel(&m_doc, m_canvas));
     setColor(m_canvas->color());
+}
+
+void MainWindow::reloadBrushPresets(const QString &preferredName)
+{
+    const QString selectedName = preferredName.isEmpty()
+        ? m_settings.value(QStringLiteral("brushPresets/selected"),
+                           QStringLiteral("Pincel básico")).toString()
+        : preferredName;
+    const QList<BrushPreset> available = m_brushPresetStore.presets();
+
+    int selectedIndex = 0;
+    {
+        const QSignalBlocker blocker(m_brushPresets);
+        m_brushPresets->clear();
+        for (int i = 0; i < available.size(); ++i) {
+            const BrushPreset &preset = available.at(i);
+            m_brushPresets->addItem(preset.name, !preset.builtIn);
+            if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0)
+                selectedIndex = i;
+        }
+        if (!available.isEmpty())
+            m_brushPresets->setCurrentIndex(selectedIndex);
+    }
+    m_deleteBrushPresetButton->setEnabled(
+        m_brushPresets->currentIndex() >= 0 && m_brushPresets->currentData().toBool());
+}
+
+void MainWindow::activateBrushPreset(int index)
+{
+    if (index < 0 || index >= m_brushPresets->count())
+        return;
+
+    const QString name = m_brushPresets->itemText(index);
+    const QList<BrushPreset> available = m_brushPresetStore.presets();
+    for (const BrushPreset &preset : available) {
+        if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
+            applyBrushSettings(preset.settings);
+            m_settings.setValue(QStringLiteral("brushPresets/selected"), preset.name);
+            m_settings.sync();
+            m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
+            return;
+        }
+    }
+}
+
+void MainWindow::applyBrushSettings(const BrushSettings &requested)
+{
+    BrushSettings safe = requested;
+    safe.size = qBound(qreal(1.0), std::isfinite(requested.size) ? requested.size : 12.0,
+                       qreal(500.0));
+    safe.opacity = qBound(qreal(0.0),
+                           std::isfinite(requested.opacity) ? requested.opacity : 1.0,
+                           qreal(1.0));
+    safe.hardness = qBound(qreal(0.0),
+                           std::isfinite(requested.hardness) ? requested.hardness : 0.8,
+                           qreal(1.0));
+
+    m_canvas->finishInteraction();
+    m_size->setValue(qRound(safe.size));
+    m_opacity->setValue(qRound(safe.opacity * 100.0));
+    m_hardness->setValue(qRound(safe.hardness * 100.0));
+    m_pressureSize->setChecked(safe.pressureSize);
+    m_antialias->setChecked(safe.antialias);
+    m_mirror->setChecked(safe.mirror);
+    m_canvas->settings() = safe;
+    m_canvas->update();
 }
 
 void MainWindow::setColor(const QColor &color)
