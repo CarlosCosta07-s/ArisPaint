@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QColor>
+#include <QImage>
+#include <QPointF>
+
+struct BrushSettings {
+    qreal size = 12;          // diâmetro em pixels
+    qreal opacity = 1.0;      // opacidade do traço inteiro
+    qreal hardness = 0.8;     // 1 = borda dura
+    bool pressureSize = true; // pressão da caneta altera o tamanho
+    bool antialias = true;    // false = lápis de pixel
+    bool mirror = false;      // simetria horizontal
+};
+
+// Um traço é pintado em um buffer separado e só depois aplicado à camada,
+// para que a opacidade não se acumule onde o traço cruza a si mesmo.
+class Stroke {
+public:
+    Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color);
+
+    // Acrescenta um ponto e devolve a área alterada.
+    QRect addPoint(const QPointF &pos, qreal pressure);
+
+    const QImage &buffer() const { return m_buffer; }
+    QRect bounds() const { return m_bounds; }
+
+private:
+    QRect dab(const QPointF &pos, qreal pressure);
+
+    BrushSettings m_settings;
+    QColor m_color;
+    QImage m_buffer;
+    QRect m_bounds;
+    QPointF m_last;
+    qreal m_lastPressure = 1;
+    qreal m_carry = 0;
+    bool m_started = false;
+};

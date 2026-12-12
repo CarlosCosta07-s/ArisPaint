@@ -1,0 +1,166 @@
+#include "core/Brush.h"
+#include "core/Document.h"
+#include "core/FileIO.h"
+#include "core/FloodFill.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+class CoreTest : public QObject {
+    Q_OBJECT
+private slots:
+    void newDocumentHasTwoLayers()
+    {
+        Document doc;
+        doc.reset(QSize(40, 30), Qt::white);
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.activeIndex(), 1);
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
+        QVERIFY(doc.undoStack()->isClean());
+    }
+
+    void layerOperationsAreUndoable()
+    {
+        Document doc;
+        doc.addLayer();
+        QCOMPARE(doc.layerCount(), 3);
+        doc.removeLayer();
+        QCOMPARE(doc.layerCount(), 2);
+        doc.undoStack()->undo();
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.activeIndex(), 1);
+        QVERIFY(doc.undoStack()->isClean());
+    }
+
+    void opacityDragIsOneUndoStep()
+    {
+        Document doc;
+        doc.setLayerOpacity(1, 0.8);
+        doc.setLayerOpacity(1, 0.5);
+        QCOMPARE(doc.undoStack()->count(), 1);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).opacity, 1.0);
+    }
+
+    void mergeKeepsAppearance()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, "vermelho");
+        doc.setLayerOpacity(1, 0.5);
+        const QImage before = doc.composite();
+        doc.mergeDown();
+        QCOMPARE(doc.layerCount(), 1);
+        QCOMPARE(doc.composite(), before);
+    }
+
+    void strokeOpacityDoesNotAccumulate()
+    {
+        BrushSettings s;
+        s.size = 10;
+        s.hardness = 1;
+        Stroke stroke(QSize(50, 50), s, Qt::black);
+        stroke.addPoint(QPointF(10, 25), 1);
+        stroke.addPoint(QPointF(40, 25), 1);
+        stroke.addPoint(QPointF(10, 25), 1);
+        QCOMPARE(stroke.buffer().pixelColor(25, 25).alpha(), 255);
+        QCOMPARE(stroke.buffer().pixelColor(25, 45).alpha(), 0);
+        QVERIFY(stroke.bounds().contains(QPoint(40, 25)));
+    }
+
+    void mirrorPaintsBothSides()
+    {
+        BrushSettings s;
+        s.mirror = true;
+        Stroke stroke(QSize(100, 40), s, Qt::black);
+        stroke.addPoint(QPointF(20, 20), 1);
+        QVERIFY(stroke.buffer().pixelColor(80, 20).alpha() > 0);
+    }
+
+    void fillStopsAtBorders()
+    {
+        QImage image = Document::blankImage(QSize(20, 20));
+        QPainter p(&image);
+        p.fillRect(10, 0, 1, 20, Qt::black);
+        p.end();
+        const FillResult r = floodFill(image, image, QPoint(2, 2), Qt::red, 0);
+        QCOMPARE(r.area, QRect(0, 0, 12, 20));
+        QCOMPARE(r.pixels.pixelColor(11, 5).alpha(), 0); // não atravessa a linha
+        QCOMPARE(r.pixels.pixelColor(9, 19), QColor(Qt::red));
+        QVERIFY(floodFill(image, image, QPoint(50, 50), Qt::red, 0).area.isEmpty());
+    }
+
+    void fillLeavesNoHaloOnSoftEdges()
+    {
+        QImage image = Document::blankImage(QSize(60, 60));
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Qt::black, 4));
+        p.drawEllipse(QPointF(30, 30), 20, 20);
+        p.end();
+        const FillResult r = floodFill(image, image, QPoint(30, 30), Qt::red, 24);
+        for (int x = 30; x <= 50; ++x) // do centro até o contorno
+            QCOMPARE(r.pixels.pixelColor(x - r.area.x(), 30 - r.area.y()).alpha(), 255);
+    }
+
+    void projectRoundTrip()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("desenho.aris");
+        Document doc;
+        doc.reset(QSize(32, 16), Qt::white);
+        doc.addLayer();
+        doc.renameLayer(2, "Traços");
+        doc.setLayerBlend(2, QPainter::CompositionMode_Multiply);
+        doc.setLayerVisible(1, false);
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.size(), QSize(32, 16));
+        QCOMPARE(loaded.layerCount(), 3);
+        QCOMPARE(loaded.layer(2).name, QString("Traços"));
+        QCOMPARE(loaded.layer(2).blend, QPainter::CompositionMode_Multiply);
+        QVERIFY(!loaded.layer(1).visible);
+        QCOMPARE(loaded.composite(), doc.composite());
+    }
+
+    void corruptedProjectIsRejected()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("ruim.aris");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("isto nao e um projeto");
+        file.close();
+        Document doc;
+        doc.reset(QSize(5, 5), Qt::white);
+        QString error;
+        QVERIFY(!FileIO::loadProject(doc, path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(doc.size(), QSize(5, 5));
+    }
+
+    void importAndExport()
+    {
+        QTemporaryDir dir;
+        Document doc;
+        doc.reset(QSize(12, 9), Qt::transparent);
+        QString error;
+        QVERIFY(FileIO::exportImage(doc, dir.filePath("a.png"), &error));
+        QVERIFY(FileIO::exportImage(doc, dir.filePath("a.jpg"), &error));
+        QCOMPARE(QImage(dir.filePath("a.png")).pixelColor(0, 0).alpha(), 0);
+        QVERIFY(QImage(dir.filePath("a.jpg")).pixelColor(0, 0).lightness() > 250);
+        QVERIFY(FileIO::importImage(doc, dir.filePath("a.png"), &error));
+        QCOMPARE(doc.size(), QSize(12, 9));
+        QCOMPARE(doc.layerCount(), 1);
+    }
+};
+
+QTEST_MAIN(CoreTest)
+#include "test_core.moc"

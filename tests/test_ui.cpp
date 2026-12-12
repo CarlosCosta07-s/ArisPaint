@@ -1,0 +1,79 @@
+#include "ui/MainWindow.h"
+
+#include <QtTest>
+
+class UiTest : public QObject {
+    Q_OBJECT
+
+    static void drag(Canvas *c, const QPointF &from, const QPointF &to)
+    {
+        const QPoint a = c->toWidget(from).toPoint(), b = c->toWidget(to).toPoint();
+        QTest::mousePress(c, Qt::LeftButton, {}, a);
+        QMouseEvent move(QEvent::MouseMove, b, c->mapToGlobal(b), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(c, &move);
+        QTest::mouseRelease(c, Qt::LeftButton, {}, b);
+    }
+
+    static QColor pixel(MainWindow &w, int x, int y) { return w.document()->composite().pixelColor(x, y); }
+
+private slots:
+    void toolsDrawAndUndo_data()
+    {
+        QTest::addColumn<int>("tool");
+        QTest::addColumn<QPoint>("probe");
+        QTest::newRow("pincel") << int(Canvas::Tool::Brush) << QPoint(100, 50);
+        QTest::newRow("lapis") << int(Canvas::Tool::Pencil) << QPoint(100, 50);
+        QTest::newRow("linha") << int(Canvas::Tool::Line) << QPoint(100, 50);
+        QTest::newRow("retangulo") << int(Canvas::Tool::Rectangle) << QPoint(100, 50);
+        QTest::newRow("balde") << int(Canvas::Tool::Fill) << QPoint(10, 10);
+    }
+
+    void toolsDrawAndUndo()
+    {
+        QFETCH(int, tool);
+        QFETCH(QPoint, probe);
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool(tool));
+        drag(w.canvas(), {20, 50}, {180, 50});
+        QVERIFY(pixel(w, probe.x(), probe.y()).lightness() < 100);
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, probe.x(), probe.y()), QColor(Qt::white));
+    }
+
+    void eraserRemovesAndMoveShifts()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        drag(w.canvas(), {20, 50}, {180, 50});
+
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {100, 50}, {100, 90});
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 90).lightness() < 100);
+
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        drag(w.canvas(), {20, 90}, {180, 90});
+        QCOMPARE(pixel(w, 100, 90), QColor(Qt::white));
+    }
+
+    void hiddenLayerIsNotPainted()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.document()->setLayerVisible(1, false);
+        const int steps = w.document()->undoStack()->count();
+        drag(w.canvas(), {100, 100}, {300, 100});
+        QCOMPARE(w.document()->undoStack()->count(), steps);
+    }
+};
+
+QTEST_MAIN(UiTest)
+#include "test_ui.moc"

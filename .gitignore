@@ -1,11 +1,4 @@
-/build/
-/cmake-build-*/
-/out/
-.idea/
-.vscode/
+build/
 *.user
-*.suo
-.DS_Store
-Thumbs.db
-dist/
-*.zip
+.vs/
+.vscode/

@@ -1,0 +1,359 @@
+#include "ui/MainWindow.h"
+
+#include "core/FileIO.h"
+#include "ui/ColorPicker.h"
+#include "ui/LayerPanel.h"
+
+#include <QActionGroup>
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDockWidget>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QLabel>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QToolBar>
+
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canvas(&m_doc))
+{
+    setCentralWidget(m_canvas);
+    buildPanels();
+    buildTools();
+    buildMenus();
+
+    auto *position = new QLabel;
+    auto *zoom = new QLabel;
+    statusBar()->addPermanentWidget(position);
+    statusBar()->addPermanentWidget(zoom);
+    connect(m_canvas, &Canvas::cursorMoved, this, [position](const QPoint &p) {
+        position->setText(QStringLiteral("%1, %2").arg(p.x()).arg(p.y()));
+    });
+    connect(m_canvas, &Canvas::zoomChanged, this, [zoom](qreal z) {
+        zoom->setText(QStringLiteral("%1%").arg(qRound(z * 100)));
+    });
+    connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
+    connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
+            [this](bool clean) { setWindowModified(!clean); });
+
+    setProjectPath(QString());
+    resize(1280, 800);
+}
+
+void MainWindow::buildMenus()
+{
+    auto add = [this](QMenu *menu, const QString &text, const QKeySequence &key, auto action) {
+        QAction *a = menu->addAction(text);
+        a->setShortcut(key);
+        connect(a, &QAction::triggered, this, [this, action] {
+            m_canvas->finishInteraction();
+            action();
+        });
+        return a;
+    };
+
+    QMenu *file = menuBar()->addMenu(tr("&Arquivo"));
+    add(file, tr("&Novo…"), QKeySequence::New, [this] { newDocument(); });
+    add(file, tr("&Abrir…"), QKeySequence::Open, [this] { open(); });
+    add(file, tr("&Salvar"), QKeySequence::Save, [this] { save(); });
+    add(file, tr("Salvar &como…"), QKeySequence(tr("Ctrl+Shift+S")), [this] { saveAs(); });
+    add(file, tr("&Exportar imagem…"), QKeySequence(tr("Ctrl+E")), [this] { exportAs(); });
+    file->addSeparator();
+    add(file, tr("Sai&r"), QKeySequence(tr("Ctrl+Q")), [this] { close(); });
+
+    QMenu *edit = menuBar()->addMenu(tr("&Editar"));
+    add(edit, tr("&Desfazer"), QKeySequence::Undo, [this] { m_doc.undoStack()->undo(); });
+    QAction *redo = add(edit, tr("&Refazer"), QKeySequence(), [this] { m_doc.undoStack()->redo(); });
+    redo->setShortcuts({QKeySequence(tr("Ctrl+Y")), QKeySequence(tr("Ctrl+Shift+Z"))});
+    edit->addSeparator();
+    add(edit, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); });
+    add(edit, tr("Aumentar pincel"), QKeySequence(tr("]")),
+        [this] { m_size->setValue(m_size->value() + qMax(1, m_size->value() / 8)); });
+    add(edit, tr("Diminuir pincel"), QKeySequence(tr("[")),
+        [this] { m_size->setValue(m_size->value() - qMax(1, m_size->value() / 8)); });
+
+    QMenu *view = menuBar()->addMenu(tr("E&xibir"));
+    add(view, tr("Aproximar"), QKeySequence::ZoomIn,
+        [this] { m_canvas->zoomBy(1.25, m_canvas->rect().center()); });
+    add(view, tr("Afastar"), QKeySequence::ZoomOut,
+        [this] { m_canvas->zoomBy(0.8, m_canvas->rect().center()); });
+    add(view, tr("Ajustar à janela"), QKeySequence(tr("Ctrl+0")), [this] { m_canvas->fitToWindow(); });
+    add(view, tr("Tamanho real"), QKeySequence(tr("Ctrl+1")), [this] { m_canvas->setActualSize(); });
+
+    QMenu *help = menuBar()->addMenu(tr("Aj&uda"));
+    add(help, tr("Sobre o ArisPaint"), QKeySequence(), [this] {
+        QMessageBox::about(this, tr("Sobre o ArisPaint"),
+                           tr("<b>ArisPaint %1</b><p>Software livre de desenho e ilustração.<br>"
+                              "Licença GPL-3.0.</p>").arg(QStringLiteral(ARISPAINT_VERSION)));
+    });
+}
+
+void MainWindow::buildTools()
+{
+    auto *bar = new QToolBar(tr("Ferramentas"));
+    bar->setMovable(false);
+    addToolBar(Qt::LeftToolBarArea, bar);
+    auto *group = new QActionGroup(this);
+
+    using T = Canvas::Tool;
+    const struct { T tool; QString text; const char *key; } tools[] = {
+        {T::Brush, tr("Pincel"), "B"},       {T::Pencil, tr("Lápis"), "P"},
+        {T::Eraser, tr("Borracha"), "E"},    {T::Fill, tr("Balde"), "G"},
+        {T::Picker, tr("Conta-gotas"), "I"}, {T::Line, tr("Linha"), "L"},
+        {T::Rectangle, tr("Retângulo"), "R"},{T::Ellipse, tr("Elipse"), "O"},
+        {T::Move, tr("Mover"), "V"},         {T::Hand, tr("Mão"), "H"},
+    };
+    for (const auto &t : tools) {
+        QAction *a = bar->addAction(t.text);
+        a->setCheckable(true);
+        a->setShortcut(QKeySequence(t.key));
+        a->setToolTip(QStringLiteral("%1 (%2)").arg(t.text, t.key));
+        group->addAction(a);
+        const T tool = t.tool;
+        connect(a, &QAction::triggered, this, [this, tool] { m_canvas->setTool(tool); });
+        if (tool == T::Brush)
+            a->setChecked(true);
+    }
+}
+
+void MainWindow::buildPanels()
+{
+    auto makeDock = [this](const QString &title, QWidget *content) {
+        auto *dock = new QDockWidget(title);
+        dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        dock->setWidget(content);
+        addDockWidget(Qt::RightDockWidgetArea, dock);
+    };
+
+    auto *colors = new QWidget;
+    auto *colorLayout = new QVBoxLayout(colors);
+    m_picker = new ColorPicker;
+    m_swatch = new QPushButton;
+    m_swatch->setFocusPolicy(Qt::NoFocus);
+    colorLayout->addWidget(m_picker);
+    colorLayout->addWidget(m_swatch);
+    connect(m_picker, &ColorPicker::colorChanged, this, [this](const QColor &c) {
+        m_canvas->setColor(c);
+        setColor(c);
+    });
+    connect(m_swatch, &QPushButton::clicked, this, [this] {
+        const QColor c = QColorDialog::getColor(m_canvas->color(), this, tr("Escolher cor"));
+        if (c.isValid())
+            setColor(c);
+    });
+    makeDock(tr("Cor"), colors);
+
+    auto *brush = new QWidget;
+    auto *form = new QFormLayout(brush);
+    auto slider = [form](const QString &label, int min, int max, int value, auto onChange) {
+        auto *s = new QSlider(Qt::Horizontal);
+        s->setRange(min, max);
+        s->setFocusPolicy(Qt::NoFocus);
+        auto *number = new QLabel;
+        number->setMinimumWidth(32);
+        auto *row = new QHBoxLayout;
+        row->addWidget(s);
+        row->addWidget(number);
+        QObject::connect(s, &QSlider::valueChanged, number, [number, onChange](int v) {
+            number->setNum(v);
+            onChange(v);
+        });
+        s->setValue(value);
+        number->setNum(value);
+        form->addRow(label, row);
+        return s;
+    };
+    BrushSettings &settings = m_canvas->settings();
+    m_size = slider(tr("Tamanho"), 1, 500, 12, [this, &settings](int v) {
+        settings.size = v;
+        m_canvas->update();
+    });
+    slider(tr("Opacidade"), 1, 100, 100, [&settings](int v) { settings.opacity = v / 100.0; });
+    slider(tr("Dureza"), 0, 100, 80, [&settings](int v) { settings.hardness = v / 100.0; });
+    slider(tr("Estabilizar"), 0, 95, 20, [this](int v) { m_canvas->setStabilizer(v / 100.0); });
+    slider(tr("Tolerância"), 0, 255, 24, [this](int v) { m_canvas->setFillTolerance(v); });
+
+    auto check = [form](const QString &label, bool value, auto onChange) {
+        auto *box = new QCheckBox(label);
+        box->setChecked(value);
+        box->setFocusPolicy(Qt::NoFocus);
+        QObject::connect(box, &QCheckBox::toggled, box, onChange);
+        form->addRow(box);
+    };
+    check(tr("Pressão altera o tamanho"), true, [&settings](bool on) { settings.pressureSize = on; });
+    check(tr("Simetria horizontal"), false, [this, &settings](bool on) {
+        settings.mirror = on;
+        m_canvas->update();
+    });
+    check(tr("Balde considera todas as camadas"), false,
+          [this](bool on) { m_canvas->setFillAllLayers(on); });
+    makeDock(tr("Pincel"), brush);
+
+    makeDock(tr("Camadas"), new LayerPanel(&m_doc, m_canvas));
+    setColor(m_canvas->color());
+}
+
+void MainWindow::setColor(const QColor &color)
+{
+    m_canvas->setColor(color);
+    if (m_picker->color().rgb() != color.rgb())
+        m_picker->setColor(color);
+    m_swatch->setText(color.name().toUpper());
+    m_swatch->setStyleSheet(QStringLiteral("background:%1; color:%2; padding:5px;")
+                                .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
+}
+
+void MainWindow::swapColors()
+{
+    const QColor previous = m_canvas->color();
+    setColor(m_secondary);
+    m_secondary = previous;
+}
+
+void MainWindow::newDocument()
+{
+    if (!confirmDiscard())
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Novo desenho"));
+    auto *form = new QFormLayout(&dialog);
+    auto *width = new QSpinBox;
+    auto *height = new QSpinBox;
+    for (QSpinBox *box : {width, height}) {
+        box->setRange(1, Document::MaxSide);
+        box->setSuffix(tr(" px"));
+    }
+    width->setValue(m_doc.size().width());
+    height->setValue(m_doc.size().height());
+    auto *background = new QComboBox;
+    background->addItem(tr("Branco"), QColor(Qt::white));
+    background->addItem(tr("Transparente"), QColor(Qt::transparent));
+    background->addItem(tr("Preto"), QColor(Qt::black));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(tr("Largura"), width);
+    form->addRow(tr("Altura"), height);
+    form->addRow(tr("Fundo"), background);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_doc.reset(QSize(width->value(), height->value()), background->currentData().value<QColor>());
+    setProjectPath(QString());
+    m_canvas->fitToWindow();
+}
+
+void MainWindow::open()
+{
+    if (!confirmDiscard())
+        return;
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Abrir"), QString(), tr("Projetos e imagens (*.aris *.png *.jpg *.jpeg *.bmp)"));
+    if (!path.isEmpty())
+        openPath(path);
+}
+
+void MainWindow::openPath(const QString &path)
+{
+    QString error;
+    const bool project = QFileInfo(path).suffix().compare("aris", Qt::CaseInsensitive) == 0;
+    const bool ok = project ? FileIO::loadProject(m_doc, path, &error)
+                            : FileIO::importImage(m_doc, path, &error);
+    if (!ok) {
+        QMessageBox::warning(this, tr("Não foi possível abrir"), error);
+        return;
+    }
+    // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
+    setProjectPath(project ? path : QString());
+    m_canvas->fitToWindow();
+}
+
+bool MainWindow::save()
+{
+    if (m_path.isEmpty())
+        return saveAs();
+    QString error;
+    if (!FileIO::saveProject(m_doc, m_path, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível salvar"), error);
+        return false;
+    }
+    m_doc.undoStack()->setClean();
+    statusBar()->showMessage(tr("Salvo"), 3000);
+    return true;
+}
+
+bool MainWindow::saveAs()
+{
+    QString path = QFileDialog::getSaveFileName(this, tr("Salvar projeto"), m_path,
+                                                tr("Projeto ArisPaint (*.aris)"));
+    if (path.isEmpty())
+        return false;
+    if (!path.endsWith(".aris", Qt::CaseInsensitive))
+        path += ".aris";
+    const QString previous = m_path;
+    m_path = path;
+    if (!save()) {
+        m_path = previous;
+        return false;
+    }
+    setProjectPath(path);
+    return true;
+}
+
+void MainWindow::exportAs()
+{
+    QString filter;
+    QString path = QFileDialog::getSaveFileName(this, tr("Exportar imagem"), QString(),
+                                                tr("PNG (*.png);;JPEG (*.jpg);;BMP (*.bmp)"), &filter);
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += filter.startsWith("JPEG") ? ".jpg" : filter.startsWith("BMP") ? ".bmp" : ".png";
+    QString error;
+    if (!FileIO::exportImage(m_doc, path, &error))
+        QMessageBox::warning(this, tr("Não foi possível exportar"), error);
+    else
+        statusBar()->showMessage(tr("Imagem exportada"), 3000);
+}
+
+void MainWindow::setProjectPath(const QString &path)
+{
+    m_path = path;
+    const QString name = path.isEmpty() ? tr("Sem título") : QFileInfo(path).fileName();
+    setWindowTitle(name + QStringLiteral("[*] — ArisPaint"));
+    setWindowModified(!m_doc.undoStack()->isClean());
+}
+
+bool MainWindow::confirmDiscard()
+{
+    m_canvas->finishInteraction();
+    if (m_doc.undoStack()->isClean())
+        return true;
+    QMessageBox box(QMessageBox::Question, tr("Alterações não salvas"),
+                    tr("Deseja salvar o desenho antes de continuar?"), QMessageBox::NoButton, this);
+    QPushButton *saveButton = box.addButton(tr("Salvar"), QMessageBox::AcceptRole);
+    QPushButton *discard = box.addButton(tr("Descartar"), QMessageBox::DestructiveRole);
+    box.addButton(tr("Cancelar"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() == saveButton)
+        return save();
+    return box.clickedButton() == discard;
+}
+
+void MainWindow::closeEvent(QCloseEvent *e)
+{
+    if (confirmDiscard())
+        e->accept();
+    else
+        e->ignore();
+}
