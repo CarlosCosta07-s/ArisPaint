@@ -1,0 +1,46 @@
+name: Enforce main-only
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: enforce-main-only
+  cancel-in-progress: false
+
+jobs:
+  prune-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep only main
+        env:
+          GH_TOKEN: \${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          repo="\${GITHUB_REPOSITORY}"
+          branches="$(gh api --paginate "repos/\${repo}/branches?per_page=100" --jq '.[].name')"
+
+          while IFS= read -r branch; do
+            [ -n "\${branch}" ] || continue
+            [ "\${branch}" = "main" ] && continue
+
+            echo "::notice::Removing branch: \${branch}"
+            gh api --method DELETE "repos/\${repo}/git/refs/heads/\${branch}"
+          done <<< "\${branches}"
+
+          remaining="$(gh api --paginate "repos/\${repo}/branches?per_page=100" --jq '.[].name')"
+          if [ "\${remaining}" != "main" ]; then
+            echo "::error::The repository still has branches other than main:"
+            printf '%s\n' "\${remaining}"
+            exit 1
+          fi
+
+          echo "Repository branch policy verified: main is the only branch."
