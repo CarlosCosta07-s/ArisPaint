@@ -109,6 +109,7 @@ void MainWindow::buildTools()
     const struct { T tool; QString text; const char *key; } tools[] = {
         {T::Brush, tr("Pincel"), "B"},       {T::Pencil, tr("Lápis"), "P"},
         {T::Eraser, tr("Borracha"), "E"},    {T::Fill, tr("Balde"), "G"},
+        {T::SelectRect, tr("Seleção retangular"), "S"},
         {T::Picker, tr("Conta-gotas"), "I"}, {T::Line, tr("Linha"), "L"},
         {T::Rectangle, tr("Retângulo"), "R"},{T::Ellipse, tr("Elipse"), "O"},
         {T::Move, tr("Mover"), "V"},         {T::Hand, tr("Mão"), "H"},

@@ -6,7 +6,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 
 ## Recursos
 
-- Pincel, lápis de pixel, borracha, balde, conta-gotas, linha, retângulo, elipse e mover camada
+- Pincel, lápis de pixel, borracha, balde, conta-gotas, linha, retângulo, elipse, seleção retangular e mover camada
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
 - Estabilizador de traço e simetria horizontal
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
@@ -42,7 +42,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 | Tecla | Ação |
 |---|---|
 | B, P, E, G, I | Pincel, lápis, borracha, balde, conta-gotas |
-| L, R, O, V, H | Linha, retângulo, elipse, mover, mão |
+| L, R, O, S, V, H | Linha, retângulo, elipse, seleção retangular, mover, mão |
 | `[` e `]` | Diminuir e aumentar o pincel |
 | X | Trocar entre a cor principal e a secundária |
 | Ctrl+Z / Ctrl+Y | Desfazer / refazer |
@@ -59,7 +59,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 
 ## Ideias para as próximas versões
 
-Seleção e transformação, texto, mais tipos de pincel, rotação da tela e instalador para Windows.
+Transformação com escala/rotação, seleção livre, texto, mais tipos de pincel, rotação da tela e instalador para Windows.
 
 ## Licença
 

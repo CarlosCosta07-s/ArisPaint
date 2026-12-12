@@ -63,6 +63,34 @@ private slots:
         QCOMPARE(pixel(w, 100, 90), QColor(Qt::white));
     }
 
+    void rectangularSelectionMovesPixelsAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->settings().size = 14;
+        w.canvas()->setStabilizer(0.0);
+
+        drag(w.canvas(), {20, 50}, {180, 50});
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {80, 40}, {120, 60});
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {100, 50}, {140, 80});
+
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 140, 80).lightness() < 100);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(pixel(w, 100, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 140, 80), QColor(Qt::white));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 140, 80).lightness() < 100);
+    }
+
     void hiddenLayerIsNotPainted()
     {
         MainWindow w;

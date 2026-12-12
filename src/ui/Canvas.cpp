@@ -76,6 +76,18 @@ void Canvas::resizeEvent(QResizeEvent *)
 QImage Canvas::activePreview(const QRect &area) const
 {
     const QImage &source = m_doc->layer(m_layer).image;
+    if (m_action == Action::MovingSelection) {
+        QImage result = source.copy(area);
+        if (result.isNull() || m_selectionImage.isNull())
+            return result;
+        QPainter p(&result);
+        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        p.fillRect(m_selection.translated(-area.topLeft()), Qt::transparent);
+        p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        const QPoint delta = (m_end - m_start).toPoint();
+        p.drawImage(m_selection.topLeft() + delta - area.topLeft(), m_selectionImage);
+        return result;
+    }
     if (m_action == Action::Moving) {
         QImage moved = Document::blankImage(area.size());
         const QPoint delta = (m_end - m_start).toPoint();
@@ -119,6 +131,13 @@ QRect Canvas::shapeBounds() const
                .adjusted(-margin, -margin, margin, margin).toAlignedRect() & m_doc->rect();
 }
 
+QRect Canvas::selectionBounds() const
+{
+    if (m_action == Action::Selecting)
+        return QRectF(m_start, m_end).normalized().toAlignedRect() & m_doc->rect();
+    return m_hasSelection ? m_selection : QRect();
+}
+
 void Canvas::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);
@@ -139,7 +158,7 @@ void Canvas::paintEvent(QPaintEvent *event)
             composer.setOpacity(l.opacity);
             composer.setCompositionMode(l.blend);
             if (m_action != Action::None && m_action != Action::Panning
-                && m_action != Action::Picking && i == m_layer)
+                && m_action != Action::Picking && m_action != Action::Selecting && i == m_layer)
                 composer.drawImage(QPoint(0, 0), activePreview(area));
             else
                 composer.drawImage(QPoint(0, 0), l.image, area);
@@ -159,6 +178,24 @@ void Canvas::paintEvent(QPaintEvent *event)
         p.drawTiledPixmap(page, checker);
         p.setRenderHint(QPainter::SmoothPixmapTransform, m_zoom < 2);
         p.drawImage(target, view);
+        p.restore();
+    }
+
+    const QRect selected = selectionBounds();
+    if (!selected.isEmpty()) {
+        const QRectF outline(toWidget(selected.topLeft()), QSizeF(selected.size()) * m_zoom);
+        p.save();
+        p.setClipRect(page);
+        QPen dark(Qt::black, 1, Qt::DashLine);
+        dark.setDashPattern({4, 4});
+        p.setPen(dark);
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(outline);
+        QPen light(Qt::white, 1, Qt::DashLine);
+        light.setDashPattern({4, 4});
+        light.setDashOffset(4);
+        p.setPen(light);
+        p.drawRect(outline);
         p.restore();
     }
 
@@ -204,6 +241,12 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         pick(at);
         return;
     }
+    if (m_tool == Tool::SelectRect) {
+        m_start = m_end = at;
+        m_action = Action::Selecting;
+        update();
+        return;
+    }
     // Não pinta em camada oculta: o usuário não veria o resultado.
     if (!m_doc->activeLayer().visible)
         return;
@@ -232,7 +275,17 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_action = Action::Shape;
         break;
     case Tool::Move:
-        m_action = Action::Moving;
+        if (m_hasSelection) {
+            const QPoint pixel(qFloor(at.x()), qFloor(at.y()));
+            if (!m_selection.contains(pixel))
+                return;
+            m_selectionImage = m_doc->activeLayer().image.copy(m_selection);
+            if (m_selectionImage.isNull())
+                return;
+            m_action = Action::MovingSelection;
+        } else {
+            m_action = Action::Moving;
+        }
         break;
     default:
         break;
@@ -261,6 +314,10 @@ void Canvas::move(const QPointF &pos, qreal pressure)
     case Action::Picking:
         pick(at);
         break;
+    case Action::Selecting:
+        m_end = at;
+        update();
+        break;
     case Action::Painting:
         // Estabilizador: o traço persegue o cursor com um leve atraso.
         m_smoothed += (at - m_smoothed) * (1.0 - m_stabilizer);
@@ -285,6 +342,10 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         updateImage(before | shapeBounds());
         break;
     }
+    case Action::MovingSelection:
+        m_end = at;
+        update();
+        break;
     case Action::Moving:
         m_end = at;
         update();
@@ -315,6 +376,27 @@ void Canvas::release()
         m_action = Action::None;
         if (drawn)
             m_doc->replacePixels(m_layer, area, pixels, tr("Forma"));
+    } else if (action == Action::Selecting) {
+        m_selection = QRectF(m_start, m_end).normalized().toAlignedRect() & m_doc->rect();
+        m_hasSelection = !m_selection.isEmpty();
+        m_selectionImage = QImage();
+        m_action = Action::None;
+    } else if (action == Action::MovingSelection) {
+        const QPoint delta = (m_end - m_start).toPoint();
+        if (delta != QPoint()) {
+            const QRect target = m_selection.translated(delta);
+            const QRect area = m_selection.united(target) & m_doc->rect();
+            const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+            m_action = Action::None;
+            if (!pixels.isNull()) {
+                m_doc->replacePixels(m_layer, area, pixels, tr("Mover seleção"));
+                m_selection = target & m_doc->rect();
+                m_hasSelection = !m_selection.isEmpty();
+            }
+        } else {
+            m_action = Action::None;
+        }
+        m_selectionImage = QImage();
     } else if (action == Action::Moving) {
         const bool moved = (m_end - m_start).toPoint() != QPoint();
         const QImage pixels = moved ? activePreview(m_doc->rect()) : QImage();

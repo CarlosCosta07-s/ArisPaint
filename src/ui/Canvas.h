@@ -10,7 +10,7 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, Move, Hand };
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, Move, Hand };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -53,7 +53,7 @@ protected:
     void focusOutEvent(QFocusEvent *) override;
 
 private:
-    enum class Action { None, Painting, Shape, Moving, Panning, Picking };
+    enum class Action { None, Painting, Shape, Selecting, MovingSelection, Moving, Panning, Picking };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
     void move(const QPointF &pos, qreal pressure);
@@ -63,6 +63,7 @@ private:
     QImage activePreview(const QRect &area) const;
     void drawShape(QPainter &p) const;
     QRect shapeBounds() const;
+    QRect selectionBounds() const;
     void updateImage(const QRect &area);
 
     Document *m_doc;
@@ -78,6 +79,9 @@ private:
     bool m_erasing = false;
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
+    QRect m_selection;
+    QImage m_selectionImage;
+    bool m_hasSelection = false;
     QPointF m_smoothed;
     qreal m_endPressure = 1.0; // última pressão válida, usada ao concluir o traço estabilizado
     QPointF m_panLast;
