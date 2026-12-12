@@ -12,6 +12,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Simetria horizontal, vertical e radial (até 16 repetições)
 - Girar e espelhar a visão sem alterar o desenho
 - Filtros: brilho e contraste, matiz e saturação, desfoque, tons de cinza e inverter cores
+- Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
 - Formas preenchidas, cores recentes e ajustes separados para a borracha
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
@@ -57,7 +58,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 
 | Tecla | Ação |
 |---|---|
-| B, P, E, G, I | Pincel, lápis, borracha, balde, conta-gotas |
+| B, P, E, G, I, D | Pincel, lápis, borracha, balde, conta-gotas, degradê |
 | L, R, O, S, F, T, V, H | Linha, retângulo, elipse, seleção retangular, laço livre, texto, mover, mão |
 | U, W, Ctrl+T | Borrar, varinha mágica, transformar |
 | F4, F5, F6, F7, F8 | Painéis de ferramentas, pincéis, cor, camadas e simetria |

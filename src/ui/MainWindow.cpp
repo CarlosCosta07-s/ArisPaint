@@ -84,6 +84,7 @@ const ToolInfo toolInfos[] = {
     {T::Smudge, QT_TRANSLATE_NOOP("MainWindow", "Borrar"), Icons::Id::Smudge, "U"},
     {T::Fill, QT_TRANSLATE_NOOP("MainWindow", "Balde"), Icons::Id::Fill, "G"},
     {T::Picker, QT_TRANSLATE_NOOP("MainWindow", "Conta-gotas"), Icons::Id::Picker, "I"},
+    {T::Gradient, QT_TRANSLATE_NOOP("MainWindow", "Degradê"), Icons::Id::Gradient, "D"},
     {T::SelectRect, QT_TRANSLATE_NOOP("MainWindow", "Seleção"), Icons::Id::Select, "S"},
     {T::SelectFree, QT_TRANSLATE_NOOP("MainWindow", "Laço"), Icons::Id::Lasso, "F"},
     {T::Wand, QT_TRANSLATE_NOOP("MainWindow", "Varinha"), Icons::Id::Wand, "W"},
@@ -162,6 +163,7 @@ MainWindow::MainWindow(QWidget *parent)
     setProjectPath(QString());
     updateLayerCount();
     setColor(m_canvas->color());
+    setSecondaryColor(m_secondary);
     setMinimumSize(860, 620);
     resize(1280, 820);
 }
@@ -788,9 +790,17 @@ void MainWindow::buildPanels()
     m_picker = new ColorPicker;
     m_swatch = new QPushButton;
     m_swatch->setFocusPolicy(Qt::NoFocus);
-    m_swatch->setToolTip(tr("Digitar a cor"));
+    m_swatch->setToolTip(tr("Editar a cor principal"));
+    m_secondarySwatch = new QPushButton;
+    m_secondarySwatch->setObjectName(QStringLiteral("secondaryColorButton"));
+    m_secondarySwatch->setFocusPolicy(Qt::NoFocus);
+    m_secondarySwatch->setToolTip(tr("Editar a cor secundária"));
+    auto *swatchRow = new QHBoxLayout;
+    swatchRow->setSpacing(6);
+    swatchRow->addWidget(m_swatch, 1);
+    swatchRow->addWidget(m_secondarySwatch, 1);
     colorLayout->addWidget(m_picker, 1);
-    colorLayout->addWidget(m_swatch);
+    colorLayout->addLayout(swatchRow);
     colorLayout->addWidget(new QLabel(tr("Usadas recentemente")));
     m_recentLayout = new QHBoxLayout;
     m_recentLayout->setSpacing(4);
@@ -801,9 +811,14 @@ void MainWindow::buildPanels()
         setColor(c);
     });
     connect(m_swatch, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_canvas->color(), this, tr("Escolher cor"));
+        const QColor c = QColorDialog::getColor(m_canvas->color(), this, tr("Escolher cor principal"));
         if (c.isValid())
             setColor(c);
+    });
+    connect(m_secondarySwatch, &QPushButton::clicked, this, [this] {
+        const QColor c = QColorDialog::getColor(m_secondary, this, tr("Escolher cor secundária"));
+        if (c.isValid())
+            setSecondaryColor(c);
     });
 
     // Ferramentas
@@ -822,6 +837,22 @@ void MainWindow::buildPanels()
         ++n;
     }
     toolsLayout->addLayout(grid);
+
+    auto *gradientRow = new QHBoxLayout;
+    gradientRow->addWidget(new QLabel(tr("Tipo de degradê")));
+    auto *gradientMode = new QComboBox;
+    gradientMode->setObjectName(QStringLiteral("gradientModeCombo"));
+    gradientMode->addItem(tr("Linear"), int(Canvas::GradientType::Linear));
+    gradientMode->addItem(tr("Radial"), int(Canvas::GradientType::Radial));
+    connect(gradientMode, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this, gradientMode](int index) {
+                if (index >= 0)
+                    m_canvas->setGradientType(
+                        static_cast<Canvas::GradientType>(gradientMode->itemData(index).toInt()));
+            });
+    gradientRow->addWidget(gradientMode, 1);
+    toolsLayout->addLayout(gradientRow);
+
     auto *fillAllLayers = new QCheckBox(tr("Balde e varinha consideram todas as camadas"));
     auto *fillShapes = new QCheckBox(tr("Formas preenchidas"));
     for (QCheckBox *box : {fillAllLayers, fillShapes}) {
@@ -1568,11 +1599,27 @@ void MainWindow::addRecentColor(const QColor &color)
     }
 }
 
+void MainWindow::setSecondaryColor(const QColor &color)
+{
+    if (!color.isValid())
+        return;
+    m_secondary = color;
+    m_canvas->setSecondaryColor(color);
+    if (!m_secondarySwatch)
+        return;
+    const QString foreground = color.lightness() > 127 ? QStringLiteral("#17171b")
+                                                         : QStringLiteral("#ffffff");
+    m_secondarySwatch->setText(tr("Secundária %1").arg(color.name().toUpper()));
+    m_secondarySwatch->setStyleSheet(
+        QStringLiteral("background:%1; color:%2; padding:5px; border:1px solid #55555f;")
+            .arg(color.name(), foreground));
+}
+
 void MainWindow::swapColors()
 {
     const QColor previous = m_canvas->color();
     setColor(m_secondary);
-    m_secondary = previous;
+    setSecondaryColor(previous);
 }
 
 void MainWindow::newDocument()

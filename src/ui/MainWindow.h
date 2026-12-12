@@ -67,6 +67,7 @@ private:
     bool confirmDiscard();
     void setProjectPath(const QString &path);
     void setColor(const QColor &color);
+    void setSecondaryColor(const QColor &color);
     void swapColors();
     void reloadBrushPresetCategories();
     void reloadBrushPresets(const QString &preferredName = QString());
@@ -77,6 +78,7 @@ private:
     Canvas *m_canvas;
     ColorPicker *m_picker = nullptr;
     QPushButton *m_swatch = nullptr;
+    QPushButton *m_secondarySwatch = nullptr;
     QSlider *m_size = nullptr;
     QSlider *m_opacity = nullptr;
     QSlider *m_hardness = nullptr;

@@ -7,7 +7,9 @@
 #include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QLineF>
+#include <QLinearGradient>
 #include <QMouseEvent>
+#include <QRadialGradient>
 #include <QPainter>
 #include <QTabletEvent>
 #include <QStringList>
@@ -58,7 +60,17 @@ void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
 
 void Canvas::setColor(const QColor &color)
 {
+    if (!color.isValid())
+        return;
     m_color = color;
+    update();
+}
+
+void Canvas::setSecondaryColor(const QColor &color)
+{
+    if (!color.isValid())
+        return;
+    m_secondaryColor = color;
     update();
 }
 
@@ -256,6 +268,29 @@ QImage Canvas::activePreview(const QRect &area) const
         if (layer.alphaLock)
             p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
         drawShape(p);
+    } else if (m_action == Action::Gradient) {
+        p.translate(-area.topLeft());
+        if (m_hasSelection)
+            p.setClipPath(m_selectionPath);
+        if (layer.alphaLock)
+            p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+
+        QColor first = m_color;
+        QColor second = m_secondaryColor;
+        first.setAlphaF(first.alphaF() * m_settings.opacity);
+        second.setAlphaF(second.alphaF() * m_settings.opacity);
+        const qreal radius = qMax(qreal(1.0), QLineF(m_start, m_end).length());
+        if (m_gradientType == GradientType::Radial) {
+            QRadialGradient gradient(m_start, radius);
+            gradient.setColorAt(0.0, first);
+            gradient.setColorAt(1.0, second);
+            p.fillRect(QRectF(m_doc->rect()), gradient);
+        } else {
+            QLinearGradient gradient(m_start, m_end);
+            gradient.setColorAt(0.0, first);
+            gradient.setColorAt(1.0, second);
+            p.fillRect(QRectF(m_doc->rect()), gradient);
+        }
     }
     return result;
 }
@@ -475,8 +510,8 @@ void Canvas::paintEvent(QPaintEvent *event)
         QPainter composer(&composed);
         const bool previewing = !m_preview.isNull() || m_transforming
             || m_action == Action::Painting || m_action == Action::Shape
-            || m_action == Action::Smudging || m_action == Action::Moving
-            || m_action == Action::MovingSelection;
+            || m_action == Action::Gradient || m_action == Action::Smudging
+            || m_action == Action::Moving || m_action == Action::MovingSelection;
         QImage preview;
         if (previewing)
             preview = activePreview(area);
@@ -534,6 +569,21 @@ void Canvas::drawOverlays(QPainter &p) const
     const QPainterPath selection = selectionPath();
     if (!selection.isEmpty())
         dashed(view.map(selection));
+
+    if (m_action == Action::Gradient) {
+        const QPointF first = view.map(m_start);
+        const QPointF second = view.map(m_end);
+        QPainterPath guide;
+        guide.moveTo(first);
+        guide.lineTo(second);
+        dashed(guide);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor(25, 25, 28), 1.5));
+        p.setBrush(m_color);
+        p.drawEllipse(first, 4.5, 4.5);
+        p.setBrush(m_secondaryColor);
+        p.drawEllipse(second, 4.5, 4.5);
+    }
 
     const BrushSettings &s = m_tool == Tool::Eraser ? m_eraser : m_settings;
     const bool sized = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser
@@ -705,6 +755,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_action = Action::Shape;
         emit colorUsed(m_color);
         break;
+    case Tool::Gradient:
+        m_action = Action::Gradient;
+        emit colorUsed(m_color);
+        emit colorUsed(m_secondaryColor);
+        break;
     case Tool::Move:
         if (m_hasSelection) {
             if (!m_selectionPath.contains(at))
@@ -780,6 +835,17 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         updateImage(before | shapeBounds());
         break;
     }
+    case Action::Gradient:
+        m_end = at;
+        if (m_shift) {
+            const QPointF delta = at - m_start;
+            const qreal step = M_PI / 4.0;
+            const qreal angle = qRound(std::atan2(delta.y(), delta.x()) / step) * step;
+            const qreal length = std::hypot(delta.x(), delta.y());
+            m_end = m_start + QPointF(std::cos(angle), std::sin(angle)) * length;
+        }
+        update();
+        break;
     case Action::Smudging:
         updateImage(m_smudge->moveTo(at));
         break;
@@ -827,6 +893,13 @@ void Canvas::release()
         m_action = Action::None;
         if (drawn)
             m_doc->replacePixels(m_layer, area, pixels, tr("Forma"));
+    } else if (action == Action::Gradient) {
+        const QRect area = editable() & m_doc->rect();
+        const bool drawn = m_start != m_end && !area.isEmpty();
+        const QImage pixels = drawn ? activePreview(area) : QImage();
+        m_action = Action::None;
+        if (drawn)
+            m_doc->replacePixels(m_layer, area, pixels, tr("Degradê"));
     } else if (action == Action::Selecting || action == Action::SelectingFree) {
         QPainterPath selectedPath = selectionPath();
         QPainterPath documentPath;

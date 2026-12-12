@@ -15,8 +15,9 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Text, Move, Hand,
-                      Smudge, Wand, Transform };
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
+                      SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand, Transform };
+    enum class GradientType { Linear, Radial };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -53,6 +54,9 @@ public:
     bool viewFlipped() const { return m_viewFlipped; }
     QColor color() const { return m_color; }
     void setColor(const QColor &color);
+    void setSecondaryColor(const QColor &color);
+    void setGradientType(GradientType type) { m_gradientType = type; update(); }
+    GradientType gradientType() const { return m_gradientType; }
     void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
@@ -104,8 +108,8 @@ protected:
     void focusOutEvent(QFocusEvent *) override;
 
 private:
-    enum class Action { None, Painting, Shape, Selecting, SelectingFree, MovingSelection, Moving, Panning, Picking,
-                        Smudging, Dragging };
+    enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
+                        Moving, Panning, Picking, Smudging, Dragging };
     enum class Handle { Move, Scale, Rotate };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
@@ -132,6 +136,8 @@ private:
     Tool m_tool = Tool::Brush;
     BrushSettings m_settings;
     QColor m_color = Qt::black;
+    QColor m_secondaryColor = Qt::white;
+    GradientType m_gradientType = GradientType::Linear;
     qreal m_stabilizer = 0.2;
     int m_tolerance = 24;
     bool m_fillAllLayers = false;

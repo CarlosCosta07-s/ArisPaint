@@ -874,6 +874,54 @@ private slots:
         // A zero-pressure endpoint incorrectly made the last part of the line taper.
         QVERIFY(pixel(w, 150, 75).lightness() < 100);
     }
+    void gradientToolCreatesLinearBlendAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(120, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setSecondaryColor(Qt::blue);
+        w.canvas()->setGradientType(Canvas::GradientType::Linear);
+        w.canvas()->setTool(Canvas::Tool::Gradient);
+
+        drag(w.canvas(), {10, 40}, {110, 40});
+
+        const QColor first = pixel(w, 10, 40);
+        const QColor middle = pixel(w, 60, 40);
+        const QColor last = pixel(w, 110, 40);
+        QVERIFY(first.red() > 220 && first.blue() < 40);
+        QVERIFY(middle.red() > 90 && middle.blue() > 90);
+        QVERIFY(last.blue() > 220 && last.red() < 40);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
+    }
+
+    void radialGradientRespectsSelectionBounds()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(120, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {20, 10}, {100, 70});
+        QVERIFY(w.canvas()->hasSelection());
+
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setSecondaryColor(Qt::blue);
+        w.canvas()->setGradientType(Canvas::GradientType::Radial);
+        w.canvas()->setTool(Canvas::Tool::Gradient);
+        drag(w.canvas(), {60, 40}, {90, 40});
+
+        const QColor center = pixel(w, 60, 40);
+        const QColor edge = pixel(w, 90, 40);
+        QVERIFY(center.red() > 220 && center.blue() < 40);
+        QVERIFY(edge.blue() > 220 && edge.red() < 40);
+        QCOMPARE(pixel(w, 10, 40), QColor(Qt::white));
+    }
 };
 
 QTEST_MAIN(UiTest)

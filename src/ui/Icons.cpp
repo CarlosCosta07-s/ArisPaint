@@ -73,6 +73,13 @@ void draw(QPainter &p, Icons::Id id)
     case Id::Line:
         line(5, 19, 19, 5);
         break;
+    case Id::Gradient:
+        line(4, 18, 20, 6);
+        p.drawEllipse(QRectF(2, 16, 4, 4));
+        p.drawEllipse(QRectF(18, 4, 4, 4));
+        line(5, 6, 19, 6);
+        line(5, 18, 19, 18);
+        break;
     case Id::Rectangle:
         p.drawRect(QRectF(4, 6, 16, 12));
         break;
