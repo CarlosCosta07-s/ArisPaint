@@ -55,7 +55,7 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     const int width = qBound(1, boxWidth > 0 ? boxWidth : qMin(400, availableWidth),
                              availableWidth);
     const QFontMetricsF metrics(safeFont);
-    const int textFlags = int(Qt::TextWordWrap | alignment | Qt::AlignTop);
+    const int textFlags = int(Qt::TextWordWrap) | int(alignment) | int(Qt::AlignTop);
     const QRectF measured = metrics.boundingRect(
         QRectF(0, 0, width, availableHeight), textFlags, text);
     const qreal measuredHeight = measured.height();
