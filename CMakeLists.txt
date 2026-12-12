@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.21)
+project(ArisPaint VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+
+add_library(arispaint_lib STATIC
+    src/core/Document.cpp
+    src/core/Brush.cpp
+    src/core/FloodFill.cpp
+    src/core/FileIO.cpp
+    src/ui/Canvas.cpp
+    src/ui/ColorPicker.cpp
+    src/ui/LayerPanel.cpp
+    src/ui/MainWindow.cpp
+)
+target_include_directories(arispaint_lib PUBLIC src)
+target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets)
+target_compile_definitions(arispaint_lib PUBLIC ARISPAINT_VERSION="${PROJECT_VERSION}")
+if(MSVC)
+    target_compile_options(arispaint_lib PUBLIC /utf-8 /W3)
+else()
+    target_compile_options(arispaint_lib PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(ArisPaint WIN32 src/main.cpp)
+target_link_libraries(ArisPaint PRIVATE arispaint_lib)
+
+include(GNUInstallDirs)
+install(TARGETS ArisPaint RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    foreach(name test_core test_ui)
+        add_executable(${name} tests/${name}.cpp)
+        target_link_libraries(${name} PRIVATE arispaint_lib Qt6::Test)
+        add_test(NAME ${name} COMMAND ${name})
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+endif()

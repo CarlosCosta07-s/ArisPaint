@@ -1,0 +1,431 @@
+#include "ui/Canvas.h"
+
+#include "core/Document.h"
+#include "core/FloodFill.h"
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QTabletEvent>
+#include <QtMath>
+
+Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
+{
+    setMouseTracking(true);
+    setTabletTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setMinimumSize(320, 240);
+    setCursor(Qt::CrossCursor);
+    connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
+}
+
+void Canvas::setTool(Tool tool)
+{
+    finishInteraction();
+    m_tool = tool;
+    setCursor(tool == Tool::Hand ? Qt::OpenHandCursor
+              : tool == Tool::Move ? Qt::SizeAllCursor : Qt::CrossCursor);
+    update();
+}
+
+void Canvas::setColor(const QColor &color)
+{
+    m_color = color;
+    update();
+}
+
+void Canvas::updateImage(const QRect &area)
+{
+    const QRectF r(toWidget(area.topLeft()), QSizeF(area.size()) * m_zoom);
+    update(r.toAlignedRect().adjusted(-2, -2, 2, 2));
+}
+
+void Canvas::zoomBy(qreal factor, const QPointF &anchor)
+{
+    const qreal next = qBound(0.05, m_zoom * factor, 32.0);
+    const QPointF fixed = toImage(anchor);
+    m_zoom = next;
+    m_offset = anchor - fixed * m_zoom;
+    m_autoFit = false;
+    emit zoomChanged(m_zoom);
+    update();
+}
+
+void Canvas::setActualSize()
+{
+    zoomBy(1.0 / m_zoom, rect().center());
+}
+
+void Canvas::fitToWindow()
+{
+    const QSizeF image = m_doc->size();
+    m_zoom = qBound(0.05, qMin((width() - 40) / image.width(), (height() - 40) / image.height()), 32.0);
+    m_offset = QPointF(width() - image.width() * m_zoom, height() - image.height() * m_zoom) / 2;
+    m_autoFit = true;
+    emit zoomChanged(m_zoom);
+    update();
+}
+
+void Canvas::resizeEvent(QResizeEvent *)
+{
+    if (m_autoFit)
+        fitToWindow();
+}
+
+// Camada ativa como ficará quando o gesto terminar, recortada em "area".
+QImage Canvas::activePreview(const QRect &area) const
+{
+    const QImage &source = m_doc->layer(m_layer).image;
+    if (m_action == Action::Moving) {
+        QImage moved = Document::blankImage(area.size());
+        const QPoint delta = (m_end - m_start).toPoint();
+        QPainter(&moved).drawImage(delta - area.topLeft(), source);
+        return moved;
+    }
+    QImage result = source.copy(area);
+    QPainter p(&result);
+    if (m_action == Action::Painting) {
+        p.setOpacity(m_settings.opacity);
+        if (m_erasing)
+            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+        p.drawImage(QPoint(0, 0), m_stroke->buffer(), area);
+    } else if (m_action == Action::Shape) {
+        p.translate(-area.topLeft());
+        drawShape(p);
+    }
+    return result;
+}
+
+void Canvas::drawShape(QPainter &p) const
+{
+    QColor color = m_color;
+    color.setAlphaF(m_settings.opacity);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, m_settings.size, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+
+    if (m_tool == Tool::Line)
+        p.drawLine(m_start, m_end);
+    else if (m_tool == Tool::Rectangle)
+        p.drawRect(QRectF(m_start, m_end).normalized());
+    else
+        p.drawEllipse(QRectF(m_start, m_end).normalized());
+}
+
+QRect Canvas::shapeBounds() const
+{
+    const qreal margin = m_settings.size / 2 + 2;
+    return QRectF(m_start, m_end).normalized()
+               .adjusted(-margin, -margin, margin, margin).toAlignedRect() & m_doc->rect();
+}
+
+void Canvas::paintEvent(QPaintEvent *event)
+{
+    QPainter p(this);
+    p.fillRect(event->rect(), QColor(48, 48, 52));
+
+    const QRectF page(m_offset, QSizeF(m_doc->size()) * m_zoom);
+
+    // Só compõe a parte da imagem que precisa ser redesenhada.
+    const QRectF exposed(toImage(event->rect().topLeft()), QSizeF(event->rect().size()) / m_zoom);
+    const QRect area = exposed.toAlignedRect().adjusted(-1, -1, 1, 1) & m_doc->rect();
+    if (!area.isEmpty()) {
+        QImage view = Document::blankImage(area.size());
+        QPainter composer(&view);
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            const Layer &l = m_doc->layer(i);
+            if (!l.visible)
+                continue;
+            composer.setOpacity(l.opacity);
+            composer.setCompositionMode(l.blend);
+            if (m_action != Action::None && m_action != Action::Panning
+                && m_action != Action::Picking && i == m_layer)
+                composer.drawImage(QPoint(0, 0), activePreview(area));
+            else
+                composer.drawImage(QPoint(0, 0), l.image, area);
+        }
+        composer.end();
+
+        const QRectF target(toWidget(area.topLeft()), QSizeF(area.size()) * m_zoom);
+        p.save();
+        p.setClipRect(page);
+        // Quadriculado que indica transparência.
+        QPixmap checker(16, 16);
+        checker.fill(QColor(205, 205, 205));
+        QPainter c(&checker);
+        c.fillRect(0, 0, 8, 8, Qt::white);
+        c.fillRect(8, 8, 8, 8, Qt::white);
+        c.end();
+        p.drawTiledPixmap(page, checker);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, m_zoom < 2);
+        p.drawImage(target, view);
+        p.restore();
+    }
+
+    const bool sized = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
+    if (sized && m_hover) {
+        const qreal radius = qMax(1.0, m_settings.size * m_zoom / 2);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Qt::black, 1));
+        p.drawEllipse(m_cursor, radius, radius);
+        p.setPen(QPen(Qt::white, 1));
+        p.drawEllipse(m_cursor, radius - 1, radius - 1);
+    }
+    if (m_settings.mirror) {
+        p.setPen(QPen(QColor(0, 150, 255), 1, Qt::DashLine));
+        const qreal x = page.center().x();
+        p.drawLine(QPointF(x, page.top()), QPointF(x, page.bottom()));
+    }
+}
+
+void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip)
+{
+    if (m_action != Action::None)
+        return;
+    setFocus();
+
+    if (button == Qt::MiddleButton || (button == Qt::LeftButton && (m_space || m_tool == Tool::Hand))) {
+        m_action = Action::Panning;
+        m_panLast = pos;
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
+    const QPointF at = toImage(pos);
+    if (button == Qt::RightButton) {
+        m_action = Action::Picking;
+        pick(at);
+        return;
+    }
+    if (button != Qt::LeftButton)
+        return;
+
+    if (m_tool == Tool::Picker) {
+        m_action = Action::Picking;
+        pick(at);
+        return;
+    }
+    // Não pinta em camada oculta: o usuário não veria o resultado.
+    if (!m_doc->activeLayer().visible)
+        return;
+    m_layer = m_doc->activeIndex();
+    m_start = m_end = m_smoothed = at;
+
+    switch (m_tool) {
+    case Tool::Brush:
+    case Tool::Pencil:
+    case Tool::Eraser: {
+        BrushSettings s = m_settings;
+        s.antialias = m_tool != Tool::Pencil;
+        m_erasing = eraserTip || m_tool == Tool::Eraser;
+        m_stroke = std::make_unique<Stroke>(m_doc->size(), s, m_color);
+        m_action = Action::Painting;
+        updateImage(m_stroke->addPoint(at, pressure));
+        break;
+    }
+    case Tool::Fill:
+        fill(at);
+        break;
+    case Tool::Line:
+    case Tool::Rectangle:
+    case Tool::Ellipse:
+        m_action = Action::Shape;
+        break;
+    case Tool::Move:
+        m_action = Action::Moving;
+        break;
+    default:
+        break;
+    }
+}
+
+void Canvas::move(const QPointF &pos, qreal pressure)
+{
+    const QRect oldCursor = QRectF(m_cursor, QSizeF()).adjusted(-1, -1, 1, 1).toAlignedRect();
+    const int radius = qCeil(m_settings.size * m_zoom / 2) + 3;
+    update(oldCursor.adjusted(-radius, -radius, radius, radius));
+    m_cursor = pos;
+    m_hover = true;
+    update(QRect(pos.toPoint(), QSize()).adjusted(-radius, -radius, radius, radius));
+
+    const QPointF at = toImage(pos);
+    emit cursorMoved(QPoint(qFloor(at.x()), qFloor(at.y())));
+
+    switch (m_action) {
+    case Action::Panning:
+        m_offset += pos - m_panLast;
+        m_panLast = pos;
+        m_autoFit = false;
+        update();
+        break;
+    case Action::Picking:
+        pick(at);
+        break;
+    case Action::Painting:
+        // Estabilizador: o traço persegue o cursor com um leve atraso.
+        m_smoothed += (at - m_smoothed) * (1.0 - m_stabilizer);
+        m_end = at;
+        updateImage(m_stroke->addPoint(m_smoothed, pressure));
+        break;
+    case Action::Shape: {
+        const QRect before = shapeBounds();
+        m_end = at;
+        if (m_shift) { // Shift: linha em 45°, quadrado ou círculo
+            const QPointF d = at - m_start;
+            if (m_tool == Tool::Line) {
+                const qreal step = M_PI / 4;
+                const qreal angle = qRound(std::atan2(d.y(), d.x()) / step) * step;
+                m_end = m_start + QPointF(std::cos(angle), std::sin(angle)) * std::hypot(d.x(), d.y());
+            } else {
+                const qreal side = qMax(qAbs(d.x()), qAbs(d.y()));
+                m_end = m_start + QPointF(d.x() < 0 ? -side : side, d.y() < 0 ? -side : side);
+            }
+        }
+        updateImage(before | shapeBounds());
+        break;
+    }
+    case Action::Moving:
+        m_end = at;
+        update();
+        break;
+    case Action::None:
+        break;
+    }
+}
+
+void Canvas::release()
+{
+    const Action action = m_action;
+    if (action == Action::None)
+        return;
+
+    if (action == Action::Painting) {
+        if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
+            m_stroke->addPoint(m_end, 0.0);
+        const QRect area = m_stroke->bounds();
+        const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+        m_action = Action::None;
+        m_stroke.reset();
+        m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
+    } else if (action == Action::Shape) {
+        const QRect area = shapeBounds();
+        const bool drawn = m_start != m_end && !area.isEmpty();
+        const QImage pixels = drawn ? activePreview(area) : QImage();
+        m_action = Action::None;
+        if (drawn)
+            m_doc->replacePixels(m_layer, area, pixels, tr("Forma"));
+    } else if (action == Action::Moving) {
+        const bool moved = (m_end - m_start).toPoint() != QPoint();
+        const QImage pixels = moved ? activePreview(m_doc->rect()) : QImage();
+        m_action = Action::None;
+        if (moved)
+            m_doc->replacePixels(m_layer, m_doc->rect(), pixels, tr("Mover camada"));
+    } else {
+        m_action = Action::None;
+        if (action == Action::Panning)
+            setCursor(m_tool == Tool::Hand || m_space ? Qt::OpenHandCursor : Qt::CrossCursor);
+    }
+    update();
+}
+
+void Canvas::finishInteraction()
+{
+    release();
+}
+
+void Canvas::pick(const QPointF &imagePos)
+{
+    const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
+    if (!m_doc->rect().contains(point))
+        return;
+    const QColor c = m_doc->composite().pixelColor(point);
+    if (c.alpha() == 0)
+        return;
+    m_color = QColor(c.red(), c.green(), c.blue());
+    emit colorPicked(m_color);
+}
+
+void Canvas::fill(const QPointF &imagePos)
+{
+    const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
+    const QImage &target = m_doc->activeLayer().image;
+    const QImage reference = m_fillAllLayers ? m_doc->composite() : target;
+    QColor color = m_color;
+    color.setAlphaF(m_settings.opacity);
+    const FillResult result = floodFill(target, reference, point, color, m_tolerance);
+    m_doc->replacePixels(m_layer, result.area, result.pixels, tr("Preencher"));
+}
+
+void Canvas::mousePressEvent(QMouseEvent *e)
+{
+    m_shift = e->modifiers() & Qt::ShiftModifier;
+    press(e->position(), 1.0, e->button(), false);
+}
+
+void Canvas::mouseMoveEvent(QMouseEvent *e)
+{
+    m_shift = e->modifiers() & Qt::ShiftModifier;
+    move(e->position(), 1.0);
+}
+
+void Canvas::mouseReleaseEvent(QMouseEvent *)
+{
+    release();
+}
+
+// Mesa digitalizadora. Aceitar o evento impede o Qt de gerar um clique falso.
+void Canvas::tabletEvent(QTabletEvent *e)
+{
+    m_shift = e->modifiers() & Qt::ShiftModifier;
+    const bool eraser = e->pointerType() == QPointingDevice::PointerType::Eraser;
+    switch (e->type()) {
+    case QEvent::TabletPress:
+        press(e->position(), e->pressure(), e->button(), eraser);
+        break;
+    case QEvent::TabletMove:
+        move(e->position(), e->pressure());
+        break;
+    case QEvent::TabletRelease:
+        release();
+        break;
+    default:
+        break;
+    }
+    e->accept();
+}
+
+void Canvas::wheelEvent(QWheelEvent *e)
+{
+    if (m_action == Action::None)
+        zoomBy(std::pow(1.0015, e->angleDelta().y()), e->position());
+}
+
+void Canvas::keyPressEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
+        m_space = true;
+        setCursor(Qt::OpenHandCursor);
+    } else {
+        QWidget::keyPressEvent(e);
+    }
+}
+
+void Canvas::keyReleaseEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
+        m_space = false;
+        setTool(m_tool);
+    } else {
+        QWidget::keyReleaseEvent(e);
+    }
+}
+
+void Canvas::leaveEvent(QEvent *)
+{
+    m_hover = false;
+    update();
+}
+
+void Canvas::focusOutEvent(QFocusEvent *)
+{
+    m_space = false;
+}

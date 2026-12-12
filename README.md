@@ -1,2 +1,65 @@
 # ArisPaint
-Um software de desenho de código livre 
+
+Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C++17 com Qt 6.
+
+![Janela do ArisPaint](docs/tela.png)
+
+## Recursos
+
+- Pincel, lápis de pixel, borracha, balde, conta-gotas, linha, retângulo, elipse e mover camada
+- Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
+- Estabilizador de traço e simetria horizontal
+- Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
+- Desfazer e refazer (60 passos)
+- Projeto `.aris` com camadas; abre PNG, JPEG e BMP e exporta nos mesmos formatos
+
+## Baixar para Windows
+
+Na aba **Actions** do repositório, abra a execução mais recente do fluxo **Build** e baixe
+o artefato **ArisPaint-Windows** (é preciso estar conectado ao GitHub).
+Extraia o `.zip` e execute `ArisPaint.exe`.
+
+## Compilar
+
+Requisitos: CMake 3.21+, compilador C++17 e Qt 6.4+.
+
+```bash
+# Ubuntu/Debian
+sudo apt install cmake g++ qt6-base-dev libgl1-mesa-dev
+
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release
+./build/ArisPaint
+```
+
+No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visual Studio
+(carga de trabalho C++), ou abra a pasta no Qt Creator.
+
+## Atalhos
+
+| Tecla | Ação |
+|---|---|
+| B, P, E, G, I | Pincel, lápis, borracha, balde, conta-gotas |
+| L, R, O, V, H | Linha, retângulo, elipse, mover, mão |
+| `[` e `]` | Diminuir e aumentar o pincel |
+| X | Trocar entre a cor principal e a secundária |
+| Ctrl+Z / Ctrl+Y | Desfazer / refazer |
+| Roda do mouse | Zoom |
+| Espaço + arrastar, ou botão do meio | Mover a visão |
+| Botão direito | Pegar cor |
+| Shift ao desenhar forma | Ângulos de 45°, quadrado ou círculo |
+
+## Estrutura
+
+- `src/core` — documento, camadas, pincel, preenchimento e arquivos
+- `src/ui` — janela, tela de desenho e painéis
+- `tests` — testes automatizados
+
+## Ideias para as próximas versões
+
+Seleção e transformação, texto, mais tipos de pincel, rotação da tela e instalador para Windows.
+
+## Licença
+
+[GPL-3.0](LICENSE).

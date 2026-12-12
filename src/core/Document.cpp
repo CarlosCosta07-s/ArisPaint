@@ -1,0 +1,238 @@
+#include "core/Document.h"
+
+#include <QUndoCommand>
+
+class PixelCommand : public QUndoCommand {
+public:
+    PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after, const QString &text)
+        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_area(area),
+          m_before(doc->m_layers[layer].image.copy(area)), m_after(after) {}
+
+    void undo() override { write(m_before); }
+    void redo() override { write(m_after); }
+
+private:
+    void write(const QImage &pixels)
+    {
+        QPainter p(&m_doc->m_layers[m_layer].image);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.drawImage(m_area.topLeft(), pixels);
+        p.end();
+        emit m_doc->pixelsChanged(m_area);
+    }
+
+    Document *m_doc;
+    int m_layer;
+    QRect m_area;
+    QImage m_before;
+    QImage m_after;
+};
+
+// Guarda a lista de camadas antes e depois. QImage compartilha os pixels,
+// então só ocupa memória o que de fato mudou.
+class LayersCommand : public QUndoCommand {
+public:
+    LayersCommand(Document *doc, const QVector<Layer> &after, int active, const QString &text, int mergeKey)
+        : QUndoCommand(text), m_doc(doc), m_before(doc->m_layers), m_after(after),
+          m_activeBefore(doc->m_active), m_activeAfter(active), m_mergeKey(mergeKey) {}
+
+    void undo() override { apply(m_before, m_activeBefore); }
+    void redo() override { apply(m_after, m_activeAfter); }
+
+    // Junta ajustes seguidos (ex.: arrastar a opacidade) em um passo só.
+    int id() const override { return m_mergeKey; }
+    bool mergeWith(const QUndoCommand *other) override
+    {
+        const auto *next = static_cast<const LayersCommand *>(other);
+        m_after = next->m_after;
+        m_activeAfter = next->m_activeAfter;
+        return true;
+    }
+
+private:
+    void apply(const QVector<Layer> &layers, int active)
+    {
+        m_doc->m_layers = layers;
+        m_doc->m_active = active;
+        emit m_doc->layersChanged();
+        emit m_doc->pixelsChanged(m_doc->rect());
+    }
+
+    Document *m_doc;
+    QVector<Layer> m_before;
+    QVector<Layer> m_after;
+    int m_activeBefore;
+    int m_activeAfter;
+    int m_mergeKey;
+};
+
+Document::Document(QObject *parent) : QObject(parent)
+{
+    m_undo.setUndoLimit(60);
+    reset(QSize(1600, 1200), Qt::white);
+}
+
+QImage Document::blankImage(const QSize &size)
+{
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    return image;
+}
+
+void Document::reset(const QSize &size, const QColor &background)
+{
+    const QSize bounded = size.boundedTo(QSize(MaxSide, MaxSide)).expandedTo(QSize(1, 1));
+    Layer base{tr("Fundo"), blankImage(bounded)};
+    base.image.fill(background);
+    Layer drawing{tr("Camada 1"), blankImage(bounded)};
+    load(bounded, {base, drawing});
+}
+
+void Document::load(const QSize &size, const QVector<Layer> &layers)
+{
+    Q_ASSERT(!layers.isEmpty());
+    m_undo.clear();
+    m_size = size;
+    m_layers = layers;
+    m_active = m_layers.size() - 1;
+    emit layersChanged();
+    emit pixelsChanged(rect());
+}
+
+void Document::setActiveIndex(int i)
+{
+    if (i < 0 || i >= m_layers.size() || i == m_active)
+        return;
+    m_active = i;
+    emit layersChanged();
+}
+
+void Document::changeLayers(const QVector<Layer> &layers, int active, const QString &text, int mergeKey)
+{
+    m_undo.push(new LayersCommand(this, layers, active, text, mergeKey));
+}
+
+void Document::addLayer()
+{
+    if (m_layers.size() >= MaxLayers)
+        return;
+    QVector<Layer> next = m_layers;
+    next.insert(m_active + 1, Layer{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)});
+    changeLayers(next, m_active + 1, tr("Nova camada"));
+}
+
+void Document::duplicateLayer()
+{
+    if (m_layers.size() >= MaxLayers)
+        return;
+    QVector<Layer> next = m_layers;
+    Layer copy = activeLayer();
+    copy.name = tr("%1 (cópia)").arg(copy.name);
+    next.insert(m_active + 1, copy);
+    changeLayers(next, m_active + 1, tr("Duplicar camada"));
+}
+
+void Document::removeLayer()
+{
+    if (m_layers.size() <= 1)
+        return;
+    QVector<Layer> next = m_layers;
+    next.removeAt(m_active);
+    changeLayers(next, qMax(0, m_active - 1), tr("Excluir camada"));
+}
+
+void Document::moveLayer(int delta)
+{
+    const int target = m_active + delta;
+    if (target < 0 || target >= m_layers.size() || target == m_active)
+        return;
+    QVector<Layer> next = m_layers;
+    next.move(m_active, target);
+    changeLayers(next, target, tr("Reordenar camadas"));
+}
+
+void Document::mergeDown()
+{
+    if (m_active == 0)
+        return;
+    QVector<Layer> next = m_layers;
+    const Layer top = next.takeAt(m_active);
+    Layer &bottom = next[m_active - 1];
+
+    QImage merged = blankImage(m_size);
+    QPainter p(&merged);
+    if (bottom.visible) {
+        p.setOpacity(bottom.opacity);
+        p.drawImage(0, 0, bottom.image);
+    }
+    if (top.visible) {
+        p.setOpacity(top.opacity);
+        p.setCompositionMode(top.blend);
+        p.drawImage(0, 0, top.image);
+    }
+    p.end();
+
+    bottom.image = merged;
+    bottom.opacity = 1.0;
+    bottom.visible = true;
+    changeLayers(next, m_active - 1, tr("Mesclar para baixo"));
+}
+
+void Document::renameLayer(int i, const QString &name)
+{
+    if (i < 0 || i >= m_layers.size() || name.isEmpty() || m_layers[i].name == name)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].name = name;
+    changeLayers(next, m_active, tr("Renomear camada"));
+}
+
+void Document::setLayerVisible(int i, bool visible)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers[i].visible == visible)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].visible = visible;
+    changeLayers(next, m_active, visible ? tr("Mostrar camada") : tr("Ocultar camada"));
+}
+
+void Document::setLayerOpacity(int i, qreal opacity)
+{
+    opacity = qBound(0.0, opacity, 1.0);
+    if (i < 0 || i >= m_layers.size() || qFuzzyCompare(m_layers[i].opacity, opacity))
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].opacity = opacity;
+    changeLayers(next, m_active, tr("Opacidade da camada"), 1000 + i);
+}
+
+void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers[i].blend == blend)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].blend = blend;
+    changeLayers(next, m_active, tr("Modo de mesclagem"));
+}
+
+void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)
+{
+    if (layer < 0 || layer >= m_layers.size() || area.isEmpty())
+        return;
+    Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
+    m_undo.push(new PixelCommand(this, layer, area, pixels, text));
+}
+
+QImage Document::composite() const
+{
+    QImage result = blankImage(m_size);
+    QPainter p(&result);
+    for (const Layer &l : m_layers) {
+        if (!l.visible)
+            continue;
+        p.setOpacity(l.opacity);
+        p.setCompositionMode(l.blend);
+        p.drawImage(0, 0, l.image);
+    }
+    return result;
+}
