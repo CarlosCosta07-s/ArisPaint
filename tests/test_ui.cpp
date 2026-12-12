@@ -84,6 +84,21 @@ private slots:
         QVERIFY(!w.canvas()->settings().mirror);
     }
 
+    void builtInDiamondBrushPresetUpdatesTip()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+        const int diamondIndex = presets->findText(QStringLiteral("Pincel diamante"));
+        QVERIFY(diamondIndex >= 0);
+
+        presets->setCurrentIndex(diamondIndex);
+        QCOMPARE(static_cast<int>(w.canvas()->settings().tipShape),
+                 static_cast<int>(BrushTipShape::Diamond));
+        QCOMPARE(w.canvas()->settings().size, qreal(18));
+        QCOMPARE(w.canvas()->settings().spacing, qreal(95));
+    }
+
     void eraserRemovesAndMoveShifts()
     {
         MainWindow w;

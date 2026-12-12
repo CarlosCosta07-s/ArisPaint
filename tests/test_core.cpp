@@ -135,6 +135,51 @@ private slots:
         QVERIFY(stroke.buffer().pixelColor(80, 20).alpha() > 0);
     }
 
+    void squareTipFillsItsCorners()
+    {
+        BrushSettings settings;
+        settings.size = 12;
+        settings.hardness = 1.0;
+        settings.antialias = false;
+        settings.tipShape = BrushTipShape::Square;
+
+        Stroke stroke(QSize(40, 40), settings, Qt::black);
+        stroke.addPoint(QPointF(20, 20), 1);
+        QVERIFY(stroke.buffer().pixelColor(15, 15).alpha() > 0);
+        QCOMPARE(stroke.buffer().pixelColor(12, 12).alpha(), 0);
+    }
+
+    void diamondTipHasDiamondSilhouette()
+    {
+        BrushSettings settings;
+        settings.size = 12;
+        settings.hardness = 1.0;
+        settings.antialias = false;
+        settings.tipShape = BrushTipShape::Diamond;
+
+        Stroke stroke(QSize(40, 40), settings, Qt::black);
+        stroke.addPoint(QPointF(20, 20), 1);
+        QVERIFY(stroke.buffer().pixelColor(20, 15).alpha() > 0);
+        QCOMPARE(stroke.buffer().pixelColor(15, 15).alpha(), 0);
+    }
+
+    void brushSpacingControlsStampDistance()
+    {
+        BrushSettings settings;
+        settings.size = 8;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.spacing = 200;
+
+        Stroke stroke(QSize(50, 40), settings, Qt::black);
+        stroke.addPoint(QPointF(10, 20), 1);
+        stroke.addPoint(QPointF(30, 20), 1);
+        QVERIFY(stroke.buffer().pixelColor(10, 20).alpha() > 0);
+        QCOMPARE(stroke.buffer().pixelColor(18, 20).alpha(), 0);
+        QVERIFY(stroke.buffer().pixelColor(26, 20).alpha() > 0);
+    }
+
     void brushPresetsPersistAndCanBeReplacedOrRemoved()
     {
         QTemporaryDir dir;
@@ -144,7 +189,7 @@ private slots:
         {
             QSettings settings(settingsPath, QSettings::IniFormat);
             BrushPresetStore store(settings);
-            QCOMPARE(store.presets().size(), 4);
+            QCOMPARE(store.presets().size(), 6);
 
             BrushSettings custom;
             custom.size = 36;
@@ -153,9 +198,12 @@ private slots:
             custom.pressureSize = false;
             custom.antialias = false;
             custom.mirror = true;
+            custom.spacing = 135;
+            custom.tipRotation = 47;
+            custom.tipShape = BrushTipShape::Diamond;
 
             QVERIFY(store.save(QStringLiteral("Textura azul"), custom));
-            QCOMPARE(store.presets().size(), 5);
+            QCOMPARE(store.presets().size(), 7);
             QVERIFY(!store.save(QStringLiteral("   "), custom));
             QVERIFY(!store.save(QStringLiteral("Pincel básico"), custom));
             QVERIFY(!store.remove(QStringLiteral("Pincel básico")));
@@ -168,18 +216,22 @@ private slots:
             QSettings settings(settingsPath, QSettings::IniFormat);
             BrushPresetStore store(settings);
             const QList<BrushPreset> presets = store.presets();
-            QCOMPARE(presets.size(), 5);
+            QCOMPARE(presets.size(), 7);
             QCOMPARE(presets.last().name, QStringLiteral("textura azul"));
             QCOMPARE(presets.last().settings.size, qreal(48));
             QCOMPARE(presets.last().settings.opacity, qreal(0.42));
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));
+            QCOMPARE(presets.last().settings.spacing, qreal(135));
+            QCOMPARE(presets.last().settings.tipRotation, qreal(47));
+            QCOMPARE(static_cast<int>(presets.last().settings.tipShape),
+                     static_cast<int>(BrushTipShape::Diamond));
             QVERIFY(!presets.last().settings.pressureSize);
             QVERIFY(!presets.last().settings.antialias);
             QVERIFY(presets.last().settings.mirror);
 
             QVERIFY(store.remove(QStringLiteral("TEXTURA AZUL")));
             QVERIFY(!store.remove(QStringLiteral("Textura azul")));
-            QCOMPARE(store.presets().size(), 4);
+            QCOMPARE(store.presets().size(), 6);
         }
     }
 

@@ -330,6 +330,29 @@ void MainWindow::buildPanels()
                        [&settings](int v) { settings.opacity = v / 100.0; });
     m_hardness = slider(tr("Dureza"), 0, 100, qRound(settings.hardness * 100),
                         [&settings](int v) { settings.hardness = v / 100.0; });
+
+    m_tipShape = new QComboBox;
+    m_tipShape->setObjectName(QStringLiteral("brushTipShapeCombo"));
+    m_tipShape->addItem(tr("Redonda"), int(BrushTipShape::Round));
+    m_tipShape->addItem(tr("Quadrada"), int(BrushTipShape::Square));
+    m_tipShape->addItem(tr("Diamante"), int(BrushTipShape::Diamond));
+    m_tipShape->setCurrentIndex(m_tipShape->findData(int(settings.tipShape)));
+    connect(m_tipShape, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this, &settings](int index) {
+                if (index < 0)
+                    return;
+                settings.tipShape = static_cast<BrushTipShape>(m_tipShape->itemData(index).toInt());
+                m_canvas->update();
+            });
+    form->addRow(tr("Forma da ponta"), m_tipShape);
+
+    m_rotation = slider(tr("Rotação da ponta"), 0, 359,
+                        qRound(settings.tipRotation), [&settings](int v) {
+                            settings.tipRotation = v;
+                        });
+    m_spacing = slider(tr("Espaçamento"), 5, 300, qRound(settings.spacing),
+                       [&settings](int v) { settings.spacing = v; });
+
     slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
         m_canvas->setStabilizer(v / 100.0);
     });
@@ -478,11 +501,23 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.hardness = qBound(qreal(0.0),
                            std::isfinite(requested.hardness) ? requested.hardness : 0.8,
                            qreal(1.0));
+    safe.spacing = qBound(qreal(5.0),
+                           std::isfinite(requested.spacing) ? requested.spacing : 8.0,
+                           qreal(300.0));
+    safe.tipRotation = qBound(qreal(0.0),
+                              std::isfinite(requested.tipRotation) ? requested.tipRotation : 0.0,
+                              qreal(359.0));
+    const int tipShape = static_cast<int>(requested.tipShape);
+    safe.tipShape = tipShape >= 0 && tipShape <= 2
+        ? requested.tipShape : BrushTipShape::Round;
 
     m_canvas->finishInteraction();
     m_size->setValue(qRound(safe.size));
     m_opacity->setValue(qRound(safe.opacity * 100.0));
     m_hardness->setValue(qRound(safe.hardness * 100.0));
+    m_rotation->setValue(qRound(safe.tipRotation));
+    m_spacing->setValue(qRound(safe.spacing));
+    m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
     m_pressureSize->setChecked(safe.pressureSize);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);

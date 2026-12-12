@@ -48,6 +48,9 @@ private:
     QSlider *m_size = nullptr;
     QSlider *m_opacity = nullptr;
     QSlider *m_hardness = nullptr;
+    QSlider *m_rotation = nullptr;
+    QSlider *m_spacing = nullptr;
+    QComboBox *m_tipShape = nullptr;
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;

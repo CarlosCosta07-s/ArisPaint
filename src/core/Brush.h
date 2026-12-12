@@ -4,12 +4,17 @@
 #include <QImage>
 #include <QPointF>
 
+enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
+
 struct BrushSettings {
-    qreal size = 12;          // diâmetro em pixels
+    qreal size = 12;          // diâmetro da ponta em pixels
     qreal opacity = 1.0;      // opacidade do traço inteiro
     qreal hardness = 0.8;     // 1 = borda dura
+    qreal spacing = 8.0;      // distância entre carimbos, em % do tamanho
+    qreal tipRotation = 0.0;  // rotação da ponta em graus
+    BrushTipShape tipShape = BrushTipShape::Round;
     bool pressureSize = true; // pressão da caneta altera o tamanho
-    bool antialias = true;    // false = lápis de pixel
+    bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal
 };
 
