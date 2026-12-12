@@ -21,6 +21,8 @@ class Document : public QObject {
 public:
     static constexpr int MaxSide = 8192;
     static constexpr int MaxLayers = 100;
+    static constexpr quint64 MaxPixels = 33554432ULL;
+    static constexpr quint64 MaxDocumentBytes = 512ULL * 1024ULL * 1024ULL;
 
     explicit Document(QObject *parent = nullptr);
 
