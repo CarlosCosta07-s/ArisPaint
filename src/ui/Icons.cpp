@@ -159,6 +159,23 @@ void draw(QPainter &p, Icons::Id id)
         p.drawEllipse(QRectF(7, 7, 3, 3));
         poly({{4, 17}, {9, 11}, {13, 15}, {17, 9}, {21, 17}});
         break;
+    case Id::Folder: {
+        QPainterPath folder(QPointF(3, 7));
+        folder.lineTo(3, 5);
+        folder.quadTo(3, 4, 4, 4);
+        folder.lineTo(10, 4);
+        folder.lineTo(12, 7);
+        folder.lineTo(20, 7);
+        folder.quadTo(21, 7, 21, 8);
+        folder.lineTo(20, 18);
+        folder.quadTo(20, 20, 18, 20);
+        folder.lineTo(5, 20);
+        folder.quadTo(3, 20, 3, 18);
+        folder.closeSubpath();
+        p.drawPath(folder);
+        line(3, 9, 20, 9);
+        break;
+    }
     case Id::Add:
         line(12, 5, 12, 19); line(5, 12, 19, 12);
         break;

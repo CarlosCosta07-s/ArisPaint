@@ -4,14 +4,38 @@
 #include "ui/Canvas.h"
 #include "ui/Icons.h"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
+#include <QCursor>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QFont>
+#include <QInputDialog>
 #include <QListWidget>
+#include <QLineEdit>
 #include <QToolButton>
 #include <QSlider>
 #include <QTimer>
+#include <QToolTip>
 #include <QVBoxLayout>
+
+namespace {
+constexpr int ItemKindRole = Qt::UserRole;
+constexpr int ItemDataRole = Qt::UserRole + 1;
+constexpr int LayerItem = 0;
+constexpr int GroupItem = 1;
+
+QString cleanItemName(QString text, int kind)
+{
+    text = text.trimmed();
+    if (kind == LayerItem && text.startsWith(QStringLiteral("↳")))
+        text = text.mid(1).trimmed();
+    if (kind == GroupItem && (text.startsWith(QStringLiteral("▾"))
+                              || text.startsWith(QStringLiteral("▸"))))
+        text = text.mid(1).trimmed();
+    return text;
+}
+}
 
 LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     : QWidget(parent), m_doc(doc), m_canvas(canvas)
@@ -21,29 +45,50 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
     auto *top = new QHBoxLayout;
     m_list = new QListWidget;
+    m_list->setObjectName(QStringLiteral("layerList"));
     m_list->setIconSize(QSize(48, 48));
+    m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
     top->addWidget(m_list, 1);
 
     auto *buttons = new QVBoxLayout;
     buttons->setSpacing(2);
-    auto addButton = [&](Icons::Id icon, const QString &tip, auto action) {
+    auto addButton = [&](Icons::Id icon, const QString &tip,
+                         const QString &objectName, auto action) {
         auto *button = new QToolButton;
         button->setIcon(Icons::icon(icon));
         button->setIconSize(QSize(20, 20));
         button->setToolTip(tip);
         button->setFocusPolicy(Qt::NoFocus);
+        button->setObjectName(objectName);
         buttons->addWidget(button);
         connect(button, &QToolButton::clicked, this, [this, action] {
             m_canvas->finishInteraction();
             action();
         });
     };
-    addButton(Icons::Id::Add, tr("Nova camada"), [doc] { doc->addLayer(); });
-    addButton(Icons::Id::Duplicate, tr("Duplicar"), [doc] { doc->duplicateLayer(); });
-    addButton(Icons::Id::Up, tr("Subir"), [doc] { doc->moveLayer(1); });
-    addButton(Icons::Id::Down, tr("Descer"), [doc] { doc->moveLayer(-1); });
-    addButton(Icons::Id::Merge, tr("Mesclar para baixo"), [doc] { doc->mergeDown(); });
-    addButton(Icons::Id::Delete, tr("Excluir"), [doc] { doc->removeLayer(); });
+    addButton(Icons::Id::Add, tr("Nova camada"), QStringLiteral("addLayerButton"),
+              [doc] { doc->addLayer(); });
+    addButton(Icons::Id::Duplicate, tr("Duplicar camada"),
+              QStringLiteral("duplicateLayerButton"), [doc] { doc->duplicateLayer(); });
+    addButton(Icons::Id::Up, tr("Subir camada ou pasta"),
+              QStringLiteral("moveLayerUpButton"), [this] { moveSelectedLayer(1); });
+    addButton(Icons::Id::Down, tr("Descer camada ou pasta"),
+              QStringLiteral("moveLayerDownButton"), [this] { moveSelectedLayer(-1); });
+    addButton(Icons::Id::Merge, tr("Mesclar para baixo"),
+              QStringLiteral("mergeLayerButton"), [doc] { doc->mergeDown(); });
+    addButton(Icons::Id::Delete, tr("Excluir camada"),
+              QStringLiteral("deleteLayerButton"), [doc] { doc->removeLayer(); });
+    addButton(Icons::Id::Folder, tr("Criar pasta com as camadas selecionadas"),
+              QStringLiteral("createLayerGroupButton"), [this] { createGroupFromSelection(); });
+    addButton(Icons::Id::Layers, tr("Desagrupar pasta selecionada"),
+              QStringLiteral("ungroupLayerButton"), [this] {
+        const quint32 id = selectedGroupId();
+        if (id != 0 && !m_doc->ungroup(id))
+            QToolTip::showText(QCursor::pos(), tr("Não foi possível desagrupar esta pasta."), m_list);
+        else if (id == 0)
+            QToolTip::showText(QCursor::pos(), tr("Selecione uma camada que pertença a uma pasta."), m_list);
+    });
     buttons->addStretch();
     top->addLayout(buttons);
     layout->addLayout(top, 1);
@@ -90,24 +135,45 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_refreshing || row < 0)
             return;
-        m_canvas->finishInteraction();
-        m_doc->setActiveIndex(toIndex(row));
-    });
-    connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
-        if (m_refreshing)
+        QListWidgetItem *item = m_list->item(row);
+        if (!item || item->data(ItemKindRole).toInt() != LayerItem)
             return;
         m_canvas->finishInteraction();
-        const int i = toIndex(m_list->row(item));
+        m_doc->setActiveIndex(item->data(ItemDataRole).toInt());
+    });
+    connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
+        if (m_refreshing || !item)
+            return;
+        const int kind = item->data(ItemKindRole).toInt();
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        const int index = item->data(ItemDataRole).toInt();
         const bool visible = item->checkState() == Qt::Checked;
-        QString name = item->text().trimmed();
-        if (name.startsWith(QStringLiteral("↳")))
-            name = name.mid(1).trimmed();
-        // Adiado: a alteração reconstrói a lista, o que não pode ocorrer dentro deste sinal.
-        QTimer::singleShot(0, this, [this, i, visible, name] {
-            m_doc->setLayerVisible(i, visible);
-            m_doc->renameLayer(i, name);
+        const QString name = cleanItemName(item->text(), kind);
+        m_canvas->finishInteraction();
+
+        // As operações emitem layersChanged e reconstruem a lista; execute-as
+        // depois que o sinal itemChanged terminar.
+        QTimer::singleShot(0, this, [this, kind, id, index, visible, name] {
+            if (kind == GroupItem) {
+                m_doc->setGroupVisible(id, visible);
+                m_doc->renameGroup(id, name);
+            } else {
+                m_doc->setLayerVisible(index, visible);
+                m_doc->renameLayer(index, name);
+            }
             refresh();
         });
+    });
+    connect(m_list, &QListWidget::itemDoubleClicked, this,
+            [this](QListWidgetItem *item) {
+        if (!item || item->data(ItemKindRole).toInt() != GroupItem)
+            return;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (m_collapsedGroups.contains(id))
+            m_collapsedGroups.remove(id);
+        else
+            m_collapsedGroups.insert(id);
+        refresh();
     });
     connect(m_opacity, &QSlider::valueChanged, this, [this](int value) {
         if (!m_refreshing) {
@@ -124,7 +190,6 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     });
 
     connect(doc, &Document::layersChanged, this, &LayerPanel::refresh);
-    // Atualiza as miniaturas depois de pintar, sem travar durante o traço.
     auto *thumbnails = new QTimer(this);
     thumbnails->setSingleShot(true);
     thumbnails->setInterval(150);
@@ -133,26 +198,131 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     refresh();
 }
 
-int LayerPanel::toIndex(int row) const
+quint32 LayerPanel::selectedGroupId() const
 {
-    return m_doc->layerCount() - 1 - row;
+    QListWidgetItem *current = m_list->currentItem();
+    if (current) {
+        const int kind = current->data(ItemKindRole).toInt();
+        if (kind == GroupItem)
+            return current->data(ItemDataRole).toUInt();
+        const int index = current->data(ItemDataRole).toInt();
+        if (index >= 0 && index < m_doc->layerCount())
+            return m_doc->layer(index).groupId;
+    }
+    const int active = m_doc->activeIndex();
+    return active >= 0 && active < m_doc->layerCount()
+        ? m_doc->layer(active).groupId : 0;
+}
+
+void LayerPanel::moveSelectedLayer(int delta)
+{
+    const quint32 groupId = selectedGroupId();
+    if (groupId != 0) {
+        for (int index = m_doc->layerCount() - 1; index >= 0; --index) {
+            if (m_doc->layer(index).groupId == groupId) {
+                m_doc->setActiveIndex(index);
+                break;
+            }
+        }
+    }
+    m_doc->moveLayer(delta);
+}
+
+void LayerPanel::createGroupFromSelection()
+{
+    QVector<int> indices;
+    for (QListWidgetItem *item : m_list->selectedItems()) {
+        if (item->data(ItemKindRole).toInt() == LayerItem)
+            indices.append(item->data(ItemDataRole).toInt());
+    }
+    if (indices.size() < 2) {
+        QToolTip::showText(QCursor::pos(),
+                           tr("Selecione pelo menos duas camadas para criar uma pasta."), m_list);
+        return;
+    }
+
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Nova pasta de camadas"), tr("Nome da pasta:"),
+        QLineEdit::Normal, tr("Grupo"), &accepted);
+    if (!accepted)
+        return;
+    if (!m_doc->createGroup(indices, name)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("As camadas precisam ser contíguas e ainda não podem pertencer a outra pasta."),
+            m_list);
+        return;
+    }
 }
 
 void LayerPanel::refresh()
 {
     m_refreshing = true;
     m_list->clear();
-    for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
-        const Layer &l = m_doc->layer(i);
-        const QImage thumb = l.image.scaled(48, 48, Qt::KeepAspectRatio, Qt::FastTransformation);
-        auto *item = new QListWidgetItem(QIcon(QPixmap::fromImage(thumb)), l.name, m_list);
-        if (clippingBase(m_doc->layers(), i) >= 0)
-            item->setText(QStringLiteral("↳ ") + l.name);
 
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
-        item->setCheckState(l.visible ? Qt::Checked : Qt::Unchecked);
+    QSet<quint32> existingGroups;
+    for (const LayerGroup &group : m_doc->groups())
+        existingGroups.insert(group.id);
+    for (auto it = m_collapsedGroups.begin(); it != m_collapsedGroups.end();) {
+        if (!existingGroups.contains(*it))
+            it = m_collapsedGroups.erase(it);
+        else
+            ++it;
     }
-    m_list->setCurrentRow(toIndex(m_doc->activeIndex()));
+
+    QSet<quint32> shownGroups;
+    for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
+        const Layer &layer = m_doc->layer(i);
+        const quint32 groupId = layer.groupId;
+        if (groupId != 0) {
+            const LayerGroup *group = m_doc->group(groupId);
+            if (!group)
+                continue;
+            if (!shownGroups.contains(groupId)) {
+                shownGroups.insert(groupId);
+                const bool collapsed = m_collapsedGroups.contains(groupId);
+                auto *header = new QListWidgetItem(
+                    Icons::icon(Icons::Id::Folder),
+                    (collapsed ? QStringLiteral("▸ ") : QStringLiteral("▾ "))
+                        + group->name, m_list);
+                header->setData(ItemKindRole, GroupItem);
+                header->setData(ItemDataRole, groupId);
+                header->setFlags(header->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+                header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
+                QFont font = header->font();
+                font.setBold(true);
+                header->setFont(font);
+            }
+            if (m_collapsedGroups.contains(groupId))
+                continue;
+        }
+
+        const QImage thumb = layer.image.scaled(
+            48, 48, Qt::KeepAspectRatio, Qt::FastTransformation);
+        auto *item = new QListWidgetItem(QIcon(QPixmap::fromImage(thumb)),
+            (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
+        item->setData(ItemKindRole, LayerItem);
+        item->setData(ItemDataRole, i);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+        item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
+    }
+
+    int activeRow = -1;
+    for (int row = 0; row < m_list->count(); ++row) {
+        QListWidgetItem *item = m_list->item(row);
+        if (item->data(ItemKindRole).toInt() == LayerItem
+            && item->data(ItemDataRole).toInt() == m_doc->activeIndex()) {
+            activeRow = row;
+            break;
+        }
+        if (item->data(ItemKindRole).toInt() == GroupItem
+            && item->data(ItemDataRole).toUInt() == m_doc->activeLayer().groupId)
+            activeRow = row;
+    }
+    if (activeRow >= 0)
+        m_list->setCurrentRow(activeRow);
+
     m_opacity->setValue(qRound(m_doc->activeLayer().opacity * 100));
     m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(m_doc->activeLayer().blend))));
     m_clipping->setChecked(m_doc->activeLayer().clipping);

@@ -6,6 +6,8 @@
 #include "core/Smudge.h"
 #include "core/FloodFill.h"
 
+#include <QBuffer>
+#include <QDataStream>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -674,6 +676,149 @@ private slots:
         QCOMPARE(loaded.layer(2).blend, QPainter::CompositionMode_Multiply);
         QVERIFY(!loaded.layer(1).visible);
         QCOMPARE(loaded.composite(), doc.composite());
+    }
+
+    void layerGroupsAreUndoableAndControlVisibility()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        QImage blue(8, 8, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::blue);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Base vermelha"));
+        doc.replacePixels(2, doc.rect(), blue, QStringLiteral("Detalhes azuis"));
+        const QImage before = doc.composite();
+
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Personagem")));
+        QCOMPARE(int(doc.groups().size()), 1);
+        const quint32 groupId = doc.layer(1).groupId;
+        QVERIFY(groupId != 0);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.group(groupId)->name, QStringLiteral("Personagem"));
+
+        doc.setGroupVisible(groupId, false);
+        QCOMPARE(doc.composite().pixelColor(3, 3), QColor(Qt::white));
+        doc.undoStack()->undo();
+        QCOMPARE(doc.composite(), before);
+
+        doc.renameGroup(groupId, QStringLiteral("Cores"));
+        QCOMPARE(doc.group(groupId)->name, QStringLiteral("Cores"));
+        QVERIFY(doc.ungroup(groupId));
+        QVERIFY(doc.groups().isEmpty());
+        QCOMPARE(doc.layer(1).groupId, quint32(0));
+        QCOMPARE(doc.layer(2).groupId, quint32(0));
+
+        doc.undoStack()->undo();
+        QCOMPARE(int(doc.groups().size()), 1);
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.composite(), before);
+    }
+
+    void movingStandaloneLayerMovesOnlyOneStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QCOMPARE(doc.layer(3).name, QStringLiteral("Camada 3"));
+        doc.moveLayer(-1);
+        QCOMPARE(doc.activeIndex(), 2);
+        QCOMPARE(doc.layer(2).name, QStringLiteral("Camada 3"));
+        QCOMPARE(doc.layer(3).name, QStringLiteral("Camada 2"));
+    }
+
+    void ungroupingHiddenFolderKeepsLayersHidden()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Cor"));
+        doc.replacePixels(2, doc.rect(), red, QStringLiteral("Cor superior"));
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Oculto")));
+        const quint32 id = doc.layer(1).groupId;
+        const QImage before = doc.composite();
+        doc.setGroupVisible(id, false);
+        const QImage hidden = doc.composite();
+        QVERIFY(doc.ungroup(id));
+        QCOMPARE(doc.composite(), hidden);
+        QVERIFY(!doc.layer(1).visible);
+        QVERIFY(!doc.layer(2).visible);
+        QVERIFY(doc.composite() != before);
+    }
+
+    void groupedLayerBlockMovesTogetherAndUndoRestoresOrder()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+
+        doc.setActiveIndex(1);
+        doc.moveLayer(1);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.activeIndex(), 2);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, quint32(0));
+    }
+
+    void groupedProjectRoundTripAndLegacyVersionTwoCompatibility()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("pastas.aris"));
+        Document doc;
+        doc.reset(QSize(12, 8), Qt::white);
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Rascunhos")));
+        doc.setGroupVisible(doc.layer(1).groupId, false);
+
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(int(loaded.groups().size()), 1);
+        QCOMPARE(loaded.groups().first().name, QStringLiteral("Rascunhos"));
+        QVERIFY(!loaded.groups().first().visible);
+        QCOMPARE(loaded.layer(1).groupId, loaded.layer(2).groupId);
+        QCOMPARE(loaded.composite(), doc.composite());
+
+        // Um arquivo V2 não possui metadados de pastas e continua abrindo.
+        const QString legacyPath = dir.filePath(QStringLiteral("antigo-v2.aris"));
+        QImage legacyImage(3, 2, QImage::Format_ARGB32_Premultiplied);
+        legacyImage.fill(Qt::green);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(legacyImage.save(&buffer, "PNG"));
+        buffer.close();
+
+        QFile legacyFile(legacyPath);
+        QVERIFY(legacyFile.open(QIODevice::WriteOnly));
+        QDataStream out(&legacyFile);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(2) << QSize(3, 2) << qint32(1);
+        out << QStringLiteral("Camada legada") << true << double(1.0)
+            << qint32(QPainter::CompositionMode_SourceOver) << png << false << false;
+        legacyFile.close();
+
+        Document legacyLoaded;
+        QVERIFY2(FileIO::loadProject(legacyLoaded, legacyPath, &error), qPrintable(error));
+        QCOMPARE(legacyLoaded.size(), QSize(3, 2));
+        QCOMPARE(legacyLoaded.layerCount(), 1);
+        QCOMPARE(legacyLoaded.layer(0).name, QStringLiteral("Camada legada"));
+        QCOMPARE(int(legacyLoaded.groups().size()), 0);
+        QCOMPARE(legacyLoaded.layer(0).groupId, quint32(0));
     }
 
     void corruptedProjectIsRejected()

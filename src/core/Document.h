@@ -3,6 +3,8 @@
 #include <QImage>
 #include <QObject>
 #include <QPainter>
+#include <QString>
+#include <QtGlobal>
 #include <QUndoStack>
 #include <QVector>
 
@@ -14,6 +16,13 @@ struct Layer {
     QPainter::CompositionMode blend = QPainter::CompositionMode_SourceOver;
     bool clipping = false;  // aparece só onde a camada de baixo tem pixels
     bool alphaLock = false; // pintar não altera a transparência
+    quint32 groupId = 0;    // zero indica que a camada não pertence a uma pasta
+};
+
+struct LayerGroup {
+    quint32 id = 0;
+    QString name;
+    bool visible = true;
 };
 
 // Índice da camada que serve de máscara para "i", ou -1 se "i" não é recortada.
@@ -21,7 +30,8 @@ int clippingBase(const QVector<Layer> &layers, int i);
 
 // Desenha a pilha de camadas recortada em "area" sobre "p" (origem em area.topLeft()).
 // "replacement", se não for nulo, substitui os pixels da camada "replaced" (prévia).
-void composeLayers(QPainter &p, const QVector<Layer> &layers, const QRect &area,
+void composeLayers(QPainter &p, const QVector<Layer> &layers,
+                   const QVector<LayerGroup> &groups, const QRect &area,
                    int replaced = -1, const QImage *replacement = nullptr);
 
 // Imagem em edição: pilha de camadas (índice 0 = fundo) e histórico.
@@ -38,7 +48,8 @@ public:
 
     // Substituem o documento inteiro e limpam o histórico.
     void reset(const QSize &size, const QColor &background);
-    void load(const QSize &size, const QVector<Layer> &layers);
+    void load(const QSize &size, const QVector<Layer> &layers,
+              const QVector<LayerGroup> &groups = {});
     bool cropToRect(const QRect &area);
 
     QSize size() const { return m_size; }
@@ -46,6 +57,8 @@ public:
     int layerCount() const { return m_layers.size(); }
     const Layer &layer(int i) const { return m_layers.at(i); }
     const QVector<Layer> &layers() const { return m_layers; }
+    const QVector<LayerGroup> &groups() const { return m_groups; }
+    const LayerGroup *group(quint32 id) const;
     int activeIndex() const { return m_active; }
     const Layer &activeLayer() const { return m_layers.at(m_active); }
     void setActiveIndex(int i);
@@ -62,6 +75,10 @@ public:
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);
     void setLayerAlphaLock(int i, bool lock);
+    bool createGroup(const QVector<int> &layerIndices, const QString &name);
+    bool ungroup(quint32 id);
+    void renameGroup(quint32 id, const QString &name);
+    void setGroupVisible(quint32 id, bool visible);
     // Cria uma camada com "image" na posição "topLeft" (usado ao colar).
     void addImageLayer(const QImage &image, const QPoint &topLeft);
 
@@ -80,10 +97,13 @@ private:
     friend class PixelCommand;
     friend class LayersCommand;
     friend class CropCommand;
-    void changeLayers(const QVector<Layer> &layers, int active, const QString &text, int mergeKey = -1);
+    void changeLayers(const QVector<Layer> &layers, int active, const QString &text,
+                      int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
 
     QSize m_size;
     QVector<Layer> m_layers;
+    QVector<LayerGroup> m_groups;
+    quint32 m_nextGroupId = 1;
     int m_active = 0;
     QUndoStack m_undo;
 };

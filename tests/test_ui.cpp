@@ -7,6 +7,7 @@
 #include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
 #include <QTextEdit>
@@ -995,6 +996,38 @@ private slots:
         QVERIFY(w.canvas()->rulersVisible());
         QVERIFY(w.canvas()->guidesVisible());
         QVERIFY(w.canvas()->perspectiveGuidesVisible());
+    }
+
+    void layerPanelDisplaysGroupsAndCanHideThem()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Grupo UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 4);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Grupo UI")));
+        QVERIFY(list->item(0)->flags().testFlag(Qt::ItemIsUserCheckable));
+
+        const QPoint headerCenter = list->visualItemRect(list->item(0)).center();
+        QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, headerCenter);
+        QTRY_COMPARE(list->count(), 2);
+        const QPoint collapsedHeaderCenter = list->visualItemRect(list->item(0)).center();
+        QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                           collapsedHeaderCenter);
+        QTRY_COMPARE(list->count(), 4);
+
+        list->item(0)->setCheckState(Qt::Unchecked);
+        QTRY_VERIFY(!w.document()->group(groupId)->visible);
+        QCOMPARE(list->count(), 4);
+        list->item(0)->setCheckState(Qt::Checked);
+        QTRY_VERIFY(w.document()->group(groupId)->visible);
     }
 
     void referenceImageIsMovableWithoutChangingTheArtwork()

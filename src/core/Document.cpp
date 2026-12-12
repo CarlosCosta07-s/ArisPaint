@@ -3,6 +3,8 @@
 #include <QUndoCommand>
 
 #include <algorithm>
+#include <limits>
+#include <QSet>
 
 namespace {
 
@@ -62,12 +64,15 @@ private:
 // então só ocupa memória o que de fato mudou.
 class LayersCommand : public QUndoCommand {
 public:
-    LayersCommand(Document *doc, const QVector<Layer> &after, int active, const QString &text, int mergeKey)
+    LayersCommand(Document *doc, const QVector<Layer> &after,
+                  const QVector<LayerGroup> &afterGroups, int active,
+                  const QString &text, int mergeKey)
         : QUndoCommand(text), m_doc(doc), m_before(doc->m_layers), m_after(after),
+          m_groupsBefore(doc->m_groups), m_groupsAfter(afterGroups),
           m_activeBefore(doc->m_active), m_activeAfter(active), m_mergeKey(mergeKey) {}
 
-    void undo() override { apply(m_before, m_activeBefore); }
-    void redo() override { apply(m_after, m_activeAfter); }
+    void undo() override { apply(m_before, m_groupsBefore, m_activeBefore); }
+    void redo() override { apply(m_after, m_groupsAfter, m_activeAfter); }
 
     // Junta ajustes seguidos (ex.: arrastar a opacidade) em um passo só.
     int id() const override { return m_mergeKey; }
@@ -75,14 +80,16 @@ public:
     {
         const auto *next = static_cast<const LayersCommand *>(other);
         m_after = next->m_after;
+        m_groupsAfter = next->m_groupsAfter;
         m_activeAfter = next->m_activeAfter;
         return true;
     }
 
 private:
-    void apply(const QVector<Layer> &layers, int active)
+    void apply(const QVector<Layer> &layers, const QVector<LayerGroup> &groups, int active)
     {
         m_doc->m_layers = layers;
+        m_doc->m_groups = groups;
         m_doc->m_active = active;
         emit m_doc->layersChanged();
         emit m_doc->pixelsChanged(m_doc->rect());
@@ -91,6 +98,8 @@ private:
     Document *m_doc;
     QVector<Layer> m_before;
     QVector<Layer> m_after;
+    QVector<LayerGroup> m_groupsBefore;
+    QVector<LayerGroup> m_groupsAfter;
     int m_activeBefore;
     int m_activeAfter;
     int m_mergeKey;
@@ -138,16 +147,25 @@ int clippingBase(const QVector<Layer> &layers, int i)
     return base;
 }
 
-void composeLayers(QPainter &p, const QVector<Layer> &layers, const QRect &area,
+void composeLayers(QPainter &p, const QVector<Layer> &layers,
+                   const QVector<LayerGroup> &groups, const QRect &area,
                    int replaced, const QImage *replacement)
 {
     auto pixels = [&](int i) {
         return (i == replaced && replacement) ? *replacement : layers[i].image.copy(area);
     };
+    auto groupIsVisible = [&groups](quint32 id) {
+        if (id == 0)
+            return true;
+        const auto it = std::find_if(groups.cbegin(), groups.cend(),
+                                     [id](const LayerGroup &group) { return group.id == id; });
+        return it != groups.cend() && it->visible;
+    };
     for (int i = 0; i < layers.size(); ++i) {
         const Layer &l = layers[i];
         const int base = clippingBase(layers, i);
-        if (!l.visible || (base >= 0 && !layers[base].visible))
+        if (!l.visible || !groupIsVisible(l.groupId)
+            || (base >= 0 && (!layers[base].visible || !groupIsVisible(layers[base].groupId))))
             continue;
         QImage image = pixels(i);
         qreal opacity = l.opacity;
@@ -191,10 +209,12 @@ void Document::reset(const QSize &size, const QColor &background)
     load(bounded, {base, drawing});
 }
 
-void Document::load(const QSize &size, const QVector<Layer> &layers)
+void Document::load(const QSize &size, const QVector<Layer> &layers,
+                    const QVector<LayerGroup> &groups)
 {
     if (!validDocumentSize(size) || layers.isEmpty()
-        || layers.size() > MaxLayers || !fitsMemoryBudget(size, layers.size())) {
+        || layers.size() > MaxLayers || groups.size() > layers.size()
+        || !fitsMemoryBudget(size, layers.size())) {
         return;
     }
 
@@ -205,9 +225,43 @@ void Document::load(const QSize &size, const QVector<Layer> &layers)
     if (!allLayersMatch)
         return;
 
+    QSet<quint32> groupIds;
+    for (const LayerGroup &group : groups) {
+        if (group.id == 0 || group.name.trimmed().isEmpty() || groupIds.contains(group.id))
+            return;
+        groupIds.insert(group.id);
+    }
+
+    for (const Layer &layer : layers) {
+        if (layer.groupId != 0 && !groupIds.contains(layer.groupId))
+            return;
+    }
+    for (const LayerGroup &group : groups) {
+        int first = -1;
+        int last = -1;
+        int count = 0;
+        for (int i = 0; i < layers.size(); ++i) {
+            if (layers.at(i).groupId != group.id)
+                continue;
+            if (first < 0)
+                first = i;
+            last = i;
+            ++count;
+        }
+        if (count < 2 || last - first + 1 != count)
+            return;
+    }
+
     m_undo.clear();
     m_size = size;
     m_layers = layers;
+    m_groups = groups;
+    m_nextGroupId = 1;
+    for (const LayerGroup &group : m_groups) {
+        if (group.id >= m_nextGroupId)
+            m_nextGroupId = group.id == std::numeric_limits<quint32>::max()
+                ? 1 : group.id + 1;
+    }
     m_active = m_layers.size() - 1;
     emit replaced();
     emit layersChanged();
@@ -240,9 +294,106 @@ void Document::setActiveIndex(int i)
     emit layersChanged();
 }
 
-void Document::changeLayers(const QVector<Layer> &layers, int active, const QString &text, int mergeKey)
+void Document::changeLayers(const QVector<Layer> &layers, int active, const QString &text,
+                            int mergeKey, const QVector<LayerGroup> *groups)
 {
-    m_undo.push(new LayersCommand(this, layers, active, text, mergeKey));
+    const QVector<LayerGroup> afterGroups = groups ? *groups : m_groups;
+    m_undo.push(new LayersCommand(this, layers, afterGroups, active, text, mergeKey));
+}
+
+const LayerGroup *Document::group(quint32 id) const
+{
+    if (id == 0)
+        return nullptr;
+    const auto it = std::find_if(m_groups.cbegin(), m_groups.cend(),
+                                 [id](const LayerGroup &group) { return group.id == id; });
+    return it == m_groups.cend() ? nullptr : &(*it);
+}
+
+bool Document::createGroup(const QVector<int> &layerIndices, const QString &name)
+{
+    const QString cleanName = name.trimmed();
+    if (cleanName.isEmpty() || layerIndices.size() < 2 || m_groups.size() >= MaxLayers)
+        return false;
+
+    QVector<int> indices = layerIndices;
+    std::sort(indices.begin(), indices.end());
+    indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+    if (indices.size() < 2 || indices.size() != layerIndices.size()
+        || indices.last() - indices.first() + 1 != indices.size())
+        return false;
+    for (int index : indices) {
+        if (index < 0 || index >= m_layers.size() || m_layers.at(index).groupId != 0)
+            return false;
+    }
+
+    quint32 id = m_nextGroupId;
+    for (int attempt = 0; attempt <= m_groups.size(); ++attempt) {
+        if (id == 0)
+            id = 1;
+        if (!group(id))
+            break;
+        ++id;
+    }
+    if (group(id))
+        return false;
+    m_nextGroupId = id == std::numeric_limits<quint32>::max() ? 1 : id + 1;
+
+    QVector<Layer> next = m_layers;
+    for (int index : indices)
+        next[index].groupId = id;
+    QVector<LayerGroup> groups = m_groups;
+    groups.append(LayerGroup{id, cleanName, true});
+    changeLayers(next, m_active, tr("Agrupar camadas"), -1, &groups);
+    return true;
+}
+
+bool Document::ungroup(quint32 id)
+{
+    const LayerGroup *existing = group(id);
+    if (!existing)
+        return false;
+    const bool groupVisible = existing->visible;
+    QVector<Layer> next = m_layers;
+    for (Layer &layer : next) {
+        if (layer.groupId == id) {
+            layer.groupId = 0;
+            layer.visible = layer.visible && groupVisible;
+        }
+    }
+    QVector<LayerGroup> groups = m_groups;
+    const auto it = std::find_if(groups.begin(), groups.end(),
+                                 [id](const LayerGroup &group) { return group.id == id; });
+    if (it != groups.end())
+        groups.erase(it);
+    changeLayers(next, m_active, tr("Desagrupar camadas"), -1, &groups);
+    return true;
+}
+
+void Document::renameGroup(quint32 id, const QString &name)
+{
+    const QString cleanName = name.trimmed();
+    if (cleanName.isEmpty() || !group(id))
+        return;
+    QVector<LayerGroup> groups = m_groups;
+    auto it = std::find_if(groups.begin(), groups.end(),
+                           [id](const LayerGroup &group) { return group.id == id; });
+    if (it == groups.end() || it->name == cleanName)
+        return;
+    it->name = cleanName;
+    changeLayers(m_layers, m_active, tr("Renomear pasta"), -1, &groups);
+}
+
+void Document::setGroupVisible(quint32 id, bool visible)
+{
+    QVector<LayerGroup> groups = m_groups;
+    auto it = std::find_if(groups.begin(), groups.end(),
+                           [id](const LayerGroup &group) { return group.id == id; });
+    if (it == groups.end() || it->visible == visible)
+        return;
+    it->visible = visible;
+    changeLayers(m_layers, m_active,
+                 visible ? tr("Mostrar pasta") : tr("Ocultar pasta"), -1, &groups);
 }
 
 void Document::addLayer()
@@ -251,7 +402,9 @@ void Document::addLayer()
     if (m_layers.size() >= MaxLayers || !fitsMemoryBudget(m_size, nextCount))
         return;
     QVector<Layer> next = m_layers;
-    next.insert(m_active + 1, Layer{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)});
+    Layer created{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)};
+    created.groupId = activeLayer().groupId;
+    next.insert(m_active + 1, created);
     changeLayers(next, m_active + 1, tr("Nova camada"));
 }
 
@@ -272,25 +425,104 @@ void Document::removeLayer()
     if (m_layers.size() <= 1)
         return;
     QVector<Layer> next = m_layers;
+    const quint32 removedGroup = next.at(m_active).groupId;
     next.removeAt(m_active);
-    changeLayers(next, qMax(0, m_active - 1), tr("Excluir camada"));
+    QVector<LayerGroup> groups = m_groups;
+    if (removedGroup != 0) {
+        int remaining = -1;
+        int count = 0;
+        for (int i = 0; i < next.size(); ++i) {
+            if (next.at(i).groupId == removedGroup) {
+                remaining = i;
+                ++count;
+            }
+        }
+        if (count < 2) {
+            if (remaining >= 0) {
+                const LayerGroup *removed = group(removedGroup);
+                next[remaining].visible = next[remaining].visible
+                    && (!removed || removed->visible);
+                next[remaining].groupId = 0;
+            }
+            const auto it = std::find_if(groups.begin(), groups.end(),
+                [removedGroup](const LayerGroup &group) { return group.id == removedGroup; });
+            if (it != groups.end())
+                groups.erase(it);
+        }
+    }
+    changeLayers(next, qMax(0, m_active - 1), tr("Excluir camada"), -1, &groups);
 }
 
 void Document::moveLayer(int delta)
 {
-    const int target = m_active + delta;
-    if (target < 0 || target >= m_layers.size() || target == m_active)
+    if (delta == 0 || m_layers.isEmpty())
         return;
-    QVector<Layer> next = m_layers;
-    next.move(m_active, target);
-    changeLayers(next, target, tr("Reordenar camadas"));
+
+    const int direction = delta > 0 ? 1 : -1;
+    const quint32 movingGroup = activeLayer().groupId;
+    int first = m_active;
+    int last = m_active;
+    if (movingGroup != 0) {
+        while (first > 0 && m_layers.at(first - 1).groupId == movingGroup)
+            --first;
+        while (last + 1 < m_layers.size() && m_layers.at(last + 1).groupId == movingGroup)
+            ++last;
+    }
+
+    // Uma camada solta troca de lugar com a vizinha; uma pasta inteira
+    // troca de lugar com o bloco imediatamente adjacente.
+    if (movingGroup == 0) {
+        const int target = m_active + direction;
+        if (target < 0 || target >= m_layers.size()
+            || m_layers.at(target).groupId != 0)
+            return;
+        QVector<Layer> next = m_layers;
+        next.swapItemsAt(m_active, target);
+        changeLayers(next, target, tr("Reordenar camadas"));
+        return;
+    }
+
+    if (direction > 0) {
+        if (last + 1 >= m_layers.size())
+            return;
+        const quint32 adjacentGroup = m_layers.at(last + 1).groupId;
+        int adjacentLast = last + 1;
+        while (adjacentGroup != 0 && adjacentLast + 1 < m_layers.size()
+               && m_layers.at(adjacentLast + 1).groupId == adjacentGroup)
+            ++adjacentLast;
+        const int adjacentCount = adjacentLast - last;
+        QVector<Layer> next = m_layers;
+        const QVector<Layer> moving = next.mid(first, last - first + 1);
+        next.remove(first, last - first + 1);
+        for (int i = 0; i < moving.size(); ++i)
+            next.insert(first + adjacentCount + i, moving.at(i));
+        changeLayers(next, first + adjacentCount + (m_active - first),
+                     tr("Reordenar pastas"));
+    } else {
+        if (first <= 0)
+            return;
+        const quint32 adjacentGroup = m_layers.at(first - 1).groupId;
+        int adjacentFirst = first - 1;
+        while (adjacentGroup != 0 && adjacentFirst > 0
+               && m_layers.at(adjacentFirst - 1).groupId == adjacentGroup)
+            --adjacentFirst;
+        const int adjacentCount = first - adjacentFirst;
+        QVector<Layer> next = m_layers;
+        const QVector<Layer> moving = next.mid(first, last - first + 1);
+        next.remove(first, last - first + 1);
+        for (int i = 0; i < moving.size(); ++i)
+            next.insert(adjacentFirst + i, moving.at(i));
+        changeLayers(next, adjacentFirst + (m_active - first),
+                     tr("Reordenar pastas"));
+    }
 }
 
 void Document::mergeDown()
 {
-    if (m_active == 0)
+    if (m_active == 0 || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)
         return;
     QVector<Layer> next = m_layers;
+    const quint32 mergedGroup = next.at(m_active).groupId;
     const Layer top = next.takeAt(m_active);
     Layer &bottom = next[m_active - 1];
 
@@ -327,7 +559,27 @@ void Document::mergeDown()
     bottom.image = merged;
     bottom.opacity = 1.0;
     bottom.visible = true;
-    changeLayers(next, m_active - 1, tr("Mesclar para baixo"));
+
+    QVector<LayerGroup> groups = m_groups;
+    if (mergedGroup != 0) {
+        int remaining = 0;
+        for (const Layer &layer : next)
+            remaining += layer.groupId == mergedGroup;
+        if (remaining < 2) {
+            const LayerGroup *removed = group(mergedGroup);
+            for (Layer &layer : next) {
+                if (layer.groupId == mergedGroup) {
+                    layer.visible = layer.visible && (!removed || removed->visible);
+                    layer.groupId = 0;
+                }
+            }
+            const auto it = std::find_if(groups.begin(), groups.end(),
+                [mergedGroup](const LayerGroup &group) { return group.id == mergedGroup; });
+            if (it != groups.end())
+                groups.erase(it);
+        }
+    }
+    changeLayers(next, m_active - 1, tr("Mesclar para baixo"), -1, &groups);
 }
 
 void Document::setLayerClipping(int i, bool clipping)
@@ -354,6 +606,7 @@ void Document::addImageLayer(const QImage &image, const QPoint &topLeft)
         || !fitsMemoryBudget(m_size, m_layers.size() + 1))
         return;
     Layer layer{tr("Colado"), blankImage(m_size)};
+    layer.groupId = activeLayer().groupId;
     QPainter(&layer.image).drawImage(topLeft, image);
     QVector<Layer> next = m_layers;
     next.insert(m_active + 1, layer);
@@ -409,7 +662,7 @@ QImage Document::composite() const
 {
     QImage result = blankImage(m_size);
     QPainter p(&result);
-    composeLayers(p, m_layers, rect());
+    composeLayers(p, m_layers, m_groups, rect());
     p.end();
     return result;
 }

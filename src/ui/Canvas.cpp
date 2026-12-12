@@ -641,7 +641,8 @@ void Canvas::paintEvent(QPaintEvent *event)
         QImage preview;
         if (previewing)
             preview = activePreview(area);
-        composeLayers(composer, m_doc->layers(), area, m_layer, previewing ? &preview : nullptr);
+        composeLayers(composer, m_doc->layers(), m_doc->groups(), area, m_layer,
+                      previewing ? &preview : nullptr);
         composer.end();
 
         p.save();

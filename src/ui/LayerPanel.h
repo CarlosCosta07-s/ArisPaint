@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QSet>
 #include <QWidget>
+#include <QtGlobal>
 
 class Canvas;
 class Document;
@@ -16,7 +18,9 @@ public:
 
 private:
     void refresh();
-    int toIndex(int row) const; // a lista mostra o topo primeiro
+    void createGroupFromSelection();
+    void moveSelectedLayer(int delta);
+    quint32 selectedGroupId() const;
 
     Document *m_doc;
     Canvas *m_canvas;
@@ -25,5 +29,6 @@ private:
     QSlider *m_opacity;
     QCheckBox *m_clipping;
     QCheckBox *m_alphaLock;
+    QSet<quint32> m_collapsedGroups;
     bool m_refreshing = false;
 };

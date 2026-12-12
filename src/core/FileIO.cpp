@@ -9,11 +9,12 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QSaveFile>
+#include <QSet>
 
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 2; // 2: recorte e bloqueio de transparência
+constexpr quint32 Version = 3; // 3: pastas de camadas
 
 bool fail(QString *error, const QString &message)
 {
@@ -54,8 +55,13 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         buffer.open(QIODevice::WriteOnly);
         if (!l.image.save(&buffer, "PNG"))
             return fail(error, Document::tr("Não foi possível codificar uma camada."));
-        out << l.name << l.visible << double(l.opacity) << qint32(l.blend) << png << l.clipping << l.alphaLock;
+        out << l.name << l.visible << double(l.opacity) << qint32(l.blend)
+            << png << l.clipping << l.alphaLock << l.groupId;
     }
+    out << qint32(doc.groups().size());
+    for (const LayerGroup &group : doc.groups())
+        out << group.id << group.name << group.visible;
+
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
     return true;
@@ -104,6 +110,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         in >> l.name >> l.visible >> opacity >> blend >> png;
         if (version >= 2)
             in >> l.clipping >> l.alphaLock;
+        if (version >= 3)
+            in >> l.groupId;
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 
@@ -119,7 +127,49 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         l.blend = static_cast<QPainter::CompositionMode>(blend);
         layers.append(l);
     }
-    doc.load(size, layers);
+
+    QVector<LayerGroup> groups;
+    if (version >= 3) {
+        qint32 groupCount = 0;
+        in >> groupCount;
+        if (in.status() != QDataStream::Ok || groupCount < 0 || groupCount > count)
+            return fail(error, invalid);
+        QSet<quint32> ids;
+        for (int i = 0; i < groupCount; ++i) {
+            LayerGroup group;
+            in >> group.id >> group.name >> group.visible;
+            if (in.status() != QDataStream::Ok || group.id == 0
+                || group.name.trimmed().isEmpty() || ids.contains(group.id))
+                return fail(error, invalid);
+            ids.insert(group.id);
+            groups.append(group);
+        }
+
+        for (const Layer &layer : layers) {
+            if (layer.groupId != 0 && !ids.contains(layer.groupId))
+                return fail(error, invalid);
+        }
+        for (const LayerGroup &group : groups) {
+            int first = -1;
+            int last = -1;
+            int members = 0;
+            for (int i = 0; i < layers.size(); ++i) {
+                if (layers.at(i).groupId != group.id)
+                    continue;
+                if (first < 0)
+                    first = i;
+                last = i;
+                ++members;
+            }
+            if (members < 2 || last - first + 1 != members)
+                return fail(error, invalid);
+        }
+    } else {
+        for (Layer &layer : layers)
+            layer.groupId = 0;
+    }
+
+    doc.load(size, layers, groups);
     return true;
 }
 
