@@ -2,6 +2,8 @@
 
 #include "core/Brush.h"
 
+#include <QPainterPath>
+#include <QVector>
 #include <QWidget>
 #include <memory>
 
@@ -10,7 +12,7 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, Move, Hand };
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Move, Hand };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -58,7 +60,7 @@ protected:
     void focusOutEvent(QFocusEvent *) override;
 
 private:
-    enum class Action { None, Painting, Shape, Selecting, MovingSelection, Moving, Panning, Picking };
+    enum class Action { None, Painting, Shape, Selecting, SelectingFree, MovingSelection, Moving, Panning, Picking };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
     void move(const QPointF &pos, qreal pressure);
@@ -69,6 +71,7 @@ private:
     void drawShape(QPainter &p) const;
     QRect shapeBounds() const;
     QRect selectionBounds() const;
+    QPainterPath selectionPath() const;
     void applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                  bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
@@ -87,6 +90,8 @@ private:
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
     QRect m_selection;
+    QPainterPath m_selectionPath;
+    QVector<QPointF> m_lassoPoints;
     QImage m_selectionImage;
     bool m_hasSelection = false;
     QPointF m_smoothed;

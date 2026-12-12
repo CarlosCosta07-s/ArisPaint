@@ -14,6 +14,22 @@ class UiTest : public QObject {
         QTest::mouseRelease(c, Qt::LeftButton, {}, b);
     }
 
+    static void lasso(Canvas *c, const QVector<QPointF> &points)
+    {
+        if (points.size() < 3)
+            return;
+        const QPoint start = c->toWidget(points.first()).toPoint();
+        QTest::mousePress(c, Qt::LeftButton, {}, start);
+        for (int i = 1; i < points.size(); ++i) {
+            const QPoint position = c->toWidget(points.at(i)).toPoint();
+            QMouseEvent move(QEvent::MouseMove, position, c->mapToGlobal(position),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(c, &move);
+        }
+        const QPoint end = c->toWidget(points.last()).toPoint();
+        QTest::mouseRelease(c, Qt::LeftButton, {}, end);
+    }
+
     static QColor pixel(MainWindow &w, int x, int y) { return w.document()->composite().pixelColor(x, y); }
 
 private slots:
@@ -114,6 +130,32 @@ private slots:
         drag(w.canvas(), {20, 80}, {180, 80});
         QVERIFY(pixel(w, 50, 80).lightness() < 100);
         QVERIFY(pixel(w, 150, 80).lightness() < 100);
+    }
+
+    void freehandLassoDeletionPreservesPixelsOutsidePolygon()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(20, 20));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 20, 20), patch, QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectFree);
+        lasso(w.canvas(), {{30, 30}, {50, 30}, {30, 50}, {30, 30}});
+
+        w.canvas()->deleteSelection();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::black));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
     }
 
     void deletingSelectionIsUndoable()
