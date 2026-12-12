@@ -14,6 +14,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Filtros: brilho e contraste, matiz e saturação, desfoque, tons de cinza e inverter cores
 - Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
 - Grade de desenho sobreposta à tela, com espaçamento configurável e sem afetar a imagem exportada
+- Réguas graduadas em pixels, guias horizontais/verticais configuráveis e guias de perspectiva com um ponto de fuga, todos independentes da arte
 - Imagem de referência flutuante com reposicionamento, escala e opacidade ajustáveis, independente do desenho e da exportação
 - Formas preenchidas, cores recentes e ajustes separados para a borracha
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção

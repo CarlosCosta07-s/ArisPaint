@@ -943,6 +943,60 @@ private slots:
         QCOMPARE(w.canvas()->gridSpacing(), 256);
     }
 
+    void rulerAndGuideOverlaysNeverChangeDocumentPixels()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(180, 120), Qt::white);
+        const QImage before = w.document()->composite();
+
+        QVERIFY(w.canvas()->addVerticalGuide(45));
+        QVERIFY(w.canvas()->addHorizontalGuide(70));
+        QVERIFY(!w.canvas()->addVerticalGuide(45));
+        QVERIFY(!w.canvas()->addHorizontalGuide(70));
+        QVERIFY(!w.canvas()->addVerticalGuide(-1));
+        QVERIFY(!w.canvas()->addHorizontalGuide(121));
+        QCOMPARE(w.canvas()->verticalGuideCount(), 1);
+        QCOMPARE(w.canvas()->horizontalGuideCount(), 1);
+
+        w.canvas()->setRulersVisible(true);
+        w.canvas()->setGuidesVisible(true);
+        w.canvas()->setPerspectiveGuidesVisible(true);
+        w.canvas()->setVanishingPoint(QPointF(90, 35));
+        QCOMPARE(w.canvas()->vanishingPoint(), QPointF(90, 35));
+        w.canvas()->setVanishingPoint(QPointF(500, 500));
+        QCOMPARE(w.canvas()->vanishingPoint(), QPointF(90, 35));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QCOMPARE(w.document()->composite(), before);
+
+        w.canvas()->setGuidesVisible(false);
+        w.canvas()->setRulersVisible(false);
+        w.canvas()->setPerspectiveGuidesVisible(false);
+        QCOMPARE(w.document()->composite(), before);
+
+        w.canvas()->clearGuides();
+        QCOMPARE(w.canvas()->verticalGuideCount(), 0);
+        QCOMPARE(w.canvas()->horizontalGuideCount(), 0);
+    }
+
+    void rulerAndGuideActionsAreAvailableFromTheViewMenu()
+    {
+        MainWindow w;
+        for (const QString &name : {
+                 QStringLiteral("toggleRulersAction"),
+                 QStringLiteral("toggleGuidesAction"),
+                 QStringLiteral("togglePerspectiveGuidesAction")}) {
+            QAction *action = w.findChild<QAction *>(name);
+            QVERIFY2(action, qPrintable(name));
+            action->setChecked(true);
+            QVERIFY(action->isChecked());
+        }
+        QVERIFY(w.canvas()->rulersVisible());
+        QVERIFY(w.canvas()->guidesVisible());
+        QVERIFY(w.canvas()->perspectiveGuidesVisible());
+    }
+
     void referenceImageIsMovableWithoutChangingTheArtwork()
     {
         MainWindow w;

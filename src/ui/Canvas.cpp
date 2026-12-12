@@ -25,6 +25,7 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     setCursor(Qt::CrossCursor);
     m_eraser.size = 30;
     m_eraser.hardness = 0.9;
+    m_vanishingPoint = QPointF(doc->size().width() / 2.0, doc->size().height() / 2.0);
     connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
 }
 
@@ -72,6 +73,49 @@ void Canvas::setSecondaryColor(const QColor &color)
     if (!color.isValid())
         return;
     m_secondaryColor = color;
+    update();
+}
+
+bool Canvas::addVerticalGuide(qreal x)
+{
+    if (!std::isfinite(x) || x < 0.0 || x > m_doc->size().width())
+        return false;
+    for (qreal existing : m_verticalGuides) {
+        if (qAbs(existing - x) < 0.01)
+            return false;
+    }
+    m_verticalGuides.append(x);
+    update();
+    return true;
+}
+
+bool Canvas::addHorizontalGuide(qreal y)
+{
+    if (!std::isfinite(y) || y < 0.0 || y > m_doc->size().height())
+        return false;
+    for (qreal existing : m_horizontalGuides) {
+        if (qAbs(existing - y) < 0.01)
+            return false;
+    }
+    m_horizontalGuides.append(y);
+    update();
+    return true;
+}
+
+void Canvas::clearGuides()
+{
+    m_verticalGuides.clear();
+    m_horizontalGuides.clear();
+    update();
+}
+
+void Canvas::setVanishingPoint(const QPointF &point)
+{
+    if (!std::isfinite(point.x()) || !std::isfinite(point.y())
+        || point.x() < 0.0 || point.y() < 0.0
+        || point.x() > m_doc->size().width() || point.y() > m_doc->size().height())
+        return;
+    m_vanishingPoint = point;
     update();
 }
 
@@ -666,6 +710,128 @@ void Canvas::drawOverlays(QPainter &p) const
             p.drawPath(view.map(grid));
             p.restore();
         }
+    }
+
+    // Réguas graduadas em pixels, desenhadas fora das bordas da página.
+    if (m_rulersVisible) {
+        const qreal documentWidth = m_doc->size().width();
+        const qreal documentHeight = m_doc->size().height();
+        const QPointF origin = view.map(QPointF(0, 0));
+        const QPointF xVector = view.map(QPointF(1, 0)) - origin;
+        const QPointF yVector = view.map(QPointF(0, 1)) - origin;
+        const qreal xLength = std::hypot(xVector.x(), xVector.y());
+        const qreal yLength = std::hypot(yVector.x(), yVector.y());
+        if (xLength > 0.0 && yLength > 0.0) {
+            const QPointF xUnit = xVector / xLength;
+            const QPointF yUnit = yVector / yLength;
+            const QPointF topNormal(xUnit.y(), -xUnit.x());
+            const QPointF leftNormal(-yUnit.y(), yUnit.x());
+            const QPointF rightEdge = origin + xUnit * (documentWidth * xLength);
+            const QPointF bottomEdge = origin + yUnit * (documentHeight * yLength);
+            const qreal bandSize = 20.0;
+
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing, false);
+            p.setPen(QPen(QColor(12, 14, 18, 230), 1));
+            p.setBrush(QColor(43, 46, 52, 238));
+            QPolygonF topBand;
+            topBand << origin << rightEdge << rightEdge + topNormal * bandSize
+                    << origin + topNormal * bandSize;
+            p.drawPolygon(topBand);
+            QPolygonF leftBand;
+            leftBand << origin << bottomEdge << bottomEdge + leftNormal * bandSize
+                     << origin + leftNormal * bandSize;
+            p.drawPolygon(leftBand);
+
+            QFont rulerFont = p.font();
+            rulerFont.setPixelSize(9);
+            p.setFont(rulerFont);
+            p.setPen(QPen(QColor(220, 224, 232), 1));
+
+            auto niceStep = [this]() {
+                const qreal target = 68.0 / qMax(qreal(0.05), m_zoom);
+                const qreal power = std::pow(10.0, std::floor(std::log10(qMax(qreal(1.0), target))));
+                const qreal scaled = target / power;
+                const qreal factor = scaled <= 1.0 ? 1.0 : (scaled <= 2.0 ? 2.0 : (scaled <= 5.0 ? 5.0 : 10.0));
+                return qMax(qreal(1.0), factor * power);
+            };
+            const qreal xStep = niceStep();
+            const int xTicks = qMin(10000, qFloor(documentWidth / xStep) + 1);
+            for (int i = 0; i < xTicks; ++i) {
+                const qreal value = i * xStep;
+                const QPointF base = origin + xUnit * (value * xLength);
+                const bool major = (i % 5) == 0;
+                p.drawLine(base, base + topNormal * (major ? 10.0 : 5.0));
+                const QPointF labelCenter = base + topNormal * 14.0 + xUnit * 17.0;
+                p.drawText(QRectF(labelCenter.x() - 17, labelCenter.y() - 6, 34, 12),
+                           Qt::AlignCenter, QString::number(qRound(value)));
+            }
+
+            const qreal yStep = niceStep();
+            const int yTicks = qMin(10000, qFloor(documentHeight / yStep) + 1);
+            for (int i = 0; i < yTicks; ++i) {
+                const qreal value = i * yStep;
+                const QPointF base = origin + yUnit * (value * yLength);
+                const bool major = (i % 5) == 0;
+                p.drawLine(base, base + leftNormal * (major ? 10.0 : 5.0));
+                const QPointF labelCenter = base + leftNormal * 14.0 - yUnit * 17.0;
+                p.drawText(QRectF(labelCenter.x() - 17, labelCenter.y() - 6, 34, 12),
+                           Qt::AlignCenter, QString::number(qRound(value)));
+            }
+            p.restore();
+        }
+    }
+
+    if (m_guidesVisible && (!m_verticalGuides.isEmpty() || !m_horizontalGuides.isEmpty())) {
+        QPainterPath guides;
+        for (qreal x : m_verticalGuides) {
+            guides.moveTo(x, 0);
+            guides.lineTo(x, m_doc->size().height());
+        }
+        for (qreal y : m_horizontalGuides) {
+            guides.moveTo(0, y);
+            guides.lineTo(m_doc->size().width(), y);
+        }
+        const QPainterPath mappedGuides = view.map(guides);
+        p.save();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(15, 22, 28, 190), 3));
+        p.drawPath(mappedGuides);
+        QPen guidePen(QColor(80, 220, 240, 235), 1, Qt::DashLine);
+        guidePen.setCosmetic(true);
+        p.setPen(guidePen);
+        p.drawPath(mappedGuides);
+        p.restore();
+    }
+
+    if (m_perspectiveGuidesVisible) {
+        const qreal width = m_doc->size().width();
+        const qreal height = m_doc->size().height();
+        const QPointF vanishing = view.map(m_vanishingPoint);
+        const QPointF edgePoints[] = {
+            QPointF(0, 0), QPointF(width / 2.0, 0), QPointF(width, 0),
+            QPointF(width, height / 2.0), QPointF(width, height),
+            QPointF(width / 2.0, height), QPointF(0, height),
+            QPointF(0, height / 2.0)
+        };
+        QPainterPath perspective;
+        for (const QPointF &edge : edgePoints) {
+            perspective.moveTo(vanishing);
+            perspective.lineTo(view.map(edge));
+        }
+        p.save();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(10, 35, 45, 185), 3));
+        p.drawPath(perspective);
+        QPen perspectivePen(QColor(70, 190, 255, 225), 1, Qt::DotLine);
+        perspectivePen.setCosmetic(true);
+        p.setPen(perspectivePen);
+        p.drawPath(perspective);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(QColor(15, 35, 45), 2));
+        p.setBrush(QColor(255, 210, 90));
+        p.drawEllipse(vanishing, 5, 5);
+        p.restore();
     }
 
     if (m_transforming) {

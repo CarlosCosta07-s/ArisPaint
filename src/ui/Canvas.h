@@ -61,6 +61,19 @@ public:
     bool gridVisible() const { return m_gridVisible; }
     void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
     int gridSpacing() const { return m_gridSpacing; }
+    void setRulersVisible(bool visible) { m_rulersVisible = visible; update(); }
+    bool rulersVisible() const { return m_rulersVisible; }
+    void setGuidesVisible(bool visible) { m_guidesVisible = visible; update(); }
+    bool guidesVisible() const { return m_guidesVisible; }
+    bool addVerticalGuide(qreal x);
+    bool addHorizontalGuide(qreal y);
+    int verticalGuideCount() const { return m_verticalGuides.size(); }
+    int horizontalGuideCount() const { return m_horizontalGuides.size(); }
+    void clearGuides();
+    void setPerspectiveGuidesVisible(bool visible) { m_perspectiveGuidesVisible = visible; update(); }
+    bool perspectiveGuidesVisible() const { return m_perspectiveGuidesVisible; }
+    void setVanishingPoint(const QPointF &point);
+    QPointF vanishingPoint() const { return m_vanishingPoint; }
     bool setReferenceImage(const QImage &image);
     void clearReferenceImage();
     bool hasReferenceImage() const { return !m_referenceImage.isNull(); }
@@ -157,6 +170,12 @@ private:
     GradientType m_gradientType = GradientType::Linear;
     bool m_gridVisible = false;
     int m_gridSpacing = 16;
+    bool m_rulersVisible = false;
+    bool m_guidesVisible = true;
+    bool m_perspectiveGuidesVisible = false;
+    QVector<qreal> m_verticalGuides;
+    QVector<qreal> m_horizontalGuides;
+    QPointF m_vanishingPoint;
     QImage m_referenceImage;
     QPointF m_referencePosition;
     QPointF m_referenceDragOffset;

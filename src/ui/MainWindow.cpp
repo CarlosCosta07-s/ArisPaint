@@ -477,6 +477,76 @@ QMenu *MainWindow::buildMenus()
     m_canvas->setGridSpacing(savedSpacing);
 
     view->addSeparator();
+    QAction *rulers = view->addAction(tr("Réguas"));
+    rulers->setObjectName(QStringLiteral("toggleRulersAction"));
+    rulers->setCheckable(true);
+    const bool rulersVisible = m_settings.value(QStringLiteral("view/rulersVisible"), false).toBool();
+    rulers->setChecked(rulersVisible);
+    m_canvas->setRulersVisible(rulersVisible);
+    connect(rulers, &QAction::toggled, this, [this](bool visible) {
+        m_canvas->setRulersVisible(visible);
+        m_settings.setValue(QStringLiteral("view/rulersVisible"), visible);
+    });
+
+    QAction *guidesVisible = view->addAction(tr("Mostrar guias de alinhamento"));
+    guidesVisible->setObjectName(QStringLiteral("toggleGuidesAction"));
+    guidesVisible->setCheckable(true);
+    const bool guidesEnabled = m_settings.value(QStringLiteral("view/guidesVisible"), true).toBool();
+    guidesVisible->setChecked(guidesEnabled);
+    m_canvas->setGuidesVisible(guidesEnabled);
+    connect(guidesVisible, &QAction::toggled, this, [this](bool visible) {
+        m_canvas->setGuidesVisible(visible);
+        m_settings.setValue(QStringLiteral("view/guidesVisible"), visible);
+    });
+
+    add(view, tr("Adicionar guia vertical..."), QKeySequence(), [this] {
+        bool accepted = false;
+        const int value = QInputDialog::getInt(
+            this, tr("Guia vertical"), tr("Posição X (pixels):"),
+            m_doc.size().width() / 2, 0, m_doc.size().width(), 1, &accepted);
+        if (accepted && !m_canvas->addVerticalGuide(value))
+            statusBar()->showMessage(tr("Já existe uma guia nessa posição."), 3000);
+    });
+    add(view, tr("Adicionar guia horizontal..."), QKeySequence(), [this] {
+        bool accepted = false;
+        const int value = QInputDialog::getInt(
+            this, tr("Guia horizontal"), tr("Posição Y (pixels):"),
+            m_doc.size().height() / 2, 0, m_doc.size().height(), 1, &accepted);
+        if (accepted && !m_canvas->addHorizontalGuide(value))
+            statusBar()->showMessage(tr("Já existe uma guia nessa posição."), 3000);
+    });
+    add(view, tr("Limpar guias de alinhamento"), QKeySequence(), [this] {
+        m_canvas->clearGuides();
+    });
+
+    QAction *perspective = view->addAction(tr("Guias de perspectiva (1 ponto de fuga)"));
+    perspective->setObjectName(QStringLiteral("togglePerspectiveGuidesAction"));
+    perspective->setCheckable(true);
+    const bool perspectiveEnabled =
+        m_settings.value(QStringLiteral("view/perspectiveGuidesVisible"), false).toBool();
+    perspective->setChecked(perspectiveEnabled);
+    m_canvas->setPerspectiveGuidesVisible(perspectiveEnabled);
+    connect(perspective, &QAction::toggled, this, [this](bool visible) {
+        m_canvas->setPerspectiveGuidesVisible(visible);
+        m_settings.setValue(QStringLiteral("view/perspectiveGuidesVisible"), visible);
+    });
+    add(view, tr("Definir ponto de fuga..."), QKeySequence(), [this] {
+        bool acceptedX = false;
+        bool acceptedY = false;
+        const QPointF current = m_canvas->vanishingPoint();
+        const int x = QInputDialog::getInt(
+            this, tr("Ponto de fuga"), tr("Posição X (pixels):"),
+            qRound(current.x()), 0, m_doc.size().width(), 1, &acceptedX);
+        if (!acceptedX)
+            return;
+        const int y = QInputDialog::getInt(
+            this, tr("Ponto de fuga"), tr("Posição Y (pixels):"),
+            qRound(current.y()), 0, m_doc.size().height(), 1, &acceptedY);
+        if (acceptedY)
+            m_canvas->setVanishingPoint(QPointF(x, y));
+    });
+
+    view->addSeparator();
     add(view, tr("Girar a tela à esquerda"), QKeySequence(tr("4")), [this] { m_canvas->rotateView(-15); }, false);
     add(view, tr("Girar a tela à direita"), QKeySequence(tr("6")), [this] { m_canvas->rotateView(15); }, false);
     add(view, tr("Espelhar a visão"), QKeySequence(tr("M")), [this] { m_canvas->flipView(); }, false);
