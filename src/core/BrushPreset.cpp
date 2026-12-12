@@ -200,13 +200,45 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     diamond.size = 18;
     diamond.tipShape = BrushTipShape::Diamond;
 
+    BrushSettings paper = basic;
+    paper.size = 42;
+    paper.hardness = 0.92;
+    paper.spacing = 12;
+    paper.texturePattern = BrushTexturePattern::Paper;
+    paper.textureIntensity = 72;
+
+    BrushSettings canvas = basic;
+    canvas.size = 46;
+    canvas.hardness = 0.95;
+    canvas.spacing = 16;
+    canvas.texturePattern = BrushTexturePattern::Canvas;
+    canvas.textureIntensity = 82;
+
+    BrushSettings grain = basic;
+    grain.size = 38;
+    grain.hardness = 0.88;
+    grain.spacing = 10;
+    grain.texturePattern = BrushTexturePattern::Grain;
+    grain.textureIntensity = 68;
+
+    BrushSettings dots = basic;
+    dots.size = 40;
+    dots.hardness = 1.0;
+    dots.spacing = 14;
+    dots.texturePattern = BrushTexturePattern::Dots;
+    dots.textureIntensity = 90;
+
     return {
         {QStringLiteral("Pincel básico"), basic, true, QStringLiteral("Básico")},
         {QStringLiteral("Pincel duro"), hard, true, QStringLiteral("Básico")},
         {QStringLiteral("Aerógrafo"), airbrush, true, QStringLiteral("Efeitos")},
         {QStringLiteral("Lápis de pixel"), pixel, true, QStringLiteral("Pixel")},
         {QStringLiteral("Pincel quadrado"), square, true, QStringLiteral("Formas")},
-        {QStringLiteral("Pincel diamante"), diamond, true, QStringLiteral("Formas")}
+        {QStringLiteral("Pincel diamante"), diamond, true, QStringLiteral("Formas")},
+        {QStringLiteral("Textura de papel"), paper, true, QStringLiteral("Texturas")},
+        {QStringLiteral("Textura de tela"), canvas, true, QStringLiteral("Texturas")},
+        {QStringLiteral("Textura de grãos"), grain, true, QStringLiteral("Texturas")},
+        {QStringLiteral("Textura de pontos"), dots, true, QStringLiteral("Texturas")}
     };
 }
 
@@ -249,6 +281,7 @@ QStringList BrushPresetStore::categories() const
         QStringLiteral("Efeitos"),
         QStringLiteral("Pixel"),
         QStringLiteral("Formas"),
+        QStringLiteral("Texturas"),
         QStringLiteral("Personalizados")
     };
 

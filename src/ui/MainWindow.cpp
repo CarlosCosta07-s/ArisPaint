@@ -65,6 +65,29 @@ QIcon brushPresetIcon(const BrushPreset &preset)
     }
 
     painter.end();
+
+    if (preset.settings.textureIntensity > 0.0
+        && preset.settings.texturePattern != BrushTexturePattern::None) {
+        const QImage texture = brushTextureMask(preset.settings.texturePattern);
+        if (!texture.isNull()) {
+            const int strength = qBound(
+                0, qRound(preset.settings.textureIntensity), 100);
+            for (int y = 0; y < preview.height(); ++y) {
+                QRgb *pixels = reinterpret_cast<QRgb *>(preview.scanLine(y));
+                const uchar *textureRow =
+                    texture.constScanLine(y % texture.height());
+                for (int x = 0; x < preview.width(); ++x) {
+                    const int factor = 255
+                        - ((255 - textureRow[x % texture.width()]) * strength / 100);
+                    const QRgb pixel = pixels[x];
+                    pixels[x] = qRgba(qRed(pixel) * factor / 255,
+                                      qGreen(pixel) * factor / 255,
+                                      qBlue(pixel) * factor / 255,
+                                      qAlpha(pixel) * factor / 255);
+                }
+            }
+        }
+    }
     return QIcon(QPixmap::fromImage(preview));
 }
 } // namespace

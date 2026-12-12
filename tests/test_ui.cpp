@@ -265,6 +265,23 @@ private slots:
         QCOMPARE(w.canvas()->settings().size, qreal(80));
     }
 
+    void builtInTexturePresetUpdatesCanvasSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+
+        const int textureIndex = presets->findText(QStringLiteral("Textura de tela"));
+        QVERIFY(textureIndex >= 0);
+        presets->setCurrentIndex(textureIndex);
+
+        QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
+                 static_cast<int>(BrushTexturePattern::Canvas));
+        QVERIFY(w.canvas()->settings().textureIntensity > 0.0);
+        QCOMPARE(w.canvas()->settings().size, qreal(46));
+    }
+
     void brushScatterControlsUpdateSettings()
     {
         MainWindow w;

@@ -23,7 +23,12 @@ jobs:
       - name: Instalar Qt (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Configurar CMake (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build
+      - name: Configurar CMake (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure --verbose
       - name: Diagnóstico de teste de interface (Windows)

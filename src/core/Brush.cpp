@@ -50,7 +50,9 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     return settings;
 }
 
-QImage makeBrushTextureMask(BrushTexturePattern pattern)
+} // namespace
+
+QImage brushTextureMask(BrushTexturePattern pattern)
 {
     if (pattern == BrushTexturePattern::None)
         return {};
@@ -104,8 +106,6 @@ QImage makeBrushTextureMask(BrushTexturePattern pattern)
     }
     return mask;
 }
-
-} // namespace
 
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter)
 {
@@ -162,7 +162,7 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
     m_color.setAlpha(255);
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
     if (m_settings.textureIntensity > 0.0)
-        m_textureMask = makeBrushTextureMask(m_settings.texturePattern);
+        m_textureMask = brushTextureMask(m_settings.texturePattern);
 }
 
 QRect Stroke::addPoint(const QPointF &pos, qreal pressure)

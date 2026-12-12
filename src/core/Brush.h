@@ -11,6 +11,8 @@ enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dot
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
+// Returns a deterministic 32x32 grayscale tile, or a null image for None.
+QImage brushTextureMask(BrushTexturePattern pattern);
 QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
 
 struct BrushSettings {

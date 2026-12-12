@@ -11,7 +11,8 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
 - Pincel com dispersão configurável e distribuição determinística por traço
 - Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
-- Biblioteca de pincéis com miniaturas, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
+- Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
+- Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
 - Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Desfazer e refazer (60 passos)
