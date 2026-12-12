@@ -222,8 +222,6 @@ void MainWindow::swapColors()
 
 void MainWindow::newDocument()
 {
-    if (!confirmDiscard())
-        return;
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Novo desenho"));
     auto *form = new QFormLayout(&dialog);
@@ -248,6 +246,8 @@ void MainWindow::newDocument()
     form->addRow(buttons);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    if (!confirmDiscard())
+        return;
     m_doc.reset(QSize(width->value(), height->value()), background->currentData().value<QColor>());
     setProjectPath(QString());
     m_canvas->fitToWindow();
@@ -255,8 +255,6 @@ void MainWindow::newDocument()
 
 void MainWindow::open()
 {
-    if (!confirmDiscard())
-        return;
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Abrir"), QString(), tr("Projetos e imagens (*.aris *.png *.jpg *.jpeg *.bmp)"));
     if (!path.isEmpty())
@@ -265,14 +263,21 @@ void MainWindow::open()
 
 void MainWindow::openPath(const QString &path)
 {
+    // Valida e carrega em um documento temporário. O documento atual só é
+    // substituído depois que o arquivo foi lido e o usuário confirmou descarte.
+    Document candidate;
     QString error;
     const bool project = QFileInfo(path).suffix().compare("aris", Qt::CaseInsensitive) == 0;
-    const bool ok = project ? FileIO::loadProject(m_doc, path, &error)
-                            : FileIO::importImage(m_doc, path, &error);
+    const bool ok = project ? FileIO::loadProject(candidate, path, &error)
+                            : FileIO::importImage(candidate, path, &error);
     if (!ok) {
         QMessageBox::warning(this, tr("Não foi possível abrir"), error);
         return;
     }
+    if (!confirmDiscard())
+        return;
+
+    m_doc.load(candidate.size(), candidate.layers());
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
     m_canvas->fitToWindow();
