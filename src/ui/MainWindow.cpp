@@ -283,6 +283,7 @@ void MainWindow::newDocument()
         return;
 
     m_doc.reset(QSize(width->value(), height->value()), background->currentData().value<QColor>());
+    m_canvas->clearSelection();
     setProjectPath(QString());
     m_canvas->fitToWindow();
 }
@@ -312,6 +313,7 @@ void MainWindow::openPath(const QString &path)
         return;
 
     m_doc.load(candidate.size(), candidate.layers());
+    m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
     m_canvas->fitToWindow();
