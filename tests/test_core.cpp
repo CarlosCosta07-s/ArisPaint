@@ -377,6 +377,29 @@ private slots:
         QVERIFY(noTexture.buffer() == baseline.buffer());
     }
 
+    void texturedBrushRemainsDeterministicAcrossMultipleDabs()
+    {
+        BrushSettings settings;
+        settings.size = 20;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.spacing = 35;
+        settings.texturePattern = BrushTexturePattern::Paper;
+        settings.textureIntensity = 65.0;
+
+        Stroke first(QSize(80, 48), settings, Qt::black);
+        Stroke second(QSize(80, 48), settings, Qt::black);
+        first.addPoint(QPointF(10, 24), 1.0);
+        second.addPoint(QPointF(10, 24), 1.0);
+        first.addPoint(QPointF(58, 24), 1.0);
+        second.addPoint(QPointF(58, 24), 1.0);
+
+        QVERIFY(first.buffer() == second.buffer());
+        QVERIFY(first.bounds().width() > 0);
+        QVERIFY(first.bounds().height() > 0);
+    }
+
     void paperTextureKeepsAlphaWithinValidRange()
     {
         BrushSettings settings;

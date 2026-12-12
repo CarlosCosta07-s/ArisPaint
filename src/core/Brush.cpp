@@ -209,8 +209,19 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
     if (m_settings.textureIntensity > 0.0) {
         const QImage sourceTexture = m_settings.customTexture.isNull()
             ? brushTextureMask(m_settings.texturePattern)
-            : normalizeBrushTextureImage(m_settings.customTexture);
-        m_textureMask = scaleBrushTextureMask(sourceTexture, m_settings.textureScale);
+            : m_settings.customTexture;
+        const int strength = qBound(0, qRound(m_settings.textureIntensity), 100);
+        if (strength > 0) {
+            m_textureAlphaMask = scaleBrushTextureMask(sourceTexture, m_settings.textureScale);
+            for (int y = 0; y < m_textureAlphaMask.height(); ++y) {
+                uchar *row = m_textureAlphaMask.scanLine(y);
+                for (int x = 0; x < m_textureAlphaMask.width(); ++x) {
+                    const int texture = row[x];
+                    row[x] = static_cast<uchar>(
+                        255 - ((255 - texture) * strength / 100));
+                }
+            }
+        }
     }
 }
 
@@ -261,8 +272,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
     const qreal radius = qMax(0.5, m_settings.size * scale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
-    const bool textureEnabled = !m_textureMask.isNull()
-        && m_settings.textureIntensity > 0.0;
+    const bool textureEnabled = !m_textureAlphaMask.isNull();
 
     QPainter painter(&m_buffer);
     painter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
@@ -345,36 +355,52 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
         if (area.isEmpty())
             return QRect();
 
-        QImage stamp(area.size(), QImage::Format_ARGB32_Premultiplied);
-        if (stamp.isNull())
-            return QRect();
-        stamp.fill(Qt::transparent);
+        const QRect stampRect(QPoint(0, 0), area.size());
+        if (m_stampBuffer.width() < area.width()
+            || m_stampBuffer.height() < area.height()) {
+            const QSize requiredSize(qMax(m_stampBuffer.width(), area.width()),
+                                     qMax(m_stampBuffer.height(), area.height()));
+            m_stampBuffer = QImage(requiredSize, QImage::Format_ARGB32_Premultiplied);
+            if (m_stampBuffer.isNull())
+                return QRect();
+        }
+
         {
-            QPainter stampPainter(&stamp);
+            QPainter stampPainter(&m_stampBuffer);
+            stampPainter.setCompositionMode(QPainter::CompositionMode_Source);
+            stampPainter.fillRect(stampRect, Qt::transparent);
+            stampPainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
             stampPainter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
             stampPainter.setPen(Qt::NoPen);
             const QPointF localCenter = center - QPointF(area.topLeft());
             renderStamp(stampPainter, localCenter);
         }
 
-        const int strength = qBound(0, qRound(m_settings.textureIntensity), 100);
-        const int maskWidth = m_textureMask.width();
-        const int maskHeight = m_textureMask.height();
-        for (int y = 0; y < stamp.height(); ++y) {
-            QRgb *pixels = reinterpret_cast<QRgb *>(stamp.scanLine(y));
-            const int textureY = (area.y() + y) % maskHeight;
-            const uchar *textureRow = m_textureMask.constScanLine(textureY);
-            for (int x = 0; x < stamp.width(); ++x) {
-                const int texture = textureRow[(area.x() + x) % maskWidth];
-                const int alphaScale = 255 - ((255 - texture) * strength / 100);
-                const QRgb pixel = pixels[x];
-                pixels[x] = qRgba(qRed(pixel) * alphaScale / 255,
-                                  qGreen(pixel) * alphaScale / 255,
-                                  qBlue(pixel) * alphaScale / 255,
-                                  qAlpha(pixel) * alphaScale / 255);
+        const int maskWidth = m_textureAlphaMask.width();
+        const int maskHeight = m_textureAlphaMask.height();
+        int textureY = area.y() % maskHeight;
+        for (int y = 0; y < stampRect.height(); ++y) {
+            QRgb *pixels = reinterpret_cast<QRgb *>(m_stampBuffer.scanLine(y));
+            const uchar *textureRow = m_textureAlphaMask.constScanLine(textureY);
+            int textureX = area.x() % maskWidth;
+            for (int x = 0; x < stampRect.width(); ++x) {
+                const int alphaScale = textureRow[textureX];
+                if (alphaScale == 0) {
+                    pixels[x] = 0;
+                } else if (alphaScale != 255) {
+                    const QRgb pixel = pixels[x];
+                    pixels[x] = qRgba(qRed(pixel) * alphaScale / 255,
+                                      qGreen(pixel) * alphaScale / 255,
+                                      qBlue(pixel) * alphaScale / 255,
+                                      qAlpha(pixel) * alphaScale / 255);
+                }
+                if (++textureX == maskWidth)
+                    textureX = 0;
             }
+            if (++textureY == maskHeight)
+                textureY = 0;
         }
-        painter.drawImage(area.topLeft(), stamp);
+        painter.drawImage(area.topLeft(), m_stampBuffer, stampRect);
         return area;
     };
 

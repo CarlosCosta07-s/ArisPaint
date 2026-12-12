@@ -56,7 +56,8 @@ private:
     QColor m_color;
     QImage m_buffer;
     QImage m_customTip;
-    QImage m_textureMask;
+    QImage m_textureAlphaMask;
+    QImage m_stampBuffer;
     QRect m_bounds;
     QPointF m_last;
     qreal m_lastPressure = 1;
