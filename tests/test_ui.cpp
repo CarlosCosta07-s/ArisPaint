@@ -413,30 +413,46 @@ private slots:
         MainWindow w;
         w.document()->reset(QSize(200, 150), Qt::white);
 
-        QImage patch = Document::blankImage(QSize(12, 8));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        // Derive the actual image-space selection after widget-coordinate rounding.
+        const QPoint widgetStart = w.canvas()->toWidget(QPointF(30, 30)).toPoint();
+        const QPoint widgetEnd = w.canvas()->toWidget(QPointF(42, 38)).toPoint();
+        const QPointF imageStart = w.canvas()->toImage(widgetStart);
+        const QPointF imageEnd = w.canvas()->toImage(widgetEnd);
+        const QRect selectionArea = QRectF(imageStart, imageEnd).normalized().toAlignedRect();
+        QVERIFY(selectionArea.width() >= 5);
+        QVERIFY(selectionArea.height() >= 5);
+
+        QImage patch = Document::blankImage(selectionArea.size());
         for (int y = 2; y <= 4; ++y) {
             for (int x = 1; x <= 2; ++x)
                 patch.setPixelColor(x, y, Qt::black);
         }
-        w.document()->replacePixels(1, QRect(30, 30, 12, 8), patch, QStringLiteral("Preparar teste"));
+        w.document()->replacePixels(1, selectionArea, patch, QStringLiteral("Preparar teste"));
 
-        w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
-        w.canvas()->fitToWindow();
         w.canvas()->setTool(Canvas::Tool::SelectRect);
         drag(w.canvas(), {30, 30}, {42, 38});
 
+        const QPoint sourcePixel(selectionArea.x() + 1, selectionArea.y() + 2);
+        const QPoint flippedPixel(selectionArea.x() + selectionArea.width() - 2,
+                                  selectionArea.y() + 2);
+        QVERIFY(pixel(w, sourcePixel.x(), sourcePixel.y()).lightness() < 100);
+        QCOMPARE(pixel(w, flippedPixel.x(), flippedPixel.y()), QColor(Qt::white));
+
         w.canvas()->flipSelection(Qt::Horizontal);
-        QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
-        QVERIFY(pixel(w, 40, 32).lightness() < 100);
+        QCOMPARE(pixel(w, sourcePixel.x(), sourcePixel.y()), QColor(Qt::white));
+        QVERIFY(pixel(w, flippedPixel.x(), flippedPixel.y()).lightness() < 100);
 
         w.document()->undoStack()->undo();
-        QVERIFY(pixel(w, 31, 32).lightness() < 100);
-        QCOMPARE(pixel(w, 40, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, sourcePixel.x(), sourcePixel.y()).lightness() < 100);
+        QCOMPARE(pixel(w, flippedPixel.x(), flippedPixel.y()), QColor(Qt::white));
 
         w.document()->undoStack()->redo();
-        QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
-        QVERIFY(pixel(w, 40, 32).lightness() < 100);
+        QCOMPARE(pixel(w, sourcePixel.x(), sourcePixel.y()), QColor(Qt::white));
+        QVERIFY(pixel(w, flippedPixel.x(), flippedPixel.y()).lightness() < 100);
     }
 
     void hiddenLayerIsNotPainted()
