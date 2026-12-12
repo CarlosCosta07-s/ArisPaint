@@ -11,6 +11,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Estabilizador de traço e simetria horizontal
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Desfazer e refazer (60 passos)
+- Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` com camadas; abre PNG, JPEG e BMP e exporta nos mesmos formatos
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
@@ -60,8 +61,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 - `tests` — testes automatizados
 
 ## Ideias para as próximas versões
-
-Seleção livre, texto, mais tipos de pincel, rotação da tela e instalador para Windows.
+Mais tipos de pincel, rotação da tela e instalador para Windows.
 
 ## Licença
 
