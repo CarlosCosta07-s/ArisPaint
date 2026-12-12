@@ -79,6 +79,7 @@ private:
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
     QPointF m_smoothed;
+    qreal m_endPressure = 1.0; // última pressão válida, usada ao concluir o traço estabilizado
     QPointF m_panLast;
     QPointF m_cursor;         // coordenadas do widget
     bool m_hover = false;
