@@ -438,6 +438,24 @@ void Canvas::paintEvent(QPaintEvent *event)
         p.setRenderHint(QPainter::Antialiasing);
 
         auto drawTipCursor = [&](const QPointF &center) {
+            if (!m_settings.customTip.isNull()) {
+                const QImage tinted = tintBrushTipImage(m_settings.customTip, m_color);
+                if (tinted.isNull())
+                    return;
+                const qreal factor = diameter
+                    / qMax(tinted.width(), tinted.height());
+                const qreal width = tinted.width() * factor;
+                const qreal height = tinted.height() * factor;
+                p.save();
+                p.translate(center);
+                p.rotate(m_settings.tipRotation);
+                p.setOpacity(0.65);
+                p.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
+                p.drawImage(QRectF(-width / 2.0, -height / 2.0, width, height), tinted);
+                p.restore();
+                return;
+            }
+
             auto transformedTip = [&](qreal tipDiameter) {
                 QTransform transform;
                 transform.translate(center.x(), center.y());

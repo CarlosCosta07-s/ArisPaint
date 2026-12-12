@@ -9,6 +9,7 @@ enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
+QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
 
 struct BrushSettings {
     qreal size = 12;          // diâmetro da ponta em pixels
@@ -17,6 +18,7 @@ struct BrushSettings {
     qreal spacing = 8.0;      // distância entre carimbos, em % do tamanho
     qreal tipRotation = 0.0;  // rotação da ponta em graus
     BrushTipShape tipShape = BrushTipShape::Round;
+    QImage customTip;          // máscara alfa importada de PNG, fundo transparente
     bool pressureSize = true; // pressão da caneta altera o tamanho
     bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal
@@ -40,6 +42,7 @@ private:
     BrushSettings m_settings;
     QColor m_color;
     QImage m_buffer;
+    QImage m_customTip;
     QRect m_bounds;
     QPointF m_last;
     qreal m_lastPressure = 1;

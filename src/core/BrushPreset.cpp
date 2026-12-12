@@ -1,5 +1,6 @@
 #include "core/BrushPreset.h"
 
+#include <QBuffer>
 #include <QSettings>
 #include <QVariantList>
 #include <QVariantMap>
@@ -50,12 +51,25 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         || shape > static_cast<int>(BrushTipShape::Diamond)) {
         result.tipShape = BrushTipShape::Round;
     }
+    if (!source.customTip.isNull()
+        && source.customTip.width() <= 256 && source.customTip.height() <= 256
+        && source.customTip.width() * source.customTip.height() <= 65536) {
+        result.customTip = source.customTip.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    } else {
+        result.customTip = QImage();
+    }
     return result;
 }
 
 QVariantMap toVariantMap(const QString &name, const BrushSettings &source)
 {
     const BrushSettings settings = normalizedSettings(source);
+    QByteArray customTipData;
+    if (!settings.customTip.isNull()) {
+        QBuffer buffer(&customTipData);
+        if (buffer.open(QIODevice::WriteOnly))
+            settings.customTip.save(&buffer, "PNG");
+    }
     return {
         {QStringLiteral("name"), name},
         {QStringLiteral("size"), settings.size},
@@ -64,6 +78,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source)
         {QStringLiteral("spacing"), settings.spacing},
         {QStringLiteral("tipRotation"), settings.tipRotation},
         {QStringLiteral("tipShape"), static_cast<int>(settings.tipShape)},
+        {QStringLiteral("customTipPng"), customTipData},
         {QStringLiteral("pressureSize"), settings.pressureSize},
         {QStringLiteral("antialias"), settings.antialias},
         {QStringLiteral("mirror"), settings.mirror}
@@ -81,6 +96,14 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     const int shape = map.value(QStringLiteral("tipShape"), 0).toInt();
     settings.tipShape = shape >= 0 && shape <= 2
         ? static_cast<BrushTipShape>(shape) : BrushTipShape::Round;
+    const QByteArray customTipData = map.value(QStringLiteral("customTipPng")).toByteArray();
+    if (!customTipData.isEmpty()) {
+        const QImage image = QImage::fromData(customTipData, "PNG");
+        if (!image.isNull() && image.width() <= 256 && image.height() <= 256
+            && image.width() * image.height() <= 65536) {
+            settings.customTip = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        }
+    }
     settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();
     settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();
     settings.mirror = map.value(QStringLiteral("mirror"), false).toBool();

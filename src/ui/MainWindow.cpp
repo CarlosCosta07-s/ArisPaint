@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QFontComboBox>
 #include <QInputDialog>
+#include <QImageReader>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -346,6 +347,70 @@ void MainWindow::buildPanels()
             });
     form->addRow(tr("Forma da ponta"), m_tipShape);
 
+    auto *customTipRow = new QWidget;
+    auto *customTipLayout = new QHBoxLayout(customTipRow);
+    customTipLayout->setContentsMargins(0, 0, 0, 0);
+    auto *loadCustomTip = new QPushButton(tr("Importar PNG"));
+    loadCustomTip->setObjectName(QStringLiteral("loadCustomBrushTipButton"));
+    m_clearCustomTipButton = new QPushButton(tr("Remover"));
+    m_clearCustomTipButton->setObjectName(QStringLiteral("clearCustomBrushTipButton"));
+    m_customTipInfo = new QLabel(tr("Sem ponta personalizada"));
+    m_customTipInfo->setMinimumWidth(90);
+    customTipLayout->addWidget(loadCustomTip);
+    customTipLayout->addWidget(m_clearCustomTipButton);
+    customTipLayout->addWidget(m_customTipInfo, 1);
+    form->addRow(tr("Ponta personalizada"), customTipRow);
+
+    connect(loadCustomTip, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Importar ponta de pincel"), QString(),
+            tr("Imagens PNG (*.png)"));
+        if (path.isEmpty())
+            return;
+
+        QImageReader reader(path, QByteArrayLiteral("png"));
+        const QSize sourceSize = reader.size();
+        if (!sourceSize.isValid() || sourceSize.width() > 2048
+            || sourceSize.height() > 2048
+            || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 4194304) {
+            QMessageBox::warning(this, tr("Ponta inválida"),
+                tr("A imagem precisa ter no máximo 2048 × 2048 pixels."));
+            return;
+        }
+
+        QImage image = reader.read();
+        if (image.isNull() || !image.hasAlphaChannel()) {
+            QMessageBox::warning(this, tr("Ponta inválida"),
+                tr("Escolha um PNG com canal alfa e fundo transparente."));
+            return;
+        }
+
+        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (image.width() > 256 || image.height() > 256) {
+            image = image.scaled(QSize(256, 256), Qt::KeepAspectRatio,
+                                 Qt::SmoothTransformation);
+        }
+        if (image.isNull()) {
+            QMessageBox::warning(this, tr("Ponta inválida"),
+                tr("Não foi possível preparar essa imagem."));
+            return;
+        }
+
+        BrushSettings updated = m_canvas->settings();
+        updated.customTip = image;
+        applyBrushSettings(updated);
+        statusBar()->showMessage(
+            tr("Ponta personalizada importada: %1 × %2 px")
+                .arg(image.width()).arg(image.height()), 4000);
+    });
+
+    connect(m_clearCustomTipButton, &QPushButton::clicked, this, [this] {
+        BrushSettings updated = m_canvas->settings();
+        updated.customTip = QImage();
+        applyBrushSettings(updated);
+        statusBar()->showMessage(tr("Ponta personalizada removida."), 3000);
+    });
+
     m_rotation = slider(tr("Rotação da ponta"), 0, 359,
                         qRound(settings.tipRotation), [&settings](int v) {
                             settings.tipRotation = v;
@@ -510,6 +575,13 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     const int tipShape = static_cast<int>(requested.tipShape);
     safe.tipShape = tipShape >= 0 && tipShape <= 2
         ? requested.tipShape : BrushTipShape::Round;
+    if (!requested.customTip.isNull()
+        && requested.customTip.width() <= 256 && requested.customTip.height() <= 256
+        && static_cast<qint64>(requested.customTip.width()) * requested.customTip.height() <= 65536) {
+        safe.customTip = requested.customTip.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    } else {
+        safe.customTip = QImage();
+    }
 
     m_canvas->finishInteraction();
     m_size->setValue(qRound(safe.size));
@@ -518,6 +590,12 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_rotation->setValue(qRound(safe.tipRotation));
     m_spacing->setValue(qRound(safe.spacing));
     m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
+    const bool hasCustomTip = !safe.customTip.isNull();
+    m_tipShape->setEnabled(!hasCustomTip);
+    m_clearCustomTipButton->setEnabled(hasCustomTip);
+    m_customTipInfo->setText(hasCustomTip
+        ? tr("%1 × %2 px").arg(safe.customTip.width()).arg(safe.customTip.height())
+        : tr("Sem ponta personalizada"));
     m_pressureSize->setChecked(safe.pressureSize);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);

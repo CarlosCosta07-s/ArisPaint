@@ -8,6 +8,7 @@
 #include <QSettings>
 
 class QCheckBox;
+class QLabel;
 class ColorPicker;
 class QComboBox;
 class QPushButton;
@@ -51,6 +52,8 @@ private:
     QSlider *m_rotation = nullptr;
     QSlider *m_spacing = nullptr;
     QComboBox *m_tipShape = nullptr;
+    QLabel *m_customTipInfo = nullptr;
+    QPushButton *m_clearCustomTipButton = nullptr;
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;

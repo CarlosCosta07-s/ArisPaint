@@ -179,6 +179,30 @@ private slots:
         QCOMPARE(stroke.buffer().pixelColor(15, 15).alpha(), 0);
     }
 
+    void customPngBrushTipUsesItsAlphaMask()
+    {
+        QImage mask(5, 5, QImage::Format_ARGB32);
+        mask.fill(Qt::transparent);
+        for (int y = 0; y < 5; ++y) {
+            mask.setPixelColor(2, y, QColor(255, 255, 255, 255));
+            mask.setPixelColor(y, 2, QColor(255, 255, 255, 255));
+        }
+
+        BrushSettings settings;
+        settings.size = 20;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.customTip = mask;
+        Stroke stroke(QSize(50, 50), settings, Qt::red);
+        stroke.addPoint(QPointF(25, 25), 1.0);
+
+        QVERIFY(stroke.buffer().pixelColor(25, 25).alpha() > 0);
+        QVERIFY(stroke.buffer().pixelColor(25, 17).alpha() > 0);
+        QCOMPARE(stroke.buffer().pixelColor(17, 17).alpha(), 0);
+        QCOMPARE(stroke.buffer().pixelColor(25, 25).red(), 255);
+        QCOMPARE(stroke.buffer().pixelColor(25, 25).green(), 0);
+    }
+
     void brushSpacingControlsStampDistance()
     {
         BrushSettings settings;
@@ -217,6 +241,11 @@ private slots:
             custom.spacing = 135;
             custom.tipRotation = 47;
             custom.tipShape = BrushTipShape::Diamond;
+            QImage customTip(4, 4, QImage::Format_ARGB32);
+            customTip.fill(Qt::transparent);
+            customTip.setPixelColor(1, 1, Qt::white);
+            customTip.setPixelColor(2, 1, Qt::white);
+            custom.customTip = customTip;
 
             QVERIFY(store.save(QStringLiteral("Textura azul"), custom));
             QCOMPARE(store.presets().size(), 7);
@@ -241,6 +270,9 @@ private slots:
             QCOMPARE(presets.last().settings.tipRotation, qreal(47));
             QCOMPARE(static_cast<int>(presets.last().settings.tipShape),
                      static_cast<int>(BrushTipShape::Diamond));
+            QCOMPARE(presets.last().settings.customTip.size(), QSize(4, 4));
+            QVERIFY(presets.last().settings.customTip.pixelColor(1, 1).alpha() > 0);
+            QCOMPARE(presets.last().settings.customTip.pixelColor(0, 0).alpha(), 0);
             QVERIFY(!presets.last().settings.pressureSize);
             QVERIFY(!presets.last().settings.antialias);
             QVERIFY(presets.last().settings.mirror);

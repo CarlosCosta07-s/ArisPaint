@@ -99,6 +99,19 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void customBrushTipControlsAreAvailable()
+    {
+        MainWindow w;
+        auto *load = w.findChild<QPushButton *>(QStringLiteral("loadCustomBrushTipButton"));
+        auto *clear = w.findChild<QPushButton *>(QStringLiteral("clearCustomBrushTipButton"));
+        auto *shape = w.findChild<QComboBox *>(QStringLiteral("brushTipShapeCombo"));
+        QVERIFY(load);
+        QVERIFY(clear);
+        QVERIFY(shape);
+        QVERIFY(shape->isEnabled());
+        QVERIFY(!clear->isEnabled());
+    }
+
     void eraserRemovesAndMoveShifts()
     {
         MainWindow w;

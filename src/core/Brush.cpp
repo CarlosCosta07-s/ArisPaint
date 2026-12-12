@@ -26,6 +26,12 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     settings.tipRotation = std::isfinite(source.tipRotation)
         ? qBound(qreal(0.0), source.tipRotation, qreal(359.0)) : qreal(0.0);
 
+    if (!source.customTip.isNull()
+        && (source.customTip.width() > 256 || source.customTip.height() > 256
+            || source.customTip.width() * source.customTip.height() > 65536)) {
+        settings.customTip = QImage();
+    }
+
     const int shape = static_cast<int>(source.tipShape);
     if (shape < static_cast<int>(BrushTipShape::Round)
         || shape > static_cast<int>(BrushTipShape::Diamond)) {
@@ -59,12 +65,37 @@ QPainterPath brushTipPath(BrushTipShape shape, qreal diameter)
     return path;
 }
 
+QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color)
+{
+    if (alphaMask.isNull() || alphaMask.width() > 256 || alphaMask.height() > 256
+        || alphaMask.width() * alphaMask.height() > 65536) {
+        return {};
+    }
+
+    const QImage source = alphaMask.convertToFormat(QImage::Format_ARGB32);
+    QImage tinted(source.size(), QImage::Format_ARGB32_Premultiplied);
+    if (tinted.isNull())
+        return {};
+
+    const int colorAlpha = color.alpha();
+    for (int y = 0; y < source.height(); ++y) {
+        const QRgb *src = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        QRgb *dst = reinterpret_cast<QRgb *>(tinted.scanLine(y));
+        for (int x = 0; x < source.width(); ++x) {
+            const int alpha = qAlpha(src[x]) * colorAlpha / 255;
+            dst[x] = qPremultiply(qRgba(color.red(), color.green(), color.blue(), alpha));
+        }
+    }
+    return tinted;
+}
+
 Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color)
     : m_settings(normalizedBrushSettings(settings)),
       m_color(color),
       m_buffer(Document::blankImage(canvas))
 {
     m_color.setAlpha(255);
+    m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
 }
 
 QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
@@ -104,6 +135,30 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
     painter.setPen(Qt::NoPen);
 
     auto paintAt = [&](const QPointF &center) {
+        if (!m_customTip.isNull()) {
+            const qreal scaleToSize = (radius * 2.0) / qMax(m_customTip.width(), m_customTip.height());
+            const qreal width = m_customTip.width() * scaleToSize;
+            const qreal height = m_customTip.height() * scaleToSize;
+            const qreal halfWidth = width / 2.0;
+            const qreal halfHeight = height / 2.0;
+            const qreal radians = qDegreesToRadians(m_settings.tipRotation);
+            const qreal extentX = qAbs(qCos(radians)) * halfWidth
+                + qAbs(qSin(radians)) * halfHeight;
+            const qreal extentY = qAbs(qSin(radians)) * halfWidth
+                + qAbs(qCos(radians)) * halfHeight;
+
+            painter.save();
+            painter.translate(center);
+            painter.rotate(m_settings.tipRotation);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
+            painter.drawImage(QRectF(-halfWidth, -halfHeight, width, height), m_customTip);
+            painter.restore();
+
+            return QRectF(center.x() - extentX, center.y() - extentY,
+                          extentX * 2.0, extentY * 2.0)
+                .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+        }
+
         QPainterPath path = brushTipPath(m_settings.tipShape, radius * 2.0);
         QTransform transform;
         transform.translate(center.x(), center.y());
