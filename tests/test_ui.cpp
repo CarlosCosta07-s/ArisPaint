@@ -274,6 +274,33 @@ private slots:
         QVERIFY(restoredPixels > 10);
     }
 
+    void textAlignmentUsesConfiguredTextBoxWidth()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QFont font(QStringLiteral("Sans Serif"));
+        font.setPixelSize(20);
+        QVERIFY(w.canvas()->insertTextAt(QPoint(20, 30), QStringLiteral("Teste"),
+                                         font, 100, Qt::AlignRight | Qt::AlignTop));
+        const QImage image = w.document()->composite();
+        int minX = image.width();
+        int maxX = -1;
+        for (int y = 25; y < 65; ++y) {
+            for (int x = 20; x < 120; ++x) {
+                if (image.pixelColor(x, y).lightness() < 220) {
+                    minX = qMin(minX, x);
+                    maxX = qMax(maxX, x);
+                }
+            }
+        }
+        QVERIFY(maxX >= 100);
+        QVERIFY(minX > 20);
+    }
+
     void textInsertionRespectsActiveSelection()
     {
         MainWindow w;

@@ -6,7 +6,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 
 ## Recursos
 
-- Pincel, lápis de pixel, borracha, balde, conta-gotas, texto, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
+- Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
 - Estabilizador de traço e simetria horizontal
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar

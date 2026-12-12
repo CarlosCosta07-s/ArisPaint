@@ -38,7 +38,8 @@ void Canvas::setColor(const QColor &color)
     update();
 }
 
-bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font)
+bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font,
+                          int boxWidth, Qt::Alignment alignment)
 {
     if (text.isEmpty() || text.size() > 4096 || !m_doc->rect().contains(imagePosition)
         || !m_doc->activeLayer().visible) {
@@ -46,25 +47,23 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     }
 
     QFont safeFont = font;
-    if ((safeFont.pointSizeF() > 512.0) || safeFont.pixelSize() > 2048)
+    if (safeFont.pointSizeF() > 512.0 || safeFont.pixelSize() > 2048)
         return false;
 
-    const QFontMetricsF metrics(safeFont);
-    const QStringList lines = text.split(QLatin1Char('\n'));
-    const qreal lineSpacing = qMax<qreal>(1.0, metrics.lineSpacing());
-    qreal textWidth = 1.0;
-    for (const QString &line : lines)
-        textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
-
-    if (!std::isfinite(textWidth) || !std::isfinite(lineSpacing))
-        return false;
-
-    // Limita a imagem temporária ao que cabe na tela, mesmo para textos longos.
     const int availableWidth = m_doc->size().width() - imagePosition.x();
     const int availableHeight = m_doc->size().height() - imagePosition.y();
-    const int width = qMax(1, qMin(availableWidth, qCeil(textWidth) + 4));
-    const int height = qMax(1, qMin(availableHeight,
-                                    qCeil(lineSpacing * lines.size()) + 4));
+    const int width = qBound(1, boxWidth > 0 ? boxWidth : qMin(400, availableWidth),
+                             availableWidth);
+    const QFontMetricsF metrics(safeFont);
+    const int textFlags = int(Qt::TextWordWrap | alignment | Qt::AlignTop);
+    const QRectF measured = metrics.boundingRect(
+        QRectF(0, 0, width, availableHeight), textFlags, text);
+    const qreal measuredHeight = measured.height();
+
+    if (!std::isfinite(measuredHeight) || measuredHeight <= 0.0)
+        return false;
+
+    const int height = qBound(1, qCeil(measuredHeight) + 4, availableHeight);
     const QRect area(imagePosition, QSize(width, height));
     QImage pixels = m_doc->activeLayer().image.copy(area);
     if (pixels.isNull())
@@ -77,13 +76,7 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     painter.setOpacity(m_settings.opacity);
     if (m_hasSelection)
         painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
-
-    const qreal baseline = metrics.ascent();
-    const qreal x = 0.0;
-    for (int i = 0; i < lines.size(); ++i) {
-        const qreal y = baseline + i * lineSpacing;
-        painter.drawText(QPointF(x, y), lines.at(i));
-    }
+    painter.drawText(QRectF(0, 0, width, height), textFlags, text);
     painter.end();
 
     m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Inserir texto"));

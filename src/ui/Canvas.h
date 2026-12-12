@@ -31,7 +31,9 @@ public:
     void clearSelection();
     void deleteSelection();
     bool cropToSelection();
-    bool insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font);
+    bool insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font,
+                      int boxWidth = 0,
+                      Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignTop);
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();

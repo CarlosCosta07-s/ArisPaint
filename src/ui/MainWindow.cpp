@@ -15,9 +15,8 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFontDialog>
+#include <QFontComboBox>
 #include <QFormLayout>
-#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -46,21 +45,105 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canv
     });
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
     connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
-        bool textAccepted = false;
-        const QString text = QInputDialog::getMultiLineText(
-            this, tr("Inserir texto"), tr("Texto:"), QString(), &textAccepted);
-        if (!textAccepted || text.isEmpty())
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Inserir texto"));
+        dialog.setMinimumWidth(460);
+
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *form = new QFormLayout;
+        auto *editor = new QTextEdit;
+        editor->setAcceptRichText(false);
+        editor->setPlaceholderText(tr("Digite o texto..."));
+        editor->setMinimumHeight(110);
+
+        auto *fontFamily = new QFontComboBox;
+        fontFamily->setCurrentFont(QFont(QStringLiteral("Sans Serif")));
+        auto *fontSize = new QSpinBox;
+        fontSize->setRange(6, 512);
+        fontSize->setValue(24);
+        auto *boxWidth = new QSpinBox;
+        const int availableWidth = qMax(1, m_doc.size().width() - position.x());
+        boxWidth->setRange(1, availableWidth);
+        boxWidth->setValue(qMin(400, availableWidth));
+        auto *alignment = new QComboBox;
+        alignment->addItem(tr("Esquerda"), int(Qt::AlignLeft));
+        alignment->addItem(tr("Centro"), int(Qt::AlignHCenter));
+        alignment->addItem(tr("Direita"), int(Qt::AlignRight));
+        auto *bold = new QCheckBox(tr("Negrito"));
+        auto *italic = new QCheckBox(tr("Itálico"));
+        auto *styleRow = new QHBoxLayout;
+        styleRow->addWidget(bold);
+        styleRow->addWidget(italic);
+
+        form->addRow(tr("Conteúdo"), editor);
+        form->addRow(tr("Fonte"), fontFamily);
+        form->addRow(tr("Tamanho"), fontSize);
+        form->addRow(tr("Largura da caixa"), boxWidth);
+        form->addRow(tr("Alinhamento"), alignment);
+        form->addRow(tr("Estilo"), styleRow);
+        layout->addLayout(form);
+
+        auto *previewTitle = new QLabel(tr("Pré-visualização"));
+        auto *preview = new QLabel;
+        preview->setTextFormat(Qt::PlainText);
+        preview->setWordWrap(true);
+        preview->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        preview->setMinimumHeight(110);
+        preview->setFrameShape(QFrame::StyledPanel);
+        preview->setMargin(8);
+        layout->addWidget(previewTitle);
+        layout->addWidget(preview);
+
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        QPushButton *insertButton = buttons->button(QDialogButtonBox::Ok);
+        insertButton->setText(tr("Inserir"));
+        insertButton->setEnabled(false);
+        layout->addWidget(buttons);
+
+        const auto updatePreview = [=, this] {
+            QFont font = fontFamily->currentFont();
+            font.setPixelSize(fontSize->value());
+            font.setBold(bold->isChecked());
+            font.setItalic(italic->isChecked());
+            preview->setFont(font);
+            preview->setText(editor->toPlainText().isEmpty()
+                                 ? tr("A pré-visualização aparecerá aqui.")
+                                 : editor->toPlainText());
+            preview->setAlignment(Qt::Alignment(alignment->currentData().toInt())
+                                  | Qt::AlignTop);
+            preview->setStyleSheet(QStringLiteral("color:%1;").arg(m_canvas->color().name()));
+            insertButton->setEnabled(!editor->toPlainText().trimmed().isEmpty());
+        };
+
+        connect(editor, &QTextEdit::textChanged, &dialog, updatePreview);
+        connect(fontFamily, &QFontComboBox::currentFontChanged, &dialog,
+                [updatePreview](const QFont &) { updatePreview(); });
+        connect(fontSize, qOverload<int>(&QSpinBox::valueChanged), &dialog,
+                [updatePreview](int) { updatePreview(); });
+        connect(boxWidth, qOverload<int>(&QSpinBox::valueChanged), &dialog,
+                [updatePreview](int) { updatePreview(); });
+        connect(alignment, qOverload<int>(&QComboBox::currentIndexChanged), &dialog,
+                [updatePreview](int) { updatePreview(); });
+        connect(bold, &QCheckBox::toggled, &dialog, updatePreview);
+        connect(italic, &QCheckBox::toggled, &dialog, updatePreview);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        updatePreview();
+
+        if (dialog.exec() != QDialog::Accepted)
             return;
 
-        bool fontAccepted = false;
-        const QFont initialFont(QStringLiteral("Sans Serif"), 24);
-        const QFont font = QFontDialog::getFont(
-            &fontAccepted, initialFont, this, tr("Fonte do texto"));
-        if (!fontAccepted)
-            return;
-
-        if (!m_canvas->insertTextAt(position, text, font))
-            statusBar()->showMessage(tr("Não foi possível inserir o texto nessa posição."), 3000);
+        QFont font = fontFamily->currentFont();
+        font.setPixelSize(fontSize->value());
+        font.setBold(bold->isChecked());
+        font.setItalic(italic->isChecked());
+        const Qt::Alignment textAlignment =
+            Qt::Alignment(alignment->currentData().toInt()) | Qt::AlignTop;
+        if (!m_canvas->insertTextAt(position, editor->toPlainText(), font,
+                                    boxWidth->value(), textAlignment)) {
+            statusBar()->showMessage(
+                tr("Não foi possível inserir o texto nessa posição."), 3000);
+        }
     });
     connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
             [this](bool clean) { setWindowModified(!clean); });
