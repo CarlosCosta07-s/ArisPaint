@@ -12,6 +12,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Desfazer e refazer (60 passos)
 - Projeto `.aris` com camadas; abre PNG, JPEG e BMP e exporta nos mesmos formatos
+- Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows
 
