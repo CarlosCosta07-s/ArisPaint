@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  create:
   schedule:
     - cron: "17 6 * * *"
 
