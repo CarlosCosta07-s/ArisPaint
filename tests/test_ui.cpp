@@ -336,7 +336,7 @@ private slots:
 
         QFont font(QStringLiteral("Sans Serif"));
         font.setPixelSize(20);
-        QVERIFY(w.canvas()->insertTextAt(QPoint(20, 30), QStringLiteral("Teste"),
+        QVERIFY(w.canvas()->insertTextAt(QPoint(20, 30), QStringLiteral("M"),
                                          font, 100, Qt::AlignRight | Qt::AlignTop));
         const QImage image = w.document()->composite();
         int minX = image.width();
@@ -417,7 +417,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.canvas()->fitToWindow();
 
-        // Derive the actual image-space selection after widget-coordinate rounding.
+        // Derive the image-space selection after widget-coordinate rounding.
         const QPoint widgetStart = w.canvas()->toWidget(QPointF(30, 30)).toPoint();
         const QPoint widgetEnd = w.canvas()->toWidget(QPointF(42, 38)).toPoint();
         const QPointF imageStart = w.canvas()->toImage(widgetStart);
