@@ -13,7 +13,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 1;
+constexpr quint32 Version = 2; // 2: recorte e bloqueio de transparência
 
 bool fail(QString *error, const QString &message)
 {
@@ -54,7 +54,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         buffer.open(QIODevice::WriteOnly);
         if (!l.image.save(&buffer, "PNG"))
             return fail(error, Document::tr("Não foi possível codificar uma camada."));
-        out << l.name << l.visible << double(l.opacity) << qint32(l.blend) << png;
+        out << l.name << l.visible << double(l.opacity) << qint32(l.blend) << png << l.clipping << l.alphaLock;
     }
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -79,7 +79,7 @@ bool loadProject(Document &doc, const QString &path, QString *error)
     in >> magic >> version;
     if (magic != Magic)
         return fail(error, invalid);
-    if (version != Version)
+    if (version < 1 || version > Version)
         return fail(error, Document::tr("Projeto criado por outra versão do ArisPaint."));
 
     QSize size;
@@ -102,6 +102,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         qint32 blend = 0;
         QByteArray png;
         in >> l.name >> l.visible >> opacity >> blend >> png;
+        if (version >= 2)
+            in >> l.clipping >> l.alphaLock;
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 

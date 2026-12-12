@@ -2,7 +2,9 @@
 
 #include "core/BrushPreset.h"
 #include "core/Document.h"
+#include "core/Filters.h"
 #include "ui/Canvas.h"
+#include "ui/Icons.h"
 
 #include <QMainWindow>
 #include <QSettings>
@@ -12,24 +14,51 @@ class QLabel;
 class QLineEdit;
 class ColorPicker;
 class QComboBox;
+class QFrame;
+class QListView;
+class QMenu;
+class QToolButton;
+class QActionGroup;
+class QHBoxLayout;
 class QPushButton;
 class QSlider;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
+    enum class Panel { Tools, Brush, Color, Layers, Symmetry };
+    static constexpr int PanelCount = 5;
+
     explicit MainWindow(QWidget *parent = nullptr);
     void openPath(const QString &path);
     Document *document() { return &m_doc; }
     Canvas *canvas() { return m_canvas; }
+    void togglePanel(Panel panel);
+    void closePanels();
 
 protected:
     void closeEvent(QCloseEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
+    bool eventFilter(QObject *, QEvent *) override;
 
 private:
-    void buildMenus();
+    QMenu *buildMenus();
     void buildTools();
+    QWidget *buildTopBar();
+    QWidget *buildSliders();
+    QWidget *buildBottomBar();
     void buildPanels();
+    QFrame *buildActionBar(bool transform);
+    void placeOverlays();
+    void updateOverlayBars();
+    void showToolState(Canvas::Tool tool);
+    void updateLayerCount();
+    void updateTitle();
+    void addRecentColor(const QColor &color);
+    void copy();
+    void paste();
+    void runFilter(Filters::Type type, const QString &title);
+    void textDialog(const QPoint &position);
     void newDocument();
     void open();
     bool save();
@@ -82,4 +111,18 @@ private:
     QString m_path; // vazio = ainda não salvo como .aris
     QSettings m_settings;
     BrushPresetStore m_brushPresetStore;
+
+    QMenu *m_menu = nullptr;
+    QActionGroup *m_toolActions = nullptr;
+    QFrame *m_panels[PanelCount] = {};
+    QToolButton *m_panelButtons[PanelCount] = {};
+    QToolButton *m_brushButton = nullptr;
+    QToolButton *m_eraserButton = nullptr;
+    QFrame *m_transformBar = nullptr;
+    QFrame *m_selectionBar = nullptr;
+    QListView *m_presetList = nullptr;
+    QHBoxLayout *m_recentLayout = nullptr;
+    QList<QColor> m_recent;
+    QLabel *m_title = nullptr;
+    QLabel *m_zoomLabel = nullptr;
 };

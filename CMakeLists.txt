@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ArisPaint VERSION 0.1.0 LANGUAGES CXX)
+project(ArisPaint VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,10 +11,13 @@ add_library(arispaint_lib STATIC
     src/core/Document.cpp
     src/core/Brush.cpp
     src/core/BrushPreset.cpp
+    src/core/Filters.cpp
+    src/core/Smudge.cpp
     src/core/FloodFill.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp
     src/ui/ColorPicker.cpp
+    src/ui/Icons.cpp
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
 )

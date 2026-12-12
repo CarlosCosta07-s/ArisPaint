@@ -2,6 +2,8 @@
 #include "core/BrushPreset.h"
 #include "core/Document.h"
 #include "core/FileIO.h"
+#include "core/Filters.h"
+#include "core/Smudge.h"
 #include "core/FloodFill.h"
 
 #include <QFile>
@@ -585,6 +587,70 @@ private slots:
             QVERIFY(r.pixels.rect().contains(local));
             QCOMPARE(r.pixels.pixelColor(local).alpha(), 255);
         }
+    }
+
+    void clippingShowsOnlyOverBaseAndSurvivesSaving()
+    {
+        Document doc;
+        doc.reset(QSize(20, 10), Qt::transparent);
+        QImage blue(10, 10, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::blue);
+        doc.replacePixels(0, QRect(0, 0, 10, 10), blue, "base");
+        QImage red(20, 10, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, "tinta");
+        doc.setLayerClipping(1, true);
+        QCOMPARE(doc.composite().pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(doc.composite().pixelColor(15, 5).alpha(), 0);
+
+        QTemporaryDir dir;
+        QString error;
+        QVERIFY(FileIO::saveProject(doc, dir.filePath("r.aris"), &error));
+        Document loaded;
+        QVERIFY(FileIO::loadProject(loaded, dir.filePath("r.aris"), &error));
+        QVERIFY(loaded.layer(1).clipping);
+
+        const QImage before = doc.composite();
+        doc.mergeDown();
+        QCOMPARE(doc.composite(), before);
+    }
+
+    void filtersKeepTransparency()
+    {
+        QImage image = Document::blankImage(QSize(4, 1));
+        image.setPixelColor(0, 0, QColor(255, 0, 0));
+        const QImage inverted = Filters::apply(image, Filters::Type::Invert);
+        QCOMPARE(inverted.pixelColor(0, 0), QColor(0, 255, 255));
+        QCOMPARE(inverted.pixelColor(2, 0).alpha(), 0);
+        const QImage gray = Filters::apply(image, Filters::Type::Grayscale);
+        QCOMPARE(gray.pixelColor(0, 0).red(), gray.pixelColor(0, 0).blue());
+        QVERIFY(Filters::apply(image, Filters::Type::Blur, 1).pixelColor(1, 0).alpha() > 0);
+    }
+
+    void smudgeDragsPaint()
+    {
+        QImage image = Document::blankImage(QSize(100, 40));
+        QPainter p(&image);
+        p.fillRect(0, 0, 40, 40, Qt::black);
+        p.end();
+        Smudge smudge(image, 20, 0.9, QPointF(30, 20));
+        const QRect dirty = smudge.moveTo(QPointF(60, 20));
+        QVERIFY(dirty.contains(QPoint(45, 20)));
+        QVERIFY(smudge.image().pixelColor(45, 20).alpha() > 40);
+        QCOMPARE(smudge.image().pixelColor(90, 20).alpha(), 0);
+    }
+
+    void regionOutlineFollowsTheShape()
+    {
+        QImage image = Document::blankImage(QSize(30, 30));
+        QPainter p(&image);
+        p.fillRect(5, 5, 20, 20, Qt::black);
+        p.fillRect(10, 10, 10, 10, Qt::white); // buraco
+        p.end();
+        const QPainterPath path = regionOutline(image, QPoint(6, 6), 0);
+        QCOMPARE(path.boundingRect(), QRectF(5, 5, 20, 20));
+        QVERIFY(path.contains(QPointF(7, 7)));
+        QVERIFY(!path.contains(QPointF(15, 15)));
     }
 
     void projectRoundTrip()

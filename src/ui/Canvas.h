@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/Brush.h"
+#include "core/Smudge.h"
 
 #include <QFont>
 #include <QPainterPath>
+#include <QTransform>
 #include <QVector>
 #include <QWidget>
 #include <memory>
@@ -13,13 +15,42 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Text, Move, Hand };
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Text, Move, Hand,
+                      Smudge, Wand, Transform };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
     Tool tool() const { return m_tool; }
     void setTool(Tool tool);
-    BrushSettings &settings() { return m_settings; }
+    // A borracha tem ajustes próprios, separados dos do pincel.
+    BrushSettings &settings() { return m_tool == Tool::Eraser ? m_eraser : m_settings; }
+    BrushSettings &brushSettings() { return m_settings; }
+    void setSymmetry(bool horizontal, bool vertical, int radial);
+    void setFillShapes(bool fill) { m_fillShapes = fill; }
+    int fillTolerance() const { return m_tolerance; }
+
+    bool hasSelection() const { return m_hasSelection; }
+    void selectAll();
+    QImage copySelection() const;
+
+    // Transformação interativa: cantos redimensionam, fora da caixa gira.
+    bool transforming() const { return m_transforming; }
+    bool beginTransform();
+    void commitTransform();
+    void cancelTransform();
+    void flipTransform(bool horizontal);
+    void turnTransform(qreal degrees);
+
+    // Prévia de um filtro sobre a camada ativa; apply grava no histórico.
+    void previewLayer(const QImage &filtered);
+    void applyPreview(const QString &text);
+    void discardPreview();
+
+    void rotateView(qreal degrees);
+    void flipView();
+    void resetView();
+    qreal viewAngle() const { return m_viewAngle; }
+    bool viewFlipped() const { return m_viewFlipped; }
     QColor color() const { return m_color; }
     void setColor(const QColor &color);
     void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
@@ -37,20 +68,27 @@ public:
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();
-    bool busy() const { return m_action != Action::None; }
+    bool busy() const { return m_action != Action::None || m_transforming; }
 
     qreal zoom() const { return m_zoom; }
     void zoomBy(qreal factor, const QPointF &anchor);
     void setActualSize();
     void fitToWindow();
-    QPointF toImage(const QPointF &widgetPos) const { return (widgetPos - m_offset) / m_zoom; }
-    QPointF toWidget(const QPointF &imagePos) const { return imagePos * m_zoom + m_offset; }
+    QTransform viewTransform() const;
+    QPointF toImage(const QPointF &widgetPos) const { return viewTransform().inverted().map(widgetPos); }
+    QPointF toWidget(const QPointF &imagePos) const { return viewTransform().map(imagePos); }
 
 signals:
     void colorPicked(const QColor &color);
     void zoomChanged(qreal zoom);
     void cursorMoved(const QPoint &imagePos);
     void textRequested(const QPoint &imagePos);
+    void toolChanged(Canvas::Tool tool);
+    void pressed();
+    void colorUsed(const QColor &color);
+    void message(const QString &text);
+    void selectionChanged(bool hasSelection);
+    void transformingChanged(bool active);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -66,7 +104,9 @@ protected:
     void focusOutEvent(QFocusEvent *) override;
 
 private:
-    enum class Action { None, Painting, Shape, Selecting, SelectingFree, MovingSelection, Moving, Panning, Picking };
+    enum class Action { None, Painting, Shape, Selecting, SelectingFree, MovingSelection, Moving, Panning, Picking,
+                        Smudging, Dragging };
+    enum class Handle { Move, Scale, Rotate };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
     void move(const QPointF &pos, qreal pressure);
@@ -81,6 +121,12 @@ private:
     void applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                  bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
+    void setSelectionPath(const QPainterPath &path);
+    void startDrag(const QPointF &pos);
+    void drag(const QPointF &imagePos);
+    QTransform transformMatrix() const;
+    void drawOverlays(QPainter &p) const;
+    QRect editable() const; // limites da seleção, ou a imagem inteira
 
     Document *m_doc;
     Tool m_tool = Tool::Brush;
@@ -111,4 +157,21 @@ private:
     qreal m_zoom = 1;
     QPointF m_offset;
     bool m_autoFit = true;
+    qreal m_viewAngle = 0;
+    bool m_viewFlipped = false;
+
+    BrushSettings m_eraser;
+    bool m_fillShapes = false;
+    qreal m_strokeOpacity = 1;
+    std::unique_ptr<::Smudge> m_smudge;
+    QImage m_preview;          // filtro em prévia
+
+    // Estado da transformação
+    bool m_transforming = false;
+    bool m_transformsSelection = false;
+    QImage m_floating, m_remaining;
+    QRect m_source;
+    QPointF m_center, m_dragCenter, m_corner;
+    qreal m_scaleX = 1, m_scaleY = 1, m_angle = 0, m_dragAngle = 0;
+    Handle m_handle = Handle::Move;
 };

@@ -128,6 +128,43 @@ private:
     int m_active;
 };
 
+int clippingBase(const QVector<Layer> &layers, int i)
+{
+    if (i <= 0 || !layers[i].clipping)
+        return -1;
+    int base = i - 1;
+    while (base > 0 && layers[base].clipping)
+        --base;
+    return base;
+}
+
+void composeLayers(QPainter &p, const QVector<Layer> &layers, const QRect &area,
+                   int replaced, const QImage *replacement)
+{
+    auto pixels = [&](int i) {
+        return (i == replaced && replacement) ? *replacement : layers[i].image.copy(area);
+    };
+    for (int i = 0; i < layers.size(); ++i) {
+        const Layer &l = layers[i];
+        const int base = clippingBase(layers, i);
+        if (!l.visible || (base >= 0 && !layers[base].visible))
+            continue;
+        QImage image = pixels(i);
+        qreal opacity = l.opacity;
+        if (base >= 0) {
+            QPainter mask(&image);
+            mask.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            mask.drawImage(0, 0, pixels(base));
+            opacity *= layers[base].opacity;
+        }
+        p.setOpacity(opacity);
+        p.setCompositionMode(l.blend);
+        p.drawImage(0, 0, image);
+    }
+    p.setOpacity(1);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+}
+
 Document::Document(QObject *parent) : QObject(parent)
 {
     m_undo.setUndoLimit(60);
@@ -172,6 +209,7 @@ void Document::load(const QSize &size, const QVector<Layer> &layers)
     m_size = size;
     m_layers = layers;
     m_active = m_layers.size() - 1;
+    emit replaced();
     emit layersChanged();
     emit pixelsChanged(rect());
 }
@@ -256,16 +294,33 @@ void Document::mergeDown()
     const Layer top = next.takeAt(m_active);
     Layer &bottom = next[m_active - 1];
 
+    auto masked = [&](const Layer &l, const QImage &mask) {
+        QImage image = l.image.copy();
+        QPainter p(&image);
+        p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        p.drawImage(0, 0, mask);
+        return image;
+    };
+    // Aplica o recorte que deixaria de valer depois de juntar as duas.
+    QImage topImage = top.image;
+    QImage bottomImage = bottom.image;
+    if (top.clipping && !bottom.clipping)
+        topImage = masked(top, bottom.image);
+    if (!top.clipping && bottom.clipping && m_active - 1 > 0) {
+        bottomImage = masked(bottom, m_layers[clippingBase(m_layers, m_active - 1)].image);
+        bottom.clipping = false;
+    }
+
     QImage merged = blankImage(m_size);
     QPainter p(&merged);
     if (bottom.visible) {
         p.setOpacity(bottom.opacity);
-        p.drawImage(0, 0, bottom.image);
+        p.drawImage(0, 0, bottomImage);
     }
     if (top.visible) {
         p.setOpacity(top.opacity);
         p.setCompositionMode(top.blend);
-        p.drawImage(0, 0, top.image);
+        p.drawImage(0, 0, topImage);
     }
     p.end();
 
@@ -273,6 +328,36 @@ void Document::mergeDown()
     bottom.opacity = 1.0;
     bottom.visible = true;
     changeLayers(next, m_active - 1, tr("Mesclar para baixo"));
+}
+
+void Document::setLayerClipping(int i, bool clipping)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers[i].clipping == clipping)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].clipping = clipping;
+    changeLayers(next, m_active, tr("Máscara de recorte"));
+}
+
+void Document::setLayerAlphaLock(int i, bool lock)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers[i].alphaLock == lock)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].alphaLock = lock;
+    changeLayers(next, m_active, tr("Bloqueio de transparência"));
+}
+
+void Document::addImageLayer(const QImage &image, const QPoint &topLeft)
+{
+    if (m_layers.size() >= MaxLayers || image.isNull()
+        || !fitsMemoryBudget(m_size, m_layers.size() + 1))
+        return;
+    Layer layer{tr("Colado"), blankImage(m_size)};
+    QPainter(&layer.image).drawImage(topLeft, image);
+    QVector<Layer> next = m_layers;
+    next.insert(m_active + 1, layer);
+    changeLayers(next, m_active + 1, tr("Colar"));
 }
 
 void Document::renameLayer(int i, const QString &name)
@@ -324,12 +409,7 @@ QImage Document::composite() const
 {
     QImage result = blankImage(m_size);
     QPainter p(&result);
-    for (const Layer &l : m_layers) {
-        if (!l.visible)
-            continue;
-        p.setOpacity(l.opacity);
-        p.setCompositionMode(l.blend);
-        p.drawImage(0, 0, l.image);
-    }
+    composeLayers(p, m_layers, rect());
+    p.end();
     return result;
 }

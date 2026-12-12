@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/Theme.h"
 
 #include <QApplication>
 #include <QLibraryInfo>
@@ -24,14 +25,14 @@ int main(int argc, char *argv[])
     }
 
     app.setStyle(QStyleFactory::create("Fusion"));
-    QPalette dark(QColor(58, 58, 62), QColor(43, 43, 47));
-    dark.setColor(QPalette::Base, QColor(36, 36, 40));
-    dark.setColor(QPalette::Text, QColor(232, 232, 232));
-    dark.setColor(QPalette::WindowText, QColor(232, 232, 232));
-    dark.setColor(QPalette::ButtonText, QColor(232, 232, 232));
-    dark.setColor(QPalette::Highlight, QColor(64, 120, 210));
+    QPalette dark(QColor(58, 58, 65), QColor(37, 37, 41));
+    dark.setColor(QPalette::Base, QColor(37, 37, 41));
+    for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})
+        dark.setColor(role, QColor(225, 225, 230));
+    dark.setColor(QPalette::Highlight, QColor(61, 111, 209));
     dark.setColor(QPalette::HighlightedText, Qt::white);
     app.setPalette(dark);
+    app.setStyleSheet(arisStyleSheet());
 
     MainWindow window;
     window.show();

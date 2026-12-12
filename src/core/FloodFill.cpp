@@ -1,5 +1,6 @@
 #include "core/FloodFill.h"
 
+#include <QHash>
 #include <QPainter>
 #include <QVector>
 #include <algorithm>
@@ -101,4 +102,54 @@ FillResult floodFill(const QImage &target, const QImage &reference, const QPoint
     p.setCompositionMode(QPainter::CompositionMode_DestinationOver);
     p.drawImage(QPoint(0, 0), fringe, result.area);
     return result;
+}
+
+QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tolerance)
+{
+    QImage blank(reference.size(), QImage::Format_ARGB32_Premultiplied);
+    blank.fill(Qt::transparent);
+    const FillResult region = floodFill(blank, reference, seed, Qt::black, tolerance);
+    QPainterPath path;
+    if (region.area.isEmpty())
+        return path;
+
+    const QImage &mask = region.pixels;
+    auto inside = [&mask](int x, int y) {
+        return mask.rect().contains(x, y)
+            && qAlpha(reinterpret_cast<const QRgb *>(mask.constScanLine(y))[x]) != 0;
+    };
+    // Arestas entre dentro e fora, orientadas no sentido horário, depois encadeadas.
+    auto key = [](const QPoint &p) { return (quint64(quint32(p.y())) << 32) | quint32(p.x()); };
+    QHash<quint64, QVector<QPoint>> edges;
+    auto edge = [&](int x1, int y1, int x2, int y2) { edges[key({x1, y1})].append({x2, y2}); };
+    for (int y = 0; y < mask.height(); ++y) {
+        for (int x = 0; x < mask.width(); ++x) {
+            if (!inside(x, y))
+                continue;
+            if (!inside(x, y - 1)) edge(x, y, x + 1, y);
+            if (!inside(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
+            if (!inside(x, y + 1)) edge(x + 1, y + 1, x, y + 1);
+            if (!inside(x - 1, y)) edge(x, y + 1, x, y);
+        }
+    }
+    while (!edges.isEmpty()) {
+        const quint64 first = edges.constBegin().key();
+        const QPoint start(int(first & 0xffffffffU), int(first >> 32));
+        QPoint at = start, direction;
+        path.moveTo(start + region.area.topLeft());
+        do {
+            auto it = edges.find(key(at));
+            if (it == edges.end())
+                break;
+            const QPoint next = it->takeLast();
+            if (it->isEmpty())
+                edges.erase(it);
+            if (!direction.isNull() && next - at != direction)
+                path.lineTo(at + region.area.topLeft()); // só guarda os cantos
+            direction = next - at;
+            at = next;
+        } while (at != start);
+        path.closeSubpath();
+    }
+    return path;
 }

@@ -2,6 +2,7 @@
 
 #include "core/Document.h"
 #include "core/FloodFill.h"
+#include "core/Smudge.h"
 
 #include <QFontMetricsF>
 #include <QKeyEvent>
@@ -20,15 +21,38 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(320, 240);
     setCursor(Qt::CrossCursor);
+    m_eraser.size = 30;
+    m_eraser.hardness = 0.9;
     connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
+}
+
+static QCursor toolCursor(Canvas::Tool tool)
+{
+    if (tool == Canvas::Tool::Hand)
+        return Qt::OpenHandCursor;
+    if (tool == Canvas::Tool::Move || tool == Canvas::Tool::Transform)
+        return Qt::SizeAllCursor;
+    return Qt::CrossCursor;
 }
 
 void Canvas::setTool(Tool tool)
 {
     finishInteraction();
     m_tool = tool;
-    setCursor(tool == Tool::Hand ? Qt::OpenHandCursor
-              : tool == Tool::Move ? Qt::SizeAllCursor : Qt::CrossCursor);
+    setCursor(toolCursor(tool));
+    emit toolChanged(tool);
+    if (tool == Tool::Transform)
+        beginTransform();
+    update();
+}
+
+void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
+{
+    for (BrushSettings *s : {&m_settings, &m_eraser}) {
+        s->mirror = horizontal;
+        s->mirrorVertical = vertical;
+        s->radial = qBound(1, radial, 16);
+    }
     update();
 }
 
@@ -76,6 +100,8 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     painter.setOpacity(m_settings.opacity);
     if (m_hasSelection)
         painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
+    if (m_doc->activeLayer().alphaLock)
+        painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
     painter.drawText(QRectF(0, 0, width, height), textFlags, text);
     painter.end();
 
@@ -83,18 +109,25 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     return true;
 }
 
+QTransform Canvas::viewTransform() const
+{
+    QTransform t;
+    t.translate(m_offset.x(), m_offset.y());
+    t.rotate(m_viewAngle);
+    t.scale(m_viewFlipped ? -m_zoom : m_zoom, m_zoom);
+    return t;
+}
+
 void Canvas::updateImage(const QRect &area)
 {
-    const QRectF r(toWidget(area.topLeft()), QSizeF(area.size()) * m_zoom);
-    update(r.toAlignedRect().adjusted(-2, -2, 2, 2));
+    update(viewTransform().mapRect(QRectF(area)).toAlignedRect().adjusted(-2, -2, 2, 2));
 }
 
 void Canvas::zoomBy(qreal factor, const QPointF &anchor)
 {
-    const qreal next = qBound(0.05, m_zoom * factor, 32.0);
     const QPointF fixed = toImage(anchor);
-    m_zoom = next;
-    m_offset = anchor - fixed * m_zoom;
+    m_zoom = qBound(0.05, m_zoom * factor, 32.0);
+    m_offset += anchor - toWidget(fixed);
     m_autoFit = false;
     emit zoomChanged(m_zoom);
     update();
@@ -107,12 +140,41 @@ void Canvas::setActualSize()
 
 void Canvas::fitToWindow()
 {
-    const QSizeF image = m_doc->size();
-    m_zoom = qBound(0.05, qMin((width() - 40) / image.width(), (height() - 40) / image.height()), 32.0);
-    m_offset = QPointF(width() - image.width() * m_zoom, height() - image.height() * m_zoom) / 2;
+    m_zoom = 1;
+    m_offset = QPointF();
+    const QRectF turned = viewTransform().mapRect(QRectF(m_doc->rect()));
+    m_zoom = qBound(0.05, qMin((width() - 40) / turned.width(), (height() - 40) / turned.height()), 32.0);
+    m_offset = QRectF(rect()).center() - viewTransform().mapRect(QRectF(m_doc->rect())).center();
     m_autoFit = true;
     emit zoomChanged(m_zoom);
     update();
+}
+
+void Canvas::rotateView(qreal degrees)
+{
+    const QPointF middle = QRectF(rect()).center();
+    const QPointF fixed = toImage(middle);
+    m_viewAngle = std::fmod(m_viewAngle + degrees + 360.0, 360.0);
+    m_offset += middle - toWidget(fixed);
+    m_autoFit = false;
+    update();
+}
+
+void Canvas::flipView()
+{
+    const QPointF middle = QRectF(rect()).center();
+    const QPointF fixed = toImage(middle);
+    m_viewFlipped = !m_viewFlipped;
+    m_viewAngle = std::fmod(360.0 - m_viewAngle, 360.0);
+    m_offset += middle - toWidget(fixed);
+    update();
+}
+
+void Canvas::resetView()
+{
+    m_viewAngle = 0;
+    m_viewFlipped = false;
+    fitToWindow();
 }
 
 void Canvas::resizeEvent(QResizeEvent *)
@@ -121,10 +183,37 @@ void Canvas::resizeEvent(QResizeEvent *)
         fitToWindow();
 }
 
+QRect Canvas::editable() const
+{
+    return m_hasSelection ? m_selection & m_doc->rect() : m_doc->rect();
+}
+
 // Camada ativa como ficará quando o gesto terminar, recortada em "area".
 QImage Canvas::activePreview(const QRect &area) const
 {
-    const QImage &source = m_doc->layer(m_layer).image;
+    const Layer &layer = m_doc->layer(m_layer);
+    const QImage &source = layer.image;
+    if (!m_preview.isNull())
+        return m_preview.copy(area);
+    if (m_transforming) {
+        QImage result = m_remaining.copy(area);
+        QPainter p(&result);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.translate(-area.topLeft());
+        p.setTransform(transformMatrix(), true);
+        p.drawImage(0, 0, m_floating);
+        return result;
+    }
+    if (m_action == Action::Smudging) {
+        QImage result = source.copy(area);
+        QPainter p(&result);
+        if (m_hasSelection)
+            p.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
+        p.setCompositionMode(layer.alphaLock ? QPainter::CompositionMode_SourceAtop
+                                             : QPainter::CompositionMode_Source);
+        p.drawImage(QPoint(0, 0), m_smudge->image(), area);
+        return result;
+    }
     if (m_action == Action::MovingSelection) {
         QImage result = source.copy(area);
         if (result.isNull() || m_selectionImage.isNull())
@@ -154,7 +243,9 @@ QImage Canvas::activePreview(const QRect &area) const
     if (m_action == Action::Painting) {
         if (m_hasSelection)
             p.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
-        p.setOpacity(m_settings.opacity);
+        p.setOpacity(m_strokeOpacity);
+        if (layer.alphaLock)
+            p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
         if (m_erasing)
             p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
         p.drawImage(QPoint(0, 0), m_stroke->buffer(), area);
@@ -162,6 +253,8 @@ QImage Canvas::activePreview(const QRect &area) const
         p.translate(-area.topLeft());
         if (m_hasSelection)
             p.setClipPath(m_selectionPath);
+        if (layer.alphaLock)
+            p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
         drawShape(p);
     }
     return result;
@@ -173,7 +266,7 @@ void Canvas::drawShape(QPainter &p) const
     color.setAlphaF(m_settings.opacity);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(QPen(color, m_settings.size, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::NoBrush);
+    p.setBrush(m_fillShapes ? QBrush(color) : QBrush(Qt::NoBrush));
 
     if (m_tool == Tool::Line)
         p.drawLine(m_start, m_end);
@@ -249,13 +342,14 @@ void Canvas::clearSelection()
     m_lassoPoints.clear();
     m_selectionImage = QImage();
     m_hasSelection = false;
+    emit selectionChanged(false);
     update();
 }
 
 void Canvas::deleteSelection()
 {
     finishInteraction();
-    if (!m_hasSelection || !m_doc->activeLayer().visible)
+    if (!m_hasSelection || !m_doc->activeLayer().visible || m_doc->activeLayer().alphaLock)
         return;
 
     const QRect area = m_selection & m_doc->rect();
@@ -366,34 +460,31 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
 void Canvas::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);
-    p.fillRect(event->rect(), QColor(48, 48, 52));
+    p.fillRect(event->rect(), QColor(30, 30, 33));
 
-    const QRectF page(m_offset, QSizeF(m_doc->size()) * m_zoom);
+    const QTransform view = viewTransform();
+    QPainterPath page;
+    page.addPolygon(view.map(QPolygonF(QRectF(m_doc->rect()))));
+    page.closeSubpath();
 
     // Só compõe a parte da imagem que precisa ser redesenhada.
-    const QRectF exposed(toImage(event->rect().topLeft()), QSizeF(event->rect().size()) / m_zoom);
-    const QRect area = exposed.toAlignedRect().adjusted(-1, -1, 1, 1) & m_doc->rect();
+    const QRect area = view.inverted().mapRect(QRectF(event->rect())).toAlignedRect()
+                           .adjusted(-1, -1, 1, 1) & m_doc->rect();
     if (!area.isEmpty()) {
-        QImage view = Document::blankImage(area.size());
-        QPainter composer(&view);
-        for (int i = 0; i < m_doc->layerCount(); ++i) {
-            const Layer &l = m_doc->layer(i);
-            if (!l.visible)
-                continue;
-            composer.setOpacity(l.opacity);
-            composer.setCompositionMode(l.blend);
-            if (m_action != Action::None && m_action != Action::Panning
-                && m_action != Action::Picking && m_action != Action::Selecting
-                && m_action != Action::SelectingFree && i == m_layer)
-                composer.drawImage(QPoint(0, 0), activePreview(area));
-            else
-                composer.drawImage(QPoint(0, 0), l.image, area);
-        }
+        QImage composed = Document::blankImage(area.size());
+        QPainter composer(&composed);
+        const bool previewing = !m_preview.isNull() || m_transforming
+            || m_action == Action::Painting || m_action == Action::Shape
+            || m_action == Action::Smudging || m_action == Action::Moving
+            || m_action == Action::MovingSelection;
+        QImage preview;
+        if (previewing)
+            preview = activePreview(area);
+        composeLayers(composer, m_doc->layers(), area, m_layer, previewing ? &preview : nullptr);
         composer.end();
 
-        const QRectF target(toWidget(area.topLeft()), QSizeF(area.size()) * m_zoom);
         p.save();
-        p.setClipRect(page);
+        p.setClipPath(page);
         // Quadriculado que indica transparência.
         QPixmap checker(16, 16);
         checker.fill(QColor(205, 205, 205));
@@ -401,68 +492,81 @@ void Canvas::paintEvent(QPaintEvent *event)
         c.fillRect(0, 0, 8, 8, Qt::white);
         c.fillRect(8, 8, 8, 8, Qt::white);
         c.end();
-        p.drawTiledPixmap(page, checker);
-        p.setRenderHint(QPainter::SmoothPixmapTransform, m_zoom < 2);
-        p.drawImage(target, view);
+        p.drawTiledPixmap(page.boundingRect(), checker);
+        p.setRenderHint(QPainter::SmoothPixmapTransform,
+                        m_zoom < 2 || std::fmod(m_viewAngle, 90.0) != 0.0);
+        p.setTransform(view);
+        p.drawImage(area.topLeft(), composed);
         p.restore();
     }
 
-    const QRect selected = selectionBounds();
-    if (!selected.isEmpty()) {
-        p.save();
-        p.setClipRect(page);
-        QPen dark(Qt::black, 1, Qt::DashLine);
-        dark.setDashPattern({4, 4});
-        p.setPen(dark);
+    drawOverlays(p);
+}
+
+void Canvas::drawOverlays(QPainter &p) const
+{
+    const QTransform view = viewTransform();
+    // Linha tracejada preta e branca, visível sobre qualquer cor.
+    auto dashed = [&p](const QPainterPath &path) {
         p.setBrush(Qt::NoBrush);
-        p.save();
-        p.translate(m_offset);
-        p.scale(m_zoom, m_zoom);
-        p.drawPath(selectionPath());
-        p.restore();
-        QPen light(Qt::white, 1, Qt::DashLine);
-        light.setDashPattern({4, 4});
-        light.setDashOffset(4);
-        p.setPen(light);
-        p.save();
-        p.translate(m_offset);
-        p.scale(m_zoom, m_zoom);
-        p.drawPath(selectionPath());
-        p.restore();
-        p.restore();
+        p.setPen(QPen(Qt::white, 1));
+        p.drawPath(path);
+        QPen pen(Qt::black, 1, Qt::CustomDashLine);
+        pen.setDashPattern({4, 4});
+        p.setPen(pen);
+        p.drawPath(path);
+    };
+
+    if (m_transforming) {
+        const QPolygonF box = view.map(transformMatrix().map(QPolygonF(QRectF(m_floating.rect()))));
+        QPainterPath outline;
+        outline.addPolygon(box);
+        outline.closeSubpath();
+        dashed(outline);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor(30, 30, 33), 1.5));
+        p.setBrush(Qt::white);
+        for (int i = 0; i < 4 && i < box.size(); ++i)
+            p.drawEllipse(box[i], 6, 6);
+        return;
     }
 
-    const bool sized = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
+    const QPainterPath selection = selectionPath();
+    if (!selection.isEmpty())
+        dashed(view.map(selection));
+
+    const BrushSettings &s = m_tool == Tool::Eraser ? m_eraser : m_settings;
+    const bool sized = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser
+                       || m_tool == Tool::Smudge;
     if (sized && m_hover) {
-        const qreal diameter = qMax(1.0, m_settings.size * m_zoom);
+        const qreal diameter = qMax(1.0, s.size * m_zoom);
         p.setRenderHint(QPainter::Antialiasing);
 
         auto drawTipCursor = [&](const QPointF &center) {
-            if (!m_settings.customTip.isNull()) {
-                const QImage tinted = tintBrushTipImage(m_settings.customTip, m_color);
+            if (m_tool != Tool::Smudge && !s.customTip.isNull()) {
+                const QImage tinted = tintBrushTipImage(s.customTip, m_color);
                 if (tinted.isNull())
                     return;
-                const qreal factor = diameter
-                    / qMax(tinted.width(), tinted.height());
+                const qreal factor = diameter / qMax(tinted.width(), tinted.height());
                 const qreal width = tinted.width() * factor;
                 const qreal height = tinted.height() * factor;
                 p.save();
                 p.translate(center);
-                p.rotate(m_settings.tipRotation);
+                p.rotate(s.tipRotation + m_viewAngle);
                 p.setOpacity(0.65);
-                p.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
+                p.setRenderHint(QPainter::SmoothPixmapTransform, s.antialias);
                 p.drawImage(QRectF(-width / 2.0, -height / 2.0, width, height), tinted);
                 p.restore();
                 return;
             }
 
+            const BrushTipShape shape = m_tool == Tool::Smudge ? BrushTipShape::Round : s.tipShape;
             auto transformedTip = [&](qreal tipDiameter) {
                 QTransform transform;
                 transform.translate(center.x(), center.y());
-                transform.rotate(m_settings.tipRotation);
-                return transform.map(brushTipPath(m_settings.tipShape, tipDiameter));
+                transform.rotate(s.tipRotation + m_viewAngle);
+                return transform.map(brushTipPath(shape, tipDiameter));
             };
-
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(Qt::black, 1));
             p.drawPath(transformedTip(diameter));
@@ -470,17 +574,29 @@ void Canvas::paintEvent(QPaintEvent *event)
             p.drawPath(transformedTip(qMax(qreal(1.0), diameter - 2.0)));
         };
 
-        drawTipCursor(m_cursor);
-        if (m_settings.mirror) {
-            const qreal mirroredX = 2.0 * page.center().x() - m_cursor.x();
-            if (qAbs(mirroredX - m_cursor.x()) > 0.001)
-                drawTipCursor(QPointF(mirroredX, m_cursor.y()));
+        if (m_tool == Tool::Smudge) {
+            drawTipCursor(m_cursor);
+        } else {
+            for (const QPointF &point : symmetryPoints(view.inverted().map(m_cursor), m_doc->size(), s))
+                drawTipCursor(view.map(point));
         }
     }
-    if (m_settings.mirror) {
-        p.setPen(QPen(QColor(0, 150, 255), 1, Qt::DashLine));
-        const qreal x = page.center().x();
-        p.drawLine(QPointF(x, page.top()), QPointF(x, page.bottom()));
+
+    // Guias de simetria.
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor(0, 150, 255), 1, Qt::DashLine));
+    const qreal w = m_doc->size().width(), h = m_doc->size().height();
+    if (m_settings.mirror)
+        p.drawLine(view.map(QLineF(w / 2, 0, w / 2, h)));
+    if (m_settings.mirrorVertical)
+        p.drawLine(view.map(QLineF(0, h / 2, w, h / 2)));
+    if (m_settings.radial > 1) {
+        const qreal reach = qMin(w, h) / 2;
+        for (int i = 0; i < m_settings.radial; ++i) {
+            const qreal angle = 2 * M_PI * i / m_settings.radial - M_PI / 2;
+            p.drawLine(view.map(QLineF(w / 2, h / 2, w / 2 + std::cos(angle) * reach,
+                                       h / 2 + std::sin(angle) * reach)));
+        }
     }
 }
 
@@ -489,6 +605,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_action != Action::None)
         return;
     setFocus();
+    emit pressed();
 
     if (button == Qt::MiddleButton || (button == Qt::LeftButton && (m_space || m_tool == Tool::Hand))) {
         m_action = Action::Panning;
@@ -522,6 +639,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_selectionPath = QPainterPath();
         m_selection = QRect();
         m_lassoPoints.clear();
+        emit selectionChanged(false);
         if (m_tool == Tool::SelectFree) {
             m_lassoPoints.append(at);
             m_action = Action::SelectingFree;
@@ -531,9 +649,24 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         update();
         return;
     }
-    // Não pinta em camada oculta: o usuário não veria o resultado.
-    if (!m_doc->activeLayer().visible)
+    if (m_tool == Tool::Wand) {
+        const QPoint point(qFloor(at.x()), qFloor(at.y()));
+        if (m_doc->rect().contains(point)) {
+            const QImage reference = m_fillAllLayers ? m_doc->composite() : m_doc->activeLayer().image;
+            setSelectionPath(regionOutline(reference, point, m_tolerance));
+        }
         return;
+    }
+    // Não pinta em camada oculta: o usuário não veria o resultado.
+    if (!m_doc->activeLayer().visible) {
+        emit message(tr("A camada está oculta."));
+        return;
+    }
+    if (m_tool == Tool::Transform) {
+        if (m_transforming || beginTransform())
+            startDrag(pos);
+        return;
+    }
     m_layer = m_doc->activeIndex();
     m_start = m_end = m_smoothed = at;
     m_endPressure = pressure;
@@ -542,14 +675,27 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     case Tool::Brush:
     case Tool::Pencil:
     case Tool::Eraser: {
-        BrushSettings s = m_settings;
-        s.antialias = m_tool != Tool::Pencil;
         m_erasing = eraserTip || m_tool == Tool::Eraser;
-        m_stroke = std::make_unique<Stroke>(m_doc->size(), s, m_color);
+        if (m_erasing && m_doc->activeLayer().alphaLock) {
+            emit message(tr("A transparência desta camada está bloqueada."));
+            return;
+        }
+        BrushSettings brush = m_erasing ? m_eraser : m_settings;
+        if (m_tool == Tool::Pencil)
+            brush.antialias = false;
+        m_strokeOpacity = brush.opacity;
+        m_stroke = std::make_unique<Stroke>(m_doc->size(), brush, m_color);
         m_action = Action::Painting;
+        if (!m_erasing)
+            emit colorUsed(m_color);
         updateImage(m_stroke->addPoint(at, pressure));
         break;
     }
+    case Tool::Smudge:
+        m_smudge = std::make_unique<::Smudge>(m_doc->activeLayer().image, m_settings.size,
+                                              0.85 * m_settings.opacity, at);
+        m_action = Action::Smudging;
+        break;
     case Tool::Fill:
         fill(at);
         break;
@@ -557,6 +703,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     case Tool::Rectangle:
     case Tool::Ellipse:
         m_action = Action::Shape;
+        emit colorUsed(m_color);
         break;
     case Tool::Move:
         if (m_hasSelection) {
@@ -578,11 +725,14 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
 void Canvas::move(const QPointF &pos, qreal pressure)
 {
     const QRect oldCursor = QRectF(m_cursor, QSizeF()).adjusted(-1, -1, 1, 1).toAlignedRect();
-    const int radius = qCeil(m_settings.size * m_zoom / 2) + 3;
+    const int radius = qCeil(settings().size * m_zoom / 2) + 3;
     update(oldCursor.adjusted(-radius, -radius, radius, radius));
     m_cursor = pos;
     m_hover = true;
     update(QRect(pos.toPoint(), QSize()).adjusted(-radius, -radius, radius, radius));
+    const BrushSettings &symmetry = m_settings;
+    if (symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1)
+        update(); // há cursores espelhados em outros pontos da tela
 
     const QPointF at = toImage(pos);
     emit cursorMoved(QPoint(qFloor(at.x()), qFloor(at.y())));
@@ -630,6 +780,12 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         updateImage(before | shapeBounds());
         break;
     }
+    case Action::Smudging:
+        updateImage(m_smudge->moveTo(at));
+        break;
+    case Action::Dragging:
+        drag(at);
+        break;
     case Action::MovingSelection:
         m_end = at;
         update();
@@ -657,6 +813,13 @@ void Canvas::release()
         m_action = Action::None;
         m_stroke.reset();
         m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
+    } else if (action == Action::Smudging) {
+        const QRect area = m_smudge->bounds();
+        const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+        m_action = Action::None;
+        m_smudge.reset();
+        if (!area.isEmpty())
+            m_doc->replacePixels(m_layer, area, pixels, tr("Borrar"));
     } else if (action == Action::Shape) {
         const QRect area = shapeBounds();
         const bool drawn = m_start != m_end && !area.isEmpty();
@@ -675,6 +838,7 @@ void Canvas::release()
         m_lassoPoints.clear();
         m_selectionImage = QImage();
         m_action = Action::None;
+        emit selectionChanged(m_hasSelection);
     } else if (action == Action::MovingSelection) {
         const QPoint delta = (m_end - m_start).toPoint();
         if (delta != QPoint()) {
@@ -705,7 +869,7 @@ void Canvas::release()
     } else {
         m_action = Action::None;
         if (action == Action::Panning)
-            setCursor(m_tool == Tool::Hand || m_space ? Qt::OpenHandCursor : Qt::CrossCursor);
+            setCursor(m_space ? QCursor(Qt::OpenHandCursor) : toolCursor(m_tool));
     }
     update();
 }
@@ -713,6 +877,241 @@ void Canvas::release()
 void Canvas::finishInteraction()
 {
     release();
+    commitTransform();
+}
+
+void Canvas::setSelectionPath(const QPainterPath &path)
+{
+    QPainterPath document;
+    document.addRect(QRectF(m_doc->rect()));
+    m_selectionPath = path.isEmpty() ? path : path.intersected(document);
+    m_selection = m_selectionPath.isEmpty()
+        ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
+    m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
+    emit selectionChanged(m_hasSelection);
+    update();
+}
+
+void Canvas::selectAll()
+{
+    finishInteraction();
+    QPainterPath all;
+    all.addRect(QRectF(m_doc->rect()));
+    setSelectionPath(all);
+}
+
+QImage Canvas::copySelection() const
+{
+    const QRect area = editable();
+    QImage result = m_doc->activeLayer().image.copy(area);
+    if (m_hasSelection) { // apaga o que está fora do contorno
+        QPainterPath outside;
+        outside.addRect(QRectF(result.rect()));
+        QPainter p(&result);
+        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        p.fillPath(outside.subtracted(m_selectionPath.translated(-area.x(), -area.y())), Qt::transparent);
+    }
+    return result;
+}
+
+// Menor retângulo com os pixels não transparentes dentro de "area".
+static QRect contentBounds(const QImage &image, const QRect &area)
+{
+    int left = area.right() + 1, right = area.left() - 1, top = area.bottom() + 1, bottom = area.top() - 1;
+    for (int y = area.top(); y <= area.bottom(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = area.left(); x <= area.right(); ++x) {
+            if (qAlpha(line[x]) == 0)
+                continue;
+            left = qMin(left, x);
+            right = qMax(right, x);
+            top = qMin(top, y);
+            bottom = qMax(bottom, y);
+        }
+    }
+    return right < left ? QRect() : QRect(QPoint(left, top), QPoint(right, bottom));
+}
+
+bool Canvas::beginTransform()
+{
+    if (m_transforming)
+        return true;
+    release();
+    const Layer &layer = m_doc->activeLayer();
+    QRect source;
+    if (layer.visible)
+        source = m_hasSelection ? editable() : contentBounds(layer.image, m_doc->rect());
+    if (source.isEmpty()) {
+        emit message(tr("Não há nada para transformar nesta camada."));
+        return false;
+    }
+    m_layer = m_doc->activeIndex();
+    m_source = source;
+    m_transformsSelection = m_hasSelection;
+    m_floating = m_hasSelection ? copySelection() : layer.image.copy(source);
+    m_remaining = layer.image.copy();
+    QPainter p(&m_remaining);
+    p.setCompositionMode(QPainter::CompositionMode_Clear);
+    if (m_hasSelection)
+        p.fillPath(m_selectionPath, Qt::transparent);
+    else
+        p.fillRect(source, Qt::transparent);
+    p.end();
+    m_center = QRectF(source).center();
+    m_scaleX = m_scaleY = 1;
+    m_angle = 0;
+    m_transforming = true;
+    emit transformingChanged(true);
+    update();
+    return true;
+}
+
+QTransform Canvas::transformMatrix() const
+{
+    QTransform t;
+    t.translate(m_center.x(), m_center.y());
+    t.rotate(m_angle);
+    t.scale(m_scaleX, m_scaleY);
+    t.translate(-m_floating.width() / 2.0, -m_floating.height() / 2.0);
+    return t;
+}
+
+void Canvas::commitTransform()
+{
+    if (!m_transforming)
+        return;
+    if (m_action == Action::Dragging)
+        m_action = Action::None;
+    const bool changed = m_center != QRectF(m_source).center() || m_angle != 0
+                         || m_scaleX != 1 || m_scaleY != 1;
+    const QRect target = transformMatrix().mapRect(QRectF(m_floating.rect())).toAlignedRect();
+    const QRect area = (m_source | target) & m_doc->rect();
+    const QImage pixels = changed ? activePreview(area) : QImage();
+    QPainterPath moved;
+    if (changed && m_transformsSelection) {
+        QTransform toSource; // coordenadas da imagem -> coordenadas do recorte
+        toSource.translate(-m_source.x(), -m_source.y());
+        moved = transformMatrix().map(toSource.map(m_selectionPath));
+    }
+    m_transforming = false;
+    if (changed) {
+        m_doc->replacePixels(m_layer, area, pixels, tr("Transformar"));
+        if (m_transformsSelection)
+            setSelectionPath(moved);
+    }
+    m_floating = m_remaining = QImage();
+    emit transformingChanged(false);
+    update();
+}
+
+void Canvas::cancelTransform()
+{
+    if (!m_transforming)
+        return;
+    if (m_action == Action::Dragging)
+        m_action = Action::None;
+    m_transforming = false;
+    m_floating = m_remaining = QImage();
+    emit transformingChanged(false);
+    update();
+}
+
+void Canvas::flipTransform(bool horizontal)
+{
+    if (!m_transforming)
+        return;
+    (horizontal ? m_scaleX : m_scaleY) *= -1;
+    update();
+}
+
+void Canvas::turnTransform(qreal degrees)
+{
+    if (!m_transforming)
+        return;
+    m_angle += degrees;
+    update();
+}
+
+void Canvas::startDrag(const QPointF &pos)
+{
+    const QTransform t = transformMatrix();
+    const QRectF local(m_floating.rect());
+    const QPointF at = toImage(pos);
+    m_handle = t.map(QPolygonF(local)).containsPoint(at, Qt::OddEvenFill) ? Handle::Move : Handle::Rotate;
+    for (const QPointF &corner : {local.topLeft(), local.topRight(), local.bottomRight(), local.bottomLeft()}) {
+        if (QLineF(toWidget(t.map(corner)), pos).length() <= 12) {
+            m_handle = Handle::Scale;
+            m_corner = corner - local.center();
+        }
+    }
+    m_start = at;
+    m_dragCenter = m_center;
+    m_dragAngle = m_angle;
+    m_action = Action::Dragging;
+}
+
+void Canvas::drag(const QPointF &at)
+{
+    if (m_handle == Handle::Move) {
+        const QPointF d = at - m_start;
+        m_center = m_dragCenter + QPointF(qRound(d.x()), qRound(d.y())); // inteiro: sem borrar
+    } else if (m_handle == Handle::Rotate) {
+        auto angle = [this](const QPointF &p) {
+            return qRadiansToDegrees(std::atan2(p.y() - m_center.y(), p.x() - m_center.x()));
+        };
+        m_angle = m_dragAngle + angle(at) - angle(m_start);
+        if (m_shift)
+            m_angle = qRound(m_angle / 15) * 15.0;
+    } else {
+        QTransform unrotate;
+        unrotate.rotate(-m_angle);
+        const QPointF d = unrotate.map(at - m_center);
+        auto limit = [](qreal v) { return qAbs(v) < 0.01 ? 0.01 : qBound(-16.0, v, 16.0); };
+        qreal sx = d.x() / m_corner.x();
+        qreal sy = d.y() / m_corner.y();
+        if (!m_shift) { // mantém a proporção; Shift libera
+            const qreal k = qMax(qAbs(sx), qAbs(sy));
+            sx = std::copysign(k, sx);
+            sy = std::copysign(k, sy);
+        }
+        m_scaleX = limit(sx);
+        m_scaleY = limit(sy);
+    }
+    update();
+}
+
+void Canvas::previewLayer(const QImage &filtered)
+{
+    finishInteraction();
+    const Layer &layer = m_doc->activeLayer();
+    if (filtered.size() != layer.image.size())
+        return;
+    m_layer = m_doc->activeIndex();
+    m_preview = layer.image.copy();
+    QPainter p(&m_preview);
+    if (m_hasSelection)
+        p.setClipPath(m_selectionPath);
+    p.setCompositionMode(layer.alphaLock ? QPainter::CompositionMode_SourceAtop
+                                         : QPainter::CompositionMode_Source);
+    p.drawImage(0, 0, filtered);
+    p.end();
+    update();
+}
+
+void Canvas::applyPreview(const QString &text)
+{
+    if (m_preview.isNull())
+        return;
+    const QRect area = editable();
+    const QImage pixels = m_preview.copy(area);
+    m_preview = QImage();
+    m_doc->replacePixels(m_layer, area, pixels, text);
+}
+
+void Canvas::discardPreview()
+{
+    m_preview = QImage();
+    update();
 }
 
 void Canvas::pick(const QPointF &imagePos)
@@ -737,17 +1136,18 @@ void Canvas::fill(const QPointF &imagePos)
     if (m_hasSelection && !m_selectionPath.contains(imagePos))
         return;
     const FillResult result = floodFill(target, reference, point, color, m_tolerance);
-    if (m_hasSelection && !result.area.isEmpty()) {
-        QImage clipped = target.copy(result.area);
-        QPainter painter(&clipped);
+    if (result.area.isEmpty())
+        return;
+    QImage pixels = target.copy(result.area);
+    QPainter painter(&pixels);
+    if (m_hasSelection)
         painter.setClipPath(m_selectionPath.translated(-result.area.x(), -result.area.y()));
-        painter.setCompositionMode(QPainter::CompositionMode_Source);
-        painter.drawImage(QPoint(0, 0), result.pixels);
-        painter.end();
-        m_doc->replacePixels(m_layer, result.area, clipped, tr("Preencher"));
-    } else {
-        m_doc->replacePixels(m_layer, result.area, result.pixels, tr("Preencher"));
-    }
+    painter.setCompositionMode(m_doc->activeLayer().alphaLock ? QPainter::CompositionMode_SourceAtop
+                                                              : QPainter::CompositionMode_Source);
+    painter.drawImage(QPoint(0, 0), result.pixels);
+    painter.end();
+    emit colorUsed(m_color);
+    m_doc->replacePixels(m_layer, result.area, pixels, tr("Preencher"));
 }
 
 void Canvas::mousePressEvent(QMouseEvent *e)
@@ -790,7 +1190,9 @@ void Canvas::tabletEvent(QTabletEvent *e)
 
 void Canvas::wheelEvent(QWheelEvent *e)
 {
-    if (m_action == Action::None)
+    if (e->modifiers() & Qt::ShiftModifier) // Shift + roda gira a tela
+        rotateView((e->angleDelta().y() + e->angleDelta().x()) > 0 ? 15 : -15);
+    else if (m_action == Action::None)
         zoomBy(std::pow(1.0015, e->angleDelta().y()), e->position());
 }
 
@@ -808,7 +1210,7 @@ void Canvas::keyReleaseEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
         m_space = false;
-        setTool(m_tool);
+        setCursor(toolCursor(m_tool));
     } else {
         QWidget::keyReleaseEvent(e);
     }

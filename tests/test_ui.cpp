@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QPushButton>
@@ -735,6 +736,125 @@ private slots:
         const int steps = w.document()->undoStack()->count();
         drag(w.canvas(), {100, 100}, {300, 100});
         QCOMPARE(w.document()->undoStack()->count(), steps);
+    }
+
+    void transformHandlesApplyAndCancel()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        drag(c, {20, 50}, {180, 50});
+        const QImage before = w.document()->composite();
+
+        c->setTool(Canvas::Tool::Transform);
+        QVERIFY(c->transforming());
+        drag(c, {100, 50}, {100, 90});
+        c->cancelTransform();
+        QCOMPARE(w.document()->composite(), before);
+
+        c->setTool(Canvas::Tool::Transform);
+        drag(c, {100, 50}, {100, 90});
+        c->setTool(Canvas::Tool::Brush); // aplica
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 90).lightness() < 100);
+    }
+
+    void eraserKeepsItsOwnSize()
+    {
+        MainWindow w;
+        w.canvas()->settings().size = 7;
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        QCOMPARE(w.canvas()->settings().size, qreal(30));
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        QCOMPARE(w.canvas()->settings().size, qreal(7));
+    }
+
+    void alphaLockKeepsTransparency()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.document()->setLayerAlphaLock(1, true);
+        drag(w.canvas(), {20, 50}, {180, 50});
+        QCOMPARE(w.document()->layer(1).image.pixelColor(100, 50).alpha(), 0);
+    }
+
+    void magicWandSelectsContiguousArea()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage wall = Document::blankImage(QSize(4, 150));
+        wall.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(100, 0, 4, 150), wall, QStringLiteral("Parede"));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->setTool(Canvas::Tool::Wand);
+        QTest::mouseClick(c, Qt::LeftButton, {}, c->toWidget(QPointF(30, 30)).toPoint());
+        QVERIFY(c->hasSelection());
+        c->setTool(Canvas::Tool::Brush);
+        c->setStabilizer(0);
+        drag(c, {20, 50}, {180, 50});
+        QVERIFY(pixel(w, 50, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
+    }
+
+    void rotatedAndFlippedViewStillPaintsUnderTheCursor()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->rotateView(45);
+        c->flipView();
+        const QPointF back = c->toImage(c->toWidget(QPointF(30, 40)));
+        QVERIFY(QLineF(back, QPointF(30, 40)).length() < 0.001);
+        c->setStabilizer(0);
+        drag(c, {60, 75}, {140, 75});
+        QVERIFY(pixel(w, 100, 75).lightness() < 100);
+    }
+
+    void radialAndVerticalSymmetryRepeatTheStroke()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->setSymmetry(false, false, 4);
+        c->setStabilizer(0);
+        drag(c, {100, 30}, {100, 60});
+        QVERIFY(pixel(w, 100, 45).lightness() < 100);
+        QVERIFY(pixel(w, 155, 100).lightness() < 100);
+        QVERIFY(pixel(w, 100, 155).lightness() < 100);
+        QVERIFY(pixel(w, 45, 100).lightness() < 100);
+    }
+
+    void onlyOnePanelAndDrawingClosesIt()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto visiblePanels = [&w] {
+            int n = 0;
+            for (QFrame *f : w.findChildren<QFrame *>(QStringLiteral("panel")))
+                n += f->isVisible();
+            return n;
+        };
+        w.togglePanel(MainWindow::Panel::Color);
+        w.togglePanel(MainWindow::Panel::Layers);
+        QCOMPARE(visiblePanels(), 1);
+        drag(w.canvas(), {100, 100}, {120, 100});
+        QCOMPARE(visiblePanels(), 0);
     }
 
     void stabilizedStrokeKeepsPressureAtTheEnd()

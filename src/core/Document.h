@@ -12,7 +12,17 @@ struct Layer {
     bool visible = true;
     qreal opacity = 1.0;
     QPainter::CompositionMode blend = QPainter::CompositionMode_SourceOver;
+    bool clipping = false;  // aparece só onde a camada de baixo tem pixels
+    bool alphaLock = false; // pintar não altera a transparência
 };
+
+// Índice da camada que serve de máscara para "i", ou -1 se "i" não é recortada.
+int clippingBase(const QVector<Layer> &layers, int i);
+
+// Desenha a pilha de camadas recortada em "area" sobre "p" (origem em area.topLeft()).
+// "replacement", se não for nulo, substitui os pixels da camada "replaced" (prévia).
+void composeLayers(QPainter &p, const QVector<Layer> &layers, const QRect &area,
+                   int replaced = -1, const QImage *replacement = nullptr);
 
 // Imagem em edição: pilha de camadas (índice 0 = fundo) e histórico.
 // Toda alteração passa pelo histórico, então pode ser desfeita.
@@ -50,6 +60,10 @@ public:
     void setLayerVisible(int i, bool visible);
     void setLayerOpacity(int i, qreal opacity);
     void setLayerBlend(int i, QPainter::CompositionMode blend);
+    void setLayerClipping(int i, bool clipping);
+    void setLayerAlphaLock(int i, bool lock);
+    // Cria uma camada com "image" na posição "topLeft" (usado ao colar).
+    void addImageLayer(const QImage &image, const QPoint &topLeft);
 
     // Substitui os pixels de uma área da camada, registrando no histórico.
     void replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text);
@@ -60,6 +74,7 @@ public:
 signals:
     void pixelsChanged(const QRect &area);
     void layersChanged();
+    void replaced(); // o documento inteiro foi trocado
 
 private:
     friend class PixelCommand;

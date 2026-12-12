@@ -9,7 +9,7 @@ public:
     explicit ColorPicker(QWidget *parent = nullptr);
     void setColor(const QColor &color);
     QColor color() const { return QColor::fromHsvF(m_h, m_s, m_v); }
-    QSize sizeHint() const override { return {220, 200}; }
+    QSize sizeHint() const override { return {260, 220}; }
 
 signals:
     void colorChanged(const QColor &color);

@@ -6,6 +6,13 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 
 ## Recursos
 
+- Interface limpa: a tela ocupa a janela, com barra inferior e painéis que abrem só quando você precisa
+- Borrar (arrasta a tinta), varinha mágica e transformação com alças (mover, redimensionar, girar, inverter)
+- Máscara de recorte, bloqueio de transparência, copiar e colar como camada
+- Simetria horizontal, vertical e radial (até 16 repetições)
+- Girar e espelhar a visão sem alterar o desenho
+- Filtros: brilho e contraste, matiz e saturação, desfoque, tons de cinza e inverter cores
+- Formas preenchidas, cores recentes e ajustes separados para a borracha
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
 - Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
@@ -52,6 +59,12 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 |---|---|
 | B, P, E, G, I | Pincel, lápis, borracha, balde, conta-gotas |
 | L, R, O, S, F, T, V, H | Linha, retângulo, elipse, seleção retangular, laço livre, texto, mover, mão |
+| U, W, Ctrl+T | Borrar, varinha mágica, transformar |
+| F4, F5, F6, F7, F8 | Painéis de ferramentas, pincéis, cor, camadas e simetria |
+| 4, 6, 5, M | Girar a visão, restaurar e espelhar |
+| Shift + roda do mouse | Girar a visão |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copiar, recortar, colar como camada |
+| Enter / Esc | Aplicar / cancelar a transformação |
 | `[` e `]` | Diminuir e aumentar o pincel |
 | X | Trocar entre a cor principal e a secundária |
 | Ctrl+Z / Ctrl+Y | Desfazer / refazer |
@@ -69,7 +82,8 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 - `tests` — testes automatizados
 
 ## Ideias para as próximas versões
-Mais tipos de pincel, rotação da tela e instalador para Windows.
+
+Réguas e guias de perspectiva, degradê, janela de referência, pastas de camadas e gravação do processo do desenho.
 
 ## Licença
 

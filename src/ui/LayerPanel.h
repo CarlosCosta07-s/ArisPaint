@@ -4,6 +4,7 @@
 
 class Canvas;
 class Document;
+class QCheckBox;
 class QComboBox;
 class QListWidget;
 class QSlider;
@@ -22,5 +23,7 @@ private:
     QListWidget *m_list;
     QComboBox *m_blend;
     QSlider *m_opacity;
+    QCheckBox *m_clipping;
+    QCheckBox *m_alphaLock;
     bool m_refreshing = false;
 };

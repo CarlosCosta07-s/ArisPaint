@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QPainterPath>
 #include <QPoint>
 
 struct FillResult {
@@ -14,3 +15,6 @@ struct FillResult {
 // ARGB32_Premultiplied.
 FillResult floodFill(const QImage &target, const QImage &reference, const QPoint &seed,
                      const QColor &color, int tolerance);
+
+// Contorno da região contígua de cor parecida a partir de "seed" (varinha mágica).
+QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tolerance);

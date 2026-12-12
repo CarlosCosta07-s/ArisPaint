@@ -2,12 +2,13 @@
 
 #include "core/Document.h"
 #include "ui/Canvas.h"
+#include "ui/Icons.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
-#include <QGridLayout>
 #include <QListWidget>
-#include <QPushButton>
+#include <QToolButton>
 #include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -16,6 +17,44 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     : QWidget(parent), m_doc(doc), m_canvas(canvas)
 {
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    auto *top = new QHBoxLayout;
+    m_list = new QListWidget;
+    m_list->setIconSize(QSize(48, 48));
+    top->addWidget(m_list, 1);
+
+    auto *buttons = new QVBoxLayout;
+    buttons->setSpacing(2);
+    auto addButton = [&](Icons::Id icon, const QString &tip, auto action) {
+        auto *button = new QToolButton;
+        button->setIcon(Icons::icon(icon));
+        button->setIconSize(QSize(20, 20));
+        button->setToolTip(tip);
+        button->setFocusPolicy(Qt::NoFocus);
+        buttons->addWidget(button);
+        connect(button, &QToolButton::clicked, this, [this, action] {
+            m_canvas->finishInteraction();
+            action();
+        });
+    };
+    addButton(Icons::Id::Add, tr("Nova camada"), [doc] { doc->addLayer(); });
+    addButton(Icons::Id::Duplicate, tr("Duplicar"), [doc] { doc->duplicateLayer(); });
+    addButton(Icons::Id::Up, tr("Subir"), [doc] { doc->moveLayer(1); });
+    addButton(Icons::Id::Down, tr("Descer"), [doc] { doc->moveLayer(-1); });
+    addButton(Icons::Id::Merge, tr("Mesclar para baixo"), [doc] { doc->mergeDown(); });
+    addButton(Icons::Id::Delete, tr("Excluir"), [doc] { doc->removeLayer(); });
+    buttons->addStretch();
+    top->addLayout(buttons);
+    layout->addLayout(top, 1);
+
+    m_clipping = new QCheckBox(tr("Máscara de recorte"));
+    m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
+    m_alphaLock = new QCheckBox(tr("Bloquear transparência"));
+    m_alphaLock->setToolTip(tr("Pinta apenas sobre o que já está desenhado"));
+    layout->addWidget(m_clipping);
+    layout->addWidget(m_alphaLock);
+
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
     const QVector<QPair<QString, QPainter::CompositionMode>> modes{
@@ -35,27 +74,18 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     form->addRow(tr("Opacidade"), m_opacity);
     layout->addLayout(form);
 
-    m_list = new QListWidget;
-    m_list->setIconSize(QSize(40, 40));
-    layout->addWidget(m_list, 1);
-
-    auto *buttons = new QGridLayout;
-    auto addButton = [&](const QString &text, int row, int column, auto action) {
-        auto *button = new QPushButton(text);
-        button->setFocusPolicy(Qt::NoFocus);
-        buttons->addWidget(button, row, column);
-        connect(button, &QPushButton::clicked, this, [this, action] {
+    connect(m_clipping, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshing) {
             m_canvas->finishInteraction();
-            action();
-        });
-    };
-    addButton(tr("Nova"), 0, 0, [doc] { doc->addLayer(); });
-    addButton(tr("Duplicar"), 0, 1, [doc] { doc->duplicateLayer(); });
-    addButton(tr("Excluir"), 0, 2, [doc] { doc->removeLayer(); });
-    addButton(tr("Subir"), 1, 0, [doc] { doc->moveLayer(1); });
-    addButton(tr("Descer"), 1, 1, [doc] { doc->moveLayer(-1); });
-    addButton(tr("Mesclar"), 1, 2, [doc] { doc->mergeDown(); });
-    layout->addLayout(buttons);
+            m_doc->setLayerClipping(m_doc->activeIndex(), on);
+        }
+    });
+    connect(m_alphaLock, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshing) {
+            m_canvas->finishInteraction();
+            m_doc->setLayerAlphaLock(m_doc->activeIndex(), on);
+        }
+    });
 
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_refreshing || row < 0)
@@ -69,7 +99,9 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         m_canvas->finishInteraction();
         const int i = toIndex(m_list->row(item));
         const bool visible = item->checkState() == Qt::Checked;
-        const QString name = item->text().trimmed();
+        QString name = item->text().trimmed();
+        if (name.startsWith(QStringLiteral("↳")))
+            name = name.mid(1).trimmed();
         // Adiado: a alteração reconstrói a lista, o que não pode ocorrer dentro deste sinal.
         QTimer::singleShot(0, this, [this, i, visible, name] {
             m_doc->setLayerVisible(i, visible);
@@ -112,13 +144,19 @@ void LayerPanel::refresh()
     m_list->clear();
     for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
         const Layer &l = m_doc->layer(i);
-        const QImage thumb = l.image.scaled(40, 40, Qt::KeepAspectRatio, Qt::FastTransformation);
+        const QImage thumb = l.image.scaled(48, 48, Qt::KeepAspectRatio, Qt::FastTransformation);
         auto *item = new QListWidgetItem(QIcon(QPixmap::fromImage(thumb)), l.name, m_list);
+        if (clippingBase(m_doc->layers(), i) >= 0)
+            item->setText(QStringLiteral("↳ ") + l.name);
+
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
         item->setCheckState(l.visible ? Qt::Checked : Qt::Unchecked);
     }
     m_list->setCurrentRow(toIndex(m_doc->activeIndex()));
     m_opacity->setValue(qRound(m_doc->activeLayer().opacity * 100));
     m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(m_doc->activeLayer().blend))));
+    m_clipping->setChecked(m_doc->activeLayer().clipping);
+    m_clipping->setEnabled(m_doc->activeIndex() > 0);
+    m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
     m_refreshing = false;
 }

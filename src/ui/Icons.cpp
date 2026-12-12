@@ -1,0 +1,212 @@
+#include "ui/Icons.h"
+
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+
+namespace {
+
+void draw(QPainter &p, Icons::Id id)
+{
+    using Id = Icons::Id;
+    auto line = [&p](qreal x1, qreal y1, qreal x2, qreal y2) { p.drawLine(QPointF(x1, y1), QPointF(x2, y2)); };
+    auto poly = [&p](std::initializer_list<QPointF> points) { p.drawPolyline(QPolygonF(points)); };
+    auto shape = [&p](std::initializer_list<QPointF> points) { p.drawPolygon(QPolygonF(points)); };
+
+    switch (id) {
+    case Id::Menu:
+        line(4, 7, 20, 7); line(4, 12, 20, 12); line(4, 17, 20, 17);
+        break;
+    case Id::Undo:
+    case Id::Redo: {
+        if (id == Id::Redo) { p.translate(24, 0); p.scale(-1, 1); }
+        QPainterPath path(QPointF(6, 9));
+        path.lineTo(14, 9);
+        path.cubicTo(21, 9, 21, 18, 14, 18);
+        path.lineTo(10, 18);
+        p.drawPath(path);
+        poly({{10, 5}, {6, 9}, {10, 13}});
+        break;
+    }
+    case Id::Save:
+        shape({{5, 4}, {16, 4}, {20, 8}, {20, 20}, {5, 20}});
+        p.drawRect(QRectF(8, 13, 9, 7));
+        line(9, 7, 14, 7);
+        break;
+    case Id::Export:
+        poly({{5, 14}, {5, 20}, {19, 20}, {19, 14}});
+        line(12, 15, 12, 4); poly({{7, 9}, {12, 4}, {17, 9}});
+        break;
+    case Id::Mirror:
+        line(12, 3, 12, 21);
+        shape({{9, 7}, {3, 17}, {9, 17}}); shape({{15, 7}, {21, 17}, {15, 17}});
+        break;
+    case Id::Fit:
+        poly({{4, 9}, {4, 4}, {9, 4}}); poly({{15, 4}, {20, 4}, {20, 9}});
+        poly({{20, 15}, {20, 20}, {15, 20}}); poly({{9, 20}, {4, 20}, {4, 15}});
+        break;
+    case Id::Brush: {
+        shape({{19, 3}, {21, 5}, {12, 15}, {9, 12}});
+        QPainterPath tip(QPointF(9, 14));
+        tip.cubicTo(5, 14, 7, 19, 3, 20);
+        tip.cubicTo(8, 22, 12, 20, 11, 16);
+        tip.closeSubpath();
+        p.drawPath(tip);
+        break;
+    }
+    case Id::Eraser:
+        shape({{4, 15}, {14, 5}, {20, 11}, {12, 19}, {8, 19}});
+        line(9, 10, 15, 16); line(12, 19, 21, 19);
+        break;
+    case Id::Fill: {
+        shape({{4, 12}, {11, 5}, {18, 12}, {11, 19}});
+        line(11, 5, 8, 2); line(4, 12, 18, 12);
+        QPainterPath drop(QPointF(20, 15));
+        drop.cubicTo(24, 20, 16, 20, 20, 15);
+        p.drawPath(drop);
+        break;
+    }
+    case Id::Picker:
+        shape({{4, 20}, {5, 16}, {14, 7}, {17, 10}, {8, 19}});
+        line(12, 5, 19, 12); line(16, 8, 20, 4);
+        break;
+    case Id::Line:
+        line(5, 19, 19, 5);
+        break;
+    case Id::Rectangle:
+        p.drawRect(QRectF(4, 6, 16, 12));
+        break;
+    case Id::Ellipse:
+        p.drawEllipse(QRectF(4, 5, 16, 14));
+        break;
+    case Id::Select: {
+        QPen pen = p.pen();
+        pen.setDashPattern({1.5, 2});
+        p.setPen(pen);
+        p.drawRect(QRectF(4, 5, 16, 14));
+        break;
+    }
+    case Id::Transform:
+        p.drawRect(QRectF(7, 7, 10, 10));
+        for (const QPointF &c : {QPointF(7, 7), QPointF(17, 7), QPointF(7, 17), QPointF(17, 17)})
+            p.drawEllipse(c, 2, 2);
+        break;
+    case Id::Hand: {
+        QPainterPath hand(QPointF(8, 14));
+        hand.lineTo(8, 6); hand.lineTo(11, 6); hand.lineTo(11, 4); hand.lineTo(14, 4);
+        hand.lineTo(14, 6); hand.lineTo(17, 6); hand.lineTo(17, 16);
+        hand.cubicTo(17, 22, 9, 22, 7, 18);
+        hand.lineTo(4, 12); hand.lineTo(6, 11); hand.closeSubpath();
+        p.drawPath(hand);
+        line(11, 6, 11, 11); line(14, 6, 14, 11);
+        break;
+    }
+    case Id::Tools:
+        for (const QPointF &c : {QPointF(4, 4), QPointF(14, 4), QPointF(4, 14), QPointF(14, 14)})
+            p.drawRoundedRect(QRectF(c, QSizeF(6, 6)), 1.5, 1.5);
+        break;
+    case Id::Layers:
+        shape({{12, 4}, {21, 9}, {12, 14}, {3, 9}});
+        poly({{3, 13}, {12, 18}, {21, 13}});
+        break;
+    case Id::Pencil:
+        shape({{4, 20}, {5, 16}, {16, 5}, {19, 8}, {8, 19}});
+        line(14, 7, 17, 10); line(5, 16, 8, 19);
+        break;
+    case Id::Lasso: {
+        p.drawEllipse(QRectF(4, 4, 16, 11));
+        QPainterPath rope(QPointF(8, 14));
+        rope.cubicTo(4, 17, 11, 18, 8, 21);
+        p.drawPath(rope);
+        break;
+    }
+    case Id::Wand:
+        line(4, 20, 14, 10);
+        line(16, 3, 16, 7); line(14, 5, 18, 5); line(20, 9, 20, 13); line(18, 11, 22, 11); line(9, 4, 11, 6);
+        break;
+    case Id::Smudge: {
+        QPainterPath finger(QPointF(9, 14));
+        finger.lineTo(9, 5);
+        finger.cubicTo(9, 2.5, 13, 2.5, 13, 5);
+        finger.lineTo(13, 11);
+        finger.cubicTo(18, 11, 19, 13, 18, 17);
+        finger.lineTo(17, 21); finger.lineTo(10, 21); finger.lineTo(6, 14);
+        finger.closeSubpath();
+        p.drawPath(finger);
+        break;
+    }
+    case Id::Text:
+        line(5, 6, 19, 6); line(12, 6, 12, 19); line(9, 19, 15, 19); line(5, 6, 5, 9); line(19, 6, 19, 9);
+        break;
+    case Id::Move:
+        line(12, 3, 12, 21); line(3, 12, 21, 12);
+        poly({{9, 6}, {12, 3}, {15, 6}}); poly({{9, 18}, {12, 21}, {15, 18}});
+        poly({{6, 9}, {3, 12}, {6, 15}}); poly({{18, 9}, {21, 12}, {18, 15}});
+        break;
+    case Id::Rotate:
+        p.drawArc(QRectF(5, 5, 14, 14), 30 * 16, 290 * 16);
+        poly({{19, 4}, {19, 9}, {14, 9}});
+        break;
+    case Id::Add:
+        line(12, 5, 12, 19); line(5, 12, 19, 12);
+        break;
+    case Id::Duplicate:
+        p.drawRect(QRectF(9, 9, 11, 11));
+        poly({{6, 15}, {4, 15}, {4, 4}, {15, 4}, {15, 6}});
+        break;
+    case Id::Delete:
+        line(4, 7, 20, 7); poly({{9, 7}, {9, 4}, {15, 4}, {15, 7}});
+        poly({{6, 7}, {7, 20}, {17, 20}, {18, 7}});
+        break;
+    case Id::Up:
+        line(12, 20, 12, 5); poly({{6, 11}, {12, 5}, {18, 11}});
+        break;
+    case Id::Down:
+        line(12, 4, 12, 19); poly({{6, 13}, {12, 19}, {18, 13}});
+        break;
+    case Id::Merge:
+        line(12, 3, 12, 13); poly({{8, 9}, {12, 13}, {16, 9}});
+        poly({{4, 15}, {4, 20}, {20, 20}, {20, 15}});
+        break;
+    case Id::FlipV:
+        p.translate(12, 12); p.rotate(90); p.translate(-12, -12);
+        [[fallthrough]];
+    case Id::FlipH:
+        line(12, 3, 12, 21);
+        shape({{9, 6}, {3, 12}, {9, 18}}); shape({{15, 6}, {21, 12}, {15, 18}});
+        break;
+    case Id::Check:
+        poly({{5, 13}, {10, 18}, {20, 7}});
+        break;
+    case Id::Close:
+        line(6, 6, 18, 18); line(18, 6, 6, 18);
+        break;
+    }
+}
+
+QPixmap render(Icons::Id id, const QColor &color)
+{
+    QPixmap pixmap(96, 96);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(4, 4);
+    p.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    draw(p, id);
+    return pixmap;
+}
+
+}
+
+namespace Icons {
+
+QIcon icon(Id id)
+{
+    QIcon result;
+    result.addPixmap(render(id, QColor(225, 225, 230)));
+    result.addPixmap(render(id, QColor(105, 105, 112)), QIcon::Disabled);
+    result.addPixmap(render(id, Qt::white), QIcon::Normal, QIcon::On);
+    return result;
+}
+
+}

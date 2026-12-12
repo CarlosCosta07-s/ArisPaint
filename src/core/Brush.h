@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QPainterPath>
 #include <QPointF>
+#include <QVector>
 #include <QtGlobal>
 
 enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
@@ -16,6 +17,10 @@ QImage brushTextureMask(BrushTexturePattern pattern);
 QImage scaleBrushTextureMask(const QImage &mask, qreal scalePercent);
 QImage normalizeBrushTextureImage(const QImage &source);
 QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
+
+struct BrushSettings;
+// O ponto e suas cópias de simetria numa tela do tamanho informado (sem repetições).
+QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const BrushSettings &settings);
 
 struct BrushSettings {
     qreal size = 12;          // diâmetro da ponta em pixels
@@ -34,6 +39,8 @@ struct BrushSettings {
     bool pressureSize = true; // pressão da caneta altera o tamanho
     bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal
+    bool mirrorVertical = false;
+    int radial = 1;           // repetições em torno do centro (1 = desligado)
 };
 
 // Um traço é pintado em um buffer separado e só depois aplicado à camada,

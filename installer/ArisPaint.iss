@@ -6,7 +6,7 @@
 #endif
 
 #define AppName "ArisPaint"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 
 [Setup]
 AppId={{B6D70CCB-7D8F-4A6C-A3DC-E6E8C9A8B357}

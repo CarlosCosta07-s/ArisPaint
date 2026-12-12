@@ -55,6 +55,36 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
 
 } // namespace
 
+QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const BrushSettings &settings)
+{
+    QVector<QPointF> points{point};
+    auto add = [&points](const QPointF &p) {
+        for (const QPointF &q : points)
+            if (qAbs(q.x() - p.x()) < 0.001 && qAbs(q.y() - p.y()) < 0.001)
+                return;
+        points.append(p);
+    };
+    if (settings.mirror)
+        add(QPointF(canvas.width() - point.x(), point.y()));
+    if (settings.mirrorVertical) {
+        const QVector<QPointF> current = points;
+        for (const QPointF &p : current)
+            add(QPointF(p.x(), canvas.height() - p.y()));
+    }
+    const int radial = qBound(1, settings.radial, 16);
+    if (radial > 1) {
+        const QPointF center(canvas.width() / 2.0, canvas.height() / 2.0);
+        const QVector<QPointF> current = points;
+        for (int i = 1; i < radial; ++i) {
+            QTransform turn;
+            turn.rotate(360.0 * i / radial);
+            for (const QPointF &p : current)
+                add(center + turn.map(p - center));
+        }
+    }
+    return points;
+}
+
 QImage brushTextureMask(BrushTexturePattern pattern)
 {
     if (pattern == BrushTexturePattern::None)
@@ -419,12 +449,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
                               std::sin(angle) * distance);
         }
 
-        dirty |= paintAt(center);
-        if (m_settings.mirror) {
-            const QPointF mirrored(m_buffer.width() - center.x(), center.y());
-            if (qAbs(mirrored.x() - center.x()) > 0.001)
-                dirty |= paintAt(mirrored);
-        }
+        for (const QPointF &copy : symmetryPoints(center, m_buffer.size(), m_settings))
+            dirty |= paintAt(copy);
     }
     return dirty;
 }

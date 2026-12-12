@@ -7,12 +7,12 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontComboBox>
@@ -24,7 +24,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenuBar>
+#include <QListView>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
@@ -33,65 +34,84 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStatusBar>
-#include <QToolBar>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QToolButton>
 #include <QTextEdit>
 #include <QVBoxLayout>
 
 #include <cmath>
 
 namespace {
+// Amostra do traço, desenhada com o próprio motor de pincel.
 QIcon brushPresetIcon(const BrushPreset &preset)
 {
-    QImage preview(32, 32, QImage::Format_ARGB32_Premultiplied);
-    preview.fill(Qt::transparent);
-
-    QPainter painter(&preview);
-    painter.setRenderHint(QPainter::Antialiasing, preset.settings.antialias);
-    painter.translate(16.0, 16.0);
-    painter.rotate(preset.settings.tipRotation);
-    painter.setOpacity(qBound(qreal(0.15), preset.settings.opacity, qreal(1.0)));
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(40, 40, 40));
-
-    if (!preset.settings.customTip.isNull()) {
-        const QImage tinted = tintBrushTipImage(preset.settings.customTip,
-                                                QColor(40, 40, 40));
-        const QImage fitted = tinted.scaled(QSize(24, 24), Qt::KeepAspectRatio,
-                                            Qt::SmoothTransformation);
-        painter.drawImage(QRectF(-fitted.width() / 2.0, -fitted.height() / 2.0,
-                                 fitted.width(), fitted.height()), fitted);
-    } else {
-        painter.drawPath(brushTipPath(preset.settings.tipShape, 23.0));
+    const QSize size(150, 36);
+    BrushSettings settings = preset.settings;
+    settings.size = qBound(qreal(2.0), settings.size, qreal(20.0));
+    settings.mirror = settings.mirrorVertical = false;
+    settings.radial = 1;
+    Stroke stroke(size, settings, QColor(235, 235, 240));
+    for (int i = 0; i <= 60; ++i) {
+        const qreal t = i / 60.0;
+        stroke.addPoint(QPointF(14 + t * 122, 18 - 7 * std::sin(t * 6.283)),
+                        0.3 + 0.7 * std::sin(t * 3.1416));
     }
-
+    QPixmap pixmap(size);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setOpacity(qBound(qreal(0.35), preset.settings.opacity, qreal(1.0)));
+    painter.drawImage(0, 0, stroke.buffer());
     painter.end();
+    QIcon icon;
+    icon.addPixmap(pixmap, QIcon::Normal);
+    icon.addPixmap(pixmap, QIcon::Selected); // sem tingir a amostra
+    return icon;
+}
 
-    if (preset.settings.textureIntensity > 0.0) {
-        const QImage sourceTexture = preset.settings.customTexture.isNull()
-            ? brushTextureMask(preset.settings.texturePattern)
-            : normalizeBrushTextureImage(preset.settings.customTexture);
-        const QImage texture = scaleBrushTextureMask(
-            sourceTexture, preset.settings.textureScale);
-        if (!texture.isNull()) {
-            const int strength = qBound(
-                0, qRound(preset.settings.textureIntensity), 100);
-            for (int y = 0; y < preview.height(); ++y) {
-                QRgb *pixels = reinterpret_cast<QRgb *>(preview.scanLine(y));
-                const uchar *textureRow =
-                    texture.constScanLine(y % texture.height());
-                for (int x = 0; x < preview.width(); ++x) {
-                    const int factor = 255
-                        - ((255 - textureRow[x % texture.width()]) * strength / 100);
-                    const QRgb pixel = pixels[x];
-                    pixels[x] = qRgba(qRed(pixel) * factor / 255,
-                                      qGreen(pixel) * factor / 255,
-                                      qBlue(pixel) * factor / 255,
-                                      qAlpha(pixel) * factor / 255);
-                }
-            }
-        }
-    }
-    return QIcon(QPixmap::fromImage(preview));
+struct ToolInfo {
+    Canvas::Tool tool;
+    const char *name;
+    Icons::Id icon;
+    const char *key;
+};
+
+using T = Canvas::Tool;
+const ToolInfo toolInfos[] = {
+    {T::Brush, QT_TRANSLATE_NOOP("MainWindow", "Pincel"), Icons::Id::Brush, "B"},
+    {T::Pencil, QT_TRANSLATE_NOOP("MainWindow", "Lápis"), Icons::Id::Pencil, "P"},
+    {T::Eraser, QT_TRANSLATE_NOOP("MainWindow", "Borracha"), Icons::Id::Eraser, "E"},
+    {T::Smudge, QT_TRANSLATE_NOOP("MainWindow", "Borrar"), Icons::Id::Smudge, "U"},
+    {T::Fill, QT_TRANSLATE_NOOP("MainWindow", "Balde"), Icons::Id::Fill, "G"},
+    {T::Picker, QT_TRANSLATE_NOOP("MainWindow", "Conta-gotas"), Icons::Id::Picker, "I"},
+    {T::SelectRect, QT_TRANSLATE_NOOP("MainWindow", "Seleção"), Icons::Id::Select, "S"},
+    {T::SelectFree, QT_TRANSLATE_NOOP("MainWindow", "Laço"), Icons::Id::Lasso, "F"},
+    {T::Wand, QT_TRANSLATE_NOOP("MainWindow", "Varinha"), Icons::Id::Wand, "W"},
+    {T::Move, QT_TRANSLATE_NOOP("MainWindow", "Mover"), Icons::Id::Move, "V"},
+    {T::Transform, QT_TRANSLATE_NOOP("MainWindow", "Transformar"), Icons::Id::Transform, "Ctrl+T"},
+    {T::Text, QT_TRANSLATE_NOOP("MainWindow", "Texto"), Icons::Id::Text, "T"},
+    {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
+    {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
+    {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
+    {T::Hand, QT_TRANSLATE_NOOP("MainWindow", "Mão"), Icons::Id::Hand, "H"},
+};
+
+QToolButton *iconButton(Icons::Id icon, const QString &tip, int size = 22)
+{
+    auto *button = new QToolButton;
+    button->setIcon(Icons::icon(icon));
+    button->setIconSize(QSize(size, size));
+    button->setToolTip(tip);
+    button->setFocusPolicy(Qt::NoFocus);
+    return button;
+}
+
+QWidget *barWidget()
+{
+    auto *bar = new QWidget;
+    bar->setObjectName(QStringLiteral("bar"));
+    bar->setAttribute(Qt::WA_StyledBackground);
+    return bar;
 }
 } // namespace
 
@@ -101,254 +121,681 @@ MainWindow::MainWindow(QWidget *parent)
       m_settings(QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
       m_brushPresetStore(m_settings)
 {
-    setCentralWidget(m_canvas);
-    buildPanels();
+    auto *central = new QWidget;
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    setCentralWidget(central);
+
+    m_menu = buildMenus();
     buildTools();
-    buildMenus();
+    QWidget *sliders = buildSliders(); // criados antes: os pincéis prontos os atualizam
+    layout->addWidget(buildTopBar());
+    layout->addWidget(m_canvas, 1);
+    layout->addWidget(sliders);
+    layout->addWidget(buildBottomBar());
+    buildPanels();
+    m_transformBar = buildActionBar(true);
+    m_selectionBar = buildActionBar(false);
+    central->installEventFilter(this);
+    m_canvas->installEventFilter(this);
 
-    auto *position = new QLabel;
-    auto *zoom = new QLabel;
-    statusBar()->addPermanentWidget(position);
-    statusBar()->addPermanentWidget(zoom);
-    connect(m_canvas, &Canvas::cursorMoved, this, [position](const QPoint &p) {
-        position->setText(QStringLiteral("%1, %2").arg(p.x()).arg(p.y()));
-    });
-    connect(m_canvas, &Canvas::zoomChanged, this, [zoom](qreal z) {
-        zoom->setText(QStringLiteral("%1%").arg(qRound(z * 100)));
-    });
+    connect(m_canvas, &Canvas::zoomChanged, this,
+            [this](qreal z) { m_zoomLabel->setText(QStringLiteral("%1%").arg(qRound(z * 100))); });
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
-    connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
-        QDialog dialog(this);
-        dialog.setWindowTitle(tr("Inserir texto"));
-        dialog.setMinimumWidth(460);
+    connect(m_canvas, &Canvas::colorUsed, this, &MainWindow::addRecentColor);
+    connect(m_canvas, &Canvas::textRequested, this, &MainWindow::textDialog);
+    connect(m_canvas, &Canvas::toolChanged, this, &MainWindow::showToolState);
+    connect(m_canvas, &Canvas::pressed, this, &MainWindow::closePanels);
+    connect(m_canvas, &Canvas::message, this,
+            [this](const QString &text) { statusBar()->showMessage(text, 3000); });
+    connect(m_canvas, &Canvas::selectionChanged, this, &MainWindow::updateOverlayBars);
+    connect(m_canvas, &Canvas::transformingChanged, this, &MainWindow::updateOverlayBars);
+    connect(&m_doc, &Document::layersChanged, this, &MainWindow::updateLayerCount);
+    connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
+            [this](bool clean) { setWindowModified(!clean); updateTitle(); });
+    connect(statusBar(), &QStatusBar::messageChanged, this,
+            [this](const QString &text) { statusBar()->setVisible(!text.isEmpty()); });
+    statusBar()->setSizeGripEnabled(false);
+    statusBar()->hide();
 
-        auto *layout = new QVBoxLayout(&dialog);
-        auto *form = new QFormLayout;
-        auto *editor = new QTextEdit;
-        editor->setAcceptRichText(false);
-        editor->setPlaceholderText(tr("Digite o texto..."));
-        editor->setMinimumHeight(110);
+    setProjectPath(QString());
+    updateLayerCount();
+    setColor(m_canvas->color());
+    setMinimumSize(860, 620);
+    resize(1280, 820);
+}
 
-        auto *fontFamily = new QFontComboBox;
-        fontFamily->setCurrentFont(QFont(QStringLiteral("Sans Serif")));
-        auto *fontSize = new QSpinBox;
-        fontSize->setRange(6, 512);
-        fontSize->setValue(24);
-        auto *boxWidth = new QSpinBox;
-        const int availableWidth = qMax(1, m_doc.size().width() - position.x());
-        boxWidth->setRange(1, availableWidth);
-        boxWidth->setValue(qMin(400, availableWidth));
-        auto *alignment = new QComboBox;
-        alignment->addItem(tr("Esquerda"), int(Qt::AlignLeft));
-        alignment->addItem(tr("Centro"), int(Qt::AlignHCenter));
-        alignment->addItem(tr("Direita"), int(Qt::AlignRight));
-        auto *bold = new QCheckBox(tr("Negrito"));
-        auto *italic = new QCheckBox(tr("Itálico"));
-        auto *styleRow = new QHBoxLayout;
-        styleRow->addWidget(bold);
-        styleRow->addWidget(italic);
+void MainWindow::textDialog(const QPoint &position)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Inserir texto"));
+    dialog.setMinimumWidth(460);
 
-        form->addRow(tr("Conteúdo"), editor);
-        form->addRow(tr("Fonte"), fontFamily);
-        form->addRow(tr("Tamanho"), fontSize);
-        form->addRow(tr("Largura da caixa"), boxWidth);
-        form->addRow(tr("Alinhamento"), alignment);
-        form->addRow(tr("Estilo"), styleRow);
-        layout->addLayout(form);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *editor = new QTextEdit;
+    editor->setAcceptRichText(false);
+    editor->setPlaceholderText(tr("Digite o texto..."));
+    editor->setMinimumHeight(110);
 
-        auto *previewTitle = new QLabel(tr("Pré-visualização"));
-        auto *preview = new QLabel;
-        preview->setTextFormat(Qt::PlainText);
-        preview->setWordWrap(true);
-        preview->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        preview->setMinimumHeight(110);
-        preview->setFrameShape(QFrame::StyledPanel);
-        preview->setMargin(8);
-        layout->addWidget(previewTitle);
-        layout->addWidget(preview);
+    auto *fontFamily = new QFontComboBox;
+    fontFamily->setCurrentFont(QFont(QStringLiteral("Sans Serif")));
+    auto *fontSize = new QSpinBox;
+    fontSize->setRange(6, 512);
+    fontSize->setValue(24);
+    auto *boxWidth = new QSpinBox;
+    const int availableWidth = qMax(1, m_doc.size().width() - position.x());
+    boxWidth->setRange(1, availableWidth);
+    boxWidth->setValue(qMin(400, availableWidth));
+    auto *alignment = new QComboBox;
+    alignment->addItem(tr("Esquerda"), int(Qt::AlignLeft));
+    alignment->addItem(tr("Centro"), int(Qt::AlignHCenter));
+    alignment->addItem(tr("Direita"), int(Qt::AlignRight));
+    auto *bold = new QCheckBox(tr("Negrito"));
+    auto *italic = new QCheckBox(tr("Itálico"));
+    auto *styleRow = new QHBoxLayout;
+    styleRow->addWidget(bold);
+    styleRow->addWidget(italic);
 
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        QPushButton *insertButton = buttons->button(QDialogButtonBox::Ok);
-        insertButton->setText(tr("Inserir"));
-        insertButton->setEnabled(false);
-        layout->addWidget(buttons);
+    form->addRow(tr("Conteúdo"), editor);
+    form->addRow(tr("Fonte"), fontFamily);
+    form->addRow(tr("Tamanho"), fontSize);
+    form->addRow(tr("Largura da caixa"), boxWidth);
+    form->addRow(tr("Alinhamento"), alignment);
+    form->addRow(tr("Estilo"), styleRow);
+    layout->addLayout(form);
 
-        const auto updatePreview = [=] {
-            QFont font = fontFamily->currentFont();
-            font.setPixelSize(fontSize->value());
-            font.setBold(bold->isChecked());
-            font.setItalic(italic->isChecked());
-            preview->setFont(font);
-            preview->setText(editor->toPlainText().isEmpty()
-                                 ? tr("A pré-visualização aparecerá aqui.")
-                                 : editor->toPlainText());
-            preview->setAlignment(Qt::Alignment(alignment->currentData().toInt())
-                                  | Qt::AlignTop);
-            preview->setFixedWidth(qBound(120, boxWidth->value(), 420));
-            QColor previewColor = m_canvas->color();
-            previewColor.setAlphaF(m_canvas->settings().opacity);
-            preview->setStyleSheet(
-                QStringLiteral("color: rgba(%1, %2, %3, %4);")
-                    .arg(previewColor.red()).arg(previewColor.green())
-                    .arg(previewColor.blue()).arg(previewColor.alpha()));
-            insertButton->setEnabled(!editor->toPlainText().trimmed().isEmpty());
-        };
+    auto *previewTitle = new QLabel(tr("Pré-visualização"));
+    auto *preview = new QLabel;
+    preview->setTextFormat(Qt::PlainText);
+    preview->setWordWrap(true);
+    preview->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    preview->setMinimumHeight(110);
+    preview->setFrameShape(QFrame::StyledPanel);
+    preview->setMargin(8);
+    layout->addWidget(previewTitle);
+    layout->addWidget(preview);
 
-        connect(editor, &QTextEdit::textChanged, &dialog, updatePreview);
-        connect(fontFamily, &QFontComboBox::currentFontChanged, &dialog,
-                [updatePreview](const QFont &) { updatePreview(); });
-        connect(fontSize, qOverload<int>(&QSpinBox::valueChanged), &dialog,
-                [updatePreview](int) { updatePreview(); });
-        connect(boxWidth, qOverload<int>(&QSpinBox::valueChanged), &dialog,
-                [updatePreview](int) { updatePreview(); });
-        connect(alignment, qOverload<int>(&QComboBox::currentIndexChanged), &dialog,
-                [updatePreview](int) { updatePreview(); });
-        connect(bold, &QCheckBox::toggled, &dialog, updatePreview);
-        connect(italic, &QCheckBox::toggled, &dialog, updatePreview);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        updatePreview();
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    QPushButton *insertButton = buttons->button(QDialogButtonBox::Ok);
+    insertButton->setText(tr("Inserir"));
+    insertButton->setEnabled(false);
+    layout->addWidget(buttons);
 
-        if (dialog.exec() != QDialog::Accepted)
-            return;
-
+    const auto updatePreview = [=] {
         QFont font = fontFamily->currentFont();
         font.setPixelSize(fontSize->value());
         font.setBold(bold->isChecked());
         font.setItalic(italic->isChecked());
-        const Qt::Alignment textAlignment =
-            Qt::Alignment(alignment->currentData().toInt()) | Qt::AlignTop;
-        if (!m_canvas->insertTextAt(position, editor->toPlainText(), font,
-                                    boxWidth->value(), textAlignment)) {
-            statusBar()->showMessage(
-                tr("Não foi possível inserir o texto nessa posição."), 3000);
-        }
-    });
-    connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
-            [this](bool clean) { setWindowModified(!clean); });
+        preview->setFont(font);
+        preview->setText(editor->toPlainText().isEmpty()
+                             ? tr("A pré-visualização aparecerá aqui.")
+                             : editor->toPlainText());
+        preview->setAlignment(Qt::Alignment(alignment->currentData().toInt())
+                              | Qt::AlignTop);
+        preview->setFixedWidth(qBound(120, boxWidth->value(), 420));
+        QColor previewColor = m_canvas->color();
+        previewColor.setAlphaF(m_canvas->settings().opacity);
+        preview->setStyleSheet(
+            QStringLiteral("color: rgba(%1, %2, %3, %4);")
+                .arg(previewColor.red()).arg(previewColor.green())
+                .arg(previewColor.blue()).arg(previewColor.alpha()));
+        insertButton->setEnabled(!editor->toPlainText().trimmed().isEmpty());
+    };
 
-    setProjectPath(QString());
-    resize(1280, 800);
+    connect(editor, &QTextEdit::textChanged, &dialog, updatePreview);
+    connect(fontFamily, &QFontComboBox::currentFontChanged, &dialog,
+            [updatePreview](const QFont &) { updatePreview(); });
+    connect(fontSize, qOverload<int>(&QSpinBox::valueChanged), &dialog,
+            [updatePreview](int) { updatePreview(); });
+    connect(boxWidth, qOverload<int>(&QSpinBox::valueChanged), &dialog,
+            [updatePreview](int) { updatePreview(); });
+    connect(alignment, qOverload<int>(&QComboBox::currentIndexChanged), &dialog,
+            [updatePreview](int) { updatePreview(); });
+    connect(bold, &QCheckBox::toggled, &dialog, updatePreview);
+    connect(italic, &QCheckBox::toggled, &dialog, updatePreview);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    updatePreview();
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    QFont font = fontFamily->currentFont();
+    font.setPixelSize(fontSize->value());
+    font.setBold(bold->isChecked());
+    font.setItalic(italic->isChecked());
+    const Qt::Alignment textAlignment =
+        Qt::Alignment(alignment->currentData().toInt()) | Qt::AlignTop;
+    if (!m_canvas->insertTextAt(position, editor->toPlainText(), font,
+                                boxWidth->value(), textAlignment)) {
+        statusBar()->showMessage(
+            tr("Não foi possível inserir o texto nessa posição."), 3000);
+    }
 }
 
-void MainWindow::buildMenus()
+QMenu *MainWindow::buildMenus()
 {
-    auto add = [this](QMenu *menu, const QString &text, const QKeySequence &key, auto action) {
-        QAction *a = menu->addAction(text);
+    auto *root = new QMenu(this);
+    // As ações também pertencem à janela para os atalhos funcionarem com o menu fechado.
+    auto add = [this](QMenu *menu, const QString &text, const QKeySequence &key, auto action,
+                      bool finish = true) {
+        QAction *a = menu ? menu->addAction(text) : new QAction(text, this);
         a->setShortcut(key);
-        connect(a, &QAction::triggered, this, [this, action] {
-            m_canvas->finishInteraction();
+        addAction(a);
+        connect(a, &QAction::triggered, this, [this, action, finish] {
+            if (finish)
+                m_canvas->finishInteraction();
             action();
         });
         return a;
     };
 
-    QMenu *file = menuBar()->addMenu(tr("&Arquivo"));
-    add(file, tr("&Novo…"), QKeySequence::New, [this] { newDocument(); });
-    add(file, tr("&Abrir…"), QKeySequence::Open, [this] { open(); });
-    add(file, tr("&Salvar"), QKeySequence::Save, [this] { save(); });
-    add(file, tr("Salvar &como…"), QKeySequence(tr("Ctrl+Shift+S")), [this] { saveAs(); });
-    add(file, tr("&Exportar imagem…"), QKeySequence(tr("Ctrl+E")), [this] { exportAs(); });
-    file->addSeparator();
-    add(file, tr("Sai&r"), QKeySequence(tr("Ctrl+Q")), [this] { close(); });
+    add(root, tr("Novo…"), QKeySequence::New, [this] { newDocument(); });
+    add(root, tr("Abrir…"), QKeySequence::Open, [this] { open(); });
+    add(root, tr("Salvar"), QKeySequence::Save, [this] { save(); });
+    add(root, tr("Salvar como…"), QKeySequence(tr("Ctrl+Shift+S")), [this] { saveAs(); });
+    add(root, tr("Exportar imagem…"), QKeySequence(tr("Ctrl+E")), [this] { exportAs(); });
+    root->addSeparator();
 
-    QMenu *edit = menuBar()->addMenu(tr("&Editar"));
-    add(edit, tr("&Desfazer"), QKeySequence::Undo, [this] { m_doc.undoStack()->undo(); });
-    QAction *redo = add(edit, tr("&Refazer"), QKeySequence(), [this] { m_doc.undoStack()->redo(); });
+    QMenu *edit = root->addMenu(tr("Editar"));
+    add(edit, tr("Desfazer"), QKeySequence::Undo, [this] {
+        if (m_canvas->transforming()) {
+            m_canvas->cancelTransform();
+            m_canvas->setTool(Canvas::Tool::Brush);
+            return;
+        }
+        m_canvas->finishInteraction();
+        m_doc.undoStack()->undo();
+    }, false);
+    QAction *redo = add(edit, tr("Refazer"), QKeySequence(), [this] {
+        if (m_canvas->transforming())
+            return;
+        m_canvas->finishInteraction();
+        m_doc.undoStack()->redo();
+    }, false);
     redo->setShortcuts({QKeySequence(tr("Ctrl+Y")), QKeySequence(tr("Ctrl+Shift+Z"))});
     edit->addSeparator();
+    add(edit, tr("Copiar"), QKeySequence::Copy, [this] { copy(); });
+    add(edit, tr("Recortar"), QKeySequence::Cut, [this] {
+        copy();
+        if (m_canvas->hasSelection())
+            m_canvas->deleteSelection();
+    });
+    add(edit, tr("Colar como camada"), QKeySequence::Paste, [this] { paste(); });
+    edit->addSeparator();
+    add(edit, tr("Selecionar tudo"), QKeySequence::SelectAll, [this] { m_canvas->selectAll(); });
+    add(edit, tr("Cancelar seleção"), QKeySequence(tr("Ctrl+D")), [this] { m_canvas->clearSelection(); });
+    add(edit, tr("Apagar pixels selecionados"), QKeySequence(Qt::Key_Delete),
+        [this] { m_canvas->deleteSelection(); });
+
     QMenu *transform = edit->addMenu(tr("Transformar seleção"));
-    add(transform, tr("Redimensionar para 50%"), QKeySequence(),
-        [this] { m_canvas->scaleSelection(0.5); });
-    add(transform, tr("Redimensionar para 200%"), QKeySequence(),
-        [this] { m_canvas->scaleSelection(2.0); });
-    add(transform, tr("Girar 90° horário"), QKeySequence(),
-        [this] { m_canvas->rotateSelection(90.0); });
-    add(transform, tr("Girar 90° anti-horário"), QKeySequence(),
-        [this] { m_canvas->rotateSelection(-90.0); });
+    add(transform, tr("Redimensionar para 50%"), QKeySequence(), [this] { m_canvas->scaleSelection(0.5); });
+    add(transform, tr("Redimensionar para 200%"), QKeySequence(), [this] { m_canvas->scaleSelection(2.0); });
+    add(transform, tr("Girar 90° horário"), QKeySequence(), [this] { m_canvas->rotateSelection(90.0); });
+    add(transform, tr("Girar 90° anti-horário"), QKeySequence(), [this] { m_canvas->rotateSelection(-90.0); });
     add(transform, tr("Espelhar horizontalmente"), QKeySequence(),
         [this] { m_canvas->flipSelection(Qt::Horizontal); });
     add(transform, tr("Espelhar verticalmente"), QKeySequence(),
         [this] { m_canvas->flipSelection(Qt::Vertical); });
-    add(transform, tr("Recortar tela à seleção"), QKeySequence(),
-        [this] {
-            if (!m_canvas->cropToSelection())
-                statusBar()->showMessage(tr("Faça uma seleção menor que a tela para recortar."), 3000);
-        });
-    edit->addSeparator();
-    add(edit, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); });
-    add(edit, tr("Apagar pixels selecionados"), QKeySequence(Qt::Key_Delete),
-        [this] { m_canvas->deleteSelection(); });
-    add(edit, tr("Cancelar seleção"), QKeySequence(tr("Ctrl+D")),
-        [this] { m_canvas->clearSelection(); });
-    add(edit, tr("Aumentar pincel"), QKeySequence(tr("]")),
-        [this] { m_size->setValue(m_size->value() + qMax(1, m_size->value() / 8)); });
-    add(edit, tr("Diminuir pincel"), QKeySequence(tr("[")),
-        [this] { m_size->setValue(m_size->value() - qMax(1, m_size->value() / 8)); });
+    add(transform, tr("Recortar tela à seleção"), QKeySequence(), [this] {
+        if (!m_canvas->cropToSelection())
+            statusBar()->showMessage(tr("Faça uma seleção menor que a tela para recortar."), 3000);
+    });
 
-    QMenu *view = menuBar()->addMenu(tr("E&xibir"));
+    QMenu *filters = root->addMenu(tr("Filtros"));
+    const std::pair<Filters::Type, QString> types[] = {
+        {Filters::Type::BrightnessContrast, tr("Brilho e contraste…")},
+        {Filters::Type::HueSaturation, tr("Matiz e saturação…")},
+        {Filters::Type::Blur, tr("Desfoque…")},
+        {Filters::Type::Grayscale, tr("Tons de cinza")},
+        {Filters::Type::Invert, tr("Inverter cores")},
+    };
+    for (const auto &[type, name] : types) {
+        const Filters::Type id = type;
+        const QString title = name;
+        add(filters, title, QKeySequence(), [this, id, title] { runFilter(id, title); });
+    }
+
+    QMenu *view = root->addMenu(tr("Exibir"));
     add(view, tr("Aproximar"), QKeySequence::ZoomIn,
-        [this] { m_canvas->zoomBy(1.25, m_canvas->rect().center()); });
+        [this] { m_canvas->zoomBy(1.25, m_canvas->rect().center()); }, false);
     add(view, tr("Afastar"), QKeySequence::ZoomOut,
-        [this] { m_canvas->zoomBy(0.8, m_canvas->rect().center()); });
-    add(view, tr("Ajustar à janela"), QKeySequence(tr("Ctrl+0")), [this] { m_canvas->fitToWindow(); });
-    add(view, tr("Tamanho real"), QKeySequence(tr("Ctrl+1")), [this] { m_canvas->setActualSize(); });
+        [this] { m_canvas->zoomBy(0.8, m_canvas->rect().center()); }, false);
+    add(view, tr("Ajustar à janela"), QKeySequence(tr("Ctrl+0")), [this] { m_canvas->fitToWindow(); }, false);
+    add(view, tr("Tamanho real"), QKeySequence(tr("Ctrl+1")), [this] { m_canvas->setActualSize(); }, false);
+    view->addSeparator();
+    add(view, tr("Girar a tela à esquerda"), QKeySequence(tr("4")), [this] { m_canvas->rotateView(-15); }, false);
+    add(view, tr("Girar a tela à direita"), QKeySequence(tr("6")), [this] { m_canvas->rotateView(15); }, false);
+    add(view, tr("Espelhar a visão"), QKeySequence(tr("M")), [this] { m_canvas->flipView(); }, false);
+    add(view, tr("Restaurar a visão"), QKeySequence(tr("5")), [this] { m_canvas->resetView(); }, false);
 
-    QMenu *help = menuBar()->addMenu(tr("Aj&uda"));
-    add(help, tr("Sobre o ArisPaint"), QKeySequence(), [this] {
+    root->addSeparator();
+    add(root, tr("Sobre o ArisPaint"), QKeySequence(), [this] {
         QMessageBox::about(this, tr("Sobre o ArisPaint"),
                            tr("<b>ArisPaint %1</b><p>Software livre de desenho e ilustração.<br>"
                               "Licença GPL-3.0.</p>").arg(QStringLiteral(ARISPAINT_VERSION)));
     });
+    add(root, tr("Sair"), QKeySequence(tr("Ctrl+Q")), [this] { close(); });
+
+    // Atalhos sem item de menu.
+    add(nullptr, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); }, false);
+    add(nullptr, tr("Aumentar pincel"), QKeySequence(tr("]")),
+        [this] { m_size->setValue(m_size->value() + qMax(1, m_size->value() / 8)); }, false);
+    add(nullptr, tr("Diminuir pincel"), QKeySequence(tr("[")),
+        [this] { m_size->setValue(m_size->value() - qMax(1, m_size->value() / 8)); }, false);
+    add(nullptr, tr("Aplicar"), QKeySequence(Qt::Key_Return), [this] {
+        if (m_canvas->transforming())
+            m_canvas->setTool(Canvas::Tool::Brush);
+    }, false);
+    add(nullptr, tr("Cancelar"), QKeySequence(Qt::Key_Escape), [this] {
+        if (m_canvas->transforming()) {
+            m_canvas->cancelTransform();
+            m_canvas->setTool(Canvas::Tool::Brush);
+            return;
+        }
+        for (QFrame *frame : m_panels)
+            if (!frame->isHidden())
+                return closePanels();
+        m_canvas->clearSelection();
+    }, false);
+    const std::pair<Panel, Qt::Key> panelKeys[] = {
+        {Panel::Tools, Qt::Key_F4}, {Panel::Brush, Qt::Key_F5}, {Panel::Color, Qt::Key_F6},
+        {Panel::Layers, Qt::Key_F7}, {Panel::Symmetry, Qt::Key_F8}};
+    for (const auto &[panel, key] : panelKeys) {
+        const Panel id = panel;
+        add(nullptr, QString(), QKeySequence(key), [this, id] { togglePanel(id); }, false);
+    }
+    return root;
 }
 
 void MainWindow::buildTools()
 {
-    auto *bar = new QToolBar(tr("Ferramentas"));
-    bar->setMovable(false);
-    addToolBar(Qt::LeftToolBarArea, bar);
-    auto *group = new QActionGroup(this);
-
-    using T = Canvas::Tool;
-    const struct { T tool; QString text; const char *key; } tools[] = {
-        {T::Brush, tr("Pincel"), "B"},       {T::Pencil, tr("Lápis"), "P"},
-        {T::Eraser, tr("Borracha"), "E"},    {T::Fill, tr("Balde"), "G"},
-        {T::SelectRect, tr("Seleção retangular"), "S"},
-        {T::SelectFree, tr("Laço livre"), "F"},
-        {T::Text, tr("Texto"), "T"},
-        {T::Picker, tr("Conta-gotas"), "I"}, {T::Line, tr("Linha"), "L"},
-        {T::Rectangle, tr("Retângulo"), "R"},{T::Ellipse, tr("Elipse"), "O"},
-        {T::Move, tr("Mover"), "V"},         {T::Hand, tr("Mão"), "H"},
-    };
-    for (const auto &t : tools) {
-        QAction *a = bar->addAction(t.text);
+    m_toolActions = new QActionGroup(this);
+    for (const ToolInfo &info : toolInfos) {
+        auto *a = new QAction(Icons::icon(info.icon), tr(info.name), m_toolActions);
         a->setCheckable(true);
-        a->setShortcut(QKeySequence(t.key));
-        a->setToolTip(QStringLiteral("%1 (%2)").arg(t.text, t.key));
-        group->addAction(a);
-        const T tool = t.tool;
+        a->setShortcut(QKeySequence(info.key));
+        a->setToolTip(QStringLiteral("%1 (%2)").arg(tr(info.name), info.key));
+        a->setData(int(info.tool));
+        a->setChecked(info.tool == Canvas::Tool::Brush);
+        addAction(a);
+        const Canvas::Tool tool = info.tool;
         connect(a, &QAction::triggered, this, [this, tool] { m_canvas->setTool(tool); });
-        if (tool == T::Brush)
+    }
+}
+
+QWidget *MainWindow::buildTopBar()
+{
+    QWidget *bar = barWidget();
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(8, 4, 8, 4);
+
+    auto *menuButton = iconButton(Icons::Id::Menu, tr("Menu"));
+    connect(menuButton, &QToolButton::clicked, this, [this, menuButton] {
+        closePanels();
+        m_menu->popup(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
+    });
+    layout->addWidget(menuButton);
+
+    auto *undo = iconButton(Icons::Id::Undo, tr("Desfazer (Ctrl+Z)"));
+    auto *redo = iconButton(Icons::Id::Redo, tr("Refazer (Ctrl+Y)"));
+    connect(undo, &QToolButton::clicked, this, [this] {
+        if (m_canvas->transforming()) {
+            m_canvas->cancelTransform();
+            m_canvas->setTool(Canvas::Tool::Brush);
+            return;
+        }
+        m_canvas->finishInteraction();
+        m_doc.undoStack()->undo();
+    });
+    connect(redo, &QToolButton::clicked, this, [this] {
+        if (m_canvas->transforming())
+            return;
+        m_canvas->finishInteraction();
+        m_doc.undoStack()->redo();
+    });
+    layout->addWidget(undo);
+    layout->addWidget(redo);
+
+    m_title = new QLabel;
+    m_title->setAlignment(Qt::AlignCenter);
+    layout->addWidget(m_title, 1);
+    m_zoomLabel = new QLabel;
+    layout->addWidget(m_zoomLabel);
+
+    auto *symmetry = iconButton(Icons::Id::Mirror, tr("Simetria (F8)"));
+    m_panelButtons[int(Panel::Symmetry)] = symmetry;
+    connect(symmetry, &QToolButton::clicked, this, [this] { togglePanel(Panel::Symmetry); });
+    auto *flip = iconButton(Icons::Id::FlipH, tr("Espelhar a visão (M)"));
+    connect(flip, &QToolButton::clicked, this, [this] { m_canvas->flipView(); });
+    auto *rotate = iconButton(Icons::Id::Rotate, tr("Girar a tela (4 e 6, ou Shift + roda)"));
+    connect(rotate, &QToolButton::clicked, this, [this] { m_canvas->rotateView(15); });
+    auto *fit = iconButton(Icons::Id::Fit, tr("Restaurar a visão (5)"));
+    connect(fit, &QToolButton::clicked, this, [this] { m_canvas->resetView(); });
+    auto *saveButton = iconButton(Icons::Id::Save, tr("Salvar (Ctrl+S)"));
+    connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
+    auto *exportButton = iconButton(Icons::Id::Export, tr("Exportar imagem (Ctrl+E)"));
+    connect(exportButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); exportAs(); });
+    for (QToolButton *button : {symmetry, flip, rotate, fit, saveButton, exportButton})
+        layout->addWidget(button);
+    return bar;
+}
+
+QWidget *MainWindow::buildSliders()
+{
+    QWidget *bar = barWidget();
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(20, 8, 20, 2);
+    layout->setSpacing(10);
+
+    auto add = [this, layout](const QString &name, int min, int max, int value, const QString &unit) {
+        layout->addWidget(new QLabel(name));
+        auto *slider = new QSlider(Qt::Horizontal);
+        slider->setRange(min, max);
+        slider->setValue(value);
+        slider->setFocusPolicy(Qt::NoFocus);
+        layout->addWidget(slider, 1);
+        auto *number = new QLabel(QString::number(value) + unit);
+        number->setMinimumWidth(52);
+        layout->addWidget(number);
+        connect(slider, &QSlider::valueChanged, number,
+                [number, unit](int v) { number->setText(QString::number(v) + unit); });
+        return slider;
+    };
+    const BrushSettings &initial = m_canvas->settings();
+    m_size = add(tr("Tamanho"), 1, 500, qRound(initial.size), tr(" px"));
+    layout->addSpacing(16);
+    m_opacity = add(tr("Opacidade"), 0, 100, qRound(initial.opacity * 100), QStringLiteral("%"));
+    connect(m_size, &QSlider::valueChanged, this, [this](int v) {
+        m_canvas->settings().size = v;
+        if (m_brushButton)
+            m_brushButton->setText(QString::number(qRound(m_canvas->brushSettings().size)));
+        m_canvas->update();
+    });
+    connect(m_opacity, &QSlider::valueChanged, this,
+            [this](int v) { m_canvas->settings().opacity = v / 100.0; });
+    return bar;
+}
+
+QWidget *MainWindow::buildBottomBar()
+{
+    QWidget *bar = barWidget();
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(8, 2, 8, 8);
+    auto add = [layout](Icons::Id icon, const QString &tip, const QString &label) {
+        QToolButton *button = iconButton(icon, tip, 26);
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setText(label);
+        button->setMinimumWidth(96);
+        layout->addWidget(button);
+        return button;
+    };
+    layout->addStretch();
+    m_brushButton = add(Icons::Id::Brush, tr("Pincel (B). Clique de novo para ver os pincéis"),
+                        QString::number(qRound(m_canvas->brushSettings().size)));
+    m_eraserButton = add(Icons::Id::Eraser, tr("Borracha (E)"), tr("Borracha"));
+    m_panelButtons[int(Panel::Tools)] = add(Icons::Id::Tools, tr("Ferramentas (F4)"), tr("Ferramentas"));
+    m_panelButtons[int(Panel::Color)] = add(Icons::Id::Ellipse, tr("Cor (F6)"), tr("Cor"));
+    m_panelButtons[int(Panel::Layers)] = add(Icons::Id::Layers, tr("Camadas (F7)"), tr("Camadas"));
+    layout->addStretch();
+
+    m_brushButton->setCheckable(true);
+    m_brushButton->setChecked(true);
+    m_eraserButton->setCheckable(true);
+    auto pickOrOpen = [this](Canvas::Tool tool) {
+        if (m_canvas->tool() == tool)
+            togglePanel(Panel::Brush);
+        else
+            m_canvas->setTool(tool);
+        showToolState(m_canvas->tool());
+    };
+    connect(m_brushButton, &QToolButton::clicked, this, [pickOrOpen] { pickOrOpen(Canvas::Tool::Brush); });
+    connect(m_eraserButton, &QToolButton::clicked, this, [pickOrOpen] { pickOrOpen(Canvas::Tool::Eraser); });
+    for (Panel panel : {Panel::Tools, Panel::Color, Panel::Layers})
+        connect(m_panelButtons[int(panel)], &QToolButton::clicked, this, [this, panel] { togglePanel(panel); });
+    return bar;
+}
+
+QFrame *MainWindow::buildActionBar(bool transform)
+{
+    auto *bar = new QFrame(centralWidget());
+    bar->setObjectName(QStringLiteral("panel"));
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(8, 6, 8, 6);
+    auto add = [this, layout](Icons::Id icon, const QString &label, auto action) {
+        QToolButton *button = iconButton(icon, label, 20);
+        button->setText(label);
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        layout->addWidget(button);
+        connect(button, &QToolButton::clicked, this, action);
+    };
+    if (transform) {
+        add(Icons::Id::Close, tr("Cancelar"), [this] {
+            m_canvas->cancelTransform();
+            m_canvas->setTool(Canvas::Tool::Brush);
+        });
+        add(Icons::Id::FlipH, tr("Inverter ↔"), [this] { m_canvas->flipTransform(true); });
+        add(Icons::Id::FlipV, tr("Inverter ↕"), [this] { m_canvas->flipTransform(false); });
+        add(Icons::Id::Rotate, tr("Girar 90°"), [this] { m_canvas->turnTransform(90); });
+        add(Icons::Id::Check, tr("Aplicar"), [this] { m_canvas->setTool(Canvas::Tool::Brush); });
+    } else {
+        add(Icons::Id::Duplicate, tr("Copiar"), [this] { copy(); });
+        add(Icons::Id::Add, tr("Colar"), [this] { paste(); });
+        add(Icons::Id::Transform, tr("Transformar"), [this] { m_canvas->setTool(Canvas::Tool::Transform); });
+        add(Icons::Id::Delete, tr("Apagar"), [this] { m_canvas->deleteSelection(); });
+        add(Icons::Id::Fit, tr("Cortar tela"), [this] { m_canvas->cropToSelection(); });
+        add(Icons::Id::Close, tr("Desmarcar"), [this] { m_canvas->clearSelection(); });
+    }
+    bar->adjustSize();
+    bar->hide();
+    return bar;
+}
+
+void MainWindow::updateOverlayBars()
+{
+    m_transformBar->setVisible(m_canvas->transforming());
+    m_selectionBar->setVisible(m_canvas->hasSelection() && !m_canvas->transforming());
+    placeOverlays();
+}
+
+void MainWindow::togglePanel(Panel panel)
+{
+    QFrame *frame = m_panels[int(panel)];
+    const bool show = frame->isHidden();
+    closePanels();
+    if (!show)
+        return;
+    frame->show();
+    frame->raise();
+    m_panelButtons[int(Panel::Symmetry)]->setDown(panel == Panel::Symmetry);
+    placeOverlays();
+}
+
+void MainWindow::closePanels()
+{
+    for (QFrame *frame : m_panels)
+        if (frame)
+            frame->hide();
+    m_panelButtons[int(Panel::Symmetry)]->setDown(false);
+}
+
+// Cada painel abre junto do botão correspondente, sempre dentro da área de desenho.
+void MainWindow::placeOverlays()
+{
+    if (!m_selectionBar)
+        return;
+    QWidget *central = centralWidget();
+    const QRect area = m_canvas->geometry().adjusted(8, 8, -8, -8);
+    for (int i = 0; i < PanelCount; ++i) {
+        QFrame *frame = m_panels[i];
+        if (!frame || frame->isHidden())
+            continue;
+        QWidget *anchor = i == int(Panel::Brush)
+                              ? (m_canvas->tool() == Canvas::Tool::Eraser ? m_eraserButton : m_brushButton)
+                              : m_panelButtons[i];
+        const int middle = anchor->mapTo(central, anchor->rect().center()).x();
+        const int width = frame->property("panelSize").toSize().width();
+        const int height = qMin(frame->property("panelSize").toSize().height(), area.height());
+        const int x = qBound(area.left(), middle - width / 2, qMax(area.left(), area.right() - width));
+        const int y = i == int(Panel::Symmetry) ? area.top() : area.bottom() - height + 1;
+        frame->setGeometry(x, y, width, height);
+    }
+    for (QFrame *bar : {m_transformBar, m_selectionBar}) {
+        bar->adjustSize();
+        bar->move(area.center().x() - bar->width() / 2, area.top());
+        bar->raise();
+    }
+    for (QFrame *frame : m_panels)
+        if (frame && !frame->isHidden())
+            frame->raise();
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    placeOverlays();
+}
+
+bool MainWindow::eventFilter(QObject *object, QEvent *event)
+{
+    if (event->type() == QEvent::Resize || event->type() == QEvent::Move)
+        placeOverlays();
+    return QMainWindow::eventFilter(object, event);
+}
+
+void MainWindow::showToolState(Canvas::Tool tool)
+{
+    for (QAction *a : m_toolActions->actions())
+        if (a->data().toInt() == int(tool))
             a->setChecked(true);
+    m_brushButton->setChecked(tool == Canvas::Tool::Brush);
+    m_eraserButton->setChecked(tool == Canvas::Tool::Eraser);
+
+    // O botão "Ferramentas" mostra qual ferramenta está ativa.
+    const bool basic = tool == Canvas::Tool::Brush || tool == Canvas::Tool::Eraser;
+    QToolButton *toolsButton = m_panelButtons[int(Panel::Tools)];
+    toolsButton->setIcon(Icons::icon(Icons::Id::Tools));
+    toolsButton->setText(tr("Ferramentas"));
+    for (const ToolInfo &info : toolInfos) {
+        if (info.tool == tool && !basic) {
+            toolsButton->setIcon(Icons::icon(info.icon));
+            toolsButton->setText(tr(info.name));
+        }
+    }
+    // Pincel e borracha têm ajustes próprios: reflete os da ferramenta atual.
+    applyBrushSettings(m_canvas->settings());
+    updateOverlayBars();
+}
+
+void MainWindow::updateLayerCount()
+{
+    m_panelButtons[int(Panel::Layers)]->setText(
+        tr("Camadas %1/%2").arg(m_doc.activeIndex() + 1).arg(m_doc.layerCount()));
+}
+
+void MainWindow::copy()
+{
+    QApplication::clipboard()->setImage(m_canvas->copySelection());
+}
+
+void MainWindow::paste()
+{
+    const QImage image = QApplication::clipboard()->image();
+    if (image.isNull()) {
+        statusBar()->showMessage(tr("Não há imagem para colar."), 3000);
+        return;
+    }
+    const QPoint at((m_doc.size().width() - image.width()) / 2,
+                    (m_doc.size().height() - image.height()) / 2);
+    m_doc.addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
+}
+
+void MainWindow::runFilter(Filters::Type type, const QString &title)
+{
+    if (!m_doc.activeLayer().visible) {
+        statusBar()->showMessage(tr("A camada está oculta."), 3000);
+        return;
+    }
+    const QImage source = m_doc.activeLayer().image;
+    QString name = title;
+    name.remove(QStringLiteral("…"));
+    if (type == Filters::Type::Grayscale || type == Filters::Type::Invert) {
+        m_canvas->previewLayer(Filters::apply(source, type));
+        m_canvas->applyPreview(name);
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(name);
+    dialog.setMinimumWidth(360);
+    auto *form = new QFormLayout(&dialog);
+    auto add = [&](const QString &label, int min, int max, int value) {
+        auto *slider = new QSlider(Qt::Horizontal);
+        slider->setRange(min, max);
+        slider->setValue(value);
+        form->addRow(label, slider);
+        return slider;
+    };
+    QSlider *first = nullptr;
+    QSlider *second = nullptr;
+    if (type == Filters::Type::BrightnessContrast) {
+        first = add(tr("Brilho"), -100, 100, 0);
+        second = add(tr("Contraste"), -100, 100, 0);
+    } else if (type == Filters::Type::HueSaturation) {
+        first = add(tr("Matiz"), -180, 180, 0);
+        second = add(tr("Saturação"), -100, 100, 0);
+    } else {
+        first = add(tr("Intensidade"), 1, 50, 4);
+    }
+    auto preview = [&] {
+        m_canvas->previewLayer(Filters::apply(source, type, first->value(), second ? second->value() : 0));
+    };
+    connect(first, &QSlider::sliderReleased, &dialog, preview);
+    if (second)
+        connect(second, &QSlider::sliderReleased, &dialog, preview);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    preview();
+    if (dialog.exec() == QDialog::Accepted) {
+        preview(); // inclui ajustes feitos pelo teclado
+        m_canvas->applyPreview(name);
+    } else {
+        m_canvas->discardPreview();
     }
 }
 
 void MainWindow::buildPanels()
 {
-    auto makeDock = [this](const QString &title, QWidget *content) {
-        auto *dock = new QDockWidget(title);
-        dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-        dock->setWidget(content);
-        addDockWidget(Qt::RightDockWidgetArea, dock);
+    auto make = [this](Panel id, const QString &title, const QSize &size) {
+        auto *frame = new QFrame(centralWidget());
+        frame->setObjectName(QStringLiteral("panel"));
+        frame->setProperty("panelSize", size);
+        auto *layout = new QVBoxLayout(frame);
+        layout->setContentsMargins(12, 10, 12, 12);
+        auto *label = new QLabel(title);
+        label->setObjectName(QStringLiteral("title"));
+        layout->addWidget(label);
+        frame->hide();
+        m_panels[int(id)] = frame;
+        return layout;
     };
 
-    auto *colors = new QWidget;
-    auto *colorLayout = new QVBoxLayout(colors);
+    auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(300, 400));
     m_picker = new ColorPicker;
     m_swatch = new QPushButton;
     m_swatch->setFocusPolicy(Qt::NoFocus);
-    colorLayout->addWidget(m_picker);
+    m_swatch->setToolTip(tr("Digitar a cor"));
+    colorLayout->addWidget(m_picker, 1);
     colorLayout->addWidget(m_swatch);
+    colorLayout->addWidget(new QLabel(tr("Usadas recentemente")));
+    m_recentLayout = new QHBoxLayout;
+    m_recentLayout->setSpacing(4);
+    m_recentLayout->addStretch();
+    colorLayout->addLayout(m_recentLayout);
     connect(m_picker, &ColorPicker::colorChanged, this, [this](const QColor &c) {
         m_canvas->setColor(c);
         setColor(c);
@@ -358,10 +805,77 @@ void MainWindow::buildPanels()
         if (c.isValid())
             setColor(c);
     });
-    makeDock(tr("Cor"), colors);
+
+    // Ferramentas
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(540, 370));
+    auto *grid = new QGridLayout;
+    int n = 0;
+    for (QAction *action : m_toolActions->actions()) {
+        auto *button = new QToolButton;
+        button->setDefaultAction(action);
+        button->setIconSize(QSize(26, 26));
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        connect(button, &QToolButton::clicked, this, [this] { closePanels(); });
+        grid->addWidget(button, n / 5, n % 5);
+        ++n;
+    }
+    toolsLayout->addLayout(grid);
+    auto *fillAllLayers = new QCheckBox(tr("Balde e varinha consideram todas as camadas"));
+    auto *fillShapes = new QCheckBox(tr("Formas preenchidas"));
+    for (QCheckBox *box : {fillAllLayers, fillShapes}) {
+        box->setFocusPolicy(Qt::NoFocus);
+        toolsLayout->addWidget(box);
+    }
+    connect(fillAllLayers, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillAllLayers(on); });
+    connect(fillShapes, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillShapes(on); });
+    auto *toleranceRow = new QHBoxLayout;
+    toleranceRow->addWidget(new QLabel(tr("Tolerância")));
+    auto *tolerance = new QSlider(Qt::Horizontal);
+    tolerance->setRange(0, 255);
+    tolerance->setValue(m_canvas->fillTolerance());
+    tolerance->setFocusPolicy(Qt::NoFocus);
+    connect(tolerance, &QSlider::valueChanged, this, [this](int v) { m_canvas->setFillTolerance(v); });
+    toleranceRow->addWidget(tolerance);
+    toolsLayout->addLayout(toleranceRow);
+
+    // Simetria
+    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(250, 170));
+    m_mirror = new QCheckBox(tr("Espelho horizontal"));
+    auto *vertical = new QCheckBox(tr("Espelho vertical"));
+    auto *radial = new QSpinBox;
+    radial->setRange(1, 16);
+    radial->setSpecialValueText(tr("desligado"));
+    auto updateSymmetry = [this, vertical, radial] {
+        m_canvas->setSymmetry(m_mirror->isChecked(), vertical->isChecked(), radial->value());
+    };
+    connect(m_mirror, &QCheckBox::toggled, this, updateSymmetry);
+    connect(vertical, &QCheckBox::toggled, this, updateSymmetry);
+    connect(radial, qOverload<int>(&QSpinBox::valueChanged), this, updateSymmetry);
+    symmetryLayout->addWidget(m_mirror);
+    symmetryLayout->addWidget(vertical);
+    auto *radialRow = new QHBoxLayout;
+    radialRow->addWidget(new QLabel(tr("Repetições radiais")));
+    radialRow->addWidget(radial);
+    symmetryLayout->addLayout(radialRow);
+
+    // Pincéis: biblioteca e ajustes em abas
+    auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(380, 540));
+    auto *tabs = new QTabWidget;
+    brushLayout->addWidget(tabs);
+    auto *libraryPage = new QWidget;
+    auto *library = new QVBoxLayout(libraryPage);
+    library->setContentsMargins(0, 8, 0, 0);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tabs->addTab(libraryPage, tr("Biblioteca"));
+    tabs->addTab(scroll, tr("Ajustes"));
 
     auto *brush = new QWidget;
     auto *form = new QFormLayout(brush);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
     auto slider = [form](const QString &label, int min, int max, int value, auto onChange) {
         auto *s = new QSlider(Qt::Horizontal);
         s->setRange(min, max);
@@ -381,27 +895,21 @@ void MainWindow::buildPanels()
         return s;
     };
 
-    BrushSettings &settings = m_canvas->settings();
-    m_size = slider(tr("Tamanho"), 1, 500, qRound(settings.size), [this, &settings](int v) {
-        settings.size = v;
-        m_canvas->update();
-    });
-    m_opacity = slider(tr("Opacidade"), 0, 100, qRound(settings.opacity * 100),
-                       [&settings](int v) { settings.opacity = v / 100.0; });
-    m_hardness = slider(tr("Dureza"), 0, 100, qRound(settings.hardness * 100),
-                        [&settings](int v) { settings.hardness = v / 100.0; });
+    const BrushSettings initial = m_canvas->settings();
+    m_hardness = slider(tr("Dureza"), 0, 100, qRound(initial.hardness * 100),
+                        [this](int v) { m_canvas->settings().hardness = v / 100.0; });
 
     m_tipShape = new QComboBox;
     m_tipShape->setObjectName(QStringLiteral("brushTipShapeCombo"));
     m_tipShape->addItem(tr("Redonda"), int(BrushTipShape::Round));
     m_tipShape->addItem(tr("Quadrada"), int(BrushTipShape::Square));
     m_tipShape->addItem(tr("Diamante"), int(BrushTipShape::Diamond));
-    m_tipShape->setCurrentIndex(m_tipShape->findData(int(settings.tipShape)));
+    m_tipShape->setCurrentIndex(m_tipShape->findData(int(initial.tipShape)));
     connect(m_tipShape, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, [this, &settings](int index) {
+            this, [this](int index) {
                 if (index < 0)
                     return;
-                settings.tipShape = static_cast<BrushTipShape>(m_tipShape->itemData(index).toInt());
+                m_canvas->settings().tipShape = static_cast<BrushTipShape>(m_tipShape->itemData(index).toInt());
                 m_canvas->update();
             });
     form->addRow(tr("Forma da ponta"), m_tipShape);
@@ -413,7 +921,7 @@ void MainWindow::buildPanels()
     loadCustomTip->setObjectName(QStringLiteral("loadCustomBrushTipButton"));
     m_clearCustomTipButton = new QPushButton(tr("Remover"));
     m_clearCustomTipButton->setObjectName(QStringLiteral("clearCustomBrushTipButton"));
-    m_customTipInfo = new QLabel(tr("Sem ponta personalizada"));
+    m_customTipInfo = new QLabel(tr("Nenhuma"));
     m_customTipInfo->setMinimumWidth(90);
     customTipLayout->addWidget(loadCustomTip);
     customTipLayout->addWidget(m_clearCustomTipButton);
@@ -471,20 +979,20 @@ void MainWindow::buildPanels()
     });
 
     m_rotation = slider(tr("Rotação da ponta"), 0, 359,
-                        qRound(settings.tipRotation), [&settings](int v) {
-                            settings.tipRotation = v;
+                        qRound(initial.tipRotation), [this](int v) {
+                            m_canvas->settings().tipRotation = v;
                         });
-    m_spacing = slider(tr("Espaçamento"), 5, 300, qRound(settings.spacing),
-                       [&settings](int v) { settings.spacing = v; });
+    m_spacing = slider(tr("Espaçamento"), 5, 300, qRound(initial.spacing),
+                       [this](int v) { m_canvas->settings().spacing = v; });
     m_scatterAmount = slider(tr("Dispersão"), 0, 100,
-                             qRound(settings.scatterAmount),
-                             [&settings](int v) { settings.scatterAmount = v; });
+                             qRound(initial.scatterAmount),
+                             [this](int v) { m_canvas->settings().scatterAmount = v; });
     m_scatterAmount->setObjectName(QStringLiteral("brushScatterAmountSlider"));
     m_scatterAmount->setToolTip(
         tr("Distância máxima dos carimbos extras, em porcentagem do tamanho do pincel."));
     m_scatterCount = slider(tr("Quantidade dispersa"), 1, 16,
-                            settings.scatterCount,
-                            [&settings](int v) { settings.scatterCount = v; });
+                            initial.scatterCount,
+                            [this](int v) { m_canvas->settings().scatterCount = v; });
     m_scatterCount->setObjectName(QStringLiteral("brushScatterCountSlider"));
     m_scatterCount->setToolTip(
         tr("Número total de carimbos por ponto; 1 mantém o pincel normal."));
@@ -497,26 +1005,26 @@ void MainWindow::buildPanels()
     m_texturePattern->addItem(tr("Grãos"), int(BrushTexturePattern::Grain));
     m_texturePattern->addItem(tr("Pontos"), int(BrushTexturePattern::Dots));
     m_texturePattern->setCurrentIndex(
-        m_texturePattern->findData(int(settings.texturePattern)));
+        m_texturePattern->findData(int(initial.texturePattern)));
     connect(m_texturePattern, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, [this, &settings](int index) {
+            this, [this](int index) {
                 if (index >= 0) {
-                    settings.texturePattern = static_cast<BrushTexturePattern>(
+                    m_canvas->settings().texturePattern = static_cast<BrushTexturePattern>(
                         m_texturePattern->itemData(index).toInt());
                 }
             });
     form->addRow(tr("Padrão de textura"), m_texturePattern);
 
     m_textureIntensity = slider(tr("Intensidade da textura"), 0, 100,
-                                qRound(settings.textureIntensity),
-                                [&settings](int v) { settings.textureIntensity = v; });
+                                qRound(initial.textureIntensity),
+                                [this](int v) { m_canvas->settings().textureIntensity = v; });
     m_textureIntensity->setObjectName(QStringLiteral("brushTextureIntensitySlider"));
     m_textureIntensity->setToolTip(
         tr("Controla quanto o padrão reduz a opacidade dos carimbos do pincel."));
 
     m_textureScale = slider(tr("Escala da textura"), 25, 400,
-                            qRound(settings.textureScale),
-                            [&settings](int v) { settings.textureScale = v; });
+                            qRound(initial.textureScale),
+                            [this](int v) { m_canvas->settings().textureScale = v; });
     m_textureScale->setObjectName(QStringLiteral("brushTextureScaleSlider"));
     m_textureScale->setToolTip(
         tr("Controla o tamanho do padrão repetido. Valores maiores deixam a textura mais ampla."));
@@ -530,7 +1038,7 @@ void MainWindow::buildPanels()
     m_clearCustomTextureButton = new QPushButton(tr("Remover"));
     m_clearCustomTextureButton->setObjectName(
         QStringLiteral("clearCustomBrushTextureButton"));
-    m_customTextureInfo = new QLabel(tr("Sem textura importada"));
+    m_customTextureInfo = new QLabel(tr("Nenhuma"));
     m_customTextureInfo->setMinimumWidth(90);
     customTextureLayout->addWidget(m_loadCustomTextureButton);
     customTextureLayout->addWidget(m_clearCustomTextureButton);
@@ -592,73 +1100,66 @@ void MainWindow::buildPanels()
     slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
         m_canvas->setStabilizer(v / 100.0);
     });
-    slider(tr("Tolerância"), 0, 255, 24, [this](int v) {
-        m_canvas->setFillTolerance(v);
-    });
-
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
-    m_pressureSize->setChecked(settings.pressureSize);
+    m_pressureSize->setChecked(initial.pressureSize);
     m_pressureSize->setFocusPolicy(Qt::NoFocus);
-    connect(m_pressureSize, &QCheckBox::toggled, this, [&settings](bool on) {
-        settings.pressureSize = on;
+    connect(m_pressureSize, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().pressureSize = on;
     });
     form->addRow(m_pressureSize);
 
     m_antialias = new QCheckBox(tr("Suavização de borda"));
-    m_antialias->setChecked(settings.antialias);
+    m_antialias->setChecked(initial.antialias);
     m_antialias->setFocusPolicy(Qt::NoFocus);
-    connect(m_antialias, &QCheckBox::toggled, this, [this, &settings](bool on) {
-        settings.antialias = on;
+    connect(m_antialias, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().antialias = on;
         m_canvas->update();
     });
     form->addRow(m_antialias);
 
-    m_mirror = new QCheckBox(tr("Simetria horizontal"));
-    m_mirror->setChecked(settings.mirror);
-    m_mirror->setFocusPolicy(Qt::NoFocus);
-    connect(m_mirror, &QCheckBox::toggled, this, [this, &settings](bool on) {
-        settings.mirror = on;
-        m_canvas->update();
-    });
-    form->addRow(m_mirror);
-
-    auto *fillAllLayers = new QCheckBox(tr("Balde considera todas as camadas"));
-    fillAllLayers->setFocusPolicy(Qt::NoFocus);
-    connect(fillAllLayers, &QCheckBox::toggled, this, [this](bool on) {
-        m_canvas->setFillAllLayers(on);
-    });
-    form->addRow(fillAllLayers);
+    scroll->setWidget(brush);
 
     m_brushPresetSearch = new QLineEdit;
     m_brushPresetSearch->setObjectName(QStringLiteral("brushPresetSearch"));
     m_brushPresetSearch->setPlaceholderText(tr("Pesquisar por nome..."));
-    form->addRow(tr("Pesquisar"), m_brushPresetSearch);
+    library->addWidget(m_brushPresetSearch);
 
     m_brushPresetCategory = new QComboBox;
     m_brushPresetCategory->setObjectName(QStringLiteral("brushPresetCategoryCombo"));
-    form->addRow(tr("Filtrar categoria"), m_brushPresetCategory);
+    library->addWidget(m_brushPresetCategory);
 
-    auto *presetRow = new QWidget;
-    auto *presetLayout = new QHBoxLayout(presetRow);
-    presetLayout->setContentsMargins(0, 0, 0, 0);
-    m_brushPresets = new QComboBox;
+    // A caixa oculta guarda a seleção; a lista mostra o mesmo conteúdo com amostras.
+    m_brushPresets = new QComboBox(this);
     m_brushPresets->setObjectName(QStringLiteral("brushPresetCombo"));
+    m_brushPresets->hide();
+    m_presetList = new QListView;
+    m_presetList->setModel(m_brushPresets->model());
+    m_presetList->setIconSize(QSize(150, 36));
+    m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_presetList->setFocusPolicy(Qt::NoFocus);
+    library->addWidget(m_presetList, 1);
+    connect(m_presetList, &QListView::clicked, this, [this](const QModelIndex &index) {
+        if (m_brushPresets->currentIndex() == index.row())
+            activateBrushPreset(index.row());
+        else
+            m_brushPresets->setCurrentIndex(index.row());
+    });
+    connect(m_brushPresets, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int row) {
+        m_presetList->setCurrentIndex(m_brushPresets->model()->index(row, 0));
+    });
+
     m_saveBrushPresetButton = new QPushButton(tr("Salvar"));
     m_duplicateBrushPresetButton = new QPushButton(tr("Duplicar"));
     m_duplicateBrushPresetButton->setObjectName(QStringLiteral("duplicateBrushPresetButton"));
     m_updateBrushPresetButton = new QPushButton(tr("Atualizar"));
     m_updateBrushPresetButton->setObjectName(QStringLiteral("updateBrushPresetButton"));
     m_deleteBrushPresetButton = new QPushButton(tr("Excluir"));
-    presetLayout->addWidget(m_brushPresets, 1);
-    presetLayout->addWidget(m_saveBrushPresetButton);
-    presetLayout->addWidget(m_duplicateBrushPresetButton);
-    presetLayout->addWidget(m_updateBrushPresetButton);
-    presetLayout->addWidget(m_deleteBrushPresetButton);
-    form->addRow(tr("Predefinições"), presetRow);
+    auto *presetRow = new QHBoxLayout;
+    for (QPushButton *button : {m_saveBrushPresetButton, m_duplicateBrushPresetButton,
+                                m_updateBrushPresetButton, m_deleteBrushPresetButton})
+        presetRow->addWidget(button);
+    library->addLayout(presetRow);
 
-    auto *categoryRow = new QWidget;
-    auto *categoryLayout = new QHBoxLayout(categoryRow);
-    categoryLayout->setContentsMargins(0, 0, 0, 0);
     m_brushPresetAssignmentCategory = new QComboBox;
     m_brushPresetAssignmentCategory->setObjectName(
         QStringLiteral("brushPresetAssignmentCategoryCombo"));
@@ -666,10 +1167,11 @@ void MainWindow::buildPanels()
     m_moveBrushPresetButton->setObjectName(QStringLiteral("moveBrushPresetCategoryButton"));
     m_addBrushPresetCategoryButton = new QPushButton(tr("Nova categoria"));
     m_addBrushPresetCategoryButton->setObjectName(QStringLiteral("addBrushPresetCategoryButton"));
-    categoryLayout->addWidget(m_brushPresetAssignmentCategory, 1);
-    categoryLayout->addWidget(m_moveBrushPresetButton);
-    categoryLayout->addWidget(m_addBrushPresetCategoryButton);
-    form->addRow(tr("Organizar"), categoryRow);
+    auto *categoryRow = new QHBoxLayout;
+    categoryRow->addWidget(m_brushPresetAssignmentCategory, 1);
+    categoryRow->addWidget(m_moveBrushPresetButton);
+    categoryRow->addWidget(m_addBrushPresetCategoryButton);
+    library->addLayout(categoryRow);
 
     reloadBrushPresetCategories();
     connect(m_brushPresetCategory, qOverload<int>(&QComboBox::currentIndexChanged),
@@ -822,10 +1324,8 @@ void MainWindow::buildPanels()
 
     reloadBrushPresets();
     activateBrushPreset(m_brushPresets->currentIndex());
-    makeDock(tr("Pincel"), brush);
 
-    makeDock(tr("Camadas"), new LayerPanel(&m_doc, m_canvas));
-    setColor(m_canvas->color());
+    make(Panel::Layers, tr("Camadas"), QSize(330, 500))->addWidget(new LayerPanel(&m_doc, m_canvas));
 }
 
 void MainWindow::reloadBrushPresetCategories()
@@ -901,6 +1401,7 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
         }
         m_brushPresets->setCurrentIndex(selectedIndex);
     }
+    m_presetList->setCurrentIndex(m_brushPresets->model()->index(selectedIndex, 0));
 
     const bool hasSelection = selectedIndex >= 0;
     m_duplicateBrushPresetButton->setEnabled(hasSelection);
@@ -984,7 +1485,10 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         safe.customTip = QImage();
     }
 
-    m_canvas->finishInteraction();
+    safe.mirrorVertical = m_canvas->settings().mirrorVertical;
+    safe.radial = m_canvas->settings().radial;
+    if (!m_canvas->transforming())
+        m_canvas->finishInteraction();
     m_size->setValue(qRound(safe.size));
     m_opacity->setValue(qRound(safe.opacity * 100.0));
     m_hardness->setValue(qRound(safe.hardness * 100.0));
@@ -1002,14 +1506,14 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_customTextureInfo->setText(hasCustomTexture
         ? tr("%1 × %2 px").arg(safe.customTexture.width())
               .arg(safe.customTexture.height())
-        : tr("Sem textura importada"));
+        : tr("Nenhuma"));
     m_tipShape->setCurrentIndex(m_tipShape->findData(int(safe.tipShape)));
     const bool hasCustomTip = !safe.customTip.isNull();
     m_tipShape->setEnabled(!hasCustomTip);
     m_clearCustomTipButton->setEnabled(hasCustomTip);
     m_customTipInfo->setText(hasCustomTip
         ? tr("%1 × %2 px").arg(safe.customTip.width()).arg(safe.customTip.height())
-        : tr("Sem ponta personalizada"));
+        : tr("Nenhuma"));
     m_pressureSize->setChecked(safe.pressureSize);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);
@@ -1025,6 +1529,43 @@ void MainWindow::setColor(const QColor &color)
     m_swatch->setText(color.name().toUpper());
     m_swatch->setStyleSheet(QStringLiteral("background:%1; color:%2; padding:5px;")
                                 .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
+
+    QPixmap pixmap(64, 64);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(Qt::white, 4));
+    painter.setBrush(color);
+    painter.drawEllipse(QRectF(4, 4, 56, 56));
+    painter.end();
+    m_panelButtons[int(Panel::Color)]->setIcon(QIcon(pixmap));
+}
+
+void MainWindow::addRecentColor(const QColor &color)
+{
+    if (!m_recent.isEmpty() && m_recent.first() == color)
+        return;
+    m_recent.removeAll(color);
+    m_recent.prepend(color);
+    while (m_recent.size() > 8)
+        m_recent.removeLast();
+
+    while (m_recentLayout->count() > 1) {
+        QLayoutItem *item = m_recentLayout->takeAt(0);
+        delete item->widget();
+        delete item;
+    }
+    for (int i = 0; i < m_recent.size(); ++i) {
+        const QColor c = m_recent[i];
+        auto *button = new QToolButton;
+        button->setFixedSize(28, 28);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setToolTip(c.name().toUpper());
+        button->setStyleSheet(QStringLiteral("background:%1; border:1px solid #777; border-radius:14px;")
+                                  .arg(c.name()));
+        connect(button, &QToolButton::clicked, this, [this, c] { setColor(c); });
+        m_recentLayout->insertWidget(i, button);
+    }
 }
 
 void MainWindow::swapColors()
@@ -1162,6 +1703,13 @@ void MainWindow::setProjectPath(const QString &path)
     const QString name = path.isEmpty() ? tr("Sem título") : QFileInfo(path).fileName();
     setWindowTitle(name + QStringLiteral("[*] — ArisPaint"));
     setWindowModified(!m_doc.undoStack()->isClean());
+    updateTitle();
+}
+
+void MainWindow::updateTitle()
+{
+    const QString name = m_path.isEmpty() ? tr("Sem título") : QFileInfo(m_path).fileName();
+    m_title->setText(m_doc.undoStack()->isClean() ? name : name + QStringLiteral(" •"));
 }
 
 bool MainWindow::confirmDiscard()
