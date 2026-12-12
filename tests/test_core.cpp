@@ -34,6 +34,17 @@ private slots:
         QVERIFY(doc.undoStack()->isClean());
     }
 
+    void oversizedCanvasIsRejectedWithoutLosingCurrentDocument()
+    {
+        Document doc;
+        doc.reset(QSize(40, 30), Qt::white);
+        doc.reset(QSize(8192, 8192), Qt::black);
+
+        QCOMPARE(doc.size(), QSize(40, 30));
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
+    }
+
     void opacityDragIsOneUndoStep()
     {
         Document doc;
