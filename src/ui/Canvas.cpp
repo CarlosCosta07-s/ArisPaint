@@ -98,12 +98,16 @@ QImage Canvas::activePreview(const QRect &area) const
     QImage result = source.copy(area);
     QPainter p(&result);
     if (m_action == Action::Painting) {
+        if (m_hasSelection)
+            p.setClipRect(m_selection.translated(-area.topLeft()));
         p.setOpacity(m_settings.opacity);
         if (m_erasing)
             p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
         p.drawImage(QPoint(0, 0), m_stroke->buffer(), area);
     } else if (m_action == Action::Shape) {
         p.translate(-area.topLeft());
+        if (m_hasSelection)
+            p.setClipRect(m_selection);
         drawShape(p);
     }
     return result;
@@ -157,6 +161,15 @@ void Canvas::flipSelection(Qt::Orientation orientation)
                             orientation == Qt::Horizontal
                                 ? tr("Espelhar seleção horizontalmente")
                                 : tr("Espelhar seleção verticalmente"));
+}
+
+void Canvas::clearSelection()
+{
+    finishInteraction();
+    m_selection = QRect();
+    m_selectionImage = QImage();
+    m_hasSelection = false;
+    update();
 }
 
 void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
@@ -517,7 +530,17 @@ void Canvas::fill(const QPointF &imagePos)
     QColor color = m_color;
     color.setAlphaF(m_settings.opacity);
     const FillResult result = floodFill(target, reference, point, color, m_tolerance);
-    m_doc->replacePixels(m_layer, result.area, result.pixels, tr("Preencher"));
+    if (m_hasSelection && !result.area.isEmpty()) {
+        QImage clipped = target.copy(result.area);
+        QPainter painter(&clipped);
+        painter.setClipRect(m_selection.translated(-result.area.topLeft()));
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.drawImage(QPoint(0, 0), result.pixels);
+        painter.end();
+        m_doc->replacePixels(m_layer, result.area, clipped, tr("Preencher"));
+    } else {
+        m_doc->replacePixels(m_layer, result.area, result.pixels, tr("Preencher"));
+    }
 }
 
 void Canvas::mousePressEvent(QMouseEvent *e)

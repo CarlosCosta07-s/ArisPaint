@@ -91,6 +91,31 @@ private slots:
         QVERIFY(pixel(w, 140, 80).lightness() < 100);
     }
 
+    void drawingIsClippedToSelectionAndCanBeDeselected()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->settings().size = 12;
+        w.canvas()->setStabilizer(0.0);
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {80, 40}, {120, 60});
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        drag(w.canvas(), {20, 50}, {180, 50});
+
+        QCOMPARE(pixel(w, 50, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
+
+        w.canvas()->clearSelection();
+        drag(w.canvas(), {20, 80}, {180, 80});
+        QVERIFY(pixel(w, 50, 80).lightness() < 100);
+        QVERIFY(pixel(w, 150, 80).lightness() < 100);
+    }
+
     void selectionTransformFlipsPixelsAndUndo()
     {
         MainWindow w;

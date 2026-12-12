@@ -91,6 +91,8 @@ void MainWindow::buildMenus()
         [this] { m_canvas->flipSelection(Qt::Vertical); });
     edit->addSeparator();
     add(edit, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); });
+    add(edit, tr("Cancelar seleção"), QKeySequence(tr("Ctrl+D")),
+        [this] { m_canvas->clearSelection(); });
     add(edit, tr("Aumentar pincel"), QKeySequence(tr("]")),
         [this] { m_size->setValue(m_size->value() + qMax(1, m_size->value() / 8)); });
     add(edit, tr("Diminuir pincel"), QKeySequence(tr("[")),
