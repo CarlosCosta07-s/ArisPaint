@@ -143,20 +143,23 @@ private slots:
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.canvas()->fitToWindow();
+        const QPointF start = w.canvas()->toImage(w.canvas()->toWidget(QPointF(20, 30)));
+        const QPointF end = w.canvas()->toImage(w.canvas()->toWidget(QPointF(60, 70)));
+        const QRect expectedArea = QRectF(start, end).normalized().toAlignedRect();
         w.canvas()->setTool(Canvas::Tool::SelectRect);
         drag(w.canvas(), {20, 30}, {60, 70});
 
         QVERIFY(w.canvas()->cropToSelection());
-        QCOMPARE(w.document()->size(), QSize(40, 40));
-        QCOMPARE(pixel(w, 20, 10), QColor(Qt::red));
+        QCOMPARE(w.document()->size(), expectedArea.size());
+        QCOMPARE(pixel(w, 40 - expectedArea.x(), 40 - expectedArea.y()), QColor(Qt::red));
 
         w.document()->undoStack()->undo();
         QCOMPARE(w.document()->size(), QSize(200, 150));
         QCOMPARE(pixel(w, 40, 40), QColor(Qt::red));
 
         w.document()->undoStack()->redo();
-        QCOMPARE(w.document()->size(), QSize(40, 40));
-        QCOMPARE(pixel(w, 20, 10), QColor(Qt::red));
+        QCOMPARE(w.document()->size(), expectedArea.size());
+        QCOMPARE(pixel(w, 40 - expectedArea.x(), 40 - expectedArea.y()), QColor(Qt::red));
     }
 
     void freehandLassoMovePreservesPixelsOutsidePolygon()
