@@ -9,6 +9,7 @@
 
 class QCheckBox;
 class QLabel;
+class QLineEdit;
 class ColorPicker;
 class QComboBox;
 class QPushButton;
@@ -38,6 +39,7 @@ private:
     void setProjectPath(const QString &path);
     void setColor(const QColor &color);
     void swapColors();
+    void reloadBrushPresetCategories();
     void reloadBrushPresets(const QString &preferredName = QString());
     void activateBrushPreset(int index);
     void applyBrushSettings(const BrushSettings &settings);
@@ -57,10 +59,15 @@ private:
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;
+    QLineEdit *m_brushPresetSearch = nullptr;
     QComboBox *m_brushPresetCategory = nullptr;
+    QComboBox *m_brushPresetAssignmentCategory = nullptr;
     QComboBox *m_brushPresets = nullptr;
     QPushButton *m_saveBrushPresetButton = nullptr;
     QPushButton *m_duplicateBrushPresetButton = nullptr;
+    QPushButton *m_updateBrushPresetButton = nullptr;
+    QPushButton *m_moveBrushPresetButton = nullptr;
+    QPushButton *m_addBrushPresetCategoryButton = nullptr;
     QPushButton *m_deleteBrushPresetButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris

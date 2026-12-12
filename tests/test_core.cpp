@@ -253,6 +253,11 @@ private slots:
 
             QVERIFY(store.save(QStringLiteral("Textura azul"), custom,
                                QStringLiteral("Efeitos")));
+            QVERIFY(store.addCategory(QStringLiteral("Texturas")));
+            QVERIFY(!store.addCategory(QStringLiteral("texturas")));
+            QVERIFY(store.categories().contains(QStringLiteral("Texturas")));
+            QVERIFY(store.setCategory(QStringLiteral("Textura azul"),
+                                      QStringLiteral("Texturas")));
             QCOMPARE(store.presets().size(), 7);
             QVERIFY(!store.save(QStringLiteral("   "), custom));
             QVERIFY(!store.save(QStringLiteral("Pincel básico"), custom));
@@ -260,7 +265,9 @@ private slots:
 
             custom.size = 48;
             QVERIFY(store.save(QStringLiteral("textura azul"), custom,
-                               QStringLiteral("Efeitos")));
+                               QStringLiteral("Texturas")));
+            QVERIFY(!store.setCategory(QStringLiteral("Pincel básico"),
+                                       QStringLiteral("Texturas")));
         }
 
         {
@@ -269,7 +276,7 @@ private slots:
             const QList<BrushPreset> presets = store.presets();
             QCOMPARE(presets.size(), 7);
             QCOMPARE(presets.last().name, QStringLiteral("textura azul"));
-            QCOMPARE(presets.last().category, QStringLiteral("Efeitos"));
+            QCOMPARE(presets.last().category, QStringLiteral("Texturas"));
             QCOMPARE(presets.last().settings.size, qreal(48));
             QCOMPARE(presets.last().settings.opacity, qreal(0.42));
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));

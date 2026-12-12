@@ -11,8 +11,11 @@
 
 namespace {
 constexpr int MaxCustomPresets = 30;
+constexpr int MaxCustomCategories = 20;
 constexpr int MaxPresetNameLength = 32;
+constexpr int MaxCategoryNameLength = 24;
 constexpr auto PresetsKey = "brushPresets/custom";
+constexpr auto CategoriesKey = "brushPresets/categories";
 
 bool normalizeName(QString &name)
 {
@@ -34,16 +37,25 @@ bool sameName(const QString &left, const QString &right)
     return left.compare(right, Qt::CaseInsensitive) == 0;
 }
 
+bool normalizeCategoryName(QString &category)
+{
+    category = category.trimmed();
+    if (category.isEmpty() || category.size() > MaxCategoryNameLength)
+        return false;
+
+    for (const QChar character : category) {
+        if (character.isNull() || character.unicode() < 0x20
+            || character.unicode() == 0x7f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 QString normalizedCategory(const QString &category)
 {
-    static const QStringList categories = {
-        QStringLiteral("Básico"),
-        QStringLiteral("Efeitos"),
-        QStringLiteral("Pixel"),
-        QStringLiteral("Formas"),
-        QStringLiteral("Personalizados")
-    };
-    return categories.contains(category) ? category : QStringLiteral("Personalizados");
+    QString result = category;
+    return normalizeCategoryName(result) ? result : QStringLiteral("Personalizados");
 }
 
 BrushSettings normalizedSettings(const BrushSettings &source)
@@ -208,6 +220,92 @@ QList<BrushPreset> BrushPresetStore::presets() const
     });
     result.append(custom);
     return result;
+}
+
+QStringList BrushPresetStore::categories() const
+{
+    QStringList result = {
+        QStringLiteral("Básico"),
+        QStringLiteral("Efeitos"),
+        QStringLiteral("Pixel"),
+        QStringLiteral("Formas"),
+        QStringLiteral("Personalizados")
+    };
+
+    m_settings.sync();
+    QStringList storedCategories =
+        m_settings.value(QString::fromLatin1(CategoriesKey)).toStringList();
+    for (const BrushPreset &preset : presets())
+        storedCategories.append(preset.category);
+
+    QStringList extras;
+    for (QString category : storedCategories) {
+        if (!normalizeCategoryName(category))
+            continue;
+        const bool known = std::any_of(result.cbegin(), result.cend(),
+            [&category](const QString &existing) { return sameName(existing, category); });
+        const bool duplicate = std::any_of(extras.cbegin(), extras.cend(),
+            [&category](const QString &existing) { return sameName(existing, category); });
+        if (!known && !duplicate)
+            extras.append(category);
+    }
+
+    std::sort(extras.begin(), extras.end(), [](const QString &left, const QString &right) {
+        return QString::localeAwareCompare(left, right) < 0;
+    });
+    result.append(extras);
+    return result;
+}
+
+bool BrushPresetStore::addCategory(const QString &rawName)
+{
+    QString name = rawName;
+    if (!normalizeCategoryName(name))
+        return false;
+
+    const QStringList existing = categories();
+    if (std::any_of(existing.cbegin(), existing.cend(), [&name](const QString &category) {
+            return sameName(category, name);
+        })) {
+        return false;
+    }
+
+    m_settings.sync();
+    QStringList stored = m_settings.value(QString::fromLatin1(CategoriesKey)).toStringList();
+    if (stored.size() >= MaxCustomCategories)
+        return false;
+
+    stored.append(name);
+    m_settings.setValue(QString::fromLatin1(CategoriesKey), stored);
+    m_settings.sync();
+    return m_settings.status() == QSettings::NoError;
+}
+
+bool BrushPresetStore::setCategory(const QString &rawPresetName, const QString &rawCategory)
+{
+    QString presetName = rawPresetName;
+    QString category = rawCategory;
+    if (!normalizeName(presetName) || !normalizeCategoryName(category))
+        return false;
+
+    QString canonicalCategory;
+    for (const QString &existing : categories()) {
+        if (sameName(existing, category)) {
+            canonicalCategory = existing;
+            break;
+        }
+    }
+    if (canonicalCategory.isEmpty())
+        return false;
+
+    for (const BrushPreset &preset : presets()) {
+        if (sameName(preset.name, presetName)) {
+            if (preset.builtIn)
+                return false;
+            return save(preset.name, preset.settings, canonicalCategory);
+        }
+    }
+    return false;
 }
 
 bool BrushPresetStore::save(const QString &rawName, const BrushSettings &settings,

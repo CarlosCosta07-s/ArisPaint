@@ -5,6 +5,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QInputDialog>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QTimer>
@@ -121,6 +122,98 @@ private slots:
 
         categories->setCurrentIndex(categories->findData(QString()));
         QVERIFY(presets->count() >= 6);
+    }
+
+    void brushPresetSearchFindsByNameWithoutChangingActiveSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("brushPresetSearch"));
+        QVERIFY(presets);
+        QVERIFY(search);
+
+        w.canvas()->settings().size = 37;
+        search->setText(QStringLiteral("Aerógrafo"));
+        QCOMPARE(presets->count(), 1);
+        QCOMPARE(presets->currentText(), QStringLiteral("Aerógrafo"));
+        QCOMPARE(w.canvas()->settings().size, qreal(37));
+
+        search->clear();
+        QVERIFY(presets->count() >= 6);
+        QCOMPARE(w.canvas()->settings().size, qreal(37));
+    }
+
+    void customPresetCanBeUpdatedAndMovedToNewCategory()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *duplicate = w.findChild<QPushButton *>(
+            QStringLiteral("duplicateBrushPresetButton"));
+        auto *update = w.findChild<QPushButton *>(
+            QStringLiteral("updateBrushPresetButton"));
+        auto *move = w.findChild<QPushButton *>(
+            QStringLiteral("moveBrushPresetCategoryButton"));
+        auto *addCategory = w.findChild<QPushButton *>(
+            QStringLiteral("addBrushPresetCategoryButton"));
+        auto *assignment = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetAssignmentCategoryCombo"));
+        auto *filter = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(presets);
+        QVERIFY(duplicate);
+        QVERIFY(update);
+        QVERIFY(move);
+        QVERIFY(addCategory);
+        QVERIFY(assignment);
+        QVERIFY(filter);
+
+        const QString unique = QStringLiteral("Edit-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [unique] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog
+                    || dialog->windowTitle() != QStringLiteral("Duplicar predefinição de pincel"))
+                    continue;
+                dialog->setTextValue(unique);
+                dialog->accept();
+                return;
+            }
+        });
+        duplicate->click();
+        QVERIFY(presets->findText(unique) >= 0);
+        QVERIFY(update->isEnabled());
+
+        w.canvas()->settings().size = 73;
+        update->click();
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Pincel duro")));
+        presets->setCurrentIndex(presets->findText(unique));
+        QCOMPARE(w.canvas()->settings().size, qreal(73));
+
+        const QString categoryName = QStringLiteral("Grupo-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(6));
+        QTimer::singleShot(0, [categoryName] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Criar categoria"))
+                    continue;
+                dialog->setTextValue(categoryName);
+                dialog->accept();
+                return;
+            }
+        });
+        addCategory->click();
+        const int categoryIndex = assignment->findText(categoryName);
+        QVERIFY(categoryIndex >= 0);
+        assignment->setCurrentIndex(categoryIndex);
+        move->click();
+
+        const int filterIndex = filter->findData(categoryName);
+        QVERIFY(filterIndex >= 0);
+        filter->setCurrentIndex(filterIndex);
+        QCOMPARE(presets->count(), 1);
+        QCOMPARE(presets->currentText(), unique);
+        QCOMPARE(w.canvas()->settings().size, qreal(73));
     }
 
     void selectedBrushPresetCanBeDuplicated()

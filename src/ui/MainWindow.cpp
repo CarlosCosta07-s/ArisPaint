@@ -491,15 +491,14 @@ void MainWindow::buildPanels()
     });
     form->addRow(fillAllLayers);
 
+    m_brushPresetSearch = new QLineEdit;
+    m_brushPresetSearch->setObjectName(QStringLiteral("brushPresetSearch"));
+    m_brushPresetSearch->setPlaceholderText(tr("Pesquisar por nome..."));
+    form->addRow(tr("Pesquisar"), m_brushPresetSearch);
+
     m_brushPresetCategory = new QComboBox;
     m_brushPresetCategory->setObjectName(QStringLiteral("brushPresetCategoryCombo"));
-    m_brushPresetCategory->addItem(tr("Todas"), QString());
-    m_brushPresetCategory->addItem(tr("Básico"), QStringLiteral("Básico"));
-    m_brushPresetCategory->addItem(tr("Efeitos"), QStringLiteral("Efeitos"));
-    m_brushPresetCategory->addItem(tr("Pixel"), QStringLiteral("Pixel"));
-    m_brushPresetCategory->addItem(tr("Formas"), QStringLiteral("Formas"));
-    m_brushPresetCategory->addItem(tr("Personalizados"), QStringLiteral("Personalizados"));
-    form->addRow(tr("Categoria"), m_brushPresetCategory);
+    form->addRow(tr("Filtrar categoria"), m_brushPresetCategory);
 
     auto *presetRow = new QWidget;
     auto *presetLayout = new QHBoxLayout(presetRow);
@@ -509,15 +508,36 @@ void MainWindow::buildPanels()
     m_saveBrushPresetButton = new QPushButton(tr("Salvar"));
     m_duplicateBrushPresetButton = new QPushButton(tr("Duplicar"));
     m_duplicateBrushPresetButton->setObjectName(QStringLiteral("duplicateBrushPresetButton"));
+    m_updateBrushPresetButton = new QPushButton(tr("Atualizar"));
+    m_updateBrushPresetButton->setObjectName(QStringLiteral("updateBrushPresetButton"));
     m_deleteBrushPresetButton = new QPushButton(tr("Excluir"));
     presetLayout->addWidget(m_brushPresets, 1);
     presetLayout->addWidget(m_saveBrushPresetButton);
     presetLayout->addWidget(m_duplicateBrushPresetButton);
+    presetLayout->addWidget(m_updateBrushPresetButton);
     presetLayout->addWidget(m_deleteBrushPresetButton);
     form->addRow(tr("Predefinições"), presetRow);
 
+    auto *categoryRow = new QWidget;
+    auto *categoryLayout = new QHBoxLayout(categoryRow);
+    categoryLayout->setContentsMargins(0, 0, 0, 0);
+    m_brushPresetAssignmentCategory = new QComboBox;
+    m_brushPresetAssignmentCategory->setObjectName(
+        QStringLiteral("brushPresetAssignmentCategoryCombo"));
+    m_moveBrushPresetButton = new QPushButton(tr("Mover"));
+    m_moveBrushPresetButton->setObjectName(QStringLiteral("moveBrushPresetCategoryButton"));
+    m_addBrushPresetCategoryButton = new QPushButton(tr("Nova categoria"));
+    m_addBrushPresetCategoryButton->setObjectName(QStringLiteral("addBrushPresetCategoryButton"));
+    categoryLayout->addWidget(m_brushPresetAssignmentCategory, 1);
+    categoryLayout->addWidget(m_moveBrushPresetButton);
+    categoryLayout->addWidget(m_addBrushPresetCategoryButton);
+    form->addRow(tr("Organizar"), categoryRow);
+
+    reloadBrushPresetCategories();
     connect(m_brushPresetCategory, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [this](int) { reloadBrushPresets(); });
+    connect(m_brushPresetSearch, &QLineEdit::textChanged,
+            this, [this](const QString &) { reloadBrushPresets(); });
     connect(m_brushPresets, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &MainWindow::activateBrushPreset);
     connect(m_saveBrushPresetButton, &QPushButton::clicked, this, [this] {
@@ -573,6 +593,56 @@ void MainWindow::buildPanels()
         reloadBrushPresets(copyName);
         statusBar()->showMessage(tr("Predefinição duplicada."), 3000);
     });
+    connect(m_updateBrushPresetButton, &QPushButton::clicked, this, [this] {
+        const int index = m_brushPresets->currentIndex();
+        if (index < 0 || !m_brushPresets->currentData().toBool())
+            return;
+
+        const QString name = m_brushPresets->currentText();
+        for (const BrushPreset &preset : m_brushPresetStore.presets()) {
+            if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
+                if (m_brushPresetStore.save(preset.name, m_canvas->settings(),
+                                            preset.category)) {
+                    reloadBrushPresets(preset.name);
+                    statusBar()->showMessage(tr("Predefinição atualizada."), 3000);
+                }
+                return;
+            }
+        }
+    });
+    connect(m_moveBrushPresetButton, &QPushButton::clicked, this, [this] {
+        const int index = m_brushPresets->currentIndex();
+        if (index < 0 || !m_brushPresets->currentData().toBool())
+            return;
+        const QString name = m_brushPresets->currentText();
+        const QString category = m_brushPresetAssignmentCategory->currentData().toString();
+        if (m_brushPresetStore.setCategory(name, category)) {
+            m_brushPresetCategory->setCurrentIndex(
+                m_brushPresetCategory->findData(category));
+            reloadBrushPresets(name);
+            statusBar()->showMessage(tr("Categoria do pincel atualizada."), 3000);
+        }
+    });
+    connect(m_addBrushPresetCategoryButton, &QPushButton::clicked, this, [this] {
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, tr("Criar categoria"), tr("Nome da categoria:"),
+            QLineEdit::Normal, QString(), &accepted).trimmed();
+        if (!accepted)
+            return;
+        if (!m_brushPresetStore.addCategory(name)) {
+            QMessageBox::warning(
+                this, tr("Categoria não criada"),
+                tr("Use um nome único de até 24 caracteres. O limite é de 20 categorias personalizadas."));
+            return;
+        }
+        reloadBrushPresetCategories();
+        const int categoryIndex = m_brushPresetAssignmentCategory->findText(
+            name, Qt::MatchFixedString);
+        if (categoryIndex >= 0)
+            m_brushPresetAssignmentCategory->setCurrentIndex(categoryIndex);
+        statusBar()->showMessage(tr("Categoria criada. Selecione um preset personalizado e use Mover."), 4000);
+    });
     connect(m_deleteBrushPresetButton, &QPushButton::clicked, this, [this] {
         if (m_brushPresets->currentIndex() < 0
             || !m_brushPresets->currentData().toBool()) {
@@ -600,6 +670,35 @@ void MainWindow::buildPanels()
     setColor(m_canvas->color());
 }
 
+void MainWindow::reloadBrushPresetCategories()
+{
+    const QString selectedFilter = m_brushPresetCategory->currentData().toString();
+    const QString selectedAssignment =
+        m_brushPresetAssignmentCategory->currentData().toString();
+    const QStringList categories = m_brushPresetStore.categories();
+
+    {
+        const QSignalBlocker filterBlocker(m_brushPresetCategory);
+        m_brushPresetCategory->clear();
+        m_brushPresetCategory->addItem(tr("Todas"), QString());
+        for (const QString &category : categories)
+            m_brushPresetCategory->addItem(category, category);
+        int filterIndex = m_brushPresetCategory->findData(selectedFilter);
+        m_brushPresetCategory->setCurrentIndex(filterIndex >= 0 ? filterIndex : 0);
+    }
+    {
+        const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
+        m_brushPresetAssignmentCategory->clear();
+        for (const QString &category : categories)
+            m_brushPresetAssignmentCategory->addItem(category, category);
+        int assignmentIndex = m_brushPresetAssignmentCategory->findData(selectedAssignment);
+        if (assignmentIndex < 0)
+            assignmentIndex = m_brushPresetAssignmentCategory->findData(
+                QStringLiteral("Personalizados"));
+        m_brushPresetAssignmentCategory->setCurrentIndex(assignmentIndex);
+    }
+}
+
 void MainWindow::reloadBrushPresets(const QString &preferredName)
 {
     QString selectedName = preferredName;
@@ -609,35 +708,60 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
         selectedName = QStringLiteral("Pincel básico");
 
     const QString category = m_brushPresetCategory->currentData().toString();
+    const QString query = m_brushPresetSearch->text().trimmed();
     const QList<BrushPreset> available = m_brushPresetStore.presets();
 
     int selectedIndex = -1;
+    bool selectedIsCustom = false;
+    QString selectedCategory;
     {
         const QSignalBlocker blocker(m_brushPresets);
         m_brushPresets->clear();
         for (const BrushPreset &preset : available) {
             if (!category.isEmpty() && preset.category != category)
                 continue;
+            if (!query.isEmpty()
+                && !preset.name.contains(query, Qt::CaseInsensitive)) {
+                continue;
+            }
 
             const int itemIndex = m_brushPresets->count();
             m_brushPresets->addItem(brushPresetIcon(preset), preset.name,
                                     !preset.builtIn);
             m_brushPresets->setItemData(itemIndex,
                 tr("Categoria: %1").arg(preset.category), Qt::ToolTipRole);
-            if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0)
+            if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0) {
                 selectedIndex = itemIndex;
+                selectedIsCustom = !preset.builtIn;
+                selectedCategory = preset.category;
+            }
         }
-        if (selectedIndex < 0 && m_brushPresets->count() > 0)
+        if (selectedIndex < 0 && m_brushPresets->count() > 0) {
             selectedIndex = 0;
+            selectedIsCustom = m_brushPresets->itemData(0).toBool();
+            const QString firstName = m_brushPresets->itemText(0);
+            for (const BrushPreset &preset : available) {
+                if (preset.name == firstName) {
+                    selectedCategory = preset.category;
+                    break;
+                }
+            }
+        }
         m_brushPresets->setCurrentIndex(selectedIndex);
     }
 
-    const bool hasSelection = m_brushPresets->currentIndex() >= 0;
+    const bool hasSelection = selectedIndex >= 0;
     m_duplicateBrushPresetButton->setEnabled(hasSelection);
-    m_deleteBrushPresetButton->setEnabled(
-        hasSelection && m_brushPresets->currentData().toBool());
-    if (hasSelection)
-        activateBrushPreset(m_brushPresets->currentIndex());
+    m_deleteBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
+    m_updateBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
+    m_moveBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
+    if (hasSelection) {
+        const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
+        const int assignmentIndex =
+            m_brushPresetAssignmentCategory->findData(selectedCategory);
+        if (assignmentIndex >= 0)
+            m_brushPresetAssignmentCategory->setCurrentIndex(assignmentIndex);
+    }
 }
 
 void MainWindow::activateBrushPreset(int index)
@@ -652,6 +776,13 @@ void MainWindow::activateBrushPreset(int index)
             applyBrushSettings(preset.settings);
             m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
             m_duplicateBrushPresetButton->setEnabled(true);
+            m_updateBrushPresetButton->setEnabled(!preset.builtIn);
+            m_moveBrushPresetButton->setEnabled(!preset.builtIn);
+            const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
+            const int assignmentIndex =
+                m_brushPresetAssignmentCategory->findData(preset.category);
+            if (assignmentIndex >= 0)
+                m_brushPresetAssignmentCategory->setCurrentIndex(assignmentIndex);
             return;
         }
     }
