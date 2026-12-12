@@ -160,6 +160,10 @@ QPainterPath Canvas::selectionPath() const
         path.closeSubpath();
         return path;
     }
+    if (m_action == Action::MovingSelection) {
+        const QPoint delta = (m_end - m_start).toPoint();
+        return m_selectionPath.translated(delta.x(), delta.y());
+    }
     return m_hasSelection ? m_selectionPath : QPainterPath();
 }
 
