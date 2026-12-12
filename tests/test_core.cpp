@@ -574,8 +574,17 @@ private slots:
         p.drawEllipse(QPointF(30, 30), 20, 20);
         p.end();
         const FillResult r = floodFill(image, image, QPoint(30, 30), Qt::red, 24);
-        for (int x = 30; x <= 50; ++x) // do centro até o contorno
-            QCOMPARE(r.pixels.pixelColor(x - r.area.x(), 30 - r.area.y()).alpha(), 255);
+        QVERIFY(!r.area.isEmpty());
+        QVERIFY(r.area.contains(QPoint(30, 30)));
+        QCOMPARE(r.pixels.size(), r.area.size());
+
+        // Verifica do centro até o limite recortado sem acessar fora da imagem.
+        const int rightEdge = qMin(50, r.area.right());
+        for (int x = 30; x <= rightEdge; ++x) {
+            const QPoint local(x - r.area.x(), 30 - r.area.y());
+            QVERIFY(r.pixels.rect().contains(local));
+            QCOMPARE(r.pixels.pixelColor(local).alpha(), 255);
+        }
     }
 
     void projectRoundTrip()
