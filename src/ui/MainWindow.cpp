@@ -431,9 +431,7 @@ void MainWindow::buildPanels()
 void MainWindow::reloadBrushPresets(const QString &preferredName)
 {
     const QString selectedName = preferredName.isEmpty()
-        ? m_settings.value(QStringLiteral("brushPresets/selected"),
-                           QStringLiteral("Pincel básico")).toString()
-        : preferredName;
+        ? QStringLiteral("Pincel básico") : preferredName;
     const QList<BrushPreset> available = m_brushPresetStore.presets();
 
     int selectedIndex = 0;
@@ -463,8 +461,6 @@ void MainWindow::activateBrushPreset(int index)
     for (const BrushPreset &preset : available) {
         if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
             applyBrushSettings(preset.settings);
-            m_settings.setValue(QStringLiteral("brushPresets/selected"), preset.name);
-            m_settings.sync();
             m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
             return;
         }

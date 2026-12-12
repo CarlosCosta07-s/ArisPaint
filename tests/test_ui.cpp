@@ -262,7 +262,7 @@ private slots:
                 auto *editor = dialog->findChild<QTextEdit *>();
                 auto *buttons = dialog->findChild<QDialogButtonBox *>();
                 if (editor && buttons) {
-                    editor->setPlainText(QStringLiteral("ArisPaint\\nTexto"));
+                    editor->setPlainText(QStringLiteral("ArisPaint\nTexto"));
                     buttons->button(QDialogButtonBox::Ok)->click();
                 }
                 return;
