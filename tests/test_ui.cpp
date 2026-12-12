@@ -143,8 +143,10 @@ private slots:
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.canvas()->fitToWindow();
-        const QPointF start = w.canvas()->toImage(w.canvas()->toWidget(QPointF(20, 30)));
-        const QPointF end = w.canvas()->toImage(w.canvas()->toWidget(QPointF(60, 70)));
+        const QPoint widgetStart = w.canvas()->toWidget(QPointF(20, 30)).toPoint();
+        const QPoint widgetEnd = w.canvas()->toWidget(QPointF(60, 70)).toPoint();
+        const QPointF start = w.canvas()->toImage(widgetStart);
+        const QPointF end = w.canvas()->toImage(widgetEnd);
         const QRect expectedArea = QRectF(start, end).normalized().toAlignedRect();
         w.canvas()->setTool(Canvas::Tool::SelectRect);
         drag(w.canvas(), {20, 30}, {60, 70});
