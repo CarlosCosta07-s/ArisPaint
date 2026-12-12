@@ -46,6 +46,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 | `[` e `]` | Diminuir e aumentar o pincel |
 | X | Trocar entre a cor principal e a secundária |
 | Ctrl+Z / Ctrl+Y | Desfazer / refazer |
+| Delete | Apagar pixels selecionados |
 | Ctrl+D | Cancelar seleção |
 | Roda do mouse | Zoom |
 | Espaço + arrastar, ou botão do meio | Mover a visão |

@@ -26,6 +26,7 @@ public:
     void rotateSelection(qreal degrees);
     void flipSelection(Qt::Orientation orientation);
     void clearSelection();
+    void deleteSelection();
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();

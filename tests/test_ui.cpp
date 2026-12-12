@@ -116,6 +116,29 @@ private slots:
         QVERIFY(pixel(w, 150, 80).lightness() < 100);
     }
 
+    void deletingSelectionIsUndoable()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(12, 8));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 12, 8), patch, QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {30, 30}, {42, 38});
+
+        w.canvas()->deleteSelection();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::white));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::black));
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::white));
+    }
+
     void selectionTransformFlipsPixelsAndUndo()
     {
         MainWindow w;

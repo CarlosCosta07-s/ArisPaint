@@ -172,6 +172,24 @@ void Canvas::clearSelection()
     update();
 }
 
+void Canvas::deleteSelection()
+{
+    finishInteraction();
+    if (!m_hasSelection || !m_doc->activeLayer().visible)
+        return;
+
+    const QRect area = m_selection & m_doc->rect();
+    if (area.isEmpty())
+        return;
+
+    QImage pixels = m_doc->activeLayer().image.copy(area);
+    if (pixels.isNull())
+        return;
+    pixels.fill(Qt::transparent);
+    m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Apagar seleção"));
+    update();
+}
+
 void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                      bool flipVertical, const QString &undoText)
 {
