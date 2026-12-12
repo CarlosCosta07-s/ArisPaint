@@ -2,6 +2,36 @@
 
 #include <QUndoCommand>
 
+#include <algorithm>
+
+namespace {
+
+bool validDocumentSize(const QSize &size)
+{
+    if (size.width() < 1 || size.height() < 1
+        || size.width() > Document::MaxSide || size.height() > Document::MaxSide) {
+        return false;
+    }
+
+    const quint64 pixels = static_cast<quint64>(size.width())
+        * static_cast<quint64>(size.height());
+    return pixels <= Document::MaxPixels;
+}
+
+bool fitsMemoryBudget(const QSize &size, qsizetype layerCount)
+{
+    if (layerCount < 1)
+        return false;
+
+    const quint64 pixels = static_cast<quint64>(size.width())
+        * static_cast<quint64>(size.height());
+    const quint64 bytesPerLayer = pixels * 4ULL;
+    return bytesPerLayer <= Document::MaxDocumentBytes
+        / static_cast<quint64>(layerCount);
+}
+
+}
+
 class PixelCommand : public QUndoCommand {
 public:
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after, const QString &text)
@@ -81,7 +111,11 @@ QImage Document::blankImage(const QSize &size)
 
 void Document::reset(const QSize &size, const QColor &background)
 {
-    const QSize bounded = size.boundedTo(QSize(MaxSide, MaxSide)).expandedTo(QSize(1, 1));
+    // Do not silently clamp large requests: retain the current document instead.
+    if (!validDocumentSize(size) || !fitsMemoryBudget(size, 2))
+        return;
+
+    const QSize bounded = size;
     Layer base{tr("Fundo"), blankImage(bounded)};
     base.image.fill(background);
     Layer drawing{tr("Camada 1"), blankImage(bounded)};
@@ -90,7 +124,18 @@ void Document::reset(const QSize &size, const QColor &background)
 
 void Document::load(const QSize &size, const QVector<Layer> &layers)
 {
-    Q_ASSERT(!layers.isEmpty());
+    if (!validDocumentSize(size) || layers.isEmpty()
+        || layers.size() > MaxLayers || !fitsMemoryBudget(size, layers.size())) {
+        return;
+    }
+
+    const bool allLayersMatch = std::all_of(layers.cbegin(), layers.cend(),
+        [&size](const Layer &layer) {
+            return !layer.image.isNull() && layer.image.size() == size;
+        });
+    if (!allLayersMatch)
+        return;
+
     m_undo.clear();
     m_size = size;
     m_layers = layers;
@@ -114,7 +159,8 @@ void Document::changeLayers(const QVector<Layer> &layers, int active, const QStr
 
 void Document::addLayer()
 {
-    if (m_layers.size() >= MaxLayers)
+    const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
+    if (m_layers.size() >= MaxLayers || !fitsMemoryBudget(m_size, nextCount))
         return;
     QVector<Layer> next = m_layers;
     next.insert(m_active + 1, Layer{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)});
@@ -123,7 +169,8 @@ void Document::addLayer()
 
 void Document::duplicateLayer()
 {
-    if (m_layers.size() >= MaxLayers)
+    const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
+    if (m_layers.size() >= MaxLayers || !fitsMemoryBudget(m_size, nextCount))
         return;
     QVector<Layer> next = m_layers;
     Layer copy = activeLayer();
