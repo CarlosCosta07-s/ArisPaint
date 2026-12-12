@@ -73,6 +73,24 @@ private slots:
         drag(w.canvas(), {100, 100}, {300, 100});
         QCOMPARE(w.document()->undoStack()->count(), steps);
     }
+
+    void stabilizedStrokeKeepsPressureAtTheEnd()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->settings().size = 40;
+        w.canvas()->settings().hardness = 1.0;
+        w.canvas()->setStabilizer(0.95);
+        drag(w.canvas(), {20, 60}, {180, 60});
+
+        // The delayed stabilizer segment must preserve the final pen pressure.
+        // A zero-pressure endpoint incorrectly made the last part of the line taper.
+        QVERIFY(pixel(w, 150, 75).lightness() < 100);
+    }
 };
 
 QTEST_MAIN(UiTest)
