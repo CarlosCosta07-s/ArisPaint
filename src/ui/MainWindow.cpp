@@ -362,41 +362,7 @@ QMenu *MainWindow::buildMenus()
     }
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
-    QAction *openReference = add(reference, tr("Abrir imagem..."), QKeySequence(),
-        [this] {
-            const QString path = QFileDialog::getOpenFileName(
-                this, tr("Abrir imagem de referência"), QString(),
-                tr("Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"));
-            if (path.isEmpty())
-                return;
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            const QSize sourceSize = reader.size();
-            if (!sourceSize.isValid() || sourceSize.width() > 4096
-                || sourceSize.height() > 4096
-                || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
-                QMessageBox::warning(this, tr("Imagem inválida"),
-                    tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
-                return;
-            }
-            const QImage image = reader.read();
-            if (image.isNull() || !m_canvas->setReferenceImage(image)) {
-                QMessageBox::warning(this, tr("Falha ao abrir imagem"),
-                    reader.errorString().isEmpty()
-                        ? tr("Não foi possível preparar a imagem de referência.")
-                        : reader.errorString());
-                return;
-            }
-            visibility->setEnabled(true);
-            visibility->setChecked(true);
-            center->setEnabled(true);
-            opacity->setEnabled(true);
-            scale->setEnabled(true);
-            remove->setEnabled(true);
-            m_canvas->setTool(Canvas::Tool::Reference);
-            statusBar()->showMessage(
-                tr("Imagem de referência carregada. Use a ferramenta Referência (K) para movê-la."), 5000);
-        });
+    QAction *openReference = reference->addAction(tr("Abrir imagem..."));
     QAction *visibility = reference->addAction(tr("Mostrar imagem de referência"));
     visibility->setObjectName(QStringLiteral("toggleReferenceVisibilityAction"));
     visibility->setCheckable(true);
@@ -405,6 +371,8 @@ QMenu *MainWindow::buildMenus()
     connect(visibility, &QAction::toggled, this, [this](bool visible) {
         m_canvas->setReferenceVisible(visible);
     });
+    QAction *moveReference = add(reference, tr("Mover imagem (K)"), QKeySequence(),
+        [this] { m_canvas->setTool(Canvas::Tool::Reference); });
     QAction *center = add(reference, tr("Centralizar"), QKeySequence(), [this] {
         m_canvas->centerReferenceImage();
     });
@@ -428,8 +396,43 @@ QMenu *MainWindow::buildMenus()
         m_canvas->clearReferenceImage();
         visibility->setChecked(false);
     });
-    for (QAction *action : {center, opacity, scale, remove})
+    for (QAction *action : {moveReference, center, opacity, scale, remove})
         action->setEnabled(false);
+
+    connect(openReference, &QAction::triggered, this,
+            [this, visibility, moveReference, center, opacity, scale, remove] {
+        m_canvas->finishInteraction();
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Abrir imagem de referência"), QString(),
+            tr("Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"));
+        if (path.isEmpty())
+            return;
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        const QSize sourceSize = reader.size();
+        if (!sourceSize.isValid() || sourceSize.width() > 4096
+            || sourceSize.height() > 4096
+            || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
+            QMessageBox::warning(this, tr("Imagem inválida"),
+                tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
+            return;
+        }
+        const QImage image = reader.read();
+        if (image.isNull() || !m_canvas->setReferenceImage(image)) {
+            QMessageBox::warning(this, tr("Falha ao abrir imagem"),
+                reader.errorString().isEmpty()
+                    ? tr("Não foi possível preparar a imagem de referência.")
+                    : reader.errorString());
+            return;
+        }
+        visibility->setEnabled(true);
+        visibility->setChecked(true);
+        for (QAction *action : {moveReference, center, opacity, scale, remove})
+            action->setEnabled(true);
+        m_canvas->setTool(Canvas::Tool::Reference);
+        statusBar()->showMessage(
+            tr("Imagem de referência carregada. Use a ferramenta Referência (K) para movê-la."), 5000);
+    });
 
     QMenu *view = root->addMenu(tr("Exibir"));
     add(view, tr("Aproximar"), QKeySequence::ZoomIn,
