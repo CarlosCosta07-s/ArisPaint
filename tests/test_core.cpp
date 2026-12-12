@@ -135,6 +135,22 @@ private slots:
         QVERIFY(stroke.buffer().pixelColor(80, 20).alpha() > 0);
     }
 
+    void brushTipPathUsesTheSelectedGeometry()
+    {
+        const QPainterPath round = brushTipPath(BrushTipShape::Round, 12);
+        const QPainterPath square = brushTipPath(BrushTipShape::Square, 12);
+        const QPainterPath diamond = brushTipPath(BrushTipShape::Diamond, 12);
+
+        QVERIFY(round.contains(QPointF(0, 5)));
+        QVERIFY(!round.contains(QPointF(5, 5)));
+        QVERIFY(square.contains(QPointF(5, 5)));
+        QVERIFY(diamond.contains(QPointF(0, 5)));
+        QVERIFY(!diamond.contains(QPointF(5, 5)));
+        QCOMPARE(round.boundingRect(), QRectF(-6, -6, 12, 12));
+        QCOMPARE(square.boundingRect(), QRectF(-6, -6, 12, 12));
+        QCOMPARE(diamond.boundingRect(), QRectF(-6, -6, 12, 12));
+    }
+
     void squareTipFillsItsCorners()
     {
         BrushSettings settings;

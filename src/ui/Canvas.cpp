@@ -434,12 +434,30 @@ void Canvas::paintEvent(QPaintEvent *event)
 
     const bool sized = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
     if (sized && m_hover) {
-        const qreal radius = qMax(1.0, m_settings.size * m_zoom / 2);
+        const qreal diameter = qMax(1.0, m_settings.size * m_zoom);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(Qt::black, 1));
-        p.drawEllipse(m_cursor, radius, radius);
-        p.setPen(QPen(Qt::white, 1));
-        p.drawEllipse(m_cursor, radius - 1, radius - 1);
+
+        auto drawTipCursor = [&](const QPointF &center) {
+            auto transformedTip = [&](qreal tipDiameter) {
+                QTransform transform;
+                transform.translate(center.x(), center.y());
+                transform.rotate(m_settings.tipRotation);
+                return transform.map(brushTipPath(m_settings.tipShape, tipDiameter));
+            };
+
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(Qt::black, 1));
+            p.drawPath(transformedTip(diameter));
+            p.setPen(QPen(Qt::white, 1));
+            p.drawPath(transformedTip(qMax(qreal(1.0), diameter - 2.0)));
+        };
+
+        drawTipCursor(m_cursor);
+        if (m_settings.mirror) {
+            const qreal mirroredX = 2.0 * page.center().x() - m_cursor.x();
+            if (qAbs(mirroredX - m_cursor.x()) > 0.001)
+                drawTipCursor(QPointF(mirroredX, m_cursor.y()));
+        }
     }
     if (m_settings.mirror) {
         p.setPen(QPen(QColor(0, 150, 255), 1, Qt::DashLine));

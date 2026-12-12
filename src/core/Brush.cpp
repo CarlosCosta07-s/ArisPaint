@@ -34,8 +34,11 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     return settings;
 }
 
-QPainterPath makeTipPath(BrushTipShape shape, qreal radius)
+} // namespace
+
+QPainterPath brushTipPath(BrushTipShape shape, qreal diameter)
 {
+    const qreal radius = qMax(0.5, diameter / 2.0);
     QPainterPath path;
     switch (shape) {
     case BrushTipShape::Square:
@@ -55,7 +58,6 @@ QPainterPath makeTipPath(BrushTipShape shape, qreal radius)
     }
     return path;
 }
-} // namespace
 
 Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color)
     : m_settings(normalizedBrushSettings(settings)),
@@ -102,7 +104,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
     painter.setPen(Qt::NoPen);
 
     auto paintAt = [&](const QPointF &center) {
-        QPainterPath path = makeTipPath(m_settings.tipShape, radius);
+        QPainterPath path = brushTipPath(m_settings.tipShape, radius * 2.0);
         QTransform transform;
         transform.translate(center.x(), center.y());
         transform.rotate(m_settings.tipRotation);

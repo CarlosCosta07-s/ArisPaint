@@ -2,9 +2,13 @@
 
 #include <QColor>
 #include <QImage>
+#include <QPainterPath>
 #include <QPointF>
 
 enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
+
+// Returns a tip path centered at the origin, with the requested diameter.
+QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
 
 struct BrushSettings {
     qreal size = 12;          // diâmetro da ponta em pixels
