@@ -24,8 +24,14 @@ bool fail(QString *error, const QString &message)
 
 bool validSize(const QSize &s)
 {
-    return s.width() > 0 && s.height() > 0
-        && s.width() <= Document::MaxSide && s.height() <= Document::MaxSide;
+    if (s.width() <= 0 || s.height() <= 0
+        || s.width() > Document::MaxSide || s.height() > Document::MaxSide) {
+        return false;
+    }
+
+    const quint64 pixels = static_cast<quint64>(s.width())
+        * static_cast<quint64>(s.height());
+    return pixels <= Document::MaxPixels;
 }
 
 }
@@ -60,6 +66,10 @@ bool loadProject(Document &doc, const QString &path, QString *error)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return fail(error, file.errorString());
+    if (file.size() < 0
+        || static_cast<quint64>(file.size()) > Document::MaxDocumentBytes) {
+        return fail(error, Document::tr("Arquivo de projeto excede o limite de 512 MiB."));
+    }
 
     const QString invalid = Document::tr("O arquivo não é um projeto ArisPaint válido.");
     QDataStream in(&file);
@@ -77,6 +87,13 @@ bool loadProject(Document &doc, const QString &path, QString *error)
     in >> size >> count;
     if (!validSize(size) || count < 1 || count > Document::MaxLayers)
         return fail(error, invalid);
+
+    const quint64 pixels = static_cast<quint64>(size.width())
+        * static_cast<quint64>(size.height());
+    const quint64 bytesPerLayer = pixels * 4ULL;
+    if (bytesPerLayer > Document::MaxDocumentBytes / static_cast<quint64>(count)) {
+        return fail(error, Document::tr("As camadas do projeto excedem o limite de memória de 512 MiB."));
+    }
 
     QVector<Layer> layers;
     for (int i = 0; i < count; ++i) {
