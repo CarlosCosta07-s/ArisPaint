@@ -224,6 +224,20 @@ void Canvas::deleteSelection()
     update();
 }
 
+bool Canvas::cropToSelection()
+{
+    finishInteraction();
+    if (!m_hasSelection || m_selection.isEmpty())
+        return false;
+
+    if (!m_doc->cropToRect(m_selection))
+        return false;
+
+    clearSelection();
+    fitToWindow();
+    return true;
+}
+
 void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                      bool flipVertical, const QString &undoText)
 {
