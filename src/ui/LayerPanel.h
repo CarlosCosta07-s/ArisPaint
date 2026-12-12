@@ -15,6 +15,7 @@ class LayerPanel : public QWidget {
     Q_OBJECT
 public:
     LayerPanel(Document *doc, Canvas *canvas, QWidget *parent = nullptr);
+    void toggleGroupCollapsed(quint32 id);
 
 private:
     void refresh();

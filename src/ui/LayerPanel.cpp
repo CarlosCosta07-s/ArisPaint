@@ -40,6 +40,7 @@ QString cleanItemName(QString text, int kind)
 LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     : QWidget(parent), m_doc(doc), m_canvas(canvas)
 {
+    setObjectName(QStringLiteral("layerPanel"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
@@ -169,11 +170,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!item || item->data(ItemKindRole).toInt() != GroupItem)
             return;
         const quint32 id = item->data(ItemDataRole).toUInt();
-        if (m_collapsedGroups.contains(id))
-            m_collapsedGroups.remove(id);
-        else
-            m_collapsedGroups.insert(id);
-        refresh();
+        toggleGroupCollapsed(id);
     });
     connect(m_opacity, &QSlider::valueChanged, this, [this](int value) {
         if (!m_refreshing) {
@@ -195,6 +192,17 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     thumbnails->setInterval(150);
     connect(thumbnails, &QTimer::timeout, this, &LayerPanel::refresh);
     connect(doc, &Document::pixelsChanged, thumbnails, qOverload<>(&QTimer::start));
+    refresh();
+}
+
+void LayerPanel::toggleGroupCollapsed(quint32 id)
+{
+    if (!m_doc->group(id))
+        return;
+    if (m_collapsedGroups.contains(id))
+        m_collapsedGroups.remove(id);
+    else
+        m_collapsedGroups.insert(id);
     refresh();
 }
 

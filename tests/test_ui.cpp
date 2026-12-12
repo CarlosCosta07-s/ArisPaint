@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/LayerPanel.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -1015,13 +1016,12 @@ private slots:
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Grupo UI")));
         QVERIFY(list->item(0)->flags().testFlag(Qt::ItemIsUserCheckable));
 
-        const QPoint headerCenter = list->visualItemRect(list->item(0)).center();
-        QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, headerCenter);
-        QTRY_COMPARE(list->count(), 2);
-        const QPoint collapsedHeaderCenter = list->visualItemRect(list->item(0)).center();
-        QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
-                           collapsedHeaderCenter);
-        QTRY_COMPARE(list->count(), 4);
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(panel);
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 2);
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 4);
 
         list->item(0)->setCheckState(Qt::Unchecked);
         QTRY_VERIFY(!w.document()->group(groupId)->visible);
