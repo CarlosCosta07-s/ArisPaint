@@ -271,6 +271,44 @@ private slots:
         QVERIFY(brushTextureMask(BrushTexturePattern::None).isNull());
     }
 
+    void brushTextureScaleAdjustsTileDimensionsAndClamps()
+    {
+        const QImage source = brushTextureMask(BrushTexturePattern::Canvas);
+        QCOMPARE(source.size(), QSize(32, 32));
+        QCOMPARE(scaleBrushTextureMask(source, 50).size(), QSize(16, 16));
+        QCOMPARE(scaleBrushTextureMask(source, 200).size(), QSize(64, 64));
+        QCOMPARE(scaleBrushTextureMask(source, 100).size(), source.size());
+        QCOMPARE(scaleBrushTextureMask(source, 1000).size(), QSize(128, 128));
+        QVERIFY(scaleBrushTextureMask(QImage(), 100).isNull());
+    }
+
+    void legacyBrushPresetDefaultsTextureScaleToOneHundred()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath(QStringLiteral("legacy-presets.ini")),
+                           QSettings::IniFormat);
+        QVariantMap legacy;
+        legacy.insert(QStringLiteral("name"), QStringLiteral("Pincel antigo"));
+        legacy.insert(QStringLiteral("category"), QStringLiteral("Personalizados"));
+        legacy.insert(QStringLiteral("size"), 18.0);
+        settings.setValue(QStringLiteral("brushPresets/custom"), QVariantList{legacy});
+        settings.sync();
+
+        BrushPresetStore store(settings);
+        bool found = false;
+        qreal textureScale = 0.0;
+        for (const BrushPreset &preset : store.presets()) {
+            if (preset.name == QStringLiteral("Pincel antigo")) {
+                found = true;
+                textureScale = preset.settings.textureScale;
+                break;
+            }
+        }
+        QVERIFY(found);
+        QCOMPARE(textureScale, qreal(100));
+    }
+
     void customTextureImageConvertsLuminanceAndAlphaToMask()
     {
         QImage source(2, 1, QImage::Format_ARGB32);
@@ -421,6 +459,7 @@ private slots:
             custom.scatterCount = 7;
             custom.texturePattern = BrushTexturePattern::Canvas;
             custom.textureIntensity = 76;
+            custom.textureScale = 175;
             QImage customTexture(3, 2, QImage::Format_ARGB32);
             customTexture.fill(Qt::white);
             customTexture.setPixelColor(0, 0, Qt::black);
@@ -467,6 +506,7 @@ private slots:
             QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
             QCOMPARE(presets.last().settings.textureIntensity, qreal(76));
+            QCOMPARE(presets.last().settings.textureScale, qreal(175));
             QCOMPARE(presets.last().settings.customTexture.size(), QSize(3, 2));
             QCOMPARE(presets.last().settings.customTexture.pixelColor(0, 0),
                      QColor(Qt::black));

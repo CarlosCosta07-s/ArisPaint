@@ -75,6 +75,8 @@ BrushSettings normalizedSettings(const BrushSettings &source)
     result.scatterCount = qBound(1, source.scatterCount, 16);
     result.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
+    result.textureScale = std::isfinite(source.textureScale)
+        ? qBound(qreal(25.0), source.textureScale, qreal(400.0)) : qreal(100.0);
     const int texturePattern = static_cast<int>(source.texturePattern);
     if (texturePattern < static_cast<int>(BrushTexturePattern::None)
         || texturePattern > static_cast<int>(BrushTexturePattern::Dots)) {
@@ -125,6 +127,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("scatterCount"), settings.scatterCount},
         {QStringLiteral("texturePattern"), static_cast<int>(settings.texturePattern)},
         {QStringLiteral("textureIntensity"), settings.textureIntensity},
+        {QStringLiteral("textureScale"), settings.textureScale},
         {QStringLiteral("tipRotation"), settings.tipRotation},
         {QStringLiteral("tipShape"), static_cast<int>(settings.tipShape)},
         {QStringLiteral("customTipPng"), customTipData},
@@ -148,6 +151,7 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.texturePattern = texturePattern >= 0 && texturePattern <= 4
         ? static_cast<BrushTexturePattern>(texturePattern) : BrushTexturePattern::None;
     settings.textureIntensity = map.value(QStringLiteral("textureIntensity"), 0.0).toDouble();
+    settings.textureScale = map.value(QStringLiteral("textureScale"), 100.0).toDouble();
     settings.tipRotation = map.value(QStringLiteral("tipRotation"), 0.0).toDouble();
     const int shape = map.value(QStringLiteral("tipShape"), 0).toInt();
     settings.tipShape = shape >= 0 && shape <= 2
@@ -229,6 +233,7 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     paper.spacing = 12;
     paper.texturePattern = BrushTexturePattern::Paper;
     paper.textureIntensity = 72;
+    paper.textureScale = 125;
 
     BrushSettings canvas = basic;
     canvas.size = 46;
@@ -236,6 +241,7 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     canvas.spacing = 16;
     canvas.texturePattern = BrushTexturePattern::Canvas;
     canvas.textureIntensity = 82;
+    canvas.textureScale = 150;
 
     BrushSettings grain = basic;
     grain.size = 38;
@@ -243,6 +249,7 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     grain.spacing = 10;
     grain.texturePattern = BrushTexturePattern::Grain;
     grain.textureIntensity = 68;
+    grain.textureScale = 75;
 
     BrushSettings dots = basic;
     dots.size = 40;
@@ -250,6 +257,7 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     dots.spacing = 14;
     dots.texturePattern = BrushTexturePattern::Dots;
     dots.textureIntensity = 90;
+    dots.textureScale = 100;
 
     return {
         {QStringLiteral("Pincel básico"), basic, true, QStringLiteral("Básico")},

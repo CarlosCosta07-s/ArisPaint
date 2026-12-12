@@ -12,7 +12,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Pincel com dispersão configurável e distribuição determinística por traço
 - Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
 - Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
-- Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), persistidas nos presets
+- Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), com escala ajustável e persistência nos presets
 - Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
 - Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar

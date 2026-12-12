@@ -28,6 +28,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
+    settings.textureScale = std::isfinite(source.textureScale)
+        ? qBound(qreal(25.0), source.textureScale, qreal(400.0)) : qreal(100.0);
     const int texturePattern = static_cast<int>(source.texturePattern);
     if (texturePattern < static_cast<int>(BrushTexturePattern::None)
         || texturePattern > static_cast<int>(BrushTexturePattern::Dots)) {
@@ -106,6 +108,22 @@ QImage brushTextureMask(BrushTexturePattern pattern)
         }
     }
     return mask;
+}
+
+QImage scaleBrushTextureMask(const QImage &mask, qreal scalePercent)
+{
+    if (mask.isNull() || mask.width() > 1024 || mask.height() > 1024)
+        return {};
+    const qreal safeScale = std::isfinite(scalePercent)
+        ? qBound(qreal(25.0), scalePercent, qreal(400.0)) : qreal(100.0);
+    if (qAbs(safeScale - 100.0) < 0.001)
+        return mask;
+
+    const QSize targetSize(
+        qBound(1, qRound(mask.width() * safeScale / 100.0), 1024),
+        qBound(1, qRound(mask.height() * safeScale / 100.0), 1024));
+    return mask.scaled(targetSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+        .convertToFormat(QImage::Format_Grayscale8);
 }
 
 QImage normalizeBrushTextureImage(const QImage &source)
@@ -189,9 +207,10 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
     m_color.setAlpha(255);
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
     if (m_settings.textureIntensity > 0.0) {
-        m_textureMask = m_settings.customTexture.isNull()
+        const QImage sourceTexture = m_settings.customTexture.isNull()
             ? brushTextureMask(m_settings.texturePattern)
             : normalizeBrushTextureImage(m_settings.customTexture);
+        m_textureMask = scaleBrushTextureMask(sourceTexture, m_settings.textureScale);
     }
 }
 

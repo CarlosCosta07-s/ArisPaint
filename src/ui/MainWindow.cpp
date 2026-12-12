@@ -67,9 +67,11 @@ QIcon brushPresetIcon(const BrushPreset &preset)
     painter.end();
 
     if (preset.settings.textureIntensity > 0.0) {
-        const QImage texture = preset.settings.customTexture.isNull()
+        const QImage sourceTexture = preset.settings.customTexture.isNull()
             ? brushTextureMask(preset.settings.texturePattern)
             : normalizeBrushTextureImage(preset.settings.customTexture);
+        const QImage texture = scaleBrushTextureMask(
+            sourceTexture, preset.settings.textureScale);
         if (!texture.isNull()) {
             const int strength = qBound(
                 0, qRound(preset.settings.textureIntensity), 100);
@@ -511,6 +513,13 @@ void MainWindow::buildPanels()
     m_textureIntensity->setObjectName(QStringLiteral("brushTextureIntensitySlider"));
     m_textureIntensity->setToolTip(
         tr("Controla quanto o padrão reduz a opacidade dos carimbos do pincel."));
+
+    m_textureScale = slider(tr("Escala da textura"), 25, 400,
+                            qRound(settings.textureScale),
+                            [&settings](int v) { settings.textureScale = v; });
+    m_textureScale->setObjectName(QStringLiteral("brushTextureScaleSlider"));
+    m_textureScale->setToolTip(
+        tr("Controla o tamanho do padrão repetido. Valores maiores deixam a textura mais ampla."));
 
     auto *customTextureRow = new QWidget;
     auto *customTextureLayout = new QHBoxLayout(customTextureRow);
@@ -958,6 +967,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.texturePattern = texturePattern >= 0 && texturePattern <= 4
         ? requested.texturePattern : BrushTexturePattern::None;
     safe.customTexture = normalizeBrushTextureImage(requested.customTexture);
+    safe.textureScale = qBound(
+        qreal(25.0), std::isfinite(requested.textureScale)
+            ? requested.textureScale : qreal(100.0), qreal(400.0));
     safe.tipRotation = qBound(qreal(0.0),
                               std::isfinite(requested.tipRotation) ? requested.tipRotation : 0.0,
                               qreal(359.0));
@@ -983,6 +995,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
+    m_textureScale->setValue(qRound(safe.textureScale));
     const bool hasCustomTexture = !safe.customTexture.isNull();
     m_texturePattern->setEnabled(!hasCustomTexture);
     m_clearCustomTextureButton->setEnabled(hasCustomTexture);

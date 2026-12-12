@@ -279,6 +279,7 @@ private slots:
         QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
                  static_cast<int>(BrushTexturePattern::Canvas));
         QVERIFY(w.canvas()->settings().textureIntensity > 0.0);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(150));
         QCOMPARE(w.canvas()->settings().size, qreal(46));
     }
 
@@ -324,6 +325,20 @@ private slots:
         QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
                  static_cast<int>(BrushTexturePattern::Canvas));
         QCOMPARE(w.canvas()->settings().textureIntensity, qreal(68));
+    }
+
+    void brushTextureScaleControlUpdatesSettings()
+    {
+        MainWindow w;
+        auto *scale = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureScaleSlider"));
+        QVERIFY(scale);
+        QCOMPARE(scale->minimum(), 25);
+        QCOMPARE(scale->maximum(), 400);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(100));
+
+        scale->setValue(225);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(225));
     }
 
     void customBrushTextureControlsAreAvailable()
