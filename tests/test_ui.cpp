@@ -239,7 +239,7 @@ private slots:
         const QPoint position = qvariant_cast<QPoint>(textRequests.takeFirst().at(0));
         QFont font(QStringLiteral("Sans Serif"));
         font.setPixelSize(24);
-        QVERIFY(w.canvas()->insertTextAt(position, QStringLiteral("ArisPaint\\nTexto"), font));
+        QVERIFY(w.canvas()->insertTextAt(position, QStringLiteral("ArisPaint\nTexto"), font));
 
         const QImage afterInsert = w.document()->composite();
         int changedPixels = 0;

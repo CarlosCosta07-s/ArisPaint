@@ -3,11 +3,13 @@
 #include "core/Document.h"
 #include "core/FloodFill.h"
 
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTabletEvent>
+#include <QStringList>
 #include <QtMath>
 #include <cmath>
 
