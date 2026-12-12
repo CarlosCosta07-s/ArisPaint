@@ -31,9 +31,15 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          & .\build\Release\test_ui.exe -o -,txt -v2
+          $testLog = "ui-test-output.txt"
+          & .\build\Release\test_ui.exe -o "$testLog,txt" -v2
           $testExit = $LASTEXITCODE
           Write-Host "QtTest test_ui exit code: $testExit"
+          if (Test-Path $testLog) {
+            Get-Content $testLog
+          } else {
+            Write-Host "QtTest output file was not created."
+          }
           exit $testExit
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
