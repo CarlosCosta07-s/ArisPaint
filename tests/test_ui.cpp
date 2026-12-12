@@ -132,6 +132,33 @@ private slots:
         QVERIFY(pixel(w, 150, 80).lightness() < 100);
     }
 
+    void cropToSelectionResizesCanvasAndUndoRestoresIt()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage pixels = Document::blankImage(QSize(200, 150));
+        pixels.setPixelColor(40, 40, Qt::red);
+        w.document()->replacePixels(1, w.document()->rect(), pixels, QStringLiteral("Pixel de teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {20, 30}, {60, 70});
+
+        QVERIFY(w.canvas()->cropToSelection());
+        QCOMPARE(w.document()->size(), QSize(40, 40));
+        QCOMPARE(pixel(w, 20, 10), QColor(Qt::red));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->size(), QSize(200, 150));
+        QCOMPARE(pixel(w, 40, 40), QColor(Qt::red));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->size(), QSize(40, 40));
+        QCOMPARE(pixel(w, 20, 10), QColor(Qt::red));
+    }
+
     void freehandLassoDeletionPreservesPixelsOutsidePolygon()
     {
         MainWindow w;
