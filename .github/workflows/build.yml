@@ -54,11 +54,16 @@ jobs:
           Copy-Item build\Release\ArisPaint.exe package
           Copy-Item LICENSE package
           windeployqt --release --compiler-runtime package\ArisPaint.exe
-          choco install innosetup --yes --no-progress
           $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
           $compiler = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
           if (!(Test-Path $compiler)) {
-            $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "Não foi possível instalar o Inno Setup: $LASTEXITCODE"
+            }
+          }
+          if (!(Test-Path $compiler)) {
+            throw "ISCC.exe não foi encontrado após a instalação do Inno Setup."
           }
           $sourceDir = (Resolve-Path package).Path
           $outputDir = (Resolve-Path dist).Path
@@ -67,6 +72,17 @@ jobs:
             throw "Inno Setup falhou com código $LASTEXITCODE"
           }
           Compress-Archive -Path package\* -DestinationPath dist\ArisPaint-Portable.zip -CompressionLevel Optimal
+          $installerPath = Join-Path $outputDir 'ArisPaint-Setup.exe'
+          $portablePath = Join-Path $outputDir 'ArisPaint-Portable.zip'
+          foreach ($artifactPath in @($installerPath, $portablePath)) {
+            if (!(Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+              throw "Artefato não foi gerado: $artifactPath"
+            }
+            if ((Get-Item -LiteralPath $artifactPath).Length -lt 1MB) {
+              throw "Artefato está vazio ou incompleto: $artifactPath"
+            }
+            Write-Host "Artefato validado: $artifactPath"
+          }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
