@@ -2,6 +2,7 @@
 
 #include "core/Brush.h"
 
+#include <QFont>
 #include <QPainterPath>
 #include <QVector>
 #include <QWidget>
@@ -12,7 +13,7 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Move, Hand };
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, SelectRect, SelectFree, Text, Move, Hand };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -30,6 +31,7 @@ public:
     void clearSelection();
     void deleteSelection();
     bool cropToSelection();
+    bool insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font);
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();
@@ -46,6 +48,7 @@ signals:
     void colorPicked(const QColor &color);
     void zoomChanged(qreal zoom);
     void cursorMoved(const QPoint &imagePos);
+    void textRequested(const QPoint &imagePos);
 
 protected:
     void paintEvent(QPaintEvent *) override;

@@ -15,7 +15,9 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontDialog>
 #include <QFormLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -43,6 +45,23 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_canvas(new Canv
         zoom->setText(QStringLiteral("%1%").arg(qRound(z * 100)));
     });
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
+    connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
+        bool textAccepted = false;
+        const QString text = QInputDialog::getMultiLineText(
+            this, tr("Inserir texto"), tr("Texto:"), QString(), &textAccepted);
+        if (!textAccepted || text.isEmpty())
+            return;
+
+        bool fontAccepted = false;
+        const QFont initialFont(QStringLiteral("Sans Serif"), 24);
+        const QFont font = QFontDialog::getFont(
+            &fontAccepted, initialFont, this, tr("Fonte do texto"));
+        if (!fontAccepted)
+            return;
+
+        if (!m_canvas->insertTextAt(position, text, font))
+            statusBar()->showMessage(tr("Não foi possível inserir o texto nessa posição."), 3000);
+    });
     connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
             [this](bool clean) { setWindowModified(!clean); });
 
@@ -134,6 +153,7 @@ void MainWindow::buildTools()
         {T::Eraser, tr("Borracha"), "E"},    {T::Fill, tr("Balde"), "G"},
         {T::SelectRect, tr("Seleção retangular"), "S"},
         {T::SelectFree, tr("Laço livre"), "F"},
+        {T::Text, tr("Texto"), "T"},
         {T::Picker, tr("Conta-gotas"), "I"}, {T::Line, tr("Linha"), "L"},
         {T::Rectangle, tr("Retângulo"), "R"},{T::Ellipse, tr("Elipse"), "O"},
         {T::Move, tr("Mover"), "V"},         {T::Hand, tr("Mão"), "H"},

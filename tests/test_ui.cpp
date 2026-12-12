@@ -222,6 +222,90 @@ private slots:
         QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
     }
 
+    void textToolInsertsUndoableMultilineText()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QSignalSpy textRequests(w.canvas(), &Canvas::textRequested);
+        w.canvas()->setTool(Canvas::Tool::Text);
+        const QPoint click = w.canvas()->toWidget(QPointF(40, 40)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, click);
+        QCOMPARE(textRequests.count(), 1);
+
+        const QPoint position = qvariant_cast<QPoint>(textRequests.takeFirst().at(0));
+        QFont font(QStringLiteral("Sans Serif"));
+        font.setPixelSize(24);
+        QVERIFY(w.canvas()->insertTextAt(position, QStringLiteral("ArisPaint\\nTexto"), font));
+
+        const QImage afterInsert = w.document()->composite();
+        int changedPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterInsert.pixelColor(x, y).lightness() < 220)
+                    ++changedPixels;
+            }
+        }
+        QVERIFY(changedPixels > 10);
+
+        w.document()->undoStack()->undo();
+        const QImage afterUndo = w.document()->composite();
+        int remainingPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterUndo.pixelColor(x, y).lightness() < 220)
+                    ++remainingPixels;
+            }
+        }
+        QCOMPARE(remainingPixels, 0);
+
+        w.document()->undoStack()->redo();
+        const QImage afterRedo = w.document()->composite();
+        int restoredPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterRedo.pixelColor(x, y).lightness() < 220)
+                    ++restoredPixels;
+            }
+        }
+        QVERIFY(restoredPixels > 10);
+    }
+
+    void textInsertionRespectsActiveSelection()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {70, 45}, {95, 85});
+
+        QFont font(QStringLiteral("Sans Serif"));
+        font.setPixelSize(28);
+        QVERIFY(w.canvas()->insertTextAt(QPoint(60, 48), QStringLiteral("MMMMMMMM"), font));
+
+        const QImage composite = w.document()->composite();
+        bool insideChanged = false;
+        for (int y = 45; y < 85; ++y) {
+            for (int x = 70; x < 95; ++x) {
+                if (composite.pixelColor(x, y).lightness() < 220)
+                    insideChanged = true;
+            }
+        }
+        QVERIFY(insideChanged);
+        for (int y = 0; y < composite.height(); ++y) {
+            for (int x = 0; x < composite.width(); ++x) {
+                if (x >= 70 && x < 95 && y >= 45 && y < 85)
+                    continue;
+                QCOMPARE(composite.pixelColor(x, y), QColor(Qt::white));
+            }
+        }
+    }
+
     void deletingSelectionIsUndoable()
     {
         MainWindow w;

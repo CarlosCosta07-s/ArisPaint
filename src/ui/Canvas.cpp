@@ -36,6 +36,58 @@ void Canvas::setColor(const QColor &color)
     update();
 }
 
+bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font)
+{
+    if (text.isEmpty() || text.size() > 4096 || !m_doc->rect().contains(imagePosition)
+        || !m_doc->activeLayer().visible) {
+        return false;
+    }
+
+    QFont safeFont = font;
+    if ((safeFont.pointSizeF() > 512.0) || safeFont.pixelSize() > 2048)
+        return false;
+
+    const QFontMetricsF metrics(safeFont);
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    const qreal lineSpacing = qMax<qreal>(1.0, metrics.lineSpacing());
+    qreal textWidth = 1.0;
+    for (const QString &line : lines)
+        textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
+
+    if (!std::isfinite(textWidth) || !std::isfinite(lineSpacing))
+        return false;
+
+    // Limita a imagem temporária ao que cabe na tela, mesmo para textos longos.
+    const int availableWidth = m_doc->size().width() - imagePosition.x();
+    const int availableHeight = m_doc->size().height() - imagePosition.y();
+    const int width = qMax(1, qMin(availableWidth, qCeil(textWidth) + 4));
+    const int height = qMax(1, qMin(availableHeight,
+                                    qCeil(lineSpacing * lines.size()) + 4));
+    const QRect area(imagePosition, QSize(width, height));
+    QImage pixels = m_doc->activeLayer().image.copy(area);
+    if (pixels.isNull())
+        return false;
+
+    QPainter painter(&pixels);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setFont(safeFont);
+    painter.setPen(m_color);
+    painter.setOpacity(m_settings.opacity);
+    if (m_hasSelection)
+        painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
+
+    const qreal baseline = metrics.ascent();
+    const qreal x = 0.0;
+    for (int i = 0; i < lines.size(); ++i) {
+        const qreal y = baseline + i * lineSpacing;
+        painter.drawText(QPointF(x, y), lines.at(i));
+    }
+    painter.end();
+
+    m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Inserir texto"));
+    return true;
+}
+
 void Canvas::updateImage(const QRect &area)
 {
     const QRectF r(toWidget(area.topLeft()), QSizeF(area.size()) * m_zoom);
@@ -425,6 +477,12 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::Picker) {
         m_action = Action::Picking;
         pick(at);
+        return;
+    }
+    if (m_tool == Tool::Text) {
+        const QPoint textPosition(qFloor(at.x()), qFloor(at.y()));
+        if (m_doc->rect().contains(textPosition) && m_doc->activeLayer().visible)
+            emit textRequested(textPosition);
         return;
     }
     if (m_tool == Tool::SelectRect || m_tool == Tool::SelectFree) {
