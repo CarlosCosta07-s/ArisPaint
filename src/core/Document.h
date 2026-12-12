@@ -64,6 +64,7 @@ signals:
 private:
     friend class PixelCommand;
     friend class LayersCommand;
+    friend class CropCommand;
     void changeLayers(const QVector<Layer> &layers, int active, const QString &text, int mergeKey = -1);
 
     QSize m_size;
