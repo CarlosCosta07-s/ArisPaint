@@ -159,6 +159,38 @@ private slots:
         QCOMPARE(pixel(w, 20, 10), QColor(Qt::red));
     }
 
+    void freehandLassoMovePreservesPixelsOutsidePolygon()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(20, 20));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 20, 20), patch,
+                                    QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectFree);
+        lasso(w.canvas(), {{30, 30}, {50, 30}, {30, 50}, {30, 30}});
+
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {34, 32}, {54, 32});
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 54, 32).lightness() < 100);
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::black));
+        QCOMPARE(pixel(w, 54, 32), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 54, 32).lightness() < 100);
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+    }
+
     void freehandLassoDeletionPreservesPixelsOutsidePolygon()
     {
         MainWindow w;
