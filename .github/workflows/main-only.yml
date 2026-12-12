@@ -20,26 +20,26 @@ jobs:
     steps:
       - name: Keep only main
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
 
-          repo="\${GITHUB_REPOSITORY}"
-          branches="$(gh api --paginate "repos/\${repo}/branches?per_page=100" --jq '.[].name')"
+          repo="${GITHUB_REPOSITORY}"
+          branches="$(gh api --paginate "repos/${repo}/branches?per_page=100" --jq '.[].name')"
 
           while IFS= read -r branch; do
-            [ -n "\${branch}" ] || continue
-            [ "\${branch}" = "main" ] && continue
+            [ -n "${branch}" ] || continue
+            [ "${branch}" = "main" ] && continue
 
-            echo "::notice::Removing branch: \${branch}"
-            gh api --method DELETE "repos/\${repo}/git/refs/heads/\${branch}"
-          done <<< "\${branches}"
+            echo "::notice::Removing branch: ${branch}"
+            gh api --method DELETE "repos/${repo}/git/refs/heads/${branch}"
+          done <<< "${branches}"
 
-          remaining="$(gh api --paginate "repos/\${repo}/branches?per_page=100" --jq '.[].name')"
-          if [ "\${remaining}" != "main" ]; then
+          remaining="$(gh api --paginate "repos/${repo}/branches?per_page=100" --jq '.[].name')"
+          if [ "${remaining}" != "main" ]; then
             echo "::error::The repository still has branches other than main:"
-            printf '%s\n' "\${remaining}"
+            printf '%s\\n' "${remaining}"
             exit 1
           fi
 
