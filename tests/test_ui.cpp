@@ -4,9 +4,11 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QInputDialog>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QTimer>
+#include <QUuid>
 #include <QtTest>
 
 class UiTest : public QObject {
@@ -97,6 +99,63 @@ private slots:
                  static_cast<int>(BrushTipShape::Diamond));
         QCOMPARE(w.canvas()->settings().size, qreal(18));
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
+    }
+
+    void brushPresetLibraryShowsThumbnailsAndFiltersCategories()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *categories = w.findChild<QComboBox *>(QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(presets);
+        QVERIFY(categories);
+        QVERIFY(presets->count() >= 6);
+
+        for (int i = 0; i < presets->count(); ++i)
+            QVERIFY(!presets->itemIcon(i).isNull());
+
+        const int pixelCategory = categories->findData(QStringLiteral("Pixel"));
+        QVERIFY(pixelCategory >= 0);
+        categories->setCurrentIndex(pixelCategory);
+        QVERIFY(presets->findText(QStringLiteral("Lápis de pixel")) >= 0);
+        QVERIFY(presets->count() >= 1);
+
+        categories->setCurrentIndex(categories->findData(QString()));
+        QVERIFY(presets->count() >= 6);
+    }
+
+    void selectedBrushPresetCanBeDuplicated()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *duplicate = w.findChild<QPushButton *>(
+            QStringLiteral("duplicateBrushPresetButton"));
+        auto *categories = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(presets);
+        QVERIFY(duplicate);
+        QVERIFY(categories);
+        QVERIFY(duplicate->isEnabled());
+
+        const QString copyName = QStringLiteral("Copia-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [copyName] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog
+                    || dialog->windowTitle() != QStringLiteral("Duplicar predefinição de pincel"))
+                    continue;
+                dialog->setTextValue(copyName);
+                dialog->accept();
+                return;
+            }
+        });
+        duplicate->click();
+
+        const int copyIndex = presets->findText(copyName);
+        QVERIFY(copyIndex >= 0);
+        QVERIFY(presets->itemData(copyIndex).toBool());
+        QCOMPARE(categories->currentData().toString(), QStringLiteral("Básico"));
+        QCOMPARE(w.canvas()->settings().size, qreal(12));
     }
 
     void customBrushTipControlsAreAvailable()

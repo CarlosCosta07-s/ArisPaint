@@ -230,6 +230,10 @@ private slots:
             QSettings settings(settingsPath, QSettings::IniFormat);
             BrushPresetStore store(settings);
             QCOMPARE(store.presets().size(), 6);
+            QCOMPARE(store.presets().at(0).category, QStringLiteral("Básico"));
+            QCOMPARE(store.presets().at(2).category, QStringLiteral("Efeitos"));
+            QCOMPARE(store.presets().at(3).category, QStringLiteral("Pixel"));
+            QCOMPARE(store.presets().at(4).category, QStringLiteral("Formas"));
 
             BrushSettings custom;
             custom.size = 36;
@@ -247,14 +251,16 @@ private slots:
             customTip.setPixelColor(2, 1, Qt::white);
             custom.customTip = customTip;
 
-            QVERIFY(store.save(QStringLiteral("Textura azul"), custom));
+            QVERIFY(store.save(QStringLiteral("Textura azul"), custom,
+                               QStringLiteral("Efeitos")));
             QCOMPARE(store.presets().size(), 7);
             QVERIFY(!store.save(QStringLiteral("   "), custom));
             QVERIFY(!store.save(QStringLiteral("Pincel básico"), custom));
             QVERIFY(!store.remove(QStringLiteral("Pincel básico")));
 
             custom.size = 48;
-            QVERIFY(store.save(QStringLiteral("textura azul"), custom));
+            QVERIFY(store.save(QStringLiteral("textura azul"), custom,
+                               QStringLiteral("Efeitos")));
         }
 
         {
@@ -263,6 +269,7 @@ private slots:
             const QList<BrushPreset> presets = store.presets();
             QCOMPARE(presets.size(), 7);
             QCOMPARE(presets.last().name, QStringLiteral("textura azul"));
+            QCOMPARE(presets.last().category, QStringLiteral("Efeitos"));
             QCOMPARE(presets.last().settings.size, qreal(48));
             QCOMPARE(presets.last().settings.opacity, qreal(0.42));
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));

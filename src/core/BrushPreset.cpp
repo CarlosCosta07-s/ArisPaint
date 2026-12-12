@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QSettings>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -33,6 +34,18 @@ bool sameName(const QString &left, const QString &right)
     return left.compare(right, Qt::CaseInsensitive) == 0;
 }
 
+QString normalizedCategory(const QString &category)
+{
+    static const QStringList categories = {
+        QStringLiteral("Básico"),
+        QStringLiteral("Efeitos"),
+        QStringLiteral("Pixel"),
+        QStringLiteral("Formas"),
+        QStringLiteral("Personalizados")
+    };
+    return categories.contains(category) ? category : QStringLiteral("Personalizados");
+}
+
 BrushSettings normalizedSettings(const BrushSettings &source)
 {
     BrushSettings result = source;
@@ -61,7 +74,8 @@ BrushSettings normalizedSettings(const BrushSettings &source)
     return result;
 }
 
-QVariantMap toVariantMap(const QString &name, const BrushSettings &source)
+QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
+                         const QString &category)
 {
     const BrushSettings settings = normalizedSettings(source);
     QByteArray customTipData;
@@ -72,6 +86,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source)
     }
     return {
         {QStringLiteral("name"), name},
+        {QStringLiteral("category"), normalizedCategory(category)},
         {QStringLiteral("size"), settings.size},
         {QStringLiteral("opacity"), settings.opacity},
         {QStringLiteral("hardness"), settings.hardness},
@@ -108,7 +123,9 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();
     settings.mirror = map.value(QStringLiteral("mirror"), false).toBool();
     return {map.value(QStringLiteral("name")).toString(),
-            normalizedSettings(settings), false};
+            normalizedSettings(settings), false,
+            normalizedCategory(map.value(QStringLiteral("category"),
+                                         QStringLiteral("Personalizados")).toString())};
 }
 } // namespace
 
@@ -152,12 +169,12 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     diamond.tipShape = BrushTipShape::Diamond;
 
     return {
-        {QStringLiteral("Pincel básico"), basic, true},
-        {QStringLiteral("Pincel duro"), hard, true},
-        {QStringLiteral("Aerógrafo"), airbrush, true},
-        {QStringLiteral("Lápis de pixel"), pixel, true},
-        {QStringLiteral("Pincel quadrado"), square, true},
-        {QStringLiteral("Pincel diamante"), diamond, true}
+        {QStringLiteral("Pincel básico"), basic, true, QStringLiteral("Básico")},
+        {QStringLiteral("Pincel duro"), hard, true, QStringLiteral("Básico")},
+        {QStringLiteral("Aerógrafo"), airbrush, true, QStringLiteral("Efeitos")},
+        {QStringLiteral("Lápis de pixel"), pixel, true, QStringLiteral("Pixel")},
+        {QStringLiteral("Pincel quadrado"), square, true, QStringLiteral("Formas")},
+        {QStringLiteral("Pincel diamante"), diamond, true, QStringLiteral("Formas")}
     };
 }
 
@@ -193,9 +210,11 @@ QList<BrushPreset> BrushPresetStore::presets() const
     return result;
 }
 
-bool BrushPresetStore::save(const QString &rawName, const BrushSettings &settings)
+bool BrushPresetStore::save(const QString &rawName, const BrushSettings &settings,
+                            const QString &rawCategory)
 {
     QString name = rawName;
+    const QString category = normalizedCategory(rawCategory);
     if (!normalizeName(name))
         return false;
 
@@ -214,7 +233,7 @@ bool BrushPresetStore::save(const QString &rawName, const BrushSettings &setting
         const QVariantMap map = entry.toMap();
         if (sameName(map.value(QStringLiteral("name")).toString(), name)) {
             if (!replaced) {
-                updated.append(toVariantMap(name, settings));
+                updated.append(toVariantMap(name, settings, category));
                 replaced = true;
             }
             continue;
@@ -225,7 +244,7 @@ bool BrushPresetStore::save(const QString &rawName, const BrushSettings &setting
     if (!replaced && updated.size() >= MaxCustomPresets)
         return false;
     if (!replaced)
-        updated.append(toVariantMap(name, settings));
+        updated.append(toVariantMap(name, settings, category));
 
     m_settings.setValue(QString::fromLatin1(PresetsKey), updated);
     m_settings.sync();

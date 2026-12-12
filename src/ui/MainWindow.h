@@ -57,8 +57,10 @@ private:
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;
+    QComboBox *m_brushPresetCategory = nullptr;
     QComboBox *m_brushPresets = nullptr;
     QPushButton *m_saveBrushPresetButton = nullptr;
+    QPushButton *m_duplicateBrushPresetButton = nullptr;
     QPushButton *m_deleteBrushPresetButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris

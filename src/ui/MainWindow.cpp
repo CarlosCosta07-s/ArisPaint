@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QFontComboBox>
 #include <QInputDialog>
+#include <QIcon>
 #include <QImageReader>
 #include <QFormLayout>
 #include <QFrame>
@@ -25,6 +26,8 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QSlider>
 #include <QSignalBlocker>
@@ -35,6 +38,36 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+
+namespace {
+QIcon brushPresetIcon(const BrushPreset &preset)
+{
+    QImage preview(32, 32, QImage::Format_ARGB32_Premultiplied);
+    preview.fill(Qt::transparent);
+
+    QPainter painter(&preview);
+    painter.setRenderHint(QPainter::Antialiasing, preset.settings.antialias);
+    painter.translate(16.0, 16.0);
+    painter.rotate(preset.settings.tipRotation);
+    painter.setOpacity(qBound(qreal(0.15), preset.settings.opacity, qreal(1.0)));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(40, 40, 40));
+
+    if (!preset.settings.customTip.isNull()) {
+        const QImage tinted = tintBrushTipImage(preset.settings.customTip,
+                                                QColor(40, 40, 40));
+        const QImage fitted = tinted.scaled(QSize(24, 24), Qt::KeepAspectRatio,
+                                            Qt::SmoothTransformation);
+        painter.drawImage(QRectF(-fitted.width() / 2.0, -fitted.height() / 2.0,
+                                 fitted.width(), fitted.height()), fitted);
+    } else {
+        painter.drawPath(brushTipPath(preset.settings.tipShape, 23.0));
+    }
+
+    painter.end();
+    return QIcon(QPixmap::fromImage(preview));
+}
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
@@ -458,18 +491,33 @@ void MainWindow::buildPanels()
     });
     form->addRow(fillAllLayers);
 
+    m_brushPresetCategory = new QComboBox;
+    m_brushPresetCategory->setObjectName(QStringLiteral("brushPresetCategoryCombo"));
+    m_brushPresetCategory->addItem(tr("Todas"), QString());
+    m_brushPresetCategory->addItem(tr("Básico"), QStringLiteral("Básico"));
+    m_brushPresetCategory->addItem(tr("Efeitos"), QStringLiteral("Efeitos"));
+    m_brushPresetCategory->addItem(tr("Pixel"), QStringLiteral("Pixel"));
+    m_brushPresetCategory->addItem(tr("Formas"), QStringLiteral("Formas"));
+    m_brushPresetCategory->addItem(tr("Personalizados"), QStringLiteral("Personalizados"));
+    form->addRow(tr("Categoria"), m_brushPresetCategory);
+
     auto *presetRow = new QWidget;
     auto *presetLayout = new QHBoxLayout(presetRow);
     presetLayout->setContentsMargins(0, 0, 0, 0);
     m_brushPresets = new QComboBox;
     m_brushPresets->setObjectName(QStringLiteral("brushPresetCombo"));
     m_saveBrushPresetButton = new QPushButton(tr("Salvar"));
+    m_duplicateBrushPresetButton = new QPushButton(tr("Duplicar"));
+    m_duplicateBrushPresetButton->setObjectName(QStringLiteral("duplicateBrushPresetButton"));
     m_deleteBrushPresetButton = new QPushButton(tr("Excluir"));
     presetLayout->addWidget(m_brushPresets, 1);
     presetLayout->addWidget(m_saveBrushPresetButton);
+    presetLayout->addWidget(m_duplicateBrushPresetButton);
     presetLayout->addWidget(m_deleteBrushPresetButton);
     form->addRow(tr("Predefinições"), presetRow);
 
+    connect(m_brushPresetCategory, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int) { reloadBrushPresets(); });
     connect(m_brushPresets, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &MainWindow::activateBrushPreset);
     connect(m_saveBrushPresetButton, &QPushButton::clicked, this, [this] {
@@ -479,15 +527,51 @@ void MainWindow::buildPanels()
             QLineEdit::Normal, QString(), &accepted).trimmed();
         if (!accepted)
             return;
-        if (!m_brushPresetStore.save(name, m_canvas->settings())) {
+        if (!m_brushPresetStore.save(name, m_canvas->settings(),
+                                     QStringLiteral("Personalizados"))) {
             QMessageBox::warning(
                 this, tr("Predefinição não salva"),
                 tr("Use um nome único de até 32 caracteres. O limite é de 30 predefinições personalizadas."));
             return;
         }
+        m_brushPresetCategory->setCurrentIndex(
+            m_brushPresetCategory->findData(QStringLiteral("Personalizados")));
         reloadBrushPresets(name);
         activateBrushPreset(m_brushPresets->currentIndex());
         statusBar()->showMessage(tr("Predefinição salva."), 3000);
+    });
+    connect(m_duplicateBrushPresetButton, &QPushButton::clicked, this, [this] {
+        const int currentIndex = m_brushPresets->currentIndex();
+        if (currentIndex < 0)
+            return;
+
+        const QString sourceName = m_brushPresets->itemText(currentIndex);
+        QString category = QStringLiteral("Personalizados");
+        for (const BrushPreset &preset : m_brushPresetStore.presets()) {
+            if (preset.name.compare(sourceName, Qt::CaseInsensitive) == 0) {
+                category = preset.category;
+                break;
+            }
+        }
+
+        bool accepted = false;
+        const QString copyName = QInputDialog::getText(
+            this, tr("Duplicar predefinição de pincel"), tr("Nome da cópia:"),
+            QLineEdit::Normal, tr("%1 cópia").arg(sourceName), &accepted).trimmed();
+        if (!accepted)
+            return;
+
+        if (!m_brushPresetStore.save(copyName, m_canvas->settings(), category)) {
+            QMessageBox::warning(
+                this, tr("Cópia não criada"),
+                tr("Use um nome único de até 32 caracteres. O limite é de 30 predefinições personalizadas."));
+            return;
+        }
+
+        m_brushPresetCategory->setCurrentIndex(
+            m_brushPresetCategory->findData(category));
+        reloadBrushPresets(copyName);
+        statusBar()->showMessage(tr("Predefinição duplicada."), 3000);
     });
     connect(m_deleteBrushPresetButton, &QPushButton::clicked, this, [this] {
         if (m_brushPresets->currentIndex() < 0
@@ -518,25 +602,42 @@ void MainWindow::buildPanels()
 
 void MainWindow::reloadBrushPresets(const QString &preferredName)
 {
-    const QString selectedName = preferredName.isEmpty()
-        ? QStringLiteral("Pincel básico") : preferredName;
+    QString selectedName = preferredName;
+    if (selectedName.isEmpty() && m_brushPresets->currentIndex() >= 0)
+        selectedName = m_brushPresets->currentText();
+    if (selectedName.isEmpty())
+        selectedName = QStringLiteral("Pincel básico");
+
+    const QString category = m_brushPresetCategory->currentData().toString();
     const QList<BrushPreset> available = m_brushPresetStore.presets();
 
-    int selectedIndex = 0;
+    int selectedIndex = -1;
     {
         const QSignalBlocker blocker(m_brushPresets);
         m_brushPresets->clear();
-        for (int i = 0; i < available.size(); ++i) {
-            const BrushPreset &preset = available.at(i);
-            m_brushPresets->addItem(preset.name, !preset.builtIn);
+        for (const BrushPreset &preset : available) {
+            if (!category.isEmpty() && preset.category != category)
+                continue;
+
+            const int itemIndex = m_brushPresets->count();
+            m_brushPresets->addItem(brushPresetIcon(preset), preset.name,
+                                    !preset.builtIn);
+            m_brushPresets->setItemData(itemIndex,
+                tr("Categoria: %1").arg(preset.category), Qt::ToolTipRole);
             if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0)
-                selectedIndex = i;
+                selectedIndex = itemIndex;
         }
-        if (!available.isEmpty())
-            m_brushPresets->setCurrentIndex(selectedIndex);
+        if (selectedIndex < 0 && m_brushPresets->count() > 0)
+            selectedIndex = 0;
+        m_brushPresets->setCurrentIndex(selectedIndex);
     }
+
+    const bool hasSelection = m_brushPresets->currentIndex() >= 0;
+    m_duplicateBrushPresetButton->setEnabled(hasSelection);
     m_deleteBrushPresetButton->setEnabled(
-        m_brushPresets->currentIndex() >= 0 && m_brushPresets->currentData().toBool());
+        hasSelection && m_brushPresets->currentData().toBool());
+    if (hasSelection)
+        activateBrushPreset(m_brushPresets->currentIndex());
 }
 
 void MainWindow::activateBrushPreset(int index)
@@ -550,6 +651,7 @@ void MainWindow::activateBrushPreset(int index)
         if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
             applyBrushSettings(preset.settings);
             m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
+            m_duplicateBrushPresetButton->setEnabled(true);
             return;
         }
     }
