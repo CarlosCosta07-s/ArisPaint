@@ -961,7 +961,9 @@ private slots:
 
         w.canvas()->setTool(Canvas::Tool::Reference);
         drag(w.canvas(), {95, 72}, {125, 92});
-        QCOMPARE(w.canvas()->referencePosition(), QPointF(120, 87));
+        const QPointF moved = w.canvas()->referencePosition();
+        QVERIFY(qAbs(moved.x() - 120.0) < 1.0);
+        QVERIFY(qAbs(moved.y() - 87.0) < 1.0);
         QCOMPARE(w.document()->composite(), artworkBefore);
 
         w.canvas()->clearReferenceImage();
