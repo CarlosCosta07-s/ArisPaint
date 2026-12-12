@@ -90,6 +90,7 @@ const ToolInfo toolInfos[] = {
     {T::Wand, QT_TRANSLATE_NOOP("MainWindow", "Varinha"), Icons::Id::Wand, "W"},
     {T::Move, QT_TRANSLATE_NOOP("MainWindow", "Mover"), Icons::Id::Move, "V"},
     {T::Transform, QT_TRANSLATE_NOOP("MainWindow", "Transformar"), Icons::Id::Transform, "Ctrl+T"},
+    {T::Reference, QT_TRANSLATE_NOOP("MainWindow", "Referência"), Icons::Id::Reference, "K"},
     {T::Text, QT_TRANSLATE_NOOP("MainWindow", "Texto"), Icons::Id::Text, "T"},
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
@@ -359,6 +360,76 @@ QMenu *MainWindow::buildMenus()
         const QString title = name;
         add(filters, title, QKeySequence(), [this, id, title] { runFilter(id, title); });
     }
+
+    QMenu *reference = root->addMenu(tr("Imagem de referência"));
+    QAction *openReference = add(reference, tr("Abrir imagem..."), QKeySequence(),
+        [this] {
+            const QString path = QFileDialog::getOpenFileName(
+                this, tr("Abrir imagem de referência"), QString(),
+                tr("Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"));
+            if (path.isEmpty())
+                return;
+            QImageReader reader(path);
+            reader.setAutoTransform(true);
+            const QSize sourceSize = reader.size();
+            if (!sourceSize.isValid() || sourceSize.width() > 4096
+                || sourceSize.height() > 4096
+                || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
+                QMessageBox::warning(this, tr("Imagem inválida"),
+                    tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
+                return;
+            }
+            const QImage image = reader.read();
+            if (image.isNull() || !m_canvas->setReferenceImage(image)) {
+                QMessageBox::warning(this, tr("Falha ao abrir imagem"),
+                    reader.errorString().isEmpty()
+                        ? tr("Não foi possível preparar a imagem de referência.")
+                        : reader.errorString());
+                return;
+            }
+            visibility->setEnabled(true);
+            visibility->setChecked(true);
+            center->setEnabled(true);
+            opacity->setEnabled(true);
+            scale->setEnabled(true);
+            remove->setEnabled(true);
+            m_canvas->setTool(Canvas::Tool::Reference);
+            statusBar()->showMessage(
+                tr("Imagem de referência carregada. Use a ferramenta Referência (K) para movê-la."), 5000);
+        });
+    QAction *visibility = reference->addAction(tr("Mostrar imagem de referência"));
+    visibility->setObjectName(QStringLiteral("toggleReferenceVisibilityAction"));
+    visibility->setCheckable(true);
+    visibility->setChecked(false);
+    visibility->setEnabled(false);
+    connect(visibility, &QAction::toggled, this, [this](bool visible) {
+        m_canvas->setReferenceVisible(visible);
+    });
+    QAction *center = add(reference, tr("Centralizar"), QKeySequence(), [this] {
+        m_canvas->centerReferenceImage();
+    });
+    QAction *opacity = add(reference, tr("Definir opacidade..."), QKeySequence(), [this] {
+        bool accepted = false;
+        const int value = QInputDialog::getInt(
+            this, tr("Opacidade da referência"), tr("Opacidade (%):"),
+            qRound(m_canvas->referenceOpacity() * 100.0), 0, 100, 5, &accepted);
+        if (accepted)
+            m_canvas->setReferenceOpacity(value / 100.0);
+    });
+    QAction *scale = add(reference, tr("Definir escala..."), QKeySequence(), [this] {
+        bool accepted = false;
+        const int value = QInputDialog::getInt(
+            this, tr("Escala da referência"), tr("Escala (%):"),
+            qRound(m_canvas->referenceScale() * 100.0), 5, 800, 5, &accepted);
+        if (accepted)
+            m_canvas->setReferenceScale(value / 100.0);
+    });
+    QAction *remove = add(reference, tr("Remover imagem de referência"), QKeySequence(), [this, visibility] {
+        m_canvas->clearReferenceImage();
+        visibility->setChecked(false);
+    });
+    for (QAction *action : {center, opacity, scale, remove})
+        action->setEnabled(false);
 
     QMenu *view = root->addMenu(tr("Exibir"));
     add(view, tr("Aproximar"), QKeySequence::ZoomIn,

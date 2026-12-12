@@ -154,6 +154,11 @@ void draw(QPainter &p, Icons::Id id)
         p.drawArc(QRectF(5, 5, 14, 14), 30 * 16, 290 * 16);
         poly({{19, 4}, {19, 9}, {14, 9}});
         break;
+    case Id::Reference:
+        p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2);
+        p.drawEllipse(QRectF(7, 7, 3, 3));
+        poly({{4, 17}, {9, 11}, {13, 15}, {17, 9}, {21, 17}});
+        break;
     case Id::Add:
         line(12, 5, 12, 19); line(5, 12, 19, 12);
         break;

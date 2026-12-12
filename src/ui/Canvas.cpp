@@ -32,7 +32,8 @@ static QCursor toolCursor(Canvas::Tool tool)
 {
     if (tool == Canvas::Tool::Hand)
         return Qt::OpenHandCursor;
-    if (tool == Canvas::Tool::Move || tool == Canvas::Tool::Transform)
+    if (tool == Canvas::Tool::Move || tool == Canvas::Tool::Transform
+        || tool == Canvas::Tool::Reference)
         return Qt::SizeAllCursor;
     return Qt::CrossCursor;
 }
@@ -71,6 +72,80 @@ void Canvas::setSecondaryColor(const QColor &color)
     if (!color.isValid())
         return;
     m_secondaryColor = color;
+    update();
+}
+
+bool Canvas::setReferenceImage(const QImage &image)
+{
+    if (image.isNull() || image.width() > 4096 || image.height() > 4096
+        || static_cast<quint64>(image.width()) * static_cast<quint64>(image.height()) > 16777216ULL)
+        return false;
+
+    QImage prepared = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (prepared.isNull())
+        return false;
+
+    m_referenceImage = prepared;
+    m_referenceScale = 1.0;
+    m_referenceOpacity = 0.5;
+    centerReferenceImage();
+    m_referenceVisible = true;
+    update();
+    return true;
+}
+
+void Canvas::clearReferenceImage()
+{
+    m_referenceImage = QImage();
+    m_referenceVisible = false;
+    m_referencePosition = QPointF();
+    m_referenceDragOffset = QPointF();
+    if (m_action == Action::MovingReference)
+        m_action = Action::None;
+    update();
+}
+
+void Canvas::setReferenceOpacity(qreal opacity)
+{
+    if (!std::isfinite(opacity))
+        return;
+    m_referenceOpacity = qBound(qreal(0.0), opacity, qreal(1.0));
+    update();
+}
+
+void Canvas::setReferenceScale(qreal scale)
+{
+    if (!std::isfinite(scale))
+        return;
+    m_referenceScale = qBound(qreal(0.05), scale, qreal(8.0));
+    update();
+}
+
+QRectF Canvas::referenceBounds() const
+{
+    if (m_referenceImage.isNull())
+        return QRectF();
+    return QRectF(m_referencePosition,
+                  QSizeF(m_referenceImage.width() * m_referenceScale,
+                         m_referenceImage.height() * m_referenceScale));
+}
+
+void Canvas::setReferencePosition(const QPointF &position)
+{
+    if (!std::isfinite(position.x()) || !std::isfinite(position.y()))
+        return;
+    m_referencePosition = position;
+    update();
+}
+
+void Canvas::centerReferenceImage()
+{
+    if (m_referenceImage.isNull())
+        return;
+    const QSizeF scaledSize(m_referenceImage.width() * m_referenceScale,
+                            m_referenceImage.height() * m_referenceScale);
+    m_referencePosition = QPointF((m_doc->size().width() - scaledSize.width()) / 2.0,
+                                  (m_doc->size().height() - scaledSize.height()) / 2.0);
     update();
 }
 
@@ -535,6 +610,16 @@ void Canvas::paintEvent(QPaintEvent *event)
         p.restore();
     }
 
+    if (m_referenceVisible && !m_referenceImage.isNull()) {
+        p.save();
+        p.setClipPath(page);
+        p.setTransform(view);
+        p.setOpacity(m_referenceOpacity);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.drawImage(referenceBounds(), m_referenceImage);
+        p.restore();
+    }
+
     drawOverlays(p);
 }
 
@@ -595,6 +680,14 @@ void Canvas::drawOverlays(QPainter &p) const
         for (int i = 0; i < 4 && i < box.size(); ++i)
             p.drawEllipse(box[i], 6, 6);
         return;
+    }
+
+    if (m_tool == Tool::Reference && m_referenceVisible && !m_referenceImage.isNull()) {
+        QPainterPath outline;
+        outline.addRect(referenceBounds());
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(90, 175, 245, 220), 1.5, Qt::DashLine));
+        p.drawPath(view.map(outline));
     }
 
     const QPainterPath selection = selectionPath();
@@ -706,6 +799,17 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::Picker) {
         m_action = Action::Picking;
         pick(at);
+        return;
+    }
+    if (m_tool == Tool::Reference) {
+        if (m_referenceVisible && !m_referenceImage.isNull()
+            && referenceBounds().contains(at)) {
+            m_referenceDragOffset = at - m_referencePosition;
+            m_action = Action::MovingReference;
+        } else {
+            emit message(tr("Carregue uma imagem de referência e arraste-a pelo interior para reposicionar."));
+        }
+        update();
         return;
     }
     if (m_tool == Tool::Text) {
@@ -889,6 +993,10 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         break;
     case Action::Moving:
         m_end = at;
+        update();
+        break;
+    case Action::MovingReference:
+        m_referencePosition = at - m_referenceDragOffset;
         update();
         break;
     case Action::None:

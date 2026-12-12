@@ -943,6 +943,54 @@ private slots:
         QCOMPARE(w.canvas()->gridSpacing(), 256);
     }
 
+    void referenceImageIsMovableWithoutChangingTheArtwork()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QImage reference(20, 16, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        const QImage artworkBefore = w.document()->composite();
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+        QVERIFY(w.canvas()->hasReferenceImage());
+        QVERIFY(w.canvas()->referenceVisible());
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(90, 67));
+
+        w.canvas()->setTool(Canvas::Tool::Reference);
+        drag(w.canvas(), {95, 72}, {125, 92});
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(120, 87));
+        QCOMPARE(w.document()->composite(), artworkBefore);
+
+        w.canvas()->clearReferenceImage();
+        QVERIFY(!w.canvas()->hasReferenceImage());
+        QVERIFY(!w.canvas()->referenceVisible());
+    }
+
+    void referenceImageControlsClampScaleAndOpacity()
+    {
+        MainWindow w;
+        QImage reference(10, 10, QImage::Format_ARGB32);
+        reference.fill(Qt::blue);
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+
+        w.canvas()->setReferenceOpacity(2.0);
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(1.0));
+        w.canvas()->setReferenceOpacity(-1.0);
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(0.0));
+
+        w.canvas()->setReferenceScale(99.0);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(8.0));
+        w.canvas()->setReferenceScale(0.0);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(0.05));
+
+        w.canvas()->setReferenceVisible(false);
+        QVERIFY(!w.canvas()->referenceVisible());
+        QVERIFY(w.canvas()->hasReferenceImage());
+    }
+
     void radialGradientRespectsSelectionBounds()
     {
         MainWindow w;

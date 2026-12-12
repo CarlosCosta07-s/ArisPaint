@@ -16,7 +16,7 @@ class Canvas : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
-                      SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand, Transform };
+                      SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand, Transform, Reference };
     enum class GradientType { Linear, Radial };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
@@ -61,6 +61,19 @@ public:
     bool gridVisible() const { return m_gridVisible; }
     void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
     int gridSpacing() const { return m_gridSpacing; }
+    bool setReferenceImage(const QImage &image);
+    void clearReferenceImage();
+    bool hasReferenceImage() const { return !m_referenceImage.isNull(); }
+    void setReferenceVisible(bool visible) { m_referenceVisible = visible && hasReferenceImage(); update(); }
+    bool referenceVisible() const { return m_referenceVisible; }
+    void setReferenceOpacity(qreal opacity);
+    qreal referenceOpacity() const { return m_referenceOpacity; }
+    void setReferenceScale(qreal scale);
+    qreal referenceScale() const { return m_referenceScale; }
+    QPointF referencePosition() const { return m_referencePosition; }
+    QRectF referenceBounds() const;
+    void setReferencePosition(const QPointF &position);
+    void centerReferenceImage();
     void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
@@ -113,7 +126,7 @@ protected:
 
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
-                        Moving, Panning, Picking, Smudging, Dragging };
+                        Moving, Panning, Picking, Smudging, Dragging, MovingReference };
     enum class Handle { Move, Scale, Rotate };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
@@ -144,6 +157,12 @@ private:
     GradientType m_gradientType = GradientType::Linear;
     bool m_gridVisible = false;
     int m_gridSpacing = 16;
+    QImage m_referenceImage;
+    QPointF m_referencePosition;
+    QPointF m_referenceDragOffset;
+    qreal m_referenceOpacity = 0.5;
+    qreal m_referenceScale = 1.0;
+    bool m_referenceVisible = false;
     qreal m_stabilizer = 0.2;
     int m_tolerance = 24;
     bool m_fillAllLayers = false;

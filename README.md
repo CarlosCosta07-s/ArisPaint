@@ -14,6 +14,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Filtros: brilho e contraste, matiz e saturação, desfoque, tons de cinza e inverter cores
 - Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
 - Grade de desenho sobreposta à tela, com espaçamento configurável e sem afetar a imagem exportada
+- Imagem de referência flutuante com reposicionamento, escala e opacidade ajustáveis, independente do desenho e da exportação
 - Formas preenchidas, cores recentes e ajustes separados para a borracha
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
@@ -61,7 +62,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 |---|---|
 | B, P, E, G, I, D | Pincel, lápis, borracha, balde, conta-gotas, degradê |
 | L, R, O, S, F, T, V, H | Linha, retângulo, elipse, seleção retangular, laço livre, texto, mover, mão |
-| U, W, Ctrl+T | Borrar, varinha mágica, transformar |
+| U, W, Ctrl+T, K | Borrar, varinha mágica, transformar, mover referência |
 | F4, F5, F6, F7, F8 | Painéis de ferramentas, pincéis, cor, camadas e simetria |
 | Ctrl+G | Mostrar ou ocultar a grade de desenho |
 | 4, 6, 5, M | Girar a visão, restaurar e espelhar |
@@ -86,7 +87,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 
 ## Ideias para as próximas versões
 
-Réguas e guias de perspectiva, degradê, janela de referência, pastas de camadas e gravação do processo do desenho.
+Réguas e guias de perspectiva, pastas de camadas e gravação do processo do desenho.
 
 ## Licença
 
