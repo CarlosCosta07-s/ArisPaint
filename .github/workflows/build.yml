@@ -26,6 +26,13 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure --verbose
+      - name: Diagnóstico de teste de interface (Windows)
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          & .\build\Release\test_ui.exe -v2
+          exit $LASTEXITCODE
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
         run: |
