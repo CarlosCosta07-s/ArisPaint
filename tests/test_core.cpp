@@ -45,6 +45,47 @@ private slots:
         QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
     }
 
+    void cropResizesAllLayersAndUndoRestoresDocument()
+    {
+        Document doc;
+        doc.reset(QSize(10, 8), Qt::white);
+        doc.addLayer();
+
+        QImage pixels = Document::blankImage(QSize(10, 8));
+        pixels.setPixelColor(4, 3, Qt::red);
+        doc.replacePixels(2, doc.rect(), pixels, QStringLiteral("Pixel vermelho"));
+        doc.setLayerOpacity(2, 0.6);
+        doc.setActiveIndex(2);
+
+        QVERIFY(doc.cropToRect(QRect(2, 1, 5, 4)));
+        QCOMPARE(doc.size(), QSize(5, 4));
+        QCOMPARE(doc.layerCount(), 3);
+        QCOMPARE(doc.activeIndex(), 2);
+        QCOMPARE(doc.layer(2).image.pixelColor(2, 2), QColor(Qt::red));
+        QCOMPARE(doc.layer(0).image.pixelColor(0, 0), QColor(Qt::white));
+        QCOMPARE(doc.layer(2).opacity, 0.6);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.size(), QSize(10, 8));
+        QCOMPARE(doc.layer(2).image.pixelColor(4, 3), QColor(Qt::red));
+        QCOMPARE(doc.layer(2).opacity, 0.6);
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.size(), QSize(5, 4));
+        QCOMPARE(doc.layer(2).image.pixelColor(2, 2), QColor(Qt::red));
+    }
+
+    void invalidCropDoesNotChangeDocument()
+    {
+        Document doc;
+        doc.reset(QSize(10, 8), Qt::white);
+        const int steps = doc.undoStack()->count();
+        QVERIFY(!doc.cropToRect(QRect(-1, 0, 5, 5)));
+        QVERIFY(!doc.cropToRect(doc.rect()));
+        QCOMPARE(doc.size(), QSize(10, 8));
+        QCOMPARE(doc.undoStack()->count(), steps);
+    }
+
     void opacityDragIsOneUndoStep()
     {
         Document doc;
