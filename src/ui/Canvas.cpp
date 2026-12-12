@@ -344,7 +344,6 @@ void Canvas::paintEvent(QPaintEvent *event)
 
     const QRect selected = selectionBounds();
     if (!selected.isEmpty()) {
-        const QRectF outline(toWidget(selected.topLeft()), QSizeF(selected.size()) * m_zoom);
         p.save();
         p.setClipRect(page);
         QPen dark(Qt::black, 1, Qt::DashLine);
