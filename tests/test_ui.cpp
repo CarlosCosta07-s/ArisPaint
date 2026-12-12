@@ -899,6 +899,50 @@ private slots:
         QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
     }
 
+    void gridToggleAndSpacingAreAccessibleFromTheInterface()
+    {
+        MainWindow w;
+        QVERIFY(!w.canvas()->gridVisible());
+        QCOMPARE(w.canvas()->gridSpacing(), 16);
+
+        QAction *toggle = nullptr;
+        for (QAction *action : w.findChildren<QAction *>()) {
+            if (action->objectName() == QStringLiteral("toggleGridAction")) {
+                toggle = action;
+                break;
+            }
+        }
+        QVERIFY(toggle);
+        toggle->setChecked(true);
+        QVERIFY(w.canvas()->gridVisible());
+
+        QAction *spacing = nullptr;
+        for (QAction *action : w.findChildren<QAction *>()) {
+            if (action->objectName() == QStringLiteral("gridSpacing32Action")) {
+                spacing = action;
+                break;
+            }
+        }
+        QVERIFY(spacing);
+        spacing->trigger();
+        QCOMPARE(w.canvas()->gridSpacing(), 32);
+
+        // A grade é apenas visual e não pode alterar os pixels do desenho.
+        const QImage before = w.document()->composite();
+        w.canvas()->setGridVisible(false);
+        w.canvas()->setGridVisible(true);
+        QCOMPARE(w.document()->composite(), before);
+    }
+
+    void gridSpacingIsClampedToSafeRange()
+    {
+        MainWindow w;
+        w.canvas()->setGridSpacing(-20);
+        QCOMPARE(w.canvas()->gridSpacing(), 1);
+        w.canvas()->setGridSpacing(999);
+        QCOMPARE(w.canvas()->gridSpacing(), 256);
+    }
+
     void radialGradientRespectsSelectionBounds()
     {
         MainWindow w;

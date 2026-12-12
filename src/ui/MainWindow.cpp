@@ -368,6 +368,41 @@ QMenu *MainWindow::buildMenus()
     add(view, tr("Ajustar à janela"), QKeySequence(tr("Ctrl+0")), [this] { m_canvas->fitToWindow(); }, false);
     add(view, tr("Tamanho real"), QKeySequence(tr("Ctrl+1")), [this] { m_canvas->setActualSize(); }, false);
     view->addSeparator();
+
+    m_gridAction = view->addAction(tr("Grade"));
+    m_gridAction->setObjectName(QStringLiteral("toggleGridAction"));
+    m_gridAction->setToolTip(tr("Mostrar ou ocultar a grade (Ctrl+G)"));
+    m_gridAction->setCheckable(true);
+    m_gridAction->setShortcut(QKeySequence(tr("Ctrl+G")));
+    const bool gridVisible = m_settings.value(QStringLiteral("view/gridVisible"), false).toBool();
+    m_gridAction->setChecked(gridVisible);
+    m_canvas->setGridVisible(gridVisible);
+    connect(m_gridAction, &QAction::toggled, this, [this](bool visible) {
+        m_canvas->setGridVisible(visible);
+        m_settings.setValue(QStringLiteral("view/gridVisible"), visible);
+    });
+
+    QMenu *gridSpacing = view->addMenu(tr("Espaçamento da grade"));
+    gridSpacing->setObjectName(QStringLiteral("gridSpacingMenu"));
+    auto *gridGroup = new QActionGroup(this);
+    gridGroup->setExclusive(true);
+    const QList<int> gridSpacings{1, 2, 4, 8, 16, 32, 64};
+    const int requestedSpacing = m_settings.value(QStringLiteral("view/gridSpacing"), 16).toInt();
+    const int savedSpacing = gridSpacings.contains(requestedSpacing) ? requestedSpacing : 16;
+    for (const int spacing : gridSpacings) {
+        QAction *spacingAction = gridSpacing->addAction(tr("%1 px").arg(spacing));
+        spacingAction->setObjectName(QStringLiteral("gridSpacing%1Action").arg(spacing));
+        spacingAction->setCheckable(true);
+        spacingAction->setActionGroup(gridGroup);
+        spacingAction->setChecked(spacing == savedSpacing);
+        connect(spacingAction, &QAction::triggered, this, [this, spacing] {
+            m_canvas->setGridSpacing(spacing);
+            m_settings.setValue(QStringLiteral("view/gridSpacing"), spacing);
+        });
+    }
+    m_canvas->setGridSpacing(savedSpacing);
+
+    view->addSeparator();
     add(view, tr("Girar a tela à esquerda"), QKeySequence(tr("4")), [this] { m_canvas->rotateView(-15); }, false);
     add(view, tr("Girar a tela à direita"), QKeySequence(tr("6")), [this] { m_canvas->rotateView(15); }, false);
     add(view, tr("Espelhar a visão"), QKeySequence(tr("M")), [this] { m_canvas->flipView(); }, false);
@@ -476,11 +511,14 @@ QWidget *MainWindow::buildTopBar()
     connect(rotate, &QToolButton::clicked, this, [this] { m_canvas->rotateView(15); });
     auto *fit = iconButton(Icons::Id::Fit, tr("Restaurar a visão (5)"));
     connect(fit, &QToolButton::clicked, this, [this] { m_canvas->resetView(); });
+    auto *gridButton = new QToolButton;
+    gridButton->setDefaultAction(m_gridAction);
+    gridButton->setFocusPolicy(Qt::NoFocus);
     auto *saveButton = iconButton(Icons::Id::Save, tr("Salvar (Ctrl+S)"));
     connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
     auto *exportButton = iconButton(Icons::Id::Export, tr("Exportar imagem (Ctrl+E)"));
     connect(exportButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); exportAs(); });
-    for (QToolButton *button : {symmetry, flip, rotate, fit, saveButton, exportButton})
+    for (QToolButton *button : {symmetry, flip, rotate, fit, gridButton, saveButton, exportButton})
         layout->addWidget(button);
     return bar;
 }

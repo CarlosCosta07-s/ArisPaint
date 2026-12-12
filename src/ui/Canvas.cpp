@@ -552,6 +552,37 @@ void Canvas::drawOverlays(QPainter &p) const
         p.drawPath(path);
     };
 
+    // Grade de referência: overlay da área de trabalho, nunca incorporado à arte.
+    // O limiar em pixels na tela evita excesso de linhas quando o zoom está afastado.
+    if (m_gridVisible && m_zoom * m_gridSpacing >= 8.0) {
+        const QRectF visibleImage = view.inverted()
+            .mapRect(p.clipBoundingRect())
+            .intersected(QRectF(m_doc->rect()));
+        if (!visibleImage.isEmpty()) {
+            const int spacing = m_gridSpacing;
+            const int firstX = qMax(0, qCeil(visibleImage.left() / spacing)) * spacing;
+            const int firstY = qMax(0, qCeil(visibleImage.top() / spacing)) * spacing;
+            QPainterPath grid;
+            for (int x = firstX; x <= qMin(m_doc->size().width(), qFloor(visibleImage.right())); x += spacing) {
+                grid.moveTo(QPointF(x, 0));
+                grid.lineTo(QPointF(x, m_doc->size().height()));
+            }
+            for (int y = firstY; y <= qMin(m_doc->size().height(), qFloor(visibleImage.bottom())); y += spacing) {
+                grid.moveTo(QPointF(0, y));
+                grid.lineTo(QPointF(m_doc->size().width(), y));
+            }
+            QPainterPath documentBounds;
+            documentBounds.addRect(QRectF(m_doc->rect()));
+            p.save();
+            p.setClipPath(view.map(documentBounds), Qt::IntersectClip);
+            p.setRenderHint(QPainter::Antialiasing, false);
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(QColor(70, 155, 230, 105), 1, Qt::SolidLine));
+            p.drawPath(view.map(grid));
+            p.restore();
+        }
+    }
+
     if (m_transforming) {
         const QPolygonF box = view.map(transformMatrix().map(QPolygonF(QRectF(m_floating.rect()))));
         QPainterPath outline;

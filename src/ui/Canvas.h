@@ -57,6 +57,10 @@ public:
     void setSecondaryColor(const QColor &color);
     void setGradientType(GradientType type) { m_gradientType = type; update(); }
     GradientType gradientType() const { return m_gradientType; }
+    void setGridVisible(bool visible) { m_gridVisible = visible; update(); }
+    bool gridVisible() const { return m_gridVisible; }
+    void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
+    int gridSpacing() const { return m_gridSpacing; }
     void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
@@ -138,6 +142,8 @@ private:
     QColor m_color = Qt::black;
     QColor m_secondaryColor = Qt::white;
     GradientType m_gradientType = GradientType::Linear;
+    bool m_gridVisible = false;
+    int m_gridSpacing = 16;
     qreal m_stabilizer = 0.2;
     int m_tolerance = 24;
     bool m_fillAllLayers = false;

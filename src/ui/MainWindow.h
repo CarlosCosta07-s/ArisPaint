@@ -116,6 +116,7 @@ private:
 
     QMenu *m_menu = nullptr;
     QActionGroup *m_toolActions = nullptr;
+    QAction *m_gridAction = nullptr;
     QFrame *m_panels[PanelCount] = {};
     QToolButton *m_panelButtons[PanelCount] = {};
     QToolButton *m_brushButton = nullptr;
