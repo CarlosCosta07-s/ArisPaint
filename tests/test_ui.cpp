@@ -91,6 +91,37 @@ private slots:
         QVERIFY(pixel(w, 140, 80).lightness() < 100);
     }
 
+    void selectionTransformFlipsPixelsAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+
+        QImage patch = Document::blankImage(QSize(12, 8));
+        for (int y = 2; y <= 4; ++y) {
+            for (int x = 1; x <= 2; ++x)
+                patch.setPixelColor(x, y, Qt::black);
+        }
+        w.document()->replacePixels(1, QRect(30, 30, 12, 8), patch, QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {30, 30}, {42, 38});
+
+        w.canvas()->flipSelection(Qt::Horizontal);
+        QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 41, 32).lightness() < 100);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(pixel(w, 31, 32).lightness() < 100);
+        QCOMPARE(pixel(w, 41, 32), QColor(Qt::white));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 31, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 41, 32).lightness() < 100);
+    }
+
     void hiddenLayerIsNotPainted()
     {
         MainWindow w;

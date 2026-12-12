@@ -22,6 +22,9 @@ public:
     void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
+    void scaleSelection(qreal factor);
+    void rotateSelection(qreal degrees);
+    void flipSelection(Qt::Orientation orientation);
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();
@@ -64,6 +67,8 @@ private:
     void drawShape(QPainter &p) const;
     QRect shapeBounds() const;
     QRect selectionBounds() const;
+    void applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
+                                 bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
 
     Document *m_doc;

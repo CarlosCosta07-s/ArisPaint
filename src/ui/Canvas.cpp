@@ -138,6 +138,86 @@ QRect Canvas::selectionBounds() const
     return m_hasSelection ? m_selection : QRect();
 }
 
+void Canvas::scaleSelection(qreal factor)
+{
+    applySelectionTransform(factor, 0.0, false, false, tr("Redimensionar seleção"));
+}
+
+void Canvas::rotateSelection(qreal degrees)
+{
+    applySelectionTransform(1.0, degrees, false, false, tr("Girar seleção"));
+}
+
+void Canvas::flipSelection(Qt::Orientation orientation)
+{
+    applySelectionTransform(1.0, 0.0,
+                            orientation == Qt::Horizontal,
+                            orientation == Qt::Vertical,
+                            orientation == Qt::Horizontal
+                                ? tr("Espelhar seleção horizontalmente")
+                                : tr("Espelhar seleção verticalmente"));
+}
+
+void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
+                                     bool flipVertical, const QString &undoText)
+{
+    finishInteraction();
+    if (!m_hasSelection || m_selection.isEmpty() || !m_doc->activeLayer().visible
+        || !std::isfinite(scale) || scale <= 0.0 || !std::isfinite(degrees)) {
+        return;
+    }
+
+    // Evita transformações degeneradas ou absurdas sem alocar uma imagem maior
+    // que a tela: a pintura acontece em um buffer limitado ao documento.
+    scale = qBound(0.05, scale, 16.0);
+    const QImage selected = m_doc->activeLayer().image.copy(m_selection);
+    if (selected.isNull())
+        return;
+
+    const qreal radians = qDegreesToRadians(degrees);
+    const qreal cosine = std::cos(radians);
+    const qreal sine = std::sin(radians);
+    const qreal transformedWidth = qMax<qreal>(
+        1.0, qAbs(selected.width() * scale * cosine)
+               + qAbs(selected.height() * scale * sine));
+    const qreal transformedHeight = qMax<qreal>(
+        1.0, qAbs(selected.width() * scale * sine)
+               + qAbs(selected.height() * scale * cosine));
+
+    const QPointF center(m_selection.x() + m_selection.width() / 2.0,
+                         m_selection.y() + m_selection.height() / 2.0);
+    const QRect targetRect(QRectF(center.x() - transformedWidth / 2.0,
+                                  center.y() - transformedHeight / 2.0,
+                                  transformedWidth, transformedHeight).toAlignedRect());
+    const QRect area = (m_selection.united(targetRect) & m_doc->rect());
+    if (area.isEmpty())
+        return;
+
+    QImage pixels = m_doc->activeLayer().image.copy(area);
+    if (pixels.isNull())
+        return;
+
+    QPainter painter(&pixels);
+    painter.setCompositionMode(QPainter::CompositionMode_Clear);
+    painter.fillRect(m_selection.translated(-area.topLeft()), Qt::transparent);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                          !qFuzzyCompare(scale, 1.0) || !qFuzzyIsNull(degrees));
+    painter.translate(center - area.topLeft());
+    painter.rotate(degrees);
+    painter.scale(scale * (flipHorizontal ? -1.0 : 1.0),
+                  scale * (flipVertical ? -1.0 : 1.0));
+    painter.drawImage(QPointF(-selected.width() / 2.0, -selected.height() / 2.0),
+                      selected);
+    painter.end();
+
+    const int activeLayer = m_doc->activeIndex();
+    m_doc->replacePixels(activeLayer, area, pixels, undoText);
+    m_selection = targetRect & m_doc->rect();
+    m_hasSelection = !m_selection.isEmpty();
+    update();
+}
+
 void Canvas::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);

@@ -76,6 +76,20 @@ void MainWindow::buildMenus()
     QAction *redo = add(edit, tr("&Refazer"), QKeySequence(), [this] { m_doc.undoStack()->redo(); });
     redo->setShortcuts({QKeySequence(tr("Ctrl+Y")), QKeySequence(tr("Ctrl+Shift+Z"))});
     edit->addSeparator();
+    QMenu *transform = edit->addMenu(tr("Transformar seleção"));
+    add(transform, tr("Redimensionar para 50%"), QKeySequence(),
+        [this] { m_canvas->scaleSelection(0.5); });
+    add(transform, tr("Redimensionar para 200%"), QKeySequence(),
+        [this] { m_canvas->scaleSelection(2.0); });
+    add(transform, tr("Girar 90° horário"), QKeySequence(),
+        [this] { m_canvas->rotateSelection(90.0); });
+    add(transform, tr("Girar 90° anti-horário"), QKeySequence(),
+        [this] { m_canvas->rotateSelection(-90.0); });
+    add(transform, tr("Espelhar horizontalmente"), QKeySequence(),
+        [this] { m_canvas->flipSelection(Qt::Horizontal); });
+    add(transform, tr("Espelhar verticalmente"), QKeySequence(),
+        [this] { m_canvas->flipSelection(Qt::Vertical); });
+    edit->addSeparator();
     add(edit, tr("Trocar cores"), QKeySequence(tr("X")), [this] { swapColors(); });
     add(edit, tr("Aumentar pincel"), QKeySequence(tr("]")),
         [this] { m_size->setValue(m_size->value() + qMax(1, m_size->value() / 8)); });
