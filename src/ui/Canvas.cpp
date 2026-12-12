@@ -27,6 +27,13 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     m_eraser.hardness = 0.9;
     m_vanishingPoint = QPointF(doc->size().width() / 2.0, doc->size().height() / 2.0);
     connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
+    connect(doc, &Document::replaced, this, [this] {
+        m_verticalGuides.clear();
+        m_horizontalGuides.clear();
+        m_vanishingPoint = QPointF(m_doc->size().width() / 2.0,
+                                   m_doc->size().height() / 2.0);
+        update();
+    });
 }
 
 static QCursor toolCursor(Canvas::Tool tool)
@@ -724,8 +731,12 @@ void Canvas::drawOverlays(QPainter &p) const
         if (xLength > 0.0 && yLength > 0.0) {
             const QPointF xUnit = xVector / xLength;
             const QPointF yUnit = yVector / yLength;
-            const QPointF topNormal(xUnit.y(), -xUnit.x());
-            const QPointF leftNormal(-yUnit.y(), yUnit.x());
+            QPointF topNormal(-xUnit.y(), xUnit.x());
+            if (QPointF::dotProduct(topNormal, yUnit) > 0.0)
+                topNormal *= -1.0;
+            QPointF leftNormal(-yUnit.y(), yUnit.x());
+            if (QPointF::dotProduct(leftNormal, xUnit) > 0.0)
+                leftNormal *= -1.0;
             const QPointF rightEdge = origin + xUnit * (documentWidth * xLength);
             const QPointF bottomEdge = origin + yUnit * (documentHeight * yLength);
             const qreal bandSize = 20.0;
