@@ -1708,17 +1708,45 @@ void MainWindow::buildPanels()
     colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
     m_picker->setMinimumHeight(200);
+    colorContentLayout->addWidget(new QLabel(tr("Cores ativas")));
     m_swatch = new QPushButton;
+    m_swatch->setObjectName(QStringLiteral("primaryColorButton"));
+    m_swatch->setMinimumHeight(34);
+    m_swatch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_swatch->setFocusPolicy(Qt::NoFocus);
     m_swatch->setToolTip(tr("Editar a cor principal"));
     m_secondarySwatch = new QPushButton;
     m_secondarySwatch->setObjectName(QStringLiteral("secondaryColorButton"));
+    m_secondarySwatch->setMinimumHeight(34);
+    m_secondarySwatch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_secondarySwatch->setFocusPolicy(Qt::NoFocus);
     m_secondarySwatch->setToolTip(tr("Editar a cor secundária"));
+
+    auto *swapButton = new QToolButton;
+    swapButton->setObjectName(QStringLiteral("swapColorsButton"));
+    swapButton->setText(QStringLiteral("⇄"));
+    swapButton->setFixedSize(34, 34);
+    swapButton->setToolTip(tr("Trocar as cores principal e secundária (X)"));
+    swapButton->setAccessibleName(tr("Trocar cores"));
+    swapButton->setFocusPolicy(Qt::NoFocus);
+    connect(swapButton, &QToolButton::clicked, this, &MainWindow::swapColors);
+
+    auto *resetButton = new QToolButton;
+    resetButton->setObjectName(QStringLiteral("resetColorsButton"));
+    resetButton->setText(tr("P/B"));
+    resetButton->setFixedSize(42, 34);
+    resetButton->setToolTip(tr("Restaurar cores padrão: preto e branco"));
+    resetButton->setAccessibleName(tr("Restaurar preto e branco"));
+    resetButton->setFocusPolicy(Qt::NoFocus);
+    connect(resetButton, &QToolButton::clicked, this, &MainWindow::resetColors);
+
     auto *swatchRow = new QHBoxLayout;
-    swatchRow->setSpacing(6);
+    swatchRow->setContentsMargins(0, 0, 0, 0);
+    swatchRow->setSpacing(5);
     swatchRow->addWidget(m_swatch, 1);
+    swatchRow->addWidget(swapButton);
     swatchRow->addWidget(m_secondarySwatch, 1);
+    swatchRow->addWidget(resetButton);
     colorContentLayout->addWidget(m_picker, 1);
     colorContentLayout->addLayout(swatchRow);
 
@@ -3009,7 +3037,7 @@ void MainWindow::setColor(const QColor &color)
     m_canvas->setColor(color);
     if (m_picker->color().rgb() != color.rgb())
         m_picker->setColor(color);
-    m_swatch->setText(color.name().toUpper());
+    m_swatch->setText(tr("Principal %1").arg(color.name().toUpper()));
     m_swatch->setStyleSheet(QStringLiteral("background:%1; color:%2; padding:5px;")
                                 .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
 
@@ -3070,8 +3098,15 @@ void MainWindow::setSecondaryColor(const QColor &color)
 void MainWindow::swapColors()
 {
     const QColor previous = m_canvas->color();
-    setColor(m_secondary);
+    const QColor next = m_canvas->secondaryColor();
+    setColor(next);
     setSecondaryColor(previous);
+}
+
+void MainWindow::resetColors()
+{
+    setColor(Qt::black);
+    setSecondaryColor(Qt::white);
 }
 
 void MainWindow::newDocument()
