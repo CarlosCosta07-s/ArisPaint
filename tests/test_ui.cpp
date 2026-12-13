@@ -769,7 +769,8 @@ private slots:
             QTest::mouseClick(w.canvas(), Qt::LeftButton, {},
                               w.canvas()->toWidget(point).toPoint());
         QVERIFY(!w.canvas()->hasSelection());
-        QTest::keyClick(w.canvas(), Qt::Key_Return);
+        QTest::mouseClick(w.canvas(), Qt::RightButton, {},
+                          w.canvas()->toWidget(QPointF(50, 80)).toPoint());
         QVERIFY(w.canvas()->hasSelection());
 
         BrushSettings &settings = w.canvas()->settings();
