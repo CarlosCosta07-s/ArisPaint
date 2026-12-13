@@ -1144,9 +1144,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::SelectMagnetic) {
         if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
             return;
-        const QImage composite = m_doc->composite();
-        m_magneticSelectionLuma = composite.convertToFormat(QImage::Format_Grayscale8);
-        if (m_magneticSelectionLuma.isNull()) {
+        m_magneticSelectionSource = m_doc->composite();
+        if (m_magneticSelectionSource.isNull()) {
             emit message(tr("Não foi possível preparar a imagem para o laço magnético."));
             return;
         }
@@ -1527,7 +1526,7 @@ void Canvas::release()
             ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
         m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
         m_lassoPoints.clear();
-        m_magneticSelectionLuma = QImage();
+        m_magneticSelectionSource = QImage();
         m_selectionImage = QImage();
         m_action = Action::None;
         emit selectionChanged(m_hasSelection);
@@ -1575,7 +1574,7 @@ void Canvas::finishInteraction()
 
 QPointF Canvas::magneticSelectionPoint(const QPointF &imagePos) const
 {
-    const QImage &source = m_magneticSelectionLuma;
+    const QImage &source = m_magneticSelectionSource;
     if (source.isNull() || source.width() < 3 || source.height() < 3)
         return imagePos;
 
@@ -1591,16 +1590,24 @@ QPointF Canvas::magneticSelectionPoint(const QPointF &imagePos) const
     qreal bestScore = -1.0;
     qreal bestMagnitude = 0.0;
     for (int y = topY; y <= bottomY; ++y) {
-        const uchar *top = source.constScanLine(y - 1);
-        const uchar *middle = source.constScanLine(y);
-        const uchar *bottom = source.constScanLine(y + 1);
+        const QRgb *top = reinterpret_cast<const QRgb *>(source.constScanLine(y - 1));
+        const QRgb *middle = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        const QRgb *bottom = reinterpret_cast<const QRgb *>(source.constScanLine(y + 1));
         for (int x = left; x <= right; ++x) {
-            const int gx = -int(top[x - 1]) + int(top[x + 1])
-                - 2 * int(middle[x - 1]) + 2 * int(middle[x + 1])
-                - int(bottom[x - 1]) + int(bottom[x + 1]);
-            const int gy = -int(top[x - 1]) - 2 * int(top[x]) - int(top[x + 1])
-                + int(bottom[x - 1]) + 2 * int(bottom[x]) + int(bottom[x + 1]);
-            const qreal magnitude = std::hypot(qreal(gx), qreal(gy));
+            const auto channelMagnitude = [&](const auto &channel) {
+                const int gx = -channel(top[x - 1]) + channel(top[x + 1])
+                    - 2 * channel(middle[x - 1]) + 2 * channel(middle[x + 1])
+                    - channel(bottom[x - 1]) + channel(bottom[x + 1]);
+                const int gy = -channel(top[x - 1]) - 2 * channel(top[x]) - channel(top[x + 1])
+                    + channel(bottom[x - 1]) + 2 * channel(bottom[x]) + channel(bottom[x + 1]);
+                return std::hypot(qreal(gx), qreal(gy));
+            };
+            const auto red = [](QRgb pixel) { return qRed(pixel); };
+            const auto green = [](QRgb pixel) { return qGreen(pixel); };
+            const auto blue = [](QRgb pixel) { return qBlue(pixel); };
+            const auto alpha = [](QRgb pixel) { return qAlpha(pixel); };
+            const qreal magnitude = qMax(qMax(channelMagnitude(red), channelMagnitude(green)),
+                                         qMax(channelMagnitude(blue), channelMagnitude(alpha)));
             const qreal distance = QLineF(imagePos, QPointF(x, y)).length();
             const qreal score = magnitude - distance * 18.0;
             if (score > bestScore) {
@@ -2025,7 +2032,7 @@ void Canvas::keyPressEvent(QKeyEvent *e)
                && e->key() == Qt::Key_Escape) {
         m_action = Action::None;
         m_lassoPoints.clear();
-        m_magneticSelectionLuma = QImage();
+        m_magneticSelectionSource = QImage();
         update();
         e->accept();
     } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
