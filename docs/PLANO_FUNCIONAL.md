@@ -16,7 +16,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
-**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua elíptica, paralela, curva e guias com ajuste magnético do traço.
+**Já existe:** réguas paralela, radial e elíptica que conduzem o traço do pincel, lápis e borracha.
+
+**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua curva e ajuste magnético às guias.
 
 ## 3. Seleção e transformação
 
@@ -62,7 +64,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 8. Quadrinhos, páginas e lettering
 
-**Planejado:** quadros e molduras, balões, caixas de narração, fontes e estilos de texto, retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
+**Já existe:** divisão da página em quadros (linhas e colunas) como camada com contorno, e retícula de pontos como filtro.
+
+**Planejado:** quadros de formato livre, balões, caixas de narração, fontes e estilos de texto, biblioteca de retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
 
 ## 9. Animação e gravação
 

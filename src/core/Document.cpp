@@ -1282,17 +1282,17 @@ bool Document::invertLayerMask(int i)
     return true;
 }
 
-void Document::addImageLayer(const QImage &image, const QPoint &topLeft)
+void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name)
 {
     if (m_layers.size() >= MaxLayers || image.isNull()
         || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
         return;
-    Layer layer{tr("Colado"), blankImage(m_size)};
+    Layer layer{name.isEmpty() ? tr("Colado") : name, blankImage(m_size)};
     layer.groupId = activeLayer().groupId;
     QPainter(&layer.image).drawImage(topLeft, image);
     QVector<Layer> next = m_layers;
     next.insert(m_active + 1, layer);
-    changeLayers(next, m_active + 1, tr("Colar"));
+    changeLayers(next, m_active + 1, name.isEmpty() ? tr("Colar") : tr("Nova camada"));
 }
 
 void Document::renameLayer(int i, const QString &name)

@@ -248,6 +248,14 @@ void draw(QPainter &p, Icons::Id id)
         p.drawEllipse(QRectF(4, 4, 16, 16));
         p.drawEllipse(QRectF(9, 9, 6, 6));
         break;
+    case Id::Ruler:
+        poly({{3, 17}, {17, 3}, {21, 7}, {7, 21}, {3, 17}});
+        line(8, 12, 10, 14); line(11, 9, 14, 12); line(14, 6, 16, 8);
+        break;
+    case Id::Frames:
+        p.drawRect(QRectF(4, 3, 16, 18));
+        line(4, 11, 20, 11); line(12, 11, 12, 21);
+        break;
     case Id::Check:
         poly({{5, 13}, {10, 18}, {20, 7}});
         break;

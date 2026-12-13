@@ -1723,6 +1723,41 @@ private slots:
         QCOMPARE(w.recordedFrames(), 0);
     }
 
+    void parallelRulerStraightensTheStroke()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        auto *parallel = w.findChild<QAction *>(QStringLiteral("rulerParallelAction"));
+        QVERIFY(parallel);
+        parallel->trigger();
+        QCOMPARE(c->drawingRuler().type, DrawingRuler::Type::Parallel);
+        c->setTool(Canvas::Tool::Brush);
+        c->settings().size = 6;
+        drag(c, QPointF(20, 50), QPointF(180, 150)); // gesto em diagonal
+        const QImage art = w.document()->composite();
+        QVERIFY(art.pixelColor(150, 50) != QColor(Qt::white));  // seguiu na horizontal
+        QCOMPARE(art.pixelColor(150, 131), QColor(Qt::white));  // e não em diagonal
+    }
+
+    void comicFramesBecomeANewTopLayer()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(400, 600), Qt::white);
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (dialog)
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("comicFramesAction"))->trigger();
+        Document *doc = w.document();
+        QCOMPARE(doc->layerCount(), 3);
+        QCOMPARE(doc->layer(2).name, QStringLiteral("Quadros"));
+        QCOMPARE(doc->activeIndex(), 1);
+    }
+
     void gridIsActuallyDrawnOverTheCanvas()
     {
         MainWindow w;

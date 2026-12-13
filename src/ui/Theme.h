@@ -39,8 +39,10 @@ QListView::item { border-radius: 6px; padding: 3px; }
 QListView::item:selected { background: #3d6fd1; }
 QLineEdit, QTextEdit, QPlainTextEdit { background: #25272e; border: 1px solid #414550; border-radius: 7px; padding: 6px 8px; selection-background-color: #315eaa; }
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid #6497e8; }
-QComboBox, QSpinBox { background: #333640; border: 1px solid #454955; border-radius: 7px; padding: 5px 9px; min-height: 20px; }
-QComboBox:hover, QSpinBox:hover { border-color: #626b7c; }
+/* Sem borda própria nas caixas numéricas: com ela o Fusion deixa de desenhar as setas. */
+QSpinBox { min-height: 28px; }
+QComboBox { background: #333640; border: 1px solid #454955; border-radius: 7px; padding: 5px 9px; min-height: 20px; }
+QComboBox:hover { border-color: #626b7c; }
 QComboBox QAbstractItemView { background: #292c34; border: 1px solid #4a4f5c; selection-background-color: #315eaa; padding: 4px; }
 QScrollBar:vertical { background: #24262d; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: #505563; min-height: 24px; border-radius: 5px; }

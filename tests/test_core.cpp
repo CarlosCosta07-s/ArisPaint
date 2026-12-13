@@ -1,3 +1,6 @@
+#include <QLineF>
+#include "core/Comic.h"
+#include "core/DrawingRuler.h"
 #include "core/AutoSave.h"
 #include <QtEndian>
 #include "core/ProcessRecorder.h"
@@ -1882,6 +1885,63 @@ private slots:
         QCOMPARE(AutoSave::orphans(dir.path()), QStringList{abandoned});
         AutoSave::discard(abandoned);
         QVERIFY(AutoSave::orphans(dir.path()).isEmpty());
+    }
+
+    void drawingRulersKeepPointsOnTheirShape()
+    {
+        DrawingRuler ruler;
+        ruler.center = QPointF(100, 100);
+
+        ruler.type = DrawingRuler::Type::Parallel;
+        ruler.angle = 0;
+        QCOMPARE(ruler.constrain({10, 20}, {60, 55}), QPointF(60, 20));
+
+        ruler.type = DrawingRuler::Type::Radial;
+        const QPointF radial = ruler.constrain({150, 100}, {180, 130});
+        QCOMPARE(radial, QPointF(180, 100));
+
+        ruler.type = DrawingRuler::Type::Ellipse;
+        ruler.ratio = 0.5;
+        const QPointF start(150, 100); // raio horizontal 50, vertical 25
+        const QPointF top = ruler.constrain(start, {100, 0});
+        QVERIFY(QLineF(top, QPointF(100, 75)).length() < 0.01);
+        const QVector<QPointF> arc = ruler.path(start, start, top);
+        QVERIFY(arc.size() > 5);
+        for (const QPointF &point : arc) {
+            const QPointF d = point - ruler.center;
+            QVERIFY(std::abs(d.x() * d.x() / 2500.0 + d.y() * d.y() / 625.0 - 1.0) < 0.001);
+        }
+    }
+
+    void comicFramesLeaveHolesForTheArt()
+    {
+        const QImage frames = Comic::frames(QSize(220, 120), {1, 2, 10, 20, 4});
+        QVERIFY(!frames.isNull());
+        QCOMPARE(frames.pixelColor(2, 2), QColor(Qt::white));   // margem
+        QCOMPARE(frames.pixelColor(11, 60), QColor(Qt::black)); // contorno
+        QCOMPARE(frames.pixelColor(50, 60).alpha(), 0);         // dentro do quadro
+        QCOMPARE(frames.pixelColor(110, 60), QColor(Qt::white)); // espaço entre quadros
+        QCOMPARE(frames.pixelColor(170, 60).alpha(), 0);
+        QVERIFY(Comic::frames(QSize(50, 50), {12, 12, 10, 5, 4}).isNull());
+    }
+
+    void halftoneDotCoverageFollowsDarkness()
+    {
+        auto coverage = [](int gray) {
+            QImage image(100, 100, QImage::Format_ARGB32_Premultiplied);
+            image.fill(QColor(gray, gray, gray));
+            const QImage dots = Filters::apply(image, Filters::Type::Halftone, 10, 45);
+            qint64 total = 0;
+            for (int y = 0; y < dots.height(); ++y)
+                for (int x = 0; x < dots.width(); ++x)
+                    total += qAlpha(dots.pixel(x, y));
+            return total / (255.0 * 10000);
+        };
+        QCOMPARE(coverage(255), 0.0);
+        QCOMPARE(coverage(0), 1.0);
+        QVERIFY(coverage(192) > 0.12 && coverage(192) < 0.38);
+        QVERIFY(coverage(128) > 0.38 && coverage(128) < 0.62);
+        QVERIFY(coverage(64) > coverage(128));
     }
 
     void processRecordingExportsAviVideo()

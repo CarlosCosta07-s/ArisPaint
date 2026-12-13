@@ -76,6 +76,10 @@ private:
     void importColorPalette();
     void exportColorPalette();
     void buildRecordingMenu(QMenu *root);
+    void buildRulerMenu(QMenu *root);
+    void buildRulerBar();
+    void setRulerType(DrawingRuler::Type type);
+    void frameDialog();
     void setRecording(bool on);
     void captureFrame();
     void exportRecording();
@@ -100,6 +104,13 @@ private:
     void applyBrushSettings(const BrushSettings &settings);
 
     Document m_doc;
+    QMenu *m_rulerMenu = nullptr;
+    QFrame *m_rulerBar = nullptr;
+    QSlider *m_rulerAngle = nullptr;
+    QSlider *m_rulerRatio = nullptr;
+    QLabel *m_rulerName = nullptr;
+    QWidget *m_rulerAngleBox = nullptr;
+    QWidget *m_rulerRatioBox = nullptr;
     AutoSave *m_autoSave = nullptr;
     QString m_recoveryFolder;
     ProcessRecorder m_recorder;

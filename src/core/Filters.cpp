@@ -150,6 +150,33 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
         return image;
     }
 
+    if (type == Type::Halftone) {
+        const qreal cell = qBound(3, a, 64);
+        const qreal angle = qDegreesToRadians(qreal(b));
+        const qreal cosine = std::cos(angle), sine = std::sin(angle);
+        const qreal frequency = 2.0 * M_PI / cell;
+        for (int y = 0; y < image.height(); ++y) {
+            QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const int alpha = qAlpha(line[x]);
+                if (alpha == 0)
+                    continue;
+                const qreal darkness = 1.0 - qGray(qUnpremultiply(line[x])) / 255.0;
+                const qreal u = x * cosine + y * sine;
+                const qreal v = y * cosine - x * sine;
+                // Vale 0 no centro do ponto e 1 no ponto mais distante dele.
+                const qreal distance = 0.5 - (std::cos(u * frequency) + std::cos(v * frequency)) / 4.0;
+                qreal coverage = qBound(0.0, (darkness - distance) * cell / 2.0 + 0.5, 1.0);
+                if (darkness < 0.004)
+                    coverage = 0.0;
+                else if (darkness > 0.996)
+                    coverage = 1.0;
+                line[x] = qRgba(0, 0, 0, qRound(alpha * coverage));
+            }
+        }
+        return image;
+    }
+
     if (type == Type::Pixelate) {
         const int block = qBound(1, a, 256);
         for (int top = 0; top < image.height(); top += block) {
@@ -266,6 +293,7 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
             case Type::Curves:
             case Type::Blur:
             case Type::Sharpen:
+            case Type::Halftone:
             case Type::Pixelate:
             case Type::OilPaint:
             case Type::ColorBalance:

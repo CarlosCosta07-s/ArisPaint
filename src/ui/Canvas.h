@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/DrawingRuler.h"
 #include "core/Brush.h"
 #include "core/Smudge.h"
 
@@ -83,6 +84,8 @@ public:
         update();
     }
     bool rulersVisible() const { return m_rulersVisible; }
+    const DrawingRuler &drawingRuler() const { return m_ruler; }
+    void setDrawingRuler(const DrawingRuler &ruler);
     void setGuidesVisible(bool visible) { m_guidesVisible = visible; update(); }
     bool guidesVisible() const { return m_guidesVisible; }
     bool addVerticalGuide(qreal x);
@@ -160,7 +163,8 @@ protected:
 
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
-                        Moving, Panning, Picking, Smudging, Dragging, MovingReference };
+                        Moving, Panning, Picking, Smudging, Dragging, MovingReference,
+                        MovingRuler };
     enum class Handle { Move, Scale, Rotate };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
@@ -205,6 +209,8 @@ private:
     bool m_rulersVisible = false;
     bool m_guidesVisible = true;
     bool m_perspectiveGuidesVisible = false;
+    DrawingRuler m_ruler;
+    QPointF m_rulerLast; // último ponto do traço já ajustado à régua
     QVector<qreal> m_verticalGuides;
     QVector<qreal> m_horizontalGuides;
     QPointF m_vanishingPoint;

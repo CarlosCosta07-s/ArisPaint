@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 
+#include "core/Comic.h"
 #include "core/FileIO.h"
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
@@ -154,6 +155,7 @@ MainWindow::MainWindow(QWidget *parent)
     buildPanels();
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
+    buildRulerBar();
     central->installEventFilter(this);
     m_canvas->installEventFilter(this);
 
@@ -398,6 +400,7 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::Pixelate, tr("Pixelizar…")},
         {Filters::Type::OilPaint, tr("Pintura a óleo…")},
         {Filters::Type::Posterize, tr("Posterizar…")},
+        {Filters::Type::Halftone, tr("Retícula…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
         {Filters::Type::Sepia, tr("Sépia")},
         {Filters::Type::Invert, tr("Inverter cores")},
@@ -416,6 +419,11 @@ QMenu *MainWindow::buildMenus()
         else if (id == Filters::Type::OilPaint)
             filterAction->setObjectName(QStringLiteral("oilPaintFilterAction"));
     }
+
+    QMenu *comic = root->addMenu(tr("Quadrinhos"));
+    QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
+    frames->setIcon(Icons::icon(Icons::Id::Frames));
+    frames->setObjectName(QStringLiteral("comicFramesAction"));
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
     QAction *openReference = reference->addAction(tr("Abrir imagem..."));
@@ -491,6 +499,7 @@ QMenu *MainWindow::buildMenus()
     });
 
     buildRecordingMenu(root);
+    buildRulerMenu(root);
 
     QMenu *view = root->addMenu(tr("Exibir"));
     add(view, tr("Aproximar"), QKeySequence::ZoomIn,
@@ -718,6 +727,10 @@ QWidget *MainWindow::buildTopBar()
     auto *symmetry = iconButton(Icons::Id::Mirror, tr("Simetria (F8)"));
     m_panelButtons[int(Panel::Symmetry)] = symmetry;
     connect(symmetry, &QToolButton::clicked, this, [this] { togglePanel(Panel::Symmetry); });
+    auto *ruler = iconButton(Icons::Id::Ruler, tr("Régua de desenho"));
+    ruler->setObjectName(QStringLiteral("drawingRulerButton"));
+    ruler->setMenu(m_rulerMenu);
+    ruler->setPopupMode(QToolButton::InstantPopup);
     auto *flip = iconButton(Icons::Id::FlipH, tr("Espelhar a visão (M)"));
     connect(flip, &QToolButton::clicked, this, [this] { m_canvas->flipView(); });
     auto *rotate = iconButton(Icons::Id::Rotate, tr("Girar a tela (4 e 6, ou Shift + roda)"));
@@ -737,7 +750,7 @@ QWidget *MainWindow::buildTopBar()
     connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
     auto *exportButton = iconButton(Icons::Id::Export, tr("Exportar imagem (Ctrl+E)"));
     connect(exportButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); exportAs(); });
-    for (QToolButton *button : {symmetry, flip, rotate, fit, gridButton, recordButton, saveButton, exportButton})
+    for (QToolButton *button : {symmetry, ruler, flip, rotate, fit, gridButton, recordButton, saveButton, exportButton})
         layout->addWidget(button);
     return bar;
 }
@@ -909,9 +922,176 @@ void MainWindow::placeOverlays()
         bar->move(area.center().x() - bar->width() / 2, area.top());
         bar->raise();
     }
+    if (m_rulerBar && !m_rulerBar->isHidden()) {
+        int top = area.top();
+        for (QFrame *bar : {m_transformBar, m_selectionBar})
+            if (!bar->isHidden())
+                top = qMax(top, bar->geometry().bottom() + 7);
+        m_rulerBar->adjustSize();
+        m_rulerBar->move(area.center().x() - m_rulerBar->width() / 2, top);
+        m_rulerBar->raise();
+    }
     for (QFrame *frame : m_panels)
         if (frame && !frame->isHidden())
             frame->raise();
+}
+
+void MainWindow::buildRulerMenu(QMenu *root)
+{
+    m_rulerMenu = root->addMenu(tr("Régua de desenho"));
+    m_rulerMenu->setIcon(Icons::icon(Icons::Id::Ruler));
+    auto *group = new QActionGroup(this);
+    const std::pair<DrawingRuler::Type, std::pair<QString, const char *>> items[] = {
+        {DrawingRuler::Type::None, {tr("Sem régua"), "rulerNoneAction"}},
+        {DrawingRuler::Type::Parallel, {tr("Linhas paralelas"), "rulerParallelAction"}},
+        {DrawingRuler::Type::Radial, {tr("Linhas radiais"), "rulerRadialAction"}},
+        {DrawingRuler::Type::Ellipse, {tr("Círculo ou elipse"), "rulerEllipseAction"}},
+    };
+    for (const auto &item : items) {
+        const DrawingRuler::Type type = item.first;
+        QAction *action = m_rulerMenu->addAction(item.second.first);
+        action->setObjectName(QString::fromLatin1(item.second.second));
+        action->setCheckable(true);
+        action->setChecked(type == DrawingRuler::Type::None);
+        action->setData(int(type));
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, type] { setRulerType(type); });
+    }
+}
+
+void MainWindow::buildRulerBar()
+{
+    m_rulerBar = new QFrame(centralWidget());
+    m_rulerBar->setObjectName(QStringLiteral("panel"));
+    auto *layout = new QHBoxLayout(m_rulerBar);
+    layout->setContentsMargins(12, 6, 8, 6);
+    m_rulerName = new QLabel;
+    layout->addWidget(m_rulerName);
+    auto addSlider = [this, layout](const QString &label, const char *name, int min, int max,
+                                    int value, QSlider *&slider) {
+        auto *box = new QWidget;
+        auto *row = new QHBoxLayout(box);
+        row->setContentsMargins(10, 0, 0, 0);
+        row->addWidget(new QLabel(label));
+        slider = new QSlider(Qt::Horizontal);
+        slider->setObjectName(QString::fromLatin1(name));
+        slider->setRange(min, max);
+        slider->setValue(value);
+        slider->setFixedWidth(110);
+        slider->setFocusPolicy(Qt::NoFocus);
+        row->addWidget(slider);
+        layout->addWidget(box);
+        connect(slider, &QSlider::valueChanged, this, [this] {
+            DrawingRuler ruler = m_canvas->drawingRuler();
+            ruler.angle = m_rulerAngle->value();
+            ruler.ratio = m_rulerRatio->value() / 100.0;
+            m_canvas->setDrawingRuler(ruler);
+        });
+        return box;
+    };
+    // Os dois controles precisam existir antes do primeiro sinal.
+    m_rulerAngleBox = addSlider(tr("Ângulo"), "rulerAngleSlider", 0, 179, 0, m_rulerAngle);
+    m_rulerRatioBox = addSlider(tr("Altura"), "rulerRatioSlider", 10, 100, 100, m_rulerRatio);
+    auto *close = iconButton(Icons::Id::Close, tr("Desligar a régua"), 18);
+    connect(close, &QToolButton::clicked, this, [this] { setRulerType(DrawingRuler::Type::None); });
+    layout->addWidget(close);
+    m_rulerBar->hide();
+}
+
+void MainWindow::setRulerType(DrawingRuler::Type type)
+{
+    DrawingRuler ruler = m_canvas->drawingRuler();
+    if (!ruler.active())
+        ruler.center = QPointF(m_doc.size().width() / 2.0, m_doc.size().height() / 2.0);
+    ruler.type = type;
+    ruler.angle = m_rulerAngle->value();
+    ruler.ratio = m_rulerRatio->value() / 100.0;
+    m_canvas->setDrawingRuler(ruler);
+
+    for (QAction *action : m_rulerMenu->actions())
+        action->setChecked(action->data().toInt() == int(type));
+    const bool parallel = type == DrawingRuler::Type::Parallel;
+    const bool ellipse = type == DrawingRuler::Type::Ellipse;
+    m_rulerName->setText(parallel ? tr("Régua paralela")
+                         : ellipse ? tr("Régua elíptica")
+                                   : tr("Régua radial: arraste o centro"));
+    m_rulerAngleBox->setVisible(parallel || ellipse);
+    m_rulerRatioBox->setVisible(ellipse);
+    m_rulerBar->setVisible(ruler.active());
+    placeOverlays();
+}
+
+void MainWindow::frameDialog()
+{
+    const QSize page = m_doc.size();
+    const int shorter = qMin(page.width(), page.height());
+    Comic::FrameLayout layout;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Quadros de página"));
+    auto *form = new QFormLayout(&dialog);
+    auto *preview = new QLabel;
+    preview->setAlignment(Qt::AlignCenter);
+    preview->setMinimumSize(260, 260);
+    form->addRow(preview);
+    auto add = [&](const QString &label, const char *name, int min, int max, int value) {
+        auto *box = new QSpinBox;
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(min, max);
+        box->setValue(value);
+        form->addRow(label, box);
+        return box;
+    };
+    auto *rows = add(tr("Linhas"), "frameRows", 1, 12, 3);
+    auto *columns = add(tr("Colunas"), "frameColumns", 1, 12, 2);
+    auto *margin = add(tr("Margem (px)"), "frameMargin", 0, shorter / 3, shorter / 20);
+    auto *gutter = add(tr("Espaço entre quadros (px)"), "frameGutter", 0, shorter / 4, shorter / 50);
+    auto *border = add(tr("Contorno (px)"), "frameBorder", 0, 100, qMax(2, shorter / 250));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+
+    auto read = [&] {
+        layout = {rows->value(), columns->value(), margin->value(), gutter->value(), border->value()};
+    };
+    auto refresh = [&] {
+        read();
+        // A prévia é montada em escala reduzida para responder na hora.
+        const QSize small = page.scaled(260, 260, Qt::KeepAspectRatio);
+        const qreal scale = qreal(small.width()) / page.width();
+        const Comic::FrameLayout reduced{layout.rows, layout.columns, qRound(layout.margin * scale),
+                                         qRound(layout.gutter * scale),
+                                         layout.border ? qMax(1, qRound(layout.border * scale)) : 0};
+        const bool fits = !Comic::frames(page, layout).isNull();
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(fits);
+        const QImage frames = Comic::frames(small, reduced);
+        if (!fits || frames.isNull()) {
+            preview->setText(tr("Os quadros não cabem na página."));
+            return;
+        }
+        QImage shown(small, QImage::Format_ARGB32_Premultiplied);
+        shown.fill(QColor(150, 190, 235)); // onde a arte vai aparecer
+        QPainter(&shown).drawImage(0, 0, frames);
+        preview->setPixmap(QPixmap::fromImage(shown));
+    };
+    for (QSpinBox *box : {rows, columns, margin, gutter, border})
+        connect(box, qOverload<int>(&QSpinBox::valueChanged), &dialog, refresh);
+    refresh();
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    read();
+    const int before = m_doc.layerCount();
+    m_doc.setActiveIndex(before - 1); // os quadros ficam acima de toda a arte
+    m_doc.addImageLayer(Comic::frames(page, layout), QPoint(), tr("Quadros"));
+    if (m_doc.layerCount() == before) {
+        statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
+        return;
+    }
+    // Volta à camada de baixo, pronta para desenhar dentro dos quadros.
+    m_doc.setActiveIndex(before - 1);
+    statusBar()->showMessage(tr("Quadros criados. Desenhe nas camadas abaixo deles."), 5000);
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)
@@ -1127,6 +1307,9 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         third->setObjectName(QStringLiteral("filterGammaSlider"));
     } else if (type == Filters::Type::Posterize) {
         first = add(tr("Tons por canal"), 2, 16, 4);
+    } else if (type == Filters::Type::Halftone) {
+        first = add(tr("Espaçamento dos pontos"), 4, 40, 10);
+        second = add(tr("Ângulo da trama"), 0, 90, 45);
     } else if (type == Filters::Type::Sharpen) {
         first = add(tr("Intensidade"), 1, 100, 40);
     } else if (type == Filters::Type::Pixelate) {

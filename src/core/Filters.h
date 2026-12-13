@@ -7,7 +7,7 @@
 namespace Filters {
 
 enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, ColorBalance, Blur,
-                  Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint };
+                  Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint, Halftone };
 
 struct ColorBalanceSettings {
     int shadowsCyanRed = 0;
@@ -25,7 +25,9 @@ struct ColorBalanceSettings {
 enum class CurveChannel { RGB, Red, Green, Blue };
 
 // Posterizar usa "a" como tons por canal, nitidez como intensidade (%) e
-// pixelizar como lado do bloco. "a" e "b" dependem do filtro. Níveis usa ponto preto/branco e "c" como gama.
+// pixelizar como lado do bloco. Retícula usa "a" como espaçamento dos pontos e
+// "b" como ângulo da trama, e devolve pontos pretos sobre transparência.
+// "a" e "b" dependem do filtro. Níveis usa ponto preto/branco e "c" como gama.
 // A transparência é preservada, exceto no desfoque.
 QImage apply(const QImage &source, Type type, int a = 0, int b = 0, qreal c = 1.0);
 // Pontos de controle em coordenadas de 0 a 255, com extremos incluídos.

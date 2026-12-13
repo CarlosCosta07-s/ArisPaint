@@ -34,6 +34,7 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     connect(doc, &Document::replaced, this, [this] {
         m_verticalGuides.clear();
         m_horizontalGuides.clear();
+        m_ruler.center = QPointF(m_doc->size().width() / 2.0, m_doc->size().height() / 2.0);
         m_vanishingPoint = QPointF(m_doc->size().width() / 2.0,
                                    m_doc->size().height() / 2.0);
         update();
@@ -278,6 +279,13 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
 
     m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Inserir texto"));
     return true;
+}
+
+void Canvas::setDrawingRuler(const DrawingRuler &ruler)
+{
+    finishInteraction();
+    m_ruler = ruler;
+    update();
 }
 
 QTransform Canvas::viewTransform() const
@@ -1068,6 +1076,58 @@ void Canvas::drawOverlays(QPainter &p) const
         p.restore();
     }
 
+    if (m_ruler.active()) {
+        const QSizeF page = m_doc->size();
+        const qreal reach = std::hypot(page.width(), page.height())
+            + QLineF(QPointF(page.width() / 2, page.height() / 2), m_ruler.center).length();
+        const qreal spacing = qMax(24.0, 64.0 / m_zoom); // constante na tela
+        QPainterPath lines;
+        if (m_ruler.type == DrawingRuler::Type::Parallel) {
+            const qreal a = qDegreesToRadians(m_ruler.angle);
+            const QPointF along(std::cos(a), std::sin(a)), across(-along.y(), along.x());
+            const int count = qMin(400, qCeil(reach / spacing));
+            for (int i = -count; i <= count; ++i) {
+                const QPointF base = m_ruler.center + across * (i * spacing);
+                lines.moveTo(base - along * reach);
+                lines.lineTo(base + along * reach);
+            }
+        } else if (m_ruler.type == DrawingRuler::Type::Radial) {
+            for (int i = 0; i < 36; ++i) {
+                const qreal a = i * M_PI / 18.0;
+                lines.moveTo(m_ruler.center);
+                lines.lineTo(m_ruler.center + QPointF(std::cos(a), std::sin(a)) * reach);
+            }
+        } else {
+            QTransform turn;
+            turn.translate(m_ruler.center.x(), m_ruler.center.y());
+            turn.rotate(m_ruler.angle);
+            const int count = qMin(200, qCeil(reach / spacing));
+            for (int i = 1; i <= count; ++i) {
+                QPainterPath ring;
+                ring.addEllipse(QPointF(), i * spacing, i * spacing * m_ruler.ratio);
+                lines.addPath(turn.map(ring));
+            }
+        }
+        p.save();
+        p.setTransform(view, true);
+        p.setClipRect(QRectF(QPointF(), page), Qt::IntersectClip);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setBrush(Qt::NoBrush);
+        QPen pen(QColor(150, 90, 230, 130), 1);
+        pen.setCosmetic(true);
+        p.setPen(pen);
+        p.drawPath(lines);
+        p.restore();
+        if (m_ruler.type != DrawingRuler::Type::Parallel) {
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setPen(QPen(Qt::white, 2));
+            p.setBrush(QColor(150, 90, 230));
+            p.drawEllipse(view.map(m_ruler.center), 7, 7);
+            p.restore();
+        }
+    }
+
     if (m_perspectiveGuidesVisible) {
         const qreal width = m_doc->size().width();
         const qreal height = m_doc->size().height();
@@ -1237,6 +1297,14 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         return;
     }
     const QPointF at = toImage(pos);
+    const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
+    // A alça central reposiciona a régua sem pintar.
+    if (button == Qt::LeftButton && rulerTool && m_ruler.active()
+        && m_ruler.type != DrawingRuler::Type::Parallel
+        && QLineF(viewTransform().map(m_ruler.center), pos).length() <= 12.0) {
+        m_action = Action::MovingRuler;
+        return;
+    }
     if (button == Qt::RightButton) {
         if (m_polygonSelectionActive) {
             finishPolygonSelection();
@@ -1394,7 +1462,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             : QImage();
         m_smartShapePoints.clear();
         m_smartShapePressures.clear();
-        if (m_smartShapesEnabled && m_tool == Tool::Brush
+        m_rulerLast = at;
+        if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask) {
             m_smartShapePoints.append(at);
             m_smartShapePressures.append(pressure);
@@ -1476,6 +1545,10 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_autoFit = false;
         update();
         break;
+    case Action::MovingRuler:
+        m_ruler.center = at;
+        update();
+        break;
     case Action::Picking:
         pick(at);
         break;
@@ -1509,14 +1582,23 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_smoothed += (at - m_smoothed) * smoothing;
         m_end = at;
         m_endPressure = pressure;
-        if (m_smartShapesEnabled && m_tool == Tool::Brush
+        if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask
             && (m_smartShapePoints.isEmpty()
                 || QLineF(m_smartShapePoints.constLast(), m_smoothed).length() >= 1.25)) {
             m_smartShapePoints.append(m_smoothed);
             m_smartShapePressures.append(pressure);
         }
-        updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
+        if (m_ruler.active()) {
+            const QPointF target = m_ruler.constrain(m_start, m_smoothed);
+            QRect changed;
+            for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target))
+                changed |= m_stroke->addPoint(point, pressure, stylusRotation, tiltAngle);
+            m_rulerLast = target;
+            updateImage(changed);
+        } else {
+            updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
+        }
         break;
     }
     case Action::Shape: {
@@ -1578,8 +1660,14 @@ void Canvas::release()
 
     if (action == Action::Painting) {
         if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
-            m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
-            if (m_smartShapesEnabled && m_tool == Tool::Brush
+            if (m_ruler.active()) {
+                for (const QPointF &point : m_ruler.path(m_start, m_rulerLast,
+                                                         m_ruler.constrain(m_start, m_end)))
+                    m_stroke->addPoint(point, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+            } else {
+                m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+            }
+            if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
                 && !m_erasing && !m_editingMask) {
                 m_smartShapePoints.append(m_end);
                 m_smartShapePressures.append(m_endPressure);

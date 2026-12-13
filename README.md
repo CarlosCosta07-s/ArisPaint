@@ -40,6 +40,9 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Miniaturas sobre quadriculado, com recuo para camadas em pasta e marca azul nas máscaras de recorte; duplo clique renomeia a camada
 - Gravação do processo do desenho, com exportação em vídeo AVI (até 1280 px; a gravação não é salva no projeto)
 - Cópia de recuperação automática do desenho não salvo, oferecida ao reabrir após um fechamento inesperado
+- Réguas de desenho que conduzem o traço (paralela, radial e círculo/elipse), com centro arrastável
+- Quadros de página para quadrinhos: linhas, colunas, margem, espaço e contorno, criados como uma camada sobre a arte
+- Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` versão 5 com pastas, opacidade de grupo e máscaras raster; mantém compatibilidade com projetos das versões anteriores
