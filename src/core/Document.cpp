@@ -806,6 +806,117 @@ bool Document::moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove)
     return true;
 }
 
+
+bool Document::moveLayersTo(const QVector<int> &sourceIndices,
+                            int targetIndex, bool placeAbove)
+{
+    if (sourceIndices.isEmpty() || targetIndex < 0 || targetIndex >= m_layers.size())
+        return false;
+
+    QSet<int> requestedIndices;
+    for (int index : sourceIndices) {
+        if (index < 0 || index >= m_layers.size())
+            return false;
+        requestedIndices.insert(index);
+    }
+    if (requestedIndices.isEmpty())
+        return false;
+
+    QVector<bool> movingMask(m_layers.size(), false);
+    for (int index : requestedIndices) {
+        const quint32 groupId = m_layers.at(index).groupId;
+        if (groupId == 0) {
+            movingMask[index] = true;
+            continue;
+        }
+
+        int first = index;
+        int last = index;
+        while (first > 0 && m_layers.at(first - 1).groupId == groupId)
+            --first;
+        while (last + 1 < m_layers.size()
+               && m_layers.at(last + 1).groupId == groupId) {
+            ++last;
+        }
+        for (int member = first; member <= last; ++member)
+            movingMask[member] = true;
+    }
+
+    if (movingMask.at(targetIndex))
+        return false;
+
+    int targetFirst = targetIndex;
+    int targetLast = targetIndex;
+    const quint32 targetGroupId = m_layers.at(targetIndex).groupId;
+    if (targetGroupId != 0) {
+        while (targetFirst > 0
+               && m_layers.at(targetFirst - 1).groupId == targetGroupId) {
+            --targetFirst;
+        }
+        while (targetLast + 1 < m_layers.size()
+               && m_layers.at(targetLast + 1).groupId == targetGroupId) {
+            ++targetLast;
+        }
+    }
+
+    QVector<Layer> moving;
+    QVector<Layer> remaining;
+    moving.reserve(m_layers.size());
+    remaining.reserve(m_layers.size());
+    QVector<int> movingOffset(m_layers.size(), -1);
+    QVector<int> remainingOffset(m_layers.size(), -1);
+    int movedBeforeTarget = 0;
+
+    for (int i = 0; i < m_layers.size(); ++i) {
+        if (movingMask.at(i)) {
+            movingOffset[i] = moving.size();
+            moving.append(m_layers.at(i));
+            if (i < targetFirst)
+                ++movedBeforeTarget;
+        } else {
+            remainingOffset[i] = remaining.size();
+            remaining.append(m_layers.at(i));
+        }
+    }
+
+    if (moving.isEmpty() || remaining.isEmpty())
+        return false;
+
+    const int adjustedTargetFirst = targetFirst - movedBeforeTarget;
+    const int adjustedTargetLast = targetLast - movedBeforeTarget;
+    const int insertion = placeAbove
+        ? adjustedTargetLast + 1 : adjustedTargetFirst;
+    if (insertion < 0 || insertion > remaining.size())
+        return false;
+
+    QVector<int> oldToNew(m_layers.size(), -1);
+    bool changed = false;
+    int newActive = m_active;
+    for (int oldIndex = 0; oldIndex < m_layers.size(); ++oldIndex) {
+        int newIndex = -1;
+        if (movingMask.at(oldIndex)) {
+            newIndex = insertion + movingOffset.at(oldIndex);
+        } else {
+            const int remainingIndex = remainingOffset.at(oldIndex);
+            newIndex = remainingIndex >= insertion
+                ? remainingIndex + moving.size() : remainingIndex;
+        }
+        oldToNew[oldIndex] = newIndex;
+        changed = changed || newIndex != oldIndex;
+        if (oldIndex == m_active)
+            newActive = newIndex;
+    }
+
+    if (!changed)
+        return false;
+
+    for (int i = 0; i < moving.size(); ++i)
+        remaining.insert(insertion + i, moving.at(i));
+
+    changeLayers(remaining, newActive, tr("Reordenar itens selecionados"));
+    return true;
+}
+
 void Document::mergeDown()
 {
     if (m_active == 0 || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)

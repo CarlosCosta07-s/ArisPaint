@@ -25,6 +25,7 @@
 namespace {
 constexpr int ItemKindRole = Qt::UserRole;
 constexpr int ItemDataRole = Qt::UserRole + 1;
+constexpr int ItemGroupRole = Qt::UserRole + 2;
 constexpr int LayerItem = 0;
 constexpr int GroupItem = 1;
 
@@ -41,7 +42,7 @@ QString cleanItemName(QString text, int kind)
 
 class ReorderableLayerList final : public QListWidget {
 public:
-    using DropHandler = std::function<void(int, int, bool)>;
+    using DropHandler = std::function<void(const QList<int> &, int, bool)>;
 
     explicit ReorderableLayerList(QWidget *parent = nullptr)
         : QListWidget(parent)
@@ -59,34 +60,63 @@ public:
 protected:
     void startDrag(Qt::DropActions supportedActions) override
     {
-        if (selectedItems().size() != 1 || !currentItem()
-            || !currentItem()->flags().testFlag(Qt::ItemIsDragEnabled))
+        const QList<QListWidgetItem *> selected = selectedItems();
+        if (selected.isEmpty())
             return;
-        m_dragRow = currentRow();
+
+        QSet<quint32> selectedGroups;
+        for (const QListWidgetItem *selectedItem : selected) {
+            if (selectedItem->data(ItemKindRole).toInt() == GroupItem) {
+                const quint32 groupId = selectedItem->data(ItemDataRole).toUInt();
+                if (groupId != 0)
+                    selectedGroups.insert(groupId);
+            }
+        }
+
+        QList<int> rows;
+        for (const QListWidgetItem *selectedItem : selected) {
+            const int kind = selectedItem->data(ItemKindRole).toInt();
+            if (kind == LayerItem) {
+                const quint32 groupId = selectedItem->data(ItemGroupRole).toUInt();
+                // Membros selecionados junto com o cabeçalho já estão incluídos nele.
+                if (groupId != 0) {
+                    if (selectedGroups.contains(groupId))
+                        continue;
+                    return;
+                }
+            }
+            if (!selectedItem->flags().testFlag(Qt::ItemIsDragEnabled))
+                return;
+            rows.append(row(selectedItem));
+        }
+
+        if (rows.isEmpty())
+            return;
+        std::sort(rows.begin(), rows.end());
+        m_dragRows = rows;
         QListWidget::startDrag(supportedActions);
-        m_dragRow = -1;
+        m_dragRows.clear();
     }
 
     void dropEvent(QDropEvent *event) override
     {
         const int targetRow = indexAt(event->position().toPoint()).row();
-        if (m_dragRow < 0 || m_dragRow >= count()
-            || targetRow < 0 || targetRow >= count()) {
+        if (m_dragRows.isEmpty() || targetRow < 0 || targetRow >= count()) {
             event->ignore();
             return;
         }
 
         const QRect targetRect = visualItemRect(item(targetRow));
         const bool dropAfter = event->position().y() > targetRect.center().y();
-        const int sourceRow = m_dragRow;
+        const QList<int> sourceRows = m_dragRows;
         event->setDropAction(Qt::MoveAction);
         event->accept();
         if (m_dropHandler)
-            m_dropHandler(sourceRow, targetRow, dropAfter);
+            m_dropHandler(sourceRows, targetRow, dropAfter);
     }
 
 private:
-    int m_dragRow = -1;
+    QList<int> m_dragRows;
     DropHandler m_dropHandler;
 };
 }
@@ -113,8 +143,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
     reorderableList->setDropHandler(
-        [this](int sourceRow, int targetRow, bool dropAfter) {
-            reorderItems(sourceRow, targetRow, dropAfter);
+        [this](const QList<int> &sourceRows, int targetRow, bool dropAfter) {
+            reorderItems(sourceRows, targetRow, dropAfter);
         });
     connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
     top->addWidget(m_list, 1);
@@ -285,47 +315,91 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
 void LayerPanel::reorderItems(int sourceRow, int targetRow, bool dropAfter)
 {
-    if (sourceRow < 0 || sourceRow >= m_list->count()
-        || targetRow < 0 || targetRow >= m_list->count()
-        || sourceRow == targetRow)
+    reorderItems(QList<int>{sourceRow}, targetRow, dropAfter);
+}
+
+void LayerPanel::reorderItems(const QList<int> &sourceRows,
+                              int targetRow, bool dropAfter)
+{
+    if (sourceRows.isEmpty() || targetRow < 0 || targetRow >= m_list->count())
         return;
 
-    const QListWidgetItem *sourceItem = m_list->item(sourceRow);
-    const QListWidgetItem *targetItem = m_list->item(targetRow);
-    const int sourceKind = sourceItem->data(ItemKindRole).toInt();
-    const int targetKind = targetItem->data(ItemKindRole).toInt();
+    QSet<int> selectedRows;
+    for (int row : sourceRows) {
+        if (row < 0 || row >= m_list->count())
+            return;
+        selectedRows.insert(row);
+    }
+    if (selectedRows.isEmpty() || selectedRows.contains(targetRow))
+        return;
 
-    auto layerIndexForItem = [this](const QListWidgetItem *item, int kind) {
-        if (kind == GroupItem) {
-            const quint32 id = item->data(ItemDataRole).toUInt();
-            for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
-                if (m_doc->layer(i).groupId == id)
-                    return i;
-            }
-            return -1;
+    QSet<quint32> selectedGroups;
+    for (int row : selectedRows) {
+        const QListWidgetItem *item = m_list->item(row);
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0)
+            selectedGroups.insert(id);
+    }
+
+    QVector<int> sourceIndices;
+    for (int row : selectedRows) {
+        const QListWidgetItem *item = m_list->item(row);
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            return;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId != 0) {
+            if (selectedGroups.contains(groupId))
+                continue;
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Para mover uma pasta, selecione o cabeçalho dela."),
+                m_list);
+            return;
         }
-        return item->data(ItemDataRole).toInt();
-    };
+        sourceIndices.append(index);
+    }
 
-    const int sourceIndex = layerIndexForItem(sourceItem, sourceKind);
-    const int targetIndex = layerIndexForItem(targetItem, targetKind);
-    if (sourceIndex < 0 || targetIndex < 0
-        || sourceIndex >= m_doc->layerCount()
-        || targetIndex >= m_doc->layerCount())
+    for (quint32 id : selectedGroups) {
+        int highestIndex = -1;
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                highestIndex = i;
+        }
+        if (highestIndex < 0)
+            return;
+        sourceIndices.append(highestIndex);
+    }
+    if (sourceIndices.isEmpty())
         return;
 
-    // Uma camada dentro de pasta não pode sair isolada: arraste o cabeçalho.
-    if (sourceKind == LayerItem && m_doc->layer(sourceIndex).groupId != 0) {
-        QToolTip::showText(QCursor::pos(),
-                           tr("Arraste o cabeçalho da pasta para mover o grupo inteiro."),
-                           m_list);
+    const QListWidgetItem *targetItem = m_list->item(targetRow);
+    int targetIndex = targetItem->data(ItemDataRole).toInt();
+    if (targetItem->data(ItemKindRole).toInt() == GroupItem) {
+        const quint32 id = targetItem->data(ItemDataRole).toUInt();
+        targetIndex = -1;
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                targetIndex = i;
+        }
+    }
+    if (targetIndex < 0 || targetIndex >= m_doc->layerCount())
+        return;
+    if (selectedGroups.contains(m_doc->layer(targetIndex).groupId)
+        && m_doc->layer(targetIndex).groupId != 0) {
         return;
     }
 
     m_canvas->finishInteraction();
-    m_selectedGroupId = sourceKind == GroupItem
-        ? sourceItem->data(ItemDataRole).toUInt() : 0;
-    m_doc->moveLayerTo(sourceIndex, targetIndex, !dropAfter);
+    const quint32 previousSelectedGroup = m_selectedGroupId;
+    m_selectedGroupId = selectedGroups.size() == 1
+        ? *selectedGroups.cbegin() : 0;
+    if (!m_doc->moveLayersTo(sourceIndices, targetIndex, !dropAfter))
+        m_selectedGroupId = previousSelectedGroup;
 }
 
 void LayerPanel::toggleGroupCollapsed(quint32 id)
@@ -570,6 +644,7 @@ void LayerPanel::refresh()
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
+        item->setData(ItemGroupRole, groupId);
         Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
         if (groupId == 0) {
             if (filter.isEmpty()) {

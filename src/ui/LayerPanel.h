@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QSet>
 #include <QWidget>
 #include <QtGlobal>
@@ -18,6 +19,7 @@ public:
     LayerPanel(Document *doc, Canvas *canvas, QWidget *parent = nullptr);
     void toggleGroupCollapsed(quint32 id);
     void reorderItems(int sourceRow, int targetRow, bool dropAfter);
+    void reorderItems(const QList<int> &sourceRows, int targetRow, bool dropAfter);
 
 private:
     void refresh();

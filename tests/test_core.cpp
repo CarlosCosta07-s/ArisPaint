@@ -944,6 +944,47 @@ private slots:
         QCOMPARE(doc.layer(3).groupId, quint32(0));
     }
 
+    void multipleSelectedLayerBlocksMoveTogetherAndUndoAsOneStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        const QString originalTargetName = doc.layer(3).name;
+        const QString originalTopName = doc.layer(4).name;
+        const int originalUndoCount = doc.undoStack()->count();
+
+        // O índice 1 identifica a pasta inteira; o índice 4 é uma camada solta.
+        QVERIFY(doc.moveLayersTo({1, 4}, 3, true));
+        QCOMPARE(doc.undoStack()->count(), originalUndoCount + 1);
+        QCOMPARE(doc.layer(1).name, originalTargetName);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.layer(4).name, originalTopName);
+        QCOMPARE(doc.activeIndex(), 4);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, originalTargetName);
+        QCOMPARE(doc.layer(4).name, originalTopName);
+        QCOMPARE(doc.activeIndex(), 4);
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).name, originalTargetName);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.layer(4).name, originalTopName);
+
+        const int afterMoveUndoCount = doc.undoStack()->count();
+        QVERIFY(!doc.moveLayersTo({2}, 3, true)); // destino pertence ao mesmo grupo
+        QVERIFY(!doc.moveLayersTo({-1}, 0, true));
+        QCOMPARE(doc.undoStack()->count(), afterMoveUndoCount);
+    }
+
     void groupedProjectRoundTripAndLegacyVersionTwoCompatibility()
     {
         QTemporaryDir dir;

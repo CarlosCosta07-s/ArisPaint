@@ -1200,6 +1200,64 @@ private slots:
         QCOMPARE(w.document()->groups().size(), 2);
     }
 
+    void layerPanelMovesMultipleSelectedBlocksInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(panel);
+
+        int movingLayerRow = -1;
+        int groupRow = -1;
+        int targetLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int data = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 0 && data == 4)
+                movingLayerRow = row;
+            if (kind == 0 && data == 3)
+                targetLayerRow = row;
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                groupRow = row;
+        }
+        QVERIFY(movingLayerRow >= 0);
+        QVERIFY(groupRow >= 0);
+        QVERIFY(targetLayerRow >= 0);
+
+        const int undoCount = w.document()->undoStack()->count();
+        panel->reorderItems(QList<int>{groupRow, movingLayerRow}, targetLayerRow, false);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 5);
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+    }
+
     void layerPanelDragDropReordersLayersAndWholeFolders()
     {
         MainWindow w;
