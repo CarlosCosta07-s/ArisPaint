@@ -118,8 +118,10 @@ protected:
         painter.save();
         painter.setClipRect(sample);
         constexpr int Cell = 10;
-        for (int y = qFloor(sample.top()); y < qCeil(sample.bottom()); y += Cell) {
-            for (int x = qFloor(sample.left()); x < qCeil(sample.right()); x += Cell) {
+        for (int y = static_cast<int>(std::floor(sample.top()));
+             y < static_cast<int>(std::ceil(sample.bottom())); y += Cell) {
+            for (int x = static_cast<int>(std::floor(sample.left()));
+                 x < static_cast<int>(std::ceil(sample.right())); x += Cell) {
                 const bool alternate = ((x / Cell) + (y / Cell)) % 2 == 0;
                 painter.fillRect(QRect(x, y, Cell, Cell),
                                  alternate ? QColor("#343640") : QColor("#2b2c34"));
@@ -2135,7 +2137,7 @@ void MainWindow::buildPanels()
     };
 
     QFormLayout *form = makeSettingsForm(tr("Ponta"));
-    auto slider = [&form](const QString &label, int min, int max, int value, auto onChange) {
+    auto slider = [this, &form](const QString &label, int min, int max, int value, auto onChange) {
         auto *s = new QSlider(Qt::Horizontal);
         s->setRange(min, max);
         s->setFocusPolicy(Qt::NoFocus);
@@ -2144,7 +2146,7 @@ void MainWindow::buildPanels()
         auto *row = new QHBoxLayout;
         row->addWidget(s);
         row->addWidget(number);
-        QObject::connect(s, &QSlider::valueChanged, number, [number, onChange](int v) {
+        QObject::connect(s, &QSlider::valueChanged, number, [this, number, onChange](int v) {
             number->setNum(v);
             onChange(v);
             if (m_brushPreview)
