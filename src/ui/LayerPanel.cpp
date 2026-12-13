@@ -200,6 +200,9 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     addButton(Icons::Id::Close, tr("Ocultar camadas e pastas selecionadas"),
               QStringLiteral("hideSelectedLayersButton"),
               [this] { setSelectedVisibility(false); });
+    addButton(Icons::Id::Layers, tr("Definir opacidade das camadas e pastas selecionadas"),
+              QStringLiteral("setSelectedOpacityButton"),
+              [this] { setSelectedOpacity(); });
     buttons->addStretch();
     top->addLayout(buttons);
     layout->addLayout(top, 1);
@@ -515,6 +518,54 @@ void LayerPanel::setSelectedVisibility(bool visible)
     m_doc->setItemsVisible(layerIndices, groupIds, visible);
 }
 
+
+void LayerPanel::setSelectedOpacity()
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        // O cabeçalho já representa todos os membros da pasta.
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas primeiro."),
+            m_list);
+        return;
+    }
+
+    bool accepted = false;
+    const int percentage = QInputDialog::getInt(
+        this, tr("Opacidade em lote"),
+        tr("Nova opacidade para os itens selecionados (%):"),
+        100, 0, 100, 1, &accepted);
+    if (!accepted)
+        return;
+
+    m_doc->setItemsOpacity(layerIndices, groupIds, percentage / 100.0);
+}
 
 void LayerPanel::duplicateSelectedItems()
 {

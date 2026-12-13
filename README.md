@@ -31,6 +31,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Pesquisa instantânea por nome de camada ou pasta, respeitando pastas recolhidas e sem alterar o documento
 - Reorganização por arrastar e soltar: mova uma ou várias camadas soltas e pastas inteiras como blocos; os grupos permanecem contíguos e cada movimento pode ser desfeito em um passo
 - Visibilidade em lote: mostre ou oculte várias camadas e pastas selecionadas em uma única operação de histórico
+- Opacidade em lote: ajuste várias camadas e pastas selecionadas de uma vez, preservando a opacidade individual dos membros de pastas selecionadas
 - Duplicação em lote: copie camadas soltas e pastas inteiras mantendo a estrutura e com um único passo de desfazer
 - Exclusão em lote: remova camadas soltas e pastas completas selecionadas em uma única ação, sem permitir apagar a última camada
 - Desfazer e refazer (60 passos)

@@ -483,6 +483,54 @@ bool Document::setItemsVisible(const QVector<int> &layerIndices,
     return true;
 }
 
+
+bool Document::setItemsOpacity(const QVector<int> &layerIndices,
+                               const QVector<quint32> &groupIds, qreal opacity)
+{
+    if (!std::isfinite(opacity))
+        return false;
+    opacity = qBound(qreal(0.0), opacity, qreal(1.0));
+
+    QVector<Layer> nextLayers = m_layers;
+    QVector<LayerGroup> nextGroups = m_groups;
+    QSet<int> seenLayers;
+    QSet<quint32> seenGroups;
+    bool changed = false;
+
+    for (quint32 id : groupIds) {
+        if (id == 0 || seenGroups.contains(id))
+            continue;
+        seenGroups.insert(id);
+        const auto it = std::find_if(nextGroups.begin(), nextGroups.end(),
+                                     [id](const LayerGroup &group) { return group.id == id; });
+        if (it == nextGroups.end() || qFuzzyCompare(it->opacity, opacity))
+            continue;
+        it->opacity = opacity;
+        changed = true;
+    }
+
+    for (int index : layerIndices) {
+        if (index < 0 || index >= nextLayers.size() || seenLayers.contains(index))
+            continue;
+        seenLayers.insert(index);
+        const quint32 groupId = nextLayers.at(index).groupId;
+        // O cabeçalho selecionado representa a pasta inteira.
+        if (groupId != 0 && seenGroups.contains(groupId))
+            continue;
+        if (qFuzzyCompare(nextLayers[index].opacity, opacity))
+            continue;
+        nextLayers[index].opacity = opacity;
+        changed = true;
+    }
+
+    if (!changed)
+        return false;
+
+    changeLayers(nextLayers, m_active, tr("Opacidade dos itens selecionados"),
+                 -1, &nextGroups);
+    return true;
+}
+
 void Document::setGroupOpacity(quint32 id, qreal opacity)
 {
     if (!std::isfinite(opacity))

@@ -763,6 +763,47 @@ private slots:
     }
 
 
+    void bulkOpacityChangesLayersAndFoldersInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.setLayerOpacity(1, 0.65);
+        doc.setLayerOpacity(2, 0.35);
+        doc.setGroupOpacity(groupId, 0.8);
+        doc.setLayerOpacity(3, 0.9);
+
+        const int undoCount = doc.undoStack()->count();
+        QVERIFY(doc.setItemsOpacity({0, 1, 3}, {groupId}, 0.4));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QCOMPARE(doc.layer(0).opacity, qreal(0.4));
+        QCOMPARE(doc.layer(3).opacity, qreal(0.4));
+        QCOMPARE(doc.group(groupId)->opacity, qreal(0.4));
+        // Selecionar o cabeçalho não altera a opacidade individual dos membros.
+        QCOMPARE(doc.layer(1).opacity, qreal(0.65));
+        QCOMPARE(doc.layer(2).opacity, qreal(0.35));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(0).opacity, qreal(1.0));
+        QCOMPARE(doc.layer(3).opacity, qreal(0.9));
+        QCOMPARE(doc.group(groupId)->opacity, qreal(0.8));
+        QCOMPARE(doc.layer(1).opacity, qreal(0.65));
+        QCOMPARE(doc.layer(2).opacity, qreal(0.35));
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(0).opacity, qreal(0.4));
+        QCOMPARE(doc.layer(3).opacity, qreal(0.4));
+        QCOMPARE(doc.group(groupId)->opacity, qreal(0.4));
+
+        const int afterRedo = doc.undoStack()->count();
+        QVERIFY(!doc.setItemsOpacity({-1, 99}, {0, 123456}, 0.4));
+        QVERIFY(!doc.setItemsOpacity({0}, {}, std::numeric_limits<qreal>::quiet_NaN()));
+        QCOMPARE(doc.undoStack()->count(), afterRedo);
+    }
+
     void bulkDuplicatePreservesFolderStructureInOneUndoStep()
     {
         Document doc;

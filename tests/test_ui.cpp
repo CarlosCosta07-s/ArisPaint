@@ -1138,6 +1138,68 @@ private slots:
         QCOMPARE(w.document()->layer(2).groupId, groupId);
     }
 
+    void layerPanelSetsSelectedOpacityInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta opacidade")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        w.document()->setLayerOpacity(1, 0.65);
+        w.document()->setLayerOpacity(2, 0.35);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *setOpacity = w.findChild<QToolButton *>(
+            QStringLiteral("setSelectedOpacityButton"));
+        QVERIFY(list);
+        QVERIFY(setOpacity);
+
+        int standaloneRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                standaloneRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(standaloneRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(standaloneRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Opacidade em lote"))
+                    continue;
+                dialog->setIntValue(42);
+                dialog->accept();
+                return;
+            }
+        });
+
+        const int undoCount = w.document()->undoStack()->count();
+        setOpacity->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(qRound(w.document()->layer(3).opacity * 100), 42);
+        QCOMPARE(qRound(w.document()->group(groupId)->opacity * 100), 42);
+        QCOMPARE(w.document()->layer(1).opacity, qreal(0.65));
+        QCOMPARE(w.document()->layer(2).opacity, qreal(0.35));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).opacity, qreal(1.0));
+        QCOMPARE(w.document()->group(groupId)->opacity, qreal(1.0));
+        QCOMPARE(w.document()->layer(1).opacity, qreal(0.65));
+        QCOMPARE(w.document()->layer(2).opacity, qreal(0.35));
+    }
+
     void layerPanelBulkVisibilityUsesOneUndoStep()
     {
         MainWindow w;

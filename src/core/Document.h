@@ -79,6 +79,9 @@ public:
     void setLayerVisible(int i, bool visible);
     bool setItemsVisible(const QVector<int> &layerIndices,
                          const QVector<quint32> &groupIds, bool visible);
+    // Ajusta a opacidade de camadas e pastas selecionadas em uma operação.
+    bool setItemsOpacity(const QVector<int> &layerIndices,
+                         const QVector<quint32> &groupIds, qreal opacity);
     // Duplica camadas soltas e pastas completas em uma única operação.
     bool duplicateItems(const QVector<int> &layerIndices,
                         const QVector<quint32> &groupIds);
