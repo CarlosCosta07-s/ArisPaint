@@ -1990,16 +1990,29 @@ void MainWindow::buildPanels()
     auto *libraryPage = new QWidget;
     auto *library = new QVBoxLayout(libraryPage);
     library->setContentsMargins(0, 8, 0, 0);
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     tabs->addTab(libraryPage, tr("Biblioteca"));
-    tabs->addTab(scroll, tr("Ajustes"));
 
-    auto *brush = new QWidget;
-    auto *form = new QFormLayout(brush);
-    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
-    auto slider = [form](const QString &label, int min, int max, int value, auto onChange) {
+    auto *settingsTabs = new QTabWidget;
+    settingsTabs->setObjectName(QStringLiteral("brushSettingsSections"));
+    tabs->addTab(settingsTabs, tr("Ajustes"));
+    auto makeSettingsForm = [settingsTabs](const QString &title) {
+        auto *pageScroll = new QScrollArea;
+        pageScroll->setWidgetResizable(true);
+        pageScroll->setFrameShape(QFrame::NoFrame);
+        pageScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto *page = new QWidget;
+        auto *pageLayout = new QFormLayout(page);
+        pageLayout->setContentsMargins(12, 10, 12, 12);
+        pageLayout->setHorizontalSpacing(10);
+        pageLayout->setVerticalSpacing(10);
+        pageLayout->setRowWrapPolicy(QFormLayout::WrapAllRows);
+        pageScroll->setWidget(page);
+        settingsTabs->addTab(pageScroll, title);
+        return pageLayout;
+    };
+
+    QFormLayout *form = makeSettingsForm(tr("Ponta"));
+    auto slider = [&form](const QString &label, int min, int max, int value, auto onChange) {
         auto *s = new QSlider(Qt::Horizontal);
         s->setRange(min, max);
         s->setFocusPolicy(Qt::NoFocus);
@@ -2107,6 +2120,7 @@ void MainWindow::buildPanels()
                         });
     m_spacing = slider(tr("Espaçamento"), 5, 300, qRound(initial.spacing),
                        [this](int v) { m_canvas->settings().spacing = v; });
+    form = makeSettingsForm(tr("Dinâmica"));
     m_scatterAmount = slider(tr("Dispersão"), 0, 100,
                              qRound(initial.scatterAmount),
                              [this](int v) { m_canvas->settings().scatterAmount = v; });
@@ -2154,6 +2168,7 @@ void MainWindow::buildPanels()
     m_valueVariation->setObjectName(QStringLiteral("brushValueVariationSlider"));
     m_valueVariation->setToolTip(
         tr("Varia o brilho de cada carimbo em até ±100 pontos percentuais."));
+    form = makeSettingsForm(tr("Fluxo e tinta"));
     m_colorPickup = slider(tr("Coleta de cor da camada"), 0, 100,
                            qRound(initial.colorPickup),
                            [this](int v) { m_canvas->settings().colorPickup = v; });
@@ -2190,6 +2205,7 @@ void MainWindow::buildPanels()
     m_fadeEnd->setToolTip(
         tr("Afina o final do traço. 100% corresponde a um diâmetro do pincel; zero desativa."));
 
+    form = makeSettingsForm(tr("Textura"));
     m_texturePattern = new QComboBox;
     m_texturePattern->setObjectName(QStringLiteral("brushTexturePatternCombo"));
     m_texturePattern->addItem(tr("Nenhuma"), int(BrushTexturePattern::None));
@@ -2290,6 +2306,7 @@ void MainWindow::buildPanels()
         statusBar()->showMessage(tr("Textura personalizada removida."), 3000);
     });
 
+    form = makeSettingsForm(tr("Pressão e estabilização"));
     m_stabilizer = slider(tr("Suavização básica"), 0, 95,
                           qRound(initial.stabilizer * 100.0), [this](int v) {
                               m_canvas->settings().stabilizer = v / 100.0;
@@ -2406,16 +2423,26 @@ void MainWindow::buildPanels()
     });
     form->addRow(smartShapes);
 
-    scroll->setWidget(brush);
-
     m_brushPresetSearch = new QLineEdit;
     m_brushPresetSearch->setObjectName(QStringLiteral("brushPresetSearch"));
     m_brushPresetSearch->setPlaceholderText(tr("Pesquisar por nome..."));
+    m_brushPresetSearch->setClearButtonEnabled(true);
+    m_brushPresetSearch->setToolTip(tr("Filtrar predefinições pelo nome. Use o X para limpar."));
     library->addWidget(m_brushPresetSearch);
 
     m_brushPresetCategory = new QComboBox;
     m_brushPresetCategory->setObjectName(QStringLiteral("brushPresetCategoryCombo"));
     library->addWidget(m_brushPresetCategory);
+
+    auto *presetSummary = new QHBoxLayout;
+    auto *presetHeading = new QLabel(tr("Predefinições disponíveis"));
+    presetHeading->setObjectName(QStringLiteral("brushPresetHeading"));
+    m_brushPresetCount = new QLabel;
+    m_brushPresetCount->setObjectName(QStringLiteral("brushPresetCountLabel"));
+    m_brushPresetCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    presetSummary->addWidget(presetHeading, 1);
+    presetSummary->addWidget(m_brushPresetCount);
+    library->addLayout(presetSummary);
 
     // A caixa oculta guarda a seleção; a lista mostra o mesmo conteúdo com amostras.
     m_brushPresets = new QComboBox(this);
@@ -2427,6 +2454,10 @@ void MainWindow::buildPanels()
     m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_presetList->setFocusPolicy(Qt::NoFocus);
     library->addWidget(m_presetList, 1);
+    m_activeBrushPresetLabel = new QLabel(tr("Pincel ativo: nenhum"));
+    m_activeBrushPresetLabel->setObjectName(QStringLiteral("activeBrushPresetLabel"));
+    m_activeBrushPresetLabel->setWordWrap(true);
+    library->addWidget(m_activeBrushPresetLabel);
     connect(m_presetList, &QListView::clicked, this, [this](const QModelIndex &index) {
         if (m_brushPresets->currentIndex() == index.row())
             activateBrushPreset(index.row());
@@ -2698,6 +2729,10 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
     m_updateBrushPresetButton->setEnabled(
         hasSelection && selectedIsCustom && selectedIsActive);
     m_moveBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
+    m_brushPresetCount->setText(
+        hasSelection
+            ? tr("%n predefinição(ões)", nullptr, m_brushPresets->count())
+            : tr("Nenhum resultado"));
     if (hasSelection) {
         const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
         const int assignmentIndex =
@@ -2717,6 +2752,8 @@ void MainWindow::activateBrushPreset(int index)
     for (const BrushPreset &preset : available) {
         if (preset.name.compare(name, Qt::CaseInsensitive) == 0) {
             m_activeBrushPresetName = preset.name;
+            m_activeBrushPresetLabel->setText(
+                tr("Pincel ativo: %1").arg(preset.name));
             applyBrushSettings(preset.settings);
             m_deleteBrushPresetButton->setEnabled(!preset.builtIn);
             m_duplicateBrushPresetButton->setEnabled(true);
