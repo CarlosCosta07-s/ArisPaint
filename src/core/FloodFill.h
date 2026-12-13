@@ -19,3 +19,7 @@ FillResult floodFill(const QImage &target, const QImage &reference, const QPoint
 // Contorno da região contígua de cor parecida a partir de "seed" (varinha mágica).
 QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tolerance,
                            int gapClosure = 0);
+
+// Seleciona globalmente todos os pixels próximos da cor do ponto inicial.
+// Retorna vazio se o contorno exceder o limite de complexidade seguro.
+QPainterPath colorRangeOutline(const QImage &reference, const QPoint &seed, int tolerance);
