@@ -22,6 +22,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -121,7 +122,8 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
       m_canvas(new Canvas(&m_doc)),
       m_settings(QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
-      m_brushPresetStore(m_settings)
+      m_brushPresetStore(m_settings),
+      m_colorPaletteStore(m_settings)
 {
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
@@ -1000,6 +1002,55 @@ void MainWindow::buildPanels()
     swatchRow->addWidget(m_secondarySwatch, 1);
     colorLayout->addWidget(m_picker, 1);
     colorLayout->addLayout(swatchRow);
+    colorLayout->addWidget(new QLabel(tr("Paletas de cores")));
+    auto *paletteControls = new QHBoxLayout;
+    m_colorPaletteCombo = new QComboBox;
+    m_colorPaletteCombo->setObjectName(QStringLiteral("colorPaletteCombo"));
+    m_colorPaletteCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    paletteControls->addWidget(m_colorPaletteCombo, 1);
+    m_createPaletteButton = new QPushButton(tr("Nova"));
+    m_createPaletteButton->setObjectName(QStringLiteral("createColorPaletteButton"));
+    m_createPaletteButton->setToolTip(tr("Criar uma paleta personalizada"));
+    paletteControls->addWidget(m_createPaletteButton);
+    m_addPaletteColorButton = new QPushButton(tr("+ Cor"));
+    m_addPaletteColorButton->setObjectName(QStringLiteral("addColorToPaletteButton"));
+    m_addPaletteColorButton->setToolTip(tr("Adicionar a cor atual à paleta"));
+    paletteControls->addWidget(m_addPaletteColorButton);
+    m_removePaletteColorButton = new QPushButton(tr("−"));
+    m_removePaletteColorButton->setObjectName(QStringLiteral("removePaletteColorButton"));
+    m_removePaletteColorButton->setToolTip(tr("Remover a última cor da paleta"));
+    paletteControls->addWidget(m_removePaletteColorButton);
+    m_deletePaletteButton = new QPushButton(tr("Excluir"));
+    m_deletePaletteButton->setObjectName(QStringLiteral("deleteColorPaletteButton"));
+    m_deletePaletteButton->setToolTip(tr("Excluir a paleta personalizada selecionada"));
+    paletteControls->addWidget(m_deletePaletteButton);
+    colorLayout->addLayout(paletteControls);
+
+    auto *paletteScroll = new QScrollArea;
+    paletteScroll->setObjectName(QStringLiteral("paletteSwatchesScroll"));
+    paletteScroll->setWidgetResizable(true);
+    paletteScroll->setFrameShape(QFrame::NoFrame);
+    paletteScroll->setMaximumHeight(102);
+    m_paletteSwatchWidget = new QWidget;
+    m_paletteSwatchWidget->setObjectName(QStringLiteral("paletteSwatchesWidget"));
+    m_paletteSwatchesLayout = new QGridLayout(m_paletteSwatchWidget);
+    m_paletteSwatchesLayout->setContentsMargins(2, 2, 2, 2);
+    m_paletteSwatchesLayout->setSpacing(4);
+    paletteScroll->setWidget(m_paletteSwatchWidget);
+    colorLayout->addWidget(paletteScroll);
+
+    connect(m_colorPaletteCombo, &QComboBox::currentTextChanged,
+            this, [this] { refreshColorPalette(); });
+    connect(m_createPaletteButton, &QPushButton::clicked,
+            this, &MainWindow::createColorPalette);
+    connect(m_addPaletteColorButton, &QPushButton::clicked,
+            this, &MainWindow::addColorToPalette);
+    connect(m_removePaletteColorButton, &QPushButton::clicked,
+            this, &MainWindow::removeLastPaletteColor);
+    connect(m_deletePaletteButton, &QPushButton::clicked,
+            this, &MainWindow::deleteColorPalette);
+    reloadColorPalettes();
+
     colorLayout->addWidget(new QLabel(tr("Usadas recentemente")));
     m_recentLayout = new QHBoxLayout;
     m_recentLayout->setSpacing(4);
@@ -1770,6 +1821,124 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_mirror->setChecked(safe.mirror);
     m_canvas->settings() = safe;
     m_canvas->update();
+}
+
+void MainWindow::reloadColorPalettes(const QString &preferredName)
+{
+    if (!m_colorPaletteCombo)
+        return;
+    const QString preferred = preferredName.isEmpty()
+        ? m_colorPaletteCombo->currentText() : preferredName;
+    const QSignalBlocker blocker(m_colorPaletteCombo);
+    m_colorPaletteCombo->clear();
+    for (const ColorPalette &palette : m_colorPaletteStore.palettes())
+        m_colorPaletteCombo->addItem(palette.name);
+    int index = m_colorPaletteCombo->findText(preferred, Qt::MatchFixedString);
+    if (index < 0 && m_colorPaletteCombo->count() > 0)
+        index = 0;
+    m_colorPaletteCombo->setCurrentIndex(index);
+    refreshColorPalette();
+}
+
+void MainWindow::refreshColorPalette()
+{
+    if (!m_paletteSwatchesLayout)
+        return;
+    while (QLayoutItem *item = m_paletteSwatchesLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    const QString name = m_colorPaletteCombo
+        ? m_colorPaletteCombo->currentText() : QString();
+    const QList<ColorPalette> palettes = m_colorPaletteStore.palettes();
+    const auto found = std::find_if(palettes.cbegin(), palettes.cend(),
+        [&name](const ColorPalette &palette) { return palette.name == name; });
+    if (found == palettes.cend()) {
+        m_addPaletteColorButton->setEnabled(false);
+        m_removePaletteColorButton->setEnabled(false);
+        m_deletePaletteButton->setEnabled(false);
+        return;
+    }
+    const bool editable = !found->builtIn;
+    m_addPaletteColorButton->setEnabled(editable
+        && found->colors.size() < ColorPaletteStore::MaxColorsPerPalette);
+    m_removePaletteColorButton->setEnabled(editable && !found->colors.isEmpty());
+    m_deletePaletteButton->setEnabled(editable);
+    if (found->colors.isEmpty()) {
+        auto *empty = new QLabel(tr("Adicione cores a esta paleta."));
+        empty->setObjectName(QStringLiteral("emptyColorPaletteLabel"));
+        m_paletteSwatchesLayout->addWidget(empty, 0, 0, 1, 6);
+        return;
+    }
+    constexpr int Columns = 6;
+    for (int i = 0; i < found->colors.size(); ++i) {
+        const QColor color = found->colors.at(i);
+        auto *button = new QToolButton(m_paletteSwatchWidget);
+        button->setObjectName(QStringLiteral("paletteSwatchButton"));
+        button->setProperty("colorHex", color.name(QColor::HexArgb));
+        button->setToolTip(color.name(QColor::HexArgb));
+        button->setAccessibleName(tr("Selecionar cor %1").arg(color.name()));
+        button->setFixedSize(28, 28);
+        button->setStyleSheet(QStringLiteral(
+            "QToolButton { background: %1; border: 1px solid #777; border-radius: 4px; }"
+            "QToolButton:hover { border: 2px solid palette(highlight); }")
+            .arg(color.name(QColor::HexArgb)));
+        connect(button, &QToolButton::clicked, this, [this, color] {
+            setColor(color);
+            addRecentColor(color);
+        });
+        m_paletteSwatchesLayout->addWidget(button, i / Columns, i % Columns);
+    }
+}
+
+void MainWindow::createColorPalette()
+{
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Nova paleta"), tr("Nome da paleta:"),
+        QLineEdit::Normal, QString(), &accepted);
+    if (!accepted)
+        return;
+    if (!m_colorPaletteStore.create(name)) {
+        statusBar()->showMessage(tr("Nome inválido ou já utilizado."), 3000);
+        return;
+    }
+    reloadColorPalettes(name.trimmed());
+}
+
+void MainWindow::addColorToPalette()
+{
+    const QString name = m_colorPaletteCombo->currentText();
+    if (!m_colorPaletteStore.addColor(name, m_canvas->color())) {
+        statusBar()->showMessage(
+            tr("Não foi possível adicionar: cor repetida ou limite atingido."), 3000);
+        return;
+    }
+    refreshColorPalette();
+}
+
+void MainWindow::removeLastPaletteColor()
+{
+    const QString name = m_colorPaletteCombo->currentText();
+    const QList<ColorPalette> palettes = m_colorPaletteStore.palettes();
+    const auto found = std::find_if(palettes.cbegin(), palettes.cend(),
+        [&name](const ColorPalette &palette) { return palette.name == name; });
+    if (found == palettes.cend() || found->colors.isEmpty()
+        || !m_colorPaletteStore.removeColor(name, found->colors.size() - 1)) {
+        statusBar()->showMessage(tr("Não há cor personalizada para remover."), 2500);
+        return;
+    }
+    refreshColorPalette();
+}
+
+void MainWindow::deleteColorPalette()
+{
+    const QString name = m_colorPaletteCombo->currentText();
+    if (!m_colorPaletteStore.remove(name)) {
+        statusBar()->showMessage(tr("As paletas iniciais não podem ser excluídas."), 2500);
+        return;
+    }
+    reloadColorPalettes();
 }
 
 void MainWindow::setColor(const QColor &color)

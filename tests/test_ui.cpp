@@ -1528,6 +1528,61 @@ private slots:
         QVERIFY(w.canvas()->hasReferenceImage());
     }
 
+    void colorPalettesCanBeCreatedEditedAndPersisted()
+    {
+        MainWindow first;
+        auto *paletteCombo = first.findChild<QComboBox *>(
+            QStringLiteral("colorPaletteCombo"));
+        auto *create = first.findChild<QPushButton *>(
+            QStringLiteral("createColorPaletteButton"));
+        auto *add = first.findChild<QPushButton *>(
+            QStringLiteral("addColorToPaletteButton"));
+        QVERIFY(paletteCombo);
+        QVERIFY(create);
+        QVERIFY(add);
+
+        const QString name = QStringLiteral("Paleta-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [name] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Nova paleta"))
+                    continue;
+                dialog->setTextValue(name);
+                dialog->accept();
+                return;
+            }
+        });
+        create->click();
+        QCOMPARE(paletteCombo->currentText(), name);
+
+        first.canvas()->setColor(QColor("#ff00cc"));
+        add->click();
+        auto swatches = first.findChildren<QToolButton *>(
+            QStringLiteral("paletteSwatchButton"));
+        QCOMPARE(swatches.size(), 1);
+        QCOMPARE(swatches.first()->property("colorHex").toString(),
+                 QColor("#ff00cc").name(QColor::HexArgb));
+
+        MainWindow second;
+        auto *secondCombo = second.findChild<QComboBox *>(
+            QStringLiteral("colorPaletteCombo"));
+        QVERIFY(secondCombo);
+        QVERIFY(secondCombo->findText(name) >= 0);
+        secondCombo->setCurrentIndex(secondCombo->findText(name));
+        auto persistedSwatches = second.findChildren<QToolButton *>(
+            QStringLiteral("paletteSwatchButton"));
+        QCOMPARE(persistedSwatches.size(), 1);
+        QCOMPARE(persistedSwatches.first()->property("colorHex").toString(),
+                 QColor("#ff00cc").name(QColor::HexArgb));
+
+        auto *removePalette = second.findChild<QPushButton *>(
+            QStringLiteral("deleteColorPaletteButton"));
+        QVERIFY(removePalette);
+        removePalette->click();
+        QVERIFY(secondCombo->findText(name) < 0);
+    }
+
     void levelsFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;

@@ -30,9 +30,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 5. Cor, paletas e preenchimento
 
-**Já existe:** seletor de cor, cores principal/secundária, cores recentes, degradês, balde com tolerância e opção de considerar todas as camadas.
+**Já existe:** seletor de cor, cores principal/secundária, cores recentes, paletas nomeadas persistentes com coleções iniciais e personalizadas, degradês, balde com tolerância e opção de considerar todas as camadas.
 
-**Planejado:** paletas nomeadas e organizáveis, importação/exportação de paletas, harmonias cromáticas, conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
+**Planejado:** importação/exportação de paletas, harmonias cromáticas, conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
 
 ## 6. Filtros e correção de imagem
 

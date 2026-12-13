@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/BrushPreset.h"
+#include "core/ColorPalette.h"
 #include "core/Document.h"
 #include "core/Filters.h"
 #include "ui/Canvas.h"
@@ -20,6 +21,7 @@ class QMenu;
 class QToolButton;
 class QActionGroup;
 class QHBoxLayout;
+class QGridLayout;
 class QPushButton;
 class QSlider;
 
@@ -55,6 +57,12 @@ private:
     void updateLayerCount();
     void updateTitle();
     void addRecentColor(const QColor &color);
+    void reloadColorPalettes(const QString &preferredName = QString());
+    void refreshColorPalette();
+    void createColorPalette();
+    void addColorToPalette();
+    void removeLastPaletteColor();
+    void deleteColorPalette();
     void copy();
     void paste();
     void runFilter(Filters::Type type, const QString &title);
@@ -111,10 +119,18 @@ private:
     QPushButton *m_moveBrushPresetButton = nullptr;
     QPushButton *m_addBrushPresetCategoryButton = nullptr;
     QPushButton *m_deleteBrushPresetButton = nullptr;
+    QComboBox *m_colorPaletteCombo = nullptr;
+    QWidget *m_paletteSwatchWidget = nullptr;
+    QGridLayout *m_paletteSwatchesLayout = nullptr;
+    QPushButton *m_createPaletteButton = nullptr;
+    QPushButton *m_addPaletteColorButton = nullptr;
+    QPushButton *m_removePaletteColorButton = nullptr;
+    QPushButton *m_deletePaletteButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris
     QSettings m_settings;
     BrushPresetStore m_brushPresetStore;
+    ColorPaletteStore m_colorPaletteStore;
 
     QMenu *m_menu = nullptr;
     QActionGroup *m_toolActions = nullptr;
