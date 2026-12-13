@@ -23,6 +23,7 @@
 #include <QImageReader>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QLabel>
@@ -389,6 +390,7 @@ QMenu *MainWindow::buildMenus()
     const std::pair<Filters::Type, QString> types[] = {
         {Filters::Type::BrightnessContrast, tr("Brilho e contraste…")},
         {Filters::Type::HueSaturation, tr("Matiz e saturação…")},
+        {Filters::Type::ColorBalance, tr("Balanço de cores…")},
         {Filters::Type::Levels, tr("Níveis…")},
         {Filters::Type::Curves, tr("Curvas…")},
         {Filters::Type::Blur, tr("Desfoque…")},
@@ -405,7 +407,9 @@ QMenu *MainWindow::buildMenus()
         const QString title = name;
         QAction *filterAction = add(filters, title, QKeySequence(),
             [this, id, title] { runFilter(id, title); });
-        if (id == Filters::Type::Levels)
+        if (id == Filters::Type::ColorBalance)
+            filterAction->setObjectName(QStringLiteral("colorBalanceFilterAction"));
+        else if (id == Filters::Type::Levels)
             filterAction->setObjectName(QStringLiteral("levelsFilterAction"));
         else if (id == Filters::Type::Curves)
             filterAction->setObjectName(QStringLiteral("curvesFilterAction"));
@@ -983,6 +987,71 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         || type == Filters::Type::Sepia) {
         m_canvas->previewLayer(Filters::apply(source, type));
         m_canvas->applyPreview(name);
+        return;
+    }
+
+    if (type == Filters::Type::ColorBalance) {
+        QDialog dialog(this);
+        dialog.setWindowTitle(name);
+        dialog.setMinimumWidth(390);
+        auto *layout = new QVBoxLayout(&dialog);
+        QVector<QSlider *> sliders;
+        const QStringList tonalRanges = {tr("Sombras"), tr("Tons médios"), tr("Realces")};
+        const QStringList axes = {tr("Ciano ↔ vermelho"), tr("Magenta ↔ verde"),
+                                  tr("Amarelo ↔ azul")};
+        const QStringList objectPrefixes = {QStringLiteral("Shadows"),
+                                            QStringLiteral("Midtones"),
+                                            QStringLiteral("Highlights")};
+        for (int range = 0; range < tonalRanges.size(); ++range) {
+            auto *group = new QGroupBox(tonalRanges.at(range));
+            auto *form = new QFormLayout(group);
+            for (int axis = 0; axis < axes.size(); ++axis) {
+                auto *slider = new QSlider(Qt::Horizontal);
+                slider->setRange(-100, 100);
+                slider->setValue(0);
+                const QString axisName = axis == 0 ? QStringLiteral("Red")
+                    : axis == 1 ? QStringLiteral("Green") : QStringLiteral("Blue");
+                slider->setObjectName(QStringLiteral("colorBalance%1%2Slider")
+                                      .arg(objectPrefixes.at(range), axisName));
+                form->addRow(axes.at(axis), slider);
+                sliders.append(slider);
+            }
+            layout->addWidget(group);
+        }
+        auto *preserve = new QCheckBox(tr("Preservar luminosidade"));
+        preserve->setObjectName(QStringLiteral("colorBalancePreserveLuminosity"));
+        preserve->setChecked(true);
+        layout->addWidget(preserve);
+
+        auto preview = [&] {
+            Filters::ColorBalanceSettings settings;
+            settings.shadowsCyanRed = sliders.at(0)->value();
+            settings.shadowsMagentaGreen = sliders.at(1)->value();
+            settings.shadowsYellowBlue = sliders.at(2)->value();
+            settings.midtonesCyanRed = sliders.at(3)->value();
+            settings.midtonesMagentaGreen = sliders.at(4)->value();
+            settings.midtonesYellowBlue = sliders.at(5)->value();
+            settings.highlightsCyanRed = sliders.at(6)->value();
+            settings.highlightsMagentaGreen = sliders.at(7)->value();
+            settings.highlightsYellowBlue = sliders.at(8)->value();
+            settings.preserveLuminosity = preserve->isChecked();
+            m_canvas->previewLayer(Filters::applyColorBalance(source, settings));
+        };
+        for (QSlider *slider : sliders)
+            connect(slider, &QSlider::sliderReleased, &dialog, preview);
+        connect(preserve, &QCheckBox::toggled, &dialog, preview);
+
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        preview();
+        if (dialog.exec() == QDialog::Accepted) {
+            preview();
+            m_canvas->applyPreview(name);
+        } else {
+            m_canvas->discardPreview();
+        }
         return;
     }
 
