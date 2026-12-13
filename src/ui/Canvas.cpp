@@ -258,7 +258,8 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
 
     const int height = qBound(1, qCeil(measuredHeight) + 4, availableHeight);
     const QRect area(imagePosition, QSize(width, height));
-    QImage pixels = m_doc->activeLayer().image.copy(area);
+    const QImage original = m_doc->activeLayer().image.copy(area);
+    QImage pixels = original.copy();
     if (pixels.isNull())
         return false;
 
@@ -267,12 +268,13 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
     painter.setFont(safeFont);
     painter.setPen(m_color);
     painter.setOpacity(m_settings.opacity);
-    if (m_hasSelection)
+    if (m_hasSelection && m_selectionMask.isNull())
         painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
     if (m_doc->activeLayer().alphaLock)
         painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
     painter.drawText(QRectF(0, 0, width, height), textFlags, text);
     painter.end();
+    applySelectionCoverage(pixels, original, area);
 
     m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Inserir texto"));
     return true;
@@ -512,18 +514,25 @@ QImage Canvas::activePreview(const QRect &area) const
         QImage result = source.copy(area);
         if (result.isNull() || m_selectionImage.isNull())
             return result;
-        QPainter p(&result);
-        const QPainterPath originalPath =
-            m_selectionPath.translated(-area.x(), -area.y());
-        p.setClipPath(originalPath);
-        p.setCompositionMode(QPainter::CompositionMode_Clear);
-        p.fillPath(originalPath, Qt::transparent);
-        p.setCompositionMode(QPainter::CompositionMode_SourceOver);
         const QPoint delta = (m_end - m_start).toPoint();
-        const QPainterPath movedPath =
-            m_selectionPath.translated(delta.x() - area.x(), delta.y() - area.y());
-        p.setClipPath(movedPath);
-        p.drawImage(m_selection.topLeft() + delta - area.topLeft(), m_selectionImage);
+        if (!m_selectionMask.isNull()) {
+            applySelectionCutout(result, area);
+            QPainter p(&result);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            p.drawImage(m_selectionImageOrigin + delta - area.topLeft(), m_selectionImage);
+        } else {
+            QPainter p(&result);
+            const QPainterPath originalPath =
+                m_selectionPath.translated(-area.x(), -area.y());
+            p.setClipPath(originalPath);
+            p.setCompositionMode(QPainter::CompositionMode_Clear);
+            p.fillPath(originalPath, Qt::transparent);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            const QPainterPath movedPath =
+                m_selectionPath.translated(delta.x() - area.x(), delta.y() - area.y());
+            p.setClipPath(movedPath);
+            p.drawImage(m_selection.topLeft() + delta - area.topLeft(), m_selectionImage);
+        }
         return result;
     }
     if (m_action == Action::Moving) {
@@ -1393,11 +1402,13 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         break;
     case Tool::Move:
         if (m_hasSelection) {
-            if (!m_selectionPath.contains(at))
+            if (selectionCoverageAt(qFloor(at.x()), qFloor(at.y())) == 0)
                 return;
-            m_selectionImage = m_doc->activeLayer().image.copy(m_selection);
+            m_selectionImageOrigin = editable().topLeft();
+            m_selectionImage = m_doc->activeLayer().image.copy(editable());
             if (m_selectionImage.isNull())
                 return;
+            applySelectionAsAlpha(m_selectionImage, editable());
             m_action = Action::MovingSelection;
         } else {
             m_action = Action::Moving;
@@ -1596,8 +1607,12 @@ void Canvas::release()
         m_smartShapePressures.clear();
         m_activePickupSource = QImage();
         const bool editingMask = m_editingMask && !m_doc->layer(m_layer).mask.isNull();
-        const QImage pixels = area.isEmpty() ? QImage()
+        const QImage original = area.isEmpty() ? QImage()
+            : (editingMask ? m_doc->layer(m_layer).mask.copy(area)
+                           : m_doc->layer(m_layer).image.copy(area));
+        QImage pixels = area.isEmpty() ? QImage()
             : (editingMask ? activeMaskPreview(area) : activePreview(area));
+        applySelectionCoverage(pixels, original, area);
         m_action = Action::None;
         m_stroke.reset();
         if (editingMask)
@@ -1607,7 +1622,9 @@ void Canvas::release()
             m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
     } else if (action == Action::Smudging) {
         const QRect area = m_smudge->bounds();
-        const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+        QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+        if (!area.isEmpty())
+            applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
         m_action = Action::None;
         m_smudge.reset();
         if (!area.isEmpty())
@@ -1615,14 +1632,18 @@ void Canvas::release()
     } else if (action == Action::Shape) {
         const QRect area = shapeBounds();
         const bool drawn = m_start != m_end && !area.isEmpty();
-        const QImage pixels = drawn ? activePreview(area) : QImage();
+        QImage pixels = drawn ? activePreview(area) : QImage();
+        if (drawn)
+            applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
         m_action = Action::None;
         if (drawn)
             m_doc->replacePixels(m_layer, area, pixels, tr("Forma"));
     } else if (action == Action::Gradient) {
         const QRect area = editable() & m_doc->rect();
         const bool drawn = m_start != m_end && !area.isEmpty();
-        const QImage pixels = drawn ? activePreview(area) : QImage();
+        QImage pixels = drawn ? activePreview(area) : QImage();
+        if (drawn)
+            applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
         m_action = Action::None;
         if (drawn)
             m_doc->replacePixels(m_layer, area, pixels, tr("Degradê"));
@@ -1645,8 +1666,9 @@ void Canvas::release()
     } else if (action == Action::MovingSelection) {
         const QPoint delta = (m_end - m_start).toPoint();
         if (delta != QPoint()) {
-            const QRect target = m_selection.translated(delta);
-            const QRect area = m_selection.united(target) & m_doc->rect();
+            const QRect sourceBounds = editable();
+            const QRect target = sourceBounds.translated(delta);
+            const QRect area = sourceBounds.united(target) & m_doc->rect();
             const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
             m_action = Action::None;
             if (!pixels.isNull()) {
@@ -1657,6 +1679,9 @@ void Canvas::release()
                 m_selectionPath = m_selectionPath.intersected(documentPath);
                 m_selection = m_selectionPath.isEmpty()
                     ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
+                if (!m_selectionMask.isNull())
+                    m_selectionMaskOrigin += delta;
+                m_selectionImageOrigin += delta;
                 m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
             }
         } else {
