@@ -8,6 +8,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
 
 add_library(arispaint_lib STATIC
+    src/core/AutoSave.cpp
     src/core/Document.cpp
     src/core/Brush.cpp
     src/core/BrushPreset.cpp

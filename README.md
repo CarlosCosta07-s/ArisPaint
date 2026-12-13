@@ -11,7 +11,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Máscara de recorte, bloqueio de transparência, copiar e colar como camada
 - Simetria horizontal, vertical e radial (até 16 repetições)
 - Girar e espelhar a visão sem alterar o desenho
-- Filtros: brilho e contraste, matiz e saturação, níveis com pontos preto/branco e gama, desfoque, tons de cinza e inverter cores
+- Filtros: brilho e contraste, matiz e saturação, níveis com pontos preto/branco e gama, desfoque, nitidez, pixelizar, posterizar, tons de cinza, sépia e inverter cores
 - Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
 - Grade de desenho sobreposta à tela, com espaçamento configurável e sem afetar a imagem exportada
 - Réguas graduadas em pixels, guias horizontais/verticais configuráveis e guias de perspectiva com um ponto de fuga, todos independentes da arte
@@ -36,6 +36,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Exclusão em lote: remova camadas soltas e pastas completas selecionadas em uma única ação, sem permitir apagar a última camada
 - Miniaturas sobre quadriculado, com recuo para camadas em pasta e marca azul nas máscaras de recorte; duplo clique renomeia a camada
 - Gravação do processo do desenho, com exportação em vídeo AVI (até 1280 px; a gravação não é salva no projeto)
+- Cópia de recuperação automática do desenho não salvo, oferecida ao reabrir após um fechamento inesperado
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores

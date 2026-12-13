@@ -4,6 +4,9 @@
 #include <QVector>
 #include <QtMath>
 
+#include <algorithm>
+#include <cmath>
+
 namespace {
 
 // Média móvel em uma direção (linhas ou colunas).
@@ -57,6 +60,54 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
         return image;
     }
 
+    if (type == Type::Pixelate) {
+        const int block = qBound(1, a, 256);
+        for (int top = 0; top < image.height(); top += block) {
+            for (int left = 0; left < image.width(); left += block) {
+                const QRect cell = QRect(left, top, block, block) & image.rect();
+                qint64 r = 0, g = 0, blue = 0, alpha = 0;
+                for (int y = cell.top(); y <= cell.bottom(); ++y) {
+                    const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+                    for (int x = cell.left(); x <= cell.right(); ++x) {
+                        r += qRed(line[x]);
+                        g += qGreen(line[x]);
+                        blue += qBlue(line[x]);
+                        alpha += qAlpha(line[x]);
+                    }
+                }
+                const qint64 n = qint64(cell.width()) * cell.height();
+                const QRgb mean = qRgba(int(r / n), int(g / n), int(blue / n), int(alpha / n));
+                for (int y = cell.top(); y <= cell.bottom(); ++y) {
+                    QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+                    std::fill(line + cell.left(), line + cell.right() + 1, mean);
+                }
+            }
+        }
+        return image;
+    }
+
+    if (type == Type::Sharpen) {
+        // Máscara de nitidez: reforça a diferença em relação a uma versão borrada.
+        const qreal amount = qBound(0, a, 100) / 50.0;
+        QImage soft = image.copy();
+        blurPass(soft, 1, true);
+        blurPass(soft, 1, false);
+        for (int y = 0; y < image.height(); ++y) {
+            QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+            const QRgb *blurred = reinterpret_cast<const QRgb *>(soft.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const int alpha = qAlpha(line[x]);
+                auto boost = [&](int value, int smooth) {
+                    return qBound(0, qRound(value + amount * (value - smooth)), alpha);
+                };
+                line[x] = qRgba(boost(qRed(line[x]), qRed(blurred[x])),
+                                boost(qGreen(line[x]), qGreen(blurred[x])),
+                                boost(qBlue(line[x]), qBlue(blurred[x])), alpha);
+            }
+        }
+        return image;
+    }
+
     const int blackPoint = qBound(0, a, 254);
     const int whitePoint = qBound(blackPoint + 1, b, 255);
     const qreal gamma = std::isfinite(c) ? qBound(qreal(0.1), c, qreal(3.0)) : qreal(1.0);
@@ -105,7 +156,26 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
                 g = 255 - g;
                 blue = 255 - blue;
                 break;
+            case Type::Sepia: {
+                const int sr = qMin(255, qRound(0.393 * r + 0.769 * g + 0.189 * blue));
+                const int sg = qMin(255, qRound(0.349 * r + 0.686 * g + 0.168 * blue));
+                const int sb = qMin(255, qRound(0.272 * r + 0.534 * g + 0.131 * blue));
+                r = sr;
+                g = sg;
+                blue = sb;
+                break;
+            }
+            case Type::Posterize: {
+                const int steps = qBound(2, a, 64) - 1;
+                auto snap = [steps](int v) { return qRound(qRound(v * steps / 255.0) * 255.0 / steps); };
+                r = snap(r);
+                g = snap(g);
+                blue = snap(blue);
+                break;
+            }
             case Type::Blur:
+            case Type::Sharpen:
+            case Type::Pixelate:
                 break;
             }
             line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));

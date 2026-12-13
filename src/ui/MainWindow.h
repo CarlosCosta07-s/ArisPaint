@@ -4,6 +4,7 @@
 #include "core/ColorPalette.h"
 #include "core/Document.h"
 #include "core/Filters.h"
+#include "core/AutoSave.h"
 #include "core/ProcessRecorder.h"
 #include "ui/Canvas.h"
 #include "ui/Icons.h"
@@ -35,6 +36,11 @@ public:
 
     explicit MainWindow(QWidget *parent = nullptr);
     void openPath(const QString &path);
+    // Liga a cópia de recuperação periódica na pasta indicada.
+    void startAutoSave(const QString &folder, int intervalMs = 60000);
+    // Oferece recuperar o que sobrou de uma sessão encerrada de forma inesperada.
+    void offerRecovery();
+    bool recover(const QString &recoveryPath);
     Document *document() { return &m_doc; }
     int recordedFrames() const { return m_recorder.frameCount(); }
     Canvas *canvas() { return m_canvas; }
@@ -94,6 +100,8 @@ private:
     void applyBrushSettings(const BrushSettings &settings);
 
     Document m_doc;
+    AutoSave *m_autoSave = nullptr;
+    QString m_recoveryFolder;
     ProcessRecorder m_recorder;
     QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
     QAction *m_recordAction = nullptr;

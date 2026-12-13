@@ -941,6 +941,29 @@ private slots:
         QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
     }
 
+    void abandonedDrawingCanBeRecovered()
+    {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath(QStringLiteral("recuperacao"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString abandoned = folder + QStringLiteral("/recuperacao-antiga.aris");
+        Document source;
+        source.reset(QSize(30, 20), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        MainWindow w;
+        w.startAutoSave(folder);
+        QVERIFY(w.recover(abandoned));
+        QCOMPARE(w.document()->size(), QSize(30, 20));
+        QCOMPARE(w.document()->layerCount(), 3);
+        QVERIFY(!w.document()->undoStack()->isClean());
+        QVERIFY(!QFile::exists(abandoned));
+        // A cópia passou a ser desta sessão.
+        QCOMPARE(QDir(folder).entryList({QStringLiteral("*.aris")}).size(), 1);
+    }
+
     void openingProjectWithFoldersKeepsLayersAndFolders()
     {
         QTemporaryDir dir;

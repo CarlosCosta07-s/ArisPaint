@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QLibraryInfo>
+#include <QStandardPaths>
 #include <QStyleFactory>
 #include <QTranslator>
 
@@ -35,8 +36,11 @@ int main(int argc, char *argv[])
     app.setStyleSheet(arisStyleSheet());
 
     MainWindow window;
+    window.startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                         + "/recuperacao");
     window.show();
     if (app.arguments().size() > 1)
         window.openPath(app.arguments().at(1));
+    window.offerRecovery();
     return app.exec();
 }

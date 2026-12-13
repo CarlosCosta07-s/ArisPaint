@@ -38,6 +38,8 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QScrollArea>
+#include <QLocale>
+#include <QDateTime>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QTextEdit>
@@ -359,7 +361,11 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::HueSaturation, tr("Matiz e saturação…")},
         {Filters::Type::Levels, tr("Níveis…")},
         {Filters::Type::Blur, tr("Desfoque…")},
+        {Filters::Type::Sharpen, tr("Nitidez…")},
+        {Filters::Type::Pixelate, tr("Pixelizar…")},
+        {Filters::Type::Posterize, tr("Posterizar…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
+        {Filters::Type::Sepia, tr("Sépia")},
         {Filters::Type::Invert, tr("Inverter cores")},
     };
     for (const auto &[type, name] : types) {
@@ -927,7 +933,8 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
     const QImage source = m_doc.activeLayer().image;
     QString name = title;
     name.remove(QStringLiteral("…"));
-    if (type == Filters::Type::Grayscale || type == Filters::Type::Invert) {
+    if (type == Filters::Type::Grayscale || type == Filters::Type::Invert
+        || type == Filters::Type::Sepia) {
         m_canvas->previewLayer(Filters::apply(source, type));
         m_canvas->applyPreview(name);
         return;
@@ -960,6 +967,12 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         second->setObjectName(QStringLiteral("filterWhitePointSlider"));
         third = add(tr("Gama"), 10, 300, 100);
         third->setObjectName(QStringLiteral("filterGammaSlider"));
+    } else if (type == Filters::Type::Posterize) {
+        first = add(tr("Tons por canal"), 2, 16, 4);
+    } else if (type == Filters::Type::Sharpen) {
+        first = add(tr("Intensidade"), 1, 100, 40);
+    } else if (type == Filters::Type::Pixelate) {
+        first = add(tr("Tamanho do bloco"), 2, 64, 8);
     } else {
         first = add(tr("Intensidade"), 1, 50, 4);
     }
@@ -2409,14 +2422,79 @@ void MainWindow::discardRecording()
     statusBar()->showMessage(tr("Gravação descartada."), 3000);
 }
 
+void MainWindow::startAutoSave(const QString &folder, int intervalMs)
+{
+    if (m_autoSave)
+        return;
+    m_recoveryFolder = folder;
+    m_autoSave = new AutoSave(&m_doc, folder, this);
+    auto *timer = new QTimer(this);
+    timer->setInterval(intervalMs);
+    connect(timer, &QTimer::timeout, this, [this] {
+        if (m_canvas->busy())
+            return; // tenta de novo no próximo intervalo
+        QString error;
+        if (!m_autoSave->saveNow(&error) && !error.isEmpty())
+            statusBar()->showMessage(tr("Falha na cópia de recuperação: %1").arg(error), 5000);
+    });
+    timer->start();
+}
+
+void MainWindow::offerRecovery()
+{
+    if (!m_autoSave || !m_doc.undoStack()->isClean())
+        return;
+    const QStringList files = AutoSave::orphans(m_recoveryFolder);
+    if (files.isEmpty())
+        return;
+    const QString path = files.first();
+    const QString when = QLocale().toString(QFileInfo(path).lastModified(), QLocale::ShortFormat);
+    QMessageBox box(QMessageBox::Question, tr("Recuperar desenho"),
+                    tr("Há um desenho não salvo de %1. Deseja recuperá-lo?").arg(when),
+                    QMessageBox::NoButton, this);
+    QPushButton *restore = box.addButton(tr("Recuperar"), QMessageBox::AcceptRole);
+    QPushButton *discard = box.addButton(tr("Descartar"), QMessageBox::DestructiveRole);
+    box.addButton(tr("Depois"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() == restore)
+        recover(path);
+    else if (box.clickedButton() == discard)
+        AutoSave::discard(path);
+}
+
+bool MainWindow::recover(const QString &recoveryPath)
+{
+    Document candidate;
+    QString error;
+    if (!FileIO::loadProject(candidate, recoveryPath, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível recuperar"), error);
+        return false;
+    }
+    m_doc.load(candidate.size(), candidate.layers(), candidate.groups());
+    m_canvas->clearSelection();
+    setProjectPath(QString());
+    m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo
+    setWindowModified(true);
+    updateTitle();
+    m_canvas->fitToWindow();
+    // Só apaga a cópia antiga depois que a nova estiver gravada.
+    if (!m_autoSave || m_autoSave->saveNow())
+        AutoSave::discard(recoveryPath);
+    statusBar()->showMessage(tr("Desenho recuperado. Salve-o para não perdê-lo."), 6000);
+    return true;
+}
+
 void MainWindow::closeEvent(QCloseEvent *e)
 {
     if (confirmDiscard()
         && (m_recordingSaved
             || QMessageBox::question(this, tr("Gravação não exportada"),
                                      tr("O vídeo do processo ainda não foi exportado. Sair mesmo assim?"))
-                   == QMessageBox::Yes))
+                   == QMessageBox::Yes)) {
+        if (m_autoSave)
+            m_autoSave->remove(); // fechamento normal: nada a recuperar
         e->accept();
+    }
     else
         e->ignore();
 }

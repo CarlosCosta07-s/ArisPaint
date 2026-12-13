@@ -44,9 +44,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 6. Filtros e correção de imagem
 
-**Já existe:** brilho/contraste, matiz/saturação, desfoque, tons de cinza e inversão.
+**Já existe:** brilho/contraste, matiz/saturação, níveis, desfoque, nitidez, pixelização, posterização, tons de cinza, sépia e inversão.
 
-**Planejado:** níveis, curvas, balanço de cores, mapa de degradê, posterização, sépia, nitidez, ruído, pixelização, detecção de bordas, aberração cromática e filtros não destrutivos.
+**Planejado:** curvas, balanço de cores, mapa de degradê, ruído, detecção de bordas, aberração cromática e filtros não destrutivos.
 
 ## 7. Materiais e referências
 
@@ -74,7 +74,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** atalhos, painéis, tema, salvamento de projeto, limites de memória, desfazer/refazer e testes para núcleo e interface.
 
-**Planejado:** salvamento automático com recuperação, histórico navegável, restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
+**Já existe:** cópia de recuperação automática a cada minuto.
+
+**Planejado:** histórico navegável, restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
 
 ## Critério de conclusão
 

@@ -1,3 +1,4 @@
+#include "core/AutoSave.h"
 #include <QtEndian>
 #include "core/ProcessRecorder.h"
 #include "core/Brush.h"
@@ -1152,6 +1153,58 @@ private slots:
         QCOMPARE(doc.layer(1).name, QStringLiteral("Camada do topo"));
         QCOMPARE(doc.layer(2).groupId, groupId);
         QCOMPARE(doc.layer(3).groupId, groupId);
+    }
+
+    void newFiltersTransformPixelsAndKeepTransparency()
+    {
+        QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);
+        image.setPixelColor(0, 0, QColor(0, 0, 0));
+        image.setPixelColor(1, 0, QColor(100, 100, 100));
+        image.setPixelColor(2, 0, QColor(200, 200, 200));
+        image.setPixelColor(3, 0, Qt::transparent);
+
+        const QImage sepia = Filters::apply(image, Filters::Type::Sepia);
+        QVERIFY(sepia.pixelColor(1, 0).red() > sepia.pixelColor(1, 0).blue());
+        QCOMPARE(sepia.pixelColor(3, 0).alpha(), 0);
+
+        const QImage posterized = Filters::apply(image, Filters::Type::Posterize, 2);
+        QCOMPARE(posterized.pixelColor(1, 0), QColor(0, 0, 0));
+        QCOMPARE(posterized.pixelColor(2, 0), QColor(255, 255, 255));
+
+        const QImage blocks = Filters::apply(image, Filters::Type::Pixelate, 2);
+        QCOMPARE(blocks.pixelColor(0, 0), blocks.pixelColor(1, 0));
+        QCOMPARE(blocks.pixelColor(0, 0).red(), 50);
+
+        const QImage sharp = Filters::apply(image, Filters::Type::Sharpen, 100);
+        QVERIFY(sharp.pixelColor(2, 0).red() > 200);
+        QCOMPARE(sharp.pixelColor(3, 0).alpha(), 0);
+    }
+
+    void recoveryCopyFollowsUnsavedChangesAndDetectsAbandonedFiles()
+    {
+        QTemporaryDir dir;
+        Document doc;
+        doc.reset(QSize(16, 16), Qt::white);
+        QString abandoned;
+        {
+            AutoSave autoSave(&doc, dir.path());
+            QVERIFY(!autoSave.saveNow()); // nada mudou
+            doc.addLayer();
+            QVERIFY(autoSave.saveNow());
+            QVERIFY(QFile::exists(autoSave.path()));
+            QVERIFY(!autoSave.saveNow()); // já está atualizada
+            QVERIFY(AutoSave::orphans(dir.path()).isEmpty()); // o dono está vivo
+
+            doc.undoStack()->undo(); // voltou ao estado salvo
+            QVERIFY(!QFile::exists(autoSave.path()));
+            doc.addLayer();
+            QVERIFY(autoSave.saveNow());
+            abandoned = autoSave.path();
+        }
+        // A trava é solta com o objeto, como acontece quando o processo morre.
+        QCOMPARE(AutoSave::orphans(dir.path()), QStringList{abandoned});
+        AutoSave::discard(abandoned);
+        QVERIFY(AutoSave::orphans(dir.path()).isEmpty());
     }
 
     void processRecordingExportsAviVideo()
