@@ -931,11 +931,19 @@ QPainterPath Canvas::rotatedRectanglePath() const
 QRect Canvas::shapeBounds() const
 {
     const qreal margin = m_settings.size / 2 + 2;
-    const QRectF shape = m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2
-        ? rotatedRectanglePath().boundingRect() : QRectF(m_start, m_end).normalized();
-    if (shape.isEmpty())
-        return {};
-    return shape.adjusted(-margin, -margin, margin, margin).toAlignedRect() & m_doc->rect();
+    QRectF shape;
+    if (m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2) {
+        const QPainterPath path = rotatedRectanglePath();
+        if (path.isEmpty())
+            return {};
+        shape = path.boundingRect();
+    } else {
+        // Preserva linhas horizontais e verticais, cuja caixa original tem
+        // uma dimensão zero mas ainda precisa da margem do traço.
+        shape = QRectF(m_start, m_end).normalized();
+    }
+    return shape.adjusted(-margin, -margin, margin, margin).toAlignedRect()
+        & m_doc->rect();
 }
 
 void Canvas::cancelRotatedRectangle()
