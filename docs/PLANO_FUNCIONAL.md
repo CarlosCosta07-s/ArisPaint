@@ -20,7 +20,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
-**Já existe:** réguas paralela, radial, elíptica e de perspectiva (1, 2 e 3 pontos) que conduzem o traço do pincel, lápis e borracha.
+**Já existe:** réguas paralela, radial, elíptica, curva cúbica ajustável por quatro alças e de perspectiva (1, 2 e 3 pontos) que conduzem o traço do pincel, lápis e borracha. Na régua curva, o cursor é projetado no ponto mais próximo da curva e os movimentos rápidos são subdivididos para manter o traço aderente ao percurso.
 
 **Já existe:** encaixe magnético opcional às guias visíveis, aplicado a pincel, lápis, borracha, formas, degradê, seleção, balão e texto. A tolerância é de 10 px na tela e permanece consistente com zoom, rotação e espelhamento da visão; a preferência é persistida nas configurações.
 
@@ -30,7 +30,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** retângulo rotacionado definido por três pontos, com prévia, opção de preenchimento, encaixe às guias e aplicação em uma única operação de histórico.
 
-**Planejado:** ferramentas de simetria avançada e régua curva.
+**Planejado:** ferramentas de simetria avançada.
 
 ## 3. Seleção e transformação
 

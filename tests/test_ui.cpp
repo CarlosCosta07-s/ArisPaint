@@ -2358,6 +2358,50 @@ private slots:
         QCOMPARE(art.pixelColor(150, 131), QColor(Qt::white));  // e não em diagonal
     }
 
+    void curvedRulerConstrainsBrushAndItsHandlesCanBeEdited()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(200, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+        QAction *curved = w.findChild<QAction *>(QStringLiteral("rulerCurvedAction"));
+        QVERIFY(curved);
+        curved->trigger();
+
+        Canvas *c = w.canvas();
+        DrawingRuler ruler = c->drawingRuler();
+        QCOMPARE(ruler.type, DrawingRuler::Type::Curved);
+        c->settings().size = 8.0;
+        c->settings().opacity = 1.0;
+        c->setColor(Qt::black);
+        drag(c, ruler.curveStart, ruler.curveEnd);
+
+        const QImage art = w.document()->composite();
+        const QPointF bend = ruler.curvePoint(0.25);
+        const QPointF chord = ruler.curveStart + (ruler.curveEnd - ruler.curveStart) * 0.25;
+        auto hasInkNear = [&art](const QPointF &point) {
+            for (int y = qRound(point.y()) - 3; y <= qRound(point.y()) + 3; ++y) {
+                for (int x = qRound(point.x()) - 3; x <= qRound(point.x()) + 3; ++x) {
+                    if (art.rect().contains(x, y) && art.pixelColor(x, y) != QColor(Qt::white))
+                        return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(hasInkNear(bend));
+        QVERIFY(!hasInkNear(chord));
+
+        const QPointF movedControl(48, 55);
+        QTest::mousePress(c, Qt::LeftButton, Qt::NoModifier,
+                          c->toWidget(ruler.curveControl1).toPoint());
+        QTest::mouseMove(c, c->toWidget(movedControl).toPoint(), 20);
+        QTest::mouseRelease(c, Qt::LeftButton, Qt::NoModifier,
+                            c->toWidget(movedControl).toPoint());
+        QVERIFY(QLineF(c->drawingRuler().curveControl1, movedControl).length() < 1.0);
+    }
+
     void draggingWithBalloonToolCreatesABalloonLayer()
     {
         MainWindow w;

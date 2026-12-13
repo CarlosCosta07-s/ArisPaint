@@ -2299,6 +2299,23 @@ private slots:
             const QPointF d = point - ruler.center;
             QVERIFY(std::abs(d.x() * d.x() / 2500.0 + d.y() * d.y() / 625.0 - 1.0) < 0.001);
         }
+
+        ruler.type = DrawingRuler::Type::Curved;
+        ruler.curveStart = QPointF(0, 0);
+        ruler.curveControl1 = QPointF(0, 100);
+        ruler.curveControl2 = QPointF(100, 100);
+        ruler.curveEnd = QPointF(100, 0);
+        const QPointF crown = ruler.curvePoint(0.5);
+        QCOMPARE(crown, QPointF(50, 75));
+        const QPointF projected = ruler.constrain({0, 0}, crown + QPointF(0, 6));
+        QVERIFY(QLineF(projected, crown).length() < 0.1);
+
+        const QVector<QPointF> curvedPath = ruler.path(
+            {0, 0}, ruler.curveStart, ruler.curveEnd);
+        QVERIFY(curvedPath.size() > 20);
+        QVERIFY(QLineF(curvedPath.constLast(), ruler.curveEnd).length() < 0.1);
+        for (const QPointF &point : curvedPath)
+            QVERIFY(QLineF(ruler.constrain(point, point), point).length() < 0.1);
     }
 
     void speechBalloonDrawsOutlineTailAndFittedText()

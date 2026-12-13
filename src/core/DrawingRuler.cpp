@@ -4,6 +4,7 @@
 #include <QtMath>
 
 #include <cmath>
+#include <limits>
 
 // No sistema local a elipse vira um círculo centrado na origem.
 QPointF DrawingRuler::toLocal(const QPointF &point) const
@@ -20,6 +21,49 @@ QPointF DrawingRuler::fromLocal(const QPointF &local) const
     const qreal y = local.y() * qBound(0.05, ratio, 1.0);
     return center + QPointF(local.x() * std::cos(a) - y * std::sin(a),
                             local.x() * std::sin(a) + y * std::cos(a));
+}
+
+QPointF DrawingRuler::curvePoint(qreal t) const
+{
+    t = qBound(qreal(0.0), t, qreal(1.0));
+    const qreal u = 1.0 - t;
+    return curveStart * (u * u * u)
+        + curveControl1 * (3.0 * u * u * t)
+        + curveControl2 * (3.0 * u * t * t)
+        + curveEnd * (t * t * t);
+}
+
+qreal DrawingRuler::curveParameter(const QPointF &point) const
+{
+    constexpr int samples = 96;
+    int bestSample = 0;
+    qreal bestDistance = std::numeric_limits<qreal>::max();
+    auto distanceSquared = [this, &point](qreal t) {
+        const QPointF delta = curvePoint(t) - point;
+        return QPointF::dotProduct(delta, delta);
+    };
+
+    for (int i = 0; i <= samples; ++i) {
+        const qreal t = qreal(i) / samples;
+        const qreal distance = distanceSquared(t);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestSample = i;
+        }
+    }
+
+    qreal low = qMax(qreal(0.0), qreal(bestSample - 1) / samples);
+    qreal high = qMin(qreal(1.0), qreal(bestSample + 1) / samples);
+    for (int i = 0; i < 20; ++i) {
+        const qreal third = (high - low) / 3.0;
+        const qreal left = low + third;
+        const qreal right = high - third;
+        if (distanceSquared(left) <= distanceSquared(right))
+            high = right;
+        else
+            low = left;
+    }
+    return (low + high) * 0.5;
 }
 
 void DrawingRuler::placeVanishingPoints(const QSizeF &page)
@@ -79,6 +123,8 @@ QPointF DrawingRuler::constrain(const QPointF &start, const QPointF &point, int 
     }
     case Type::Radial:
         return project(start - center);
+    case Type::Curved:
+        return curvePoint(curveParameter(point));
     case Type::Ellipse: {
         const QPointF s = toLocal(start);
         const QPointF p = toLocal(point);
@@ -100,6 +146,25 @@ QPointF DrawingRuler::constrain(const QPointF &start, const QPointF &point, int 
 
 QVector<QPointF> DrawingRuler::path(const QPointF &start, const QPointF &from, const QPointF &to) const
 {
+    if (type == Type::Curved) {
+        const qreal first = curveParameter(from);
+        const qreal last = curveParameter(to);
+        qreal length = 0.0;
+        QPointF previous = curvePoint(0.0);
+        for (int i = 1; i <= 64; ++i) {
+            const QPointF current = curvePoint(i / 64.0);
+            length += QLineF(previous, current).length();
+            previous = current;
+        }
+        const int steps = qBound(1, qCeil(length * qAbs(last - first) / 2.5), 2000);
+        QVector<QPointF> points;
+        points.reserve(steps);
+        for (int i = 1; i <= steps; ++i) {
+            const qreal t = first + (last - first) * i / steps;
+            points.append(curvePoint(t));
+        }
+        return points;
+    }
     if (type != Type::Ellipse)
         return {to};
     const QPointF s = toLocal(start);

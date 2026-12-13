@@ -1429,6 +1429,9 @@ void Canvas::drawOverlays(QPainter &p) const
                 lines.moveTo(m_ruler.center);
                 lines.lineTo(m_ruler.center + QPointF(std::cos(a), std::sin(a)) * reach);
             }
+        } else if (m_ruler.type == DrawingRuler::Type::Curved) {
+            lines.moveTo(m_ruler.curveStart);
+            lines.cubicTo(m_ruler.curveControl1, m_ruler.curveControl2, m_ruler.curveEnd);
         } else if (m_ruler.isPerspective()) {
             for (int v = 0; v < m_ruler.vanishingCount(); ++v) {
                 const QPointF from = m_ruler.vanishing[v];
@@ -1466,7 +1469,30 @@ void Canvas::drawOverlays(QPainter &p) const
         p.setPen(pen);
         p.drawPath(lines);
         p.restore();
-        if (m_ruler.type != DrawingRuler::Type::Parallel) {
+        if (m_ruler.type == DrawingRuler::Type::Curved) {
+            QPainterPath handles;
+            handles.moveTo(m_ruler.curveStart);
+            handles.lineTo(m_ruler.curveControl1);
+            handles.moveTo(m_ruler.curveControl2);
+            handles.lineTo(m_ruler.curveEnd);
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing, true);
+            QPen handlePen(QColor(80, 180, 235, 190), 1, Qt::DashLine);
+            handlePen.setCosmetic(true);
+            p.setPen(handlePen);
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(view.map(handles));
+            p.setPen(QPen(Qt::white, 2));
+            const QPointF points[] = {
+                m_ruler.curveStart, m_ruler.curveControl1,
+                m_ruler.curveControl2, m_ruler.curveEnd
+            };
+            for (int i = 0; i < 4; ++i) {
+                p.setBrush(i == 0 || i == 3 ? QColor(150, 90, 230) : QColor(50, 150, 210));
+                p.drawEllipse(view.map(points[i]), 6, 6);
+            }
+            p.restore();
+        } else if (m_ruler.type != DrawingRuler::Type::Parallel) {
             p.save();
             p.setRenderHint(QPainter::Antialiasing, true);
             p.setPen(QPen(Qt::white, 2));
@@ -1743,13 +1769,27 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     // A alça central reposiciona a régua sem pintar.
     if (button == Qt::LeftButton && rulerTool && m_ruler.active()
         && m_ruler.type != DrawingRuler::Type::Parallel) {
-        const int handles = m_ruler.isPerspective() ? m_ruler.vanishingCount() : 1;
-        for (int i = 0; i < handles; ++i) {
-            const QPointF handle = m_ruler.isPerspective() ? m_ruler.vanishing[i] : m_ruler.center;
-            if (QLineF(viewTransform().map(handle), pos).length() <= 12.0) {
-                m_rulerHandle = i;
-                m_action = Action::MovingRuler;
-                return;
+        if (m_ruler.type == DrawingRuler::Type::Curved) {
+            const QPointF handles[] = {
+                m_ruler.curveStart, m_ruler.curveControl1,
+                m_ruler.curveControl2, m_ruler.curveEnd
+            };
+            for (int i = 0; i < 4; ++i) {
+                if (QLineF(viewTransform().map(handles[i]), pos).length() <= 12.0) {
+                    m_rulerHandle = i;
+                    m_action = Action::MovingRuler;
+                    return;
+                }
+            }
+        } else {
+            const int handles = m_ruler.isPerspective() ? m_ruler.vanishingCount() : 1;
+            for (int i = 0; i < handles; ++i) {
+                const QPointF handle = m_ruler.isPerspective() ? m_ruler.vanishing[i] : m_ruler.center;
+                if (QLineF(viewTransform().map(handle), pos).length() <= 12.0) {
+                    m_rulerHandle = i;
+                    m_action = Action::MovingRuler;
+                    return;
+                }
             }
         }
     }
@@ -2151,10 +2191,19 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         update();
         break;
     case Action::MovingRuler:
-        if (m_ruler.isPerspective())
+        if (m_ruler.isPerspective()) {
             m_ruler.vanishing[m_rulerHandle] = at;
-        else
+        } else if (m_ruler.type == DrawingRuler::Type::Curved) {
+            switch (m_rulerHandle) {
+            case 0: m_ruler.curveStart = at; break;
+            case 1: m_ruler.curveControl1 = at; break;
+            case 2: m_ruler.curveControl2 = at; break;
+            case 3: m_ruler.curveEnd = at; break;
+            default: break;
+            }
+        } else {
             m_ruler.center = at;
+        }
         update();
         break;
     case Action::Picking:

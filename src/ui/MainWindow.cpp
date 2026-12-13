@@ -254,6 +254,7 @@ const ToolInfo toolInfos[] = {
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
     {T::Bezier, QT_TRANSLATE_NOOP("MainWindow", "Curva Bézier"), Icons::Id::Bezier, "C"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
+    {T::RotatedRectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo rotacionado"), Icons::Id::RotatedRectangle, "Shift+R"},
     {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
     {T::Polygon, QT_TRANSLATE_NOOP("MainWindow", "Polígono"), Icons::Id::Polygon, "N"},
     {T::Star, QT_TRANSLATE_NOOP("MainWindow", "Estrela"), Icons::Id::Star, "J"},
@@ -1293,6 +1294,7 @@ void MainWindow::buildRulerMenu(QMenu *root)
         {DrawingRuler::Type::Parallel, {tr("Linhas paralelas"), "rulerParallelAction"}},
         {DrawingRuler::Type::Radial, {tr("Linhas radiais"), "rulerRadialAction"}},
         {DrawingRuler::Type::Ellipse, {tr("Círculo ou elipse"), "rulerEllipseAction"}},
+        {DrawingRuler::Type::Curved, {tr("Curva cúbica"), "rulerCurvedAction"}},
         {DrawingRuler::Type::Perspective1, {tr("Perspectiva de 1 ponto"), "rulerPerspective1Action"}},
         {DrawingRuler::Type::Perspective2, {tr("Perspectiva de 2 pontos"), "rulerPerspective2Action"}},
         {DrawingRuler::Type::Perspective3, {tr("Perspectiva de 3 pontos"), "rulerPerspective3Action"}},
@@ -1357,6 +1359,14 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
     ruler.type = type;
     if (newKind && ruler.isPerspective())
         ruler.placeVanishingPoints(m_doc.size());
+    if (newKind && type == DrawingRuler::Type::Curved) {
+        const qreal width = m_doc.size().width();
+        const qreal height = m_doc.size().height();
+        ruler.curveStart = QPointF(width * 0.15, height * 0.65);
+        ruler.curveControl1 = QPointF(width * 0.35, height * 0.15);
+        ruler.curveControl2 = QPointF(width * 0.65, height * 0.85);
+        ruler.curveEnd = QPointF(width * 0.85, height * 0.35);
+    }
     ruler.angle = m_rulerAngle->value();
     ruler.ratio = m_rulerRatio->value() / 100.0;
     m_canvas->setDrawingRuler(ruler);
@@ -1365,9 +1375,11 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
         action->setChecked(action->data().toInt() == int(type));
     const bool parallel = type == DrawingRuler::Type::Parallel;
     const bool ellipse = type == DrawingRuler::Type::Ellipse;
-    m_rulerName->setText(parallel ? tr("Régua paralela")
+    const bool curved = type == DrawingRuler::Type::Curved;
+    m_rulerName->setText(curved ? tr("Régua curva: arraste os quatro pontos")
+                         : parallel ? tr("Régua paralela")
                          : ellipse ? tr("Régua elíptica")
-                                   : ruler.isPerspective()
+                         : ruler.isPerspective()
                              ? tr("Perspectiva: arraste os pontos de fuga")
                              : tr("Régua radial: arraste o centro"));
     m_rulerAngleBox->setVisible(parallel || ellipse);
