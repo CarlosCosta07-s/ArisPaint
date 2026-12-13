@@ -1947,12 +1947,17 @@ QImage Canvas::copySelection() const
     const QImage &source = m_editingMask ? m_doc->activeLayer().mask
                                           : m_doc->activeLayer().image;
     QImage result = source.copy(area);
-    if (m_hasSelection) { // apaga o que está fora do contorno
-        QPainterPath outside;
-        outside.addRect(QRectF(result.rect()));
-        QPainter p(&result);
-        p.setCompositionMode(QPainter::CompositionMode_Clear);
-        p.fillPath(outside.subtracted(m_selectionPath.translated(-area.x(), -area.y())), Qt::transparent);
+    if (m_hasSelection) {
+        if (!m_selectionMask.isNull()) {
+            applySelectionAsAlpha(result, area);
+        } else {
+            QPainterPath outside;
+            outside.addRect(QRectF(result.rect()));
+            QPainter p(&result);
+            p.setCompositionMode(QPainter::CompositionMode_Clear);
+            p.fillPath(outside.subtracted(m_selectionPath.translated(-area.x(), -area.y())),
+                       Qt::transparent);
+        }
     }
     return result;
 }
@@ -1995,13 +2000,16 @@ bool Canvas::beginTransform()
     m_transformsSelection = m_hasSelection;
     m_floating = m_hasSelection ? copySelection() : layer.image.copy(source);
     m_remaining = layer.image.copy();
-    QPainter p(&m_remaining);
-    p.setCompositionMode(QPainter::CompositionMode_Clear);
-    if (m_hasSelection)
-        p.fillPath(m_selectionPath, Qt::transparent);
-    else
-        p.fillRect(source, Qt::transparent);
-    p.end();
+    if (m_hasSelection && !m_selectionMask.isNull()) {
+        applySelectionCutout(m_remaining, m_doc->rect());
+    } else {
+        QPainter p(&m_remaining);
+        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        if (m_hasSelection)
+            p.fillPath(m_selectionPath, Qt::transparent);
+        else
+            p.fillRect(source, Qt::transparent);
+    }
     m_center = QRectF(source).center();
     m_scaleX = m_scaleY = 1;
     m_angle = 0;
@@ -2038,11 +2046,15 @@ void Canvas::commitTransform()
         toSource.translate(-m_source.x(), -m_source.y());
         moved = transformMatrix().map(toSource.map(m_selectionPath));
     }
+    const int featherRadius = m_selectionFeatherRadius;
     m_transforming = false;
     if (changed) {
         m_doc->replacePixels(m_layer, area, pixels, tr("Transformar"));
-        if (m_transformsSelection)
+        if (m_transformsSelection) {
             setSelectionPath(moved);
+            if (featherRadius > 0)
+                featherSelection(featherRadius);
+        }
     }
     m_floating = m_remaining = QImage();
     emit transformingChanged(false);
