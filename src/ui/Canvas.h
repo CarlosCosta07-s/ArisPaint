@@ -44,6 +44,10 @@ public:
     bool editingMask() const { return m_editingMask; }
 
     bool hasSelection() const { return m_hasSelection; }
+    // Limites da seleção, ou a página inteira sem seleção.
+    QRect selectionArea() const { return editable(); }
+    // Apaga de uma imagem do tamanho da página o que está fora da seleção.
+    void clipToSelection(QImage &page) const;
     void selectAll();
     void adjustSelection(int pixels);
     bool featherSelection(int radius);

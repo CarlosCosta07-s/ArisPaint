@@ -448,6 +448,19 @@ void Canvas::applySelectionAsAlpha(QImage &pixels, const QRect &area) const
     }
 }
 
+void Canvas::clipToSelection(QImage &page) const
+{
+    if (!m_hasSelection || page.isNull())
+        return;
+    const QRect area = selectionCoverageRect();
+    QImage part = page.copy(area);
+    applySelectionAsAlpha(part, area);
+    page.fill(Qt::transparent);
+    QPainter p(&page);
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.drawImage(area.topLeft(), part);
+}
+
 void Canvas::applySelectionCutout(QImage &pixels, const QRect &area) const
 {
     if (m_selectionMask.isNull() || pixels.isNull()

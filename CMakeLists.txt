@@ -21,6 +21,7 @@ add_library(arispaint_lib STATIC
     src/core/Smudge.cpp
     src/core/SmartShape.cpp
     src/core/FloodFill.cpp
+    src/core/Materials.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp

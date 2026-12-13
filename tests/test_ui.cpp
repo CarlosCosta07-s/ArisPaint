@@ -1769,6 +1769,38 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void materialFillsOnlyTheSelectionOnANewLayer()
+    {
+        QTemporaryDir dir;
+        MainWindow w;
+        w.setMaterialFolder(dir.path());
+        w.document()->reset(QSize(300, 300), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), QPointF(50, 60), QPointF(200, 220));
+        QVERIFY(w.canvas()->hasSelection());
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("materialsAction"))->trigger();
+        Document *doc = w.document();
+        QCOMPARE(doc->layerCount(), 3);
+        QVERIFY(doc->activeLayer().name.startsWith(QStringLiteral("Material:")));
+        const QImage layer = doc->activeLayer().image;
+        int inside = 0, outside = 0;
+        for (int y = 0; y < 300; ++y) {
+            for (int x = 0; x < 300; ++x) {
+                if (qAlpha(layer.pixel(x, y)) == 0)
+                    continue;
+                QRect(49, 59, 154, 164).contains(x, y) ? ++inside : ++outside;
+            }
+        }
+        QVERIFY(inside > 100);
+        QCOMPARE(outside, 0);
+    }
+
     void comicFramesBecomeANewTopLayer()
     {
         MainWindow w;

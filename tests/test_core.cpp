@@ -1,3 +1,4 @@
+#include "core/Materials.h"
 #include "core/Balloon.h"
 #include <QLineF>
 #include "core/Comic.h"
@@ -1940,6 +1941,41 @@ private slots:
             b.shape = shape;
             QCOMPARE(Comic::balloonLayer(QSize(300, 300), b).pixelColor(150, 55).alpha(), 255);
         }
+    }
+
+    void materialsStayInsideTheAreaAndUseTheChosenColor()
+    {
+        const QSize page(120, 120);
+        const QRect area(20, 20, 80, 80);
+        for (int kind = 0; kind < int(Materials::Kind::Image); ++kind) {
+            Materials::Spec spec;
+            spec.kind = Materials::Kind(kind);
+            spec.color = Qt::red;
+            const QImage layer = Materials::render(page, area, spec);
+            QVERIFY(!layer.isNull());
+            int painted = 0;
+            for (int y = 0; y < 120; ++y) {
+                for (int x = 0; x < 120; ++x) {
+                    const QColor pixel = layer.pixelColor(x, y);
+                    if (pixel.alpha() == 0)
+                        continue;
+                    QVERIFY(area.contains(x, y));
+                    if (pixel.alpha() == 255) {
+                        QCOMPARE(pixel, QColor(Qt::red));
+                        ++painted;
+                    }
+                }
+            }
+            QVERIFY2(painted > 0, qPrintable(QString::number(kind)));
+            QCOMPARE(Materials::render(page, area, spec), layer); // sempre igual
+        }
+
+        Materials::Spec custom;
+        custom.kind = Materials::Kind::Image;
+        QVERIFY(Materials::render(page, area, custom).isNull());
+        custom.image = QImage(4, 4, QImage::Format_ARGB32_Premultiplied);
+        custom.image.fill(Qt::blue);
+        QCOMPARE(Materials::render(page, area, custom).pixelColor(60, 60), QColor(Qt::blue));
     }
 
     void comicFramesLeaveHolesForTheArt()

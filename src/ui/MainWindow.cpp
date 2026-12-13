@@ -2,6 +2,7 @@
 
 #include "core/Balloon.h"
 #include "core/Comic.h"
+#include "core/Materials.h"
 #include "core/FileIO.h"
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
@@ -12,6 +13,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QStandardPaths>
+#include <QListWidget>
+#include <QDir>
 #include <QPlainTextEdit>
 #include <QCloseEvent>
 #include <QColorDialog>
@@ -429,6 +433,9 @@ QMenu *MainWindow::buildMenus()
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
+    QAction *materials = add(comic, tr("Materiais e padrões…"), QKeySequence(),
+        [this] { materialDialog(); });
+    materials->setObjectName(QStringLiteral("materialsAction"));
     QAction *balloon = add(comic, tr("Balão de fala (Shift+B)"), QKeySequence(), [this] {
         m_canvas->setTool(Canvas::Tool::Balloon);
         statusBar()->showMessage(tr("Arraste na tela para definir o tamanho do balão."), 5000);
@@ -1153,6 +1160,192 @@ void MainWindow::balloonDialog(const QRect &area)
     const bool added = m_doc.layerCount() > before;
     m_doc.setActiveIndex(active);
     if (!added)
+        statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
+}
+
+void MainWindow::materialDialog()
+{
+    using Kind = Materials::Kind;
+    const QSize page = m_doc.size();
+    const QRect area = m_canvas->selectionArea();
+    const QString folder = m_materialFolder.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/materiais"
+        : m_materialFolder;
+    constexpr int MaxMaterialSide = 2048;
+
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("materialDialog"));
+    dialog.setWindowTitle(tr("Materiais e padrões"));
+    auto *columns = new QHBoxLayout(&dialog);
+    auto *left = new QVBoxLayout;
+    auto *list = new QListWidget;
+    list->setObjectName(QStringLiteral("materialList"));
+    list->setViewMode(QListView::IconMode);
+    list->setIconSize(QSize(72, 72));
+    list->setGridSize(QSize(104, 100));
+    list->setResizeMode(QListView::Adjust);
+    list->setMovement(QListView::Static);
+    list->setFixedSize(340, 410);
+    left->addWidget(list);
+    auto *fileButtons = new QHBoxLayout;
+    auto *import = new QPushButton(tr("Importar imagem…"));
+    auto *remove = new QPushButton(tr("Remover"));
+    fileButtons->addWidget(import);
+    fileButtons->addWidget(remove);
+    left->addLayout(fileButtons);
+    columns->addLayout(left);
+
+    auto *right = new QVBoxLayout;
+    auto *preview = new QLabel;
+    preview->setAlignment(Qt::AlignCenter);
+    preview->setMinimumSize(360, 260);
+    right->addWidget(preview, 1);
+    auto *form = new QFormLayout;
+    auto addSlider = [&](const QString &label, int min, int max, int value) {
+        auto *slider = new QSlider(Qt::Horizontal);
+        slider->setRange(min, max);
+        slider->setValue(value);
+        form->addRow(label, slider);
+        return slider;
+    };
+    auto *scale = addSlider(tr("Escala"), 25, 400, 100);
+    scale->setObjectName(QStringLiteral("materialScale"));
+    auto *angle = addSlider(tr("Ângulo"), 0, 359, 0);
+    auto *colorButton = new QPushButton;
+    QColor color = Qt::black;
+    form->addRow(tr("Cor"), colorButton);
+    right->addLayout(form);
+    auto *where = new QLabel(m_canvas->hasSelection()
+        ? tr("Preenche a seleção, em uma camada nova.")
+        : tr("Sem seleção: preenche a página inteira, em uma camada nova."));
+    where->setWordWrap(true);
+    right->addWidget(where);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    right->addWidget(buttons);
+    columns->addLayout(right, 1);
+
+    auto read = [&] {
+        Materials::Spec spec;
+        QListWidgetItem *item = list->currentItem();
+        if (!item)
+            return spec;
+        spec.kind = Kind(item->data(Qt::UserRole).toInt());
+        if (spec.kind == Kind::Image)
+            spec.image = QImage(item->data(Qt::UserRole + 1).toString());
+        spec.color = color;
+        spec.scale = scale->value();
+        spec.angle = angle->value();
+        return spec;
+    };
+    auto build = [&] {
+        QImage layer = Materials::render(page, area, read());
+        m_canvas->clipToSelection(layer);
+        return layer;
+    };
+    const QImage art = m_doc.composite();
+    const QRect window = m_canvas->hasSelection()
+        ? area.adjusted(-area.width() / 6, -area.height() / 6,
+                        area.width() / 6, area.height() / 6).intersected(m_doc.rect())
+        : m_doc.rect();
+    auto refresh = [&] {
+        QListWidgetItem *item = list->currentItem();
+        const bool custom = item && item->data(Qt::UserRole).toInt() == int(Kind::Image);
+        remove->setEnabled(custom);
+        colorButton->setEnabled(!custom);
+        QPixmap swatch(48, 16);
+        swatch.fill(color);
+        colorButton->setIcon(swatch);
+        colorButton->setIconSize(swatch.size());
+        const QImage layer = build();
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(!layer.isNull());
+        QImage shown = art.copy(window);
+        QPainter(&shown).drawImage(-window.topLeft(), layer);
+        preview->setPixmap(QPixmap::fromImage(
+            shown.scaled(360, 260, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    };
+
+    auto addItem = [&](const QString &name, Kind kind, const QString &file) {
+        Materials::Spec spec;
+        spec.kind = kind;
+        spec.scale = 100;
+        if (kind == Kind::Image)
+            spec.image = QImage(file);
+        QImage thumb(96, 96, QImage::Format_ARGB32_Premultiplied);
+        thumb.fill(Qt::white);
+        QPainter(&thumb).drawImage(0, 0, Materials::render(thumb.size(), thumb.rect(), spec));
+        auto *item = new QListWidgetItem(QIcon(QPixmap::fromImage(thumb)), name, list);
+        item->setData(Qt::UserRole, int(kind));
+        item->setData(Qt::UserRole + 1, file);
+        item->setToolTip(name);
+        return item;
+    };
+    const std::pair<QString, Kind> builtIn[] = {
+        {tr("Pontos claros"), Kind::DotsLight}, {tr("Pontos médios"), Kind::DotsMedium},
+        {tr("Pontos densos"), Kind::DotsDark},  {tr("Linhas"), Kind::Lines},
+        {tr("Diagonais"), Kind::Diagonal},      {tr("Hachura cruzada"), Kind::CrossHatch},
+        {tr("Quadriculado"), Kind::Grid},       {tr("Xadrez"), Kind::Checker},
+        {tr("Velocidade"), Kind::SpeedLines},   {tr("Foco"), Kind::FocusLines},
+    };
+    for (const auto &[name, kind] : builtIn)
+        addItem(name, kind, QString());
+    const QFileInfoList saved = QDir(folder).entryInfoList({QStringLiteral("*.png")}, QDir::Files,
+                                                           QDir::Name);
+    for (const QFileInfo &file : saved)
+        addItem(file.completeBaseName(), Kind::Image, file.absoluteFilePath());
+
+    connect(list, &QListWidget::currentItemChanged, &dialog, refresh);
+    connect(scale, &QSlider::valueChanged, &dialog, refresh);
+    connect(angle, &QSlider::valueChanged, &dialog, refresh);
+    connect(colorButton, &QPushButton::clicked, &dialog, [&] {
+        const QColor picked = QColorDialog::getColor(color, &dialog, tr("Cor do material"));
+        if (picked.isValid()) {
+            color = picked;
+            refresh();
+        }
+    });
+    connect(import, &QPushButton::clicked, &dialog, [&] {
+        const QString source = QFileDialog::getOpenFileName(
+            &dialog, tr("Importar padrão"), QString(), tr("Imagens (*.png *.jpg *.jpeg *.bmp)"));
+        if (source.isEmpty())
+            return;
+        const QImage image(source);
+        if (image.isNull() || image.width() > MaxMaterialSide || image.height() > MaxMaterialSide) {
+            QMessageBox::warning(&dialog, tr("Importar padrão"),
+                                 tr("Use uma imagem válida de até %1 px por lado.").arg(MaxMaterialSide));
+            return;
+        }
+        const QString base = QFileInfo(source).completeBaseName();
+        QString target = QDir(folder).filePath(base + ".png");
+        for (int n = 2; QFile::exists(target); ++n)
+            target = QDir(folder).filePath(QStringLiteral("%1 %2.png").arg(base).arg(n));
+        if (!QDir().mkpath(folder) || !image.save(target, "PNG")) {
+            QMessageBox::warning(&dialog, tr("Importar padrão"),
+                                 tr("Não foi possível guardar o padrão."));
+            return;
+        }
+        list->setCurrentItem(addItem(QFileInfo(target).completeBaseName(), Kind::Image, target));
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        QListWidgetItem *item = list->currentItem();
+        if (!item || item->data(Qt::UserRole).toInt() != int(Kind::Image))
+            return;
+        if (QMessageBox::question(&dialog, tr("Remover padrão"),
+                                  tr("Remover \"%1\" da biblioteca?").arg(item->text()))
+            != QMessageBox::Yes)
+            return;
+        QFile::remove(item->data(Qt::UserRole + 1).toString());
+        delete item;
+    });
+    list->setCurrentRow(1);
+    refresh();
+    if (dialog.exec() != QDialog::Accepted || !list->currentItem())
+        return;
+
+    const int before = m_doc.layerCount();
+    m_doc.addImageLayer(build(), QPoint(), tr("Material: %1").arg(list->currentItem()->text()));
+    if (m_doc.layerCount() == before)
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 

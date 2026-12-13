@@ -58,15 +58,15 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 7. Materiais e referências
 
-**Já existe:** imagem de referência flutuante e importação de pontas/texturas próprias para pincéis.
+**Já existe:** imagem de referência flutuante, importação de pontas/texturas próprias para pincéis e biblioteca local de materiais (retículas, padrões, linhas de velocidade e foco, e padrões importados) com preenchimento da seleção.
 
-**Planejado:** biblioteca local de padrões, tramas e materiais reutilizáveis, preenchimento por padrão, guias de estudo, importação organizada de materiais e figuras de referência 3D articuláveis.
+**Planejado:** organização dos materiais em categorias, guias de estudo, importação organizada de materiais e figuras de referência 3D articuláveis.
 
 ## 8. Quadrinhos, páginas e lettering
 
 **Já existe:** divisão da página em quadros (linhas e colunas) como camada com contorno, retícula de pontos como filtro, e balões de fala e caixas de narração com texto ajustado automaticamente.
 
-**Planejado:** quadros de formato livre, balões editáveis, fontes e estilos de texto, biblioteca de retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
+**Planejado:** quadros de formato livre, balões editáveis, fontes e estilos de texto, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
 
 ## 9. Animação e gravação
 

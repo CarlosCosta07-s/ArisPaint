@@ -40,6 +40,8 @@ public:
     void startAutoSave(const QString &folder, int intervalMs = 60000);
     // Oferece recuperar o que sobrou de uma sessão encerrada de forma inesperada.
     void offerRecovery();
+    // Pasta onde ficam os padrões importados pelo usuário.
+    void setMaterialFolder(const QString &folder) { m_materialFolder = folder; }
     bool recover(const QString &recoveryPath);
     Document *document() { return &m_doc; }
     int recordedFrames() const { return m_recorder.frameCount(); }
@@ -80,6 +82,7 @@ private:
     void buildRulerBar();
     void setRulerType(DrawingRuler::Type type);
     void frameDialog();
+    void materialDialog();
     void balloonDialog(const QRect &area);
     void setRecording(bool on);
     void captureFrame();
@@ -114,6 +117,7 @@ private:
     QWidget *m_rulerRatioBox = nullptr;
     AutoSave *m_autoSave = nullptr;
     QString m_recoveryFolder;
+    QString m_materialFolder;
     ProcessRecorder m_recorder;
     QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
     QAction *m_recordAction = nullptr;
