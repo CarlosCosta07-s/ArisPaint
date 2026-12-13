@@ -55,6 +55,8 @@ public:
 
     // Transformação interativa: cantos redimensionam, fora da caixa gira.
     bool transforming() const { return m_transforming; }
+    bool undoTransform();
+    bool redoTransform();
     bool beginTransform();
     bool enableMeshTransform();
     bool meshTransformEnabled() const { return m_meshTransformEnabled; }
@@ -176,6 +178,20 @@ private:
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
                         MovingRuler, DrawingBalloon };
     enum class Handle { Move, Scale, Rotate, Mesh };
+
+    struct TransformState {
+        QPointF center;
+        qreal scaleX = 1.0;
+        qreal scaleY = 1.0;
+        qreal angle = 0.0;
+        bool meshEnabled = false;
+        QVector<QPointF> meshPoints;
+    };
+
+    TransformState captureTransformState() const;
+    bool sameTransformState(const TransformState &a, const TransformState &b) const;
+    void restoreTransformState(const TransformState &state);
+    void recordTransformOperation(const TransformState &before);
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
                qreal stylusRotation = 0.0, qreal tiltAngle = 0.0,
@@ -306,4 +322,7 @@ private:
     QVector<QPointF> m_meshDragPoints;
     int m_meshDragIndex = -1;
     Handle m_handle = Handle::Move;
+    QVector<TransformState> m_transformHistory;
+    int m_transformHistoryIndex = -1;
+    TransformState m_dragTransformState;
 };

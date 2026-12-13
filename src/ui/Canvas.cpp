@@ -1970,6 +1970,11 @@ void Canvas::release()
         m_action = Action::None;
         if (moved)
             m_doc->replacePixels(m_layer, m_doc->rect(), pixels, tr("Mover camada"));
+    } else if (action == Action::Dragging) {
+        m_action = Action::None;
+        recordTransformOperation(m_dragTransformState);
+        m_meshDragPoints.clear();
+        m_meshDragIndex = -1;
     } else {
         m_action = Action::None;
         if (action == Action::Panning)
@@ -2284,6 +2289,9 @@ bool Canvas::beginTransform()
     m_meshDragPoints.clear();
     m_meshDragIndex = -1;
     m_transforming = true;
+    m_transformHistory.clear();
+    m_transformHistory.append(captureTransformState());
+    m_transformHistoryIndex = 0;
     emit transformingChanged(true);
     update();
     return true;
@@ -2299,6 +2307,101 @@ QTransform Canvas::transformMatrix() const
     return t;
 }
 
+Canvas::TransformState Canvas::captureTransformState() const
+{
+    TransformState state;
+    state.center = m_center;
+    state.scaleX = m_scaleX;
+    state.scaleY = m_scaleY;
+    state.angle = m_angle;
+    state.meshEnabled = m_meshTransformEnabled;
+    state.meshPoints = m_meshPoints;
+    return state;
+}
+
+bool Canvas::sameTransformState(const TransformState &a, const TransformState &b) const
+{
+    if (QLineF(a.center, b.center).length() > 0.001
+        || qAbs(a.scaleX - b.scaleX) > 0.001
+        || qAbs(a.scaleY - b.scaleY) > 0.001
+        || qAbs(a.angle - b.angle) > 0.001
+        || a.meshEnabled != b.meshEnabled
+        || a.meshPoints.size() != b.meshPoints.size()) {
+        return false;
+    }
+
+    for (int i = 0; i < a.meshPoints.size(); ++i) {
+        if (QLineF(a.meshPoints.at(i), b.meshPoints.at(i)).length() > 0.001)
+            return false;
+    }
+    return true;
+}
+
+void Canvas::restoreTransformState(const TransformState &state)
+{
+    m_center = state.center;
+    m_scaleX = state.scaleX;
+    m_scaleY = state.scaleY;
+    m_angle = state.angle;
+    m_meshTransformEnabled = state.meshEnabled;
+    m_meshPoints = state.meshPoints;
+    m_meshDragPoints.clear();
+    m_meshDragIndex = -1;
+    m_action = Action::None;
+    update();
+}
+
+void Canvas::recordTransformOperation(const TransformState &before)
+{
+    const TransformState after = captureTransformState();
+    if (sameTransformState(before, after))
+        return;
+
+    if (m_transformHistory.isEmpty() || m_transformHistoryIndex < 0) {
+        m_transformHistory.clear();
+        m_transformHistory.append(before);
+        m_transformHistoryIndex = 0;
+    } else if (m_transformHistoryIndex < m_transformHistory.size() - 1) {
+        m_transformHistory.resize(m_transformHistoryIndex + 1);
+    }
+
+    if (!sameTransformState(m_transformHistory.at(m_transformHistoryIndex), before)) {
+        m_transformHistory.append(before);
+        m_transformHistoryIndex = m_transformHistory.size() - 1;
+    }
+
+    m_transformHistory.append(after);
+    m_transformHistoryIndex = m_transformHistory.size() - 1;
+
+    constexpr int MaximumTransformUndoSteps = 100;
+    while (m_transformHistory.size() > MaximumTransformUndoSteps + 1) {
+        m_transformHistory.remove(0);
+        --m_transformHistoryIndex;
+    }
+}
+
+bool Canvas::undoTransform()
+{
+    if (!m_transforming || m_transformHistoryIndex <= 0)
+        return false;
+
+    --m_transformHistoryIndex;
+    restoreTransformState(m_transformHistory.at(m_transformHistoryIndex));
+    return true;
+}
+
+bool Canvas::redoTransform()
+{
+    if (!m_transforming || m_transformHistoryIndex < 0
+        || m_transformHistoryIndex >= m_transformHistory.size() - 1) {
+        return false;
+    }
+
+    ++m_transformHistoryIndex;
+    restoreTransformState(m_transformHistory.at(m_transformHistoryIndex));
+    return true;
+}
+
 bool Canvas::enableMeshTransform()
 {
     if (!m_transforming || m_floating.isNull())
@@ -2306,6 +2409,7 @@ bool Canvas::enableMeshTransform()
     if (m_meshTransformEnabled)
         return true;
 
+    const TransformState before = captureTransformState();
     m_meshPoints.clear();
     const qreal width = m_floating.width();
     const qreal height = m_floating.height();
@@ -2319,6 +2423,7 @@ bool Canvas::enableMeshTransform()
     m_meshTransformEnabled = true;
     m_meshDragPoints.clear();
     m_meshDragIndex = -1;
+    recordTransformOperation(before);
     emit message(tr("Arraste os nove pontos da malha para deformar a imagem."));
     update();
     return true;
@@ -2371,8 +2476,10 @@ void Canvas::commitTransform()
 {
     if (!m_transforming)
         return;
-    if (m_action == Action::Dragging)
+    if (m_action == Action::Dragging) {
         m_action = Action::None;
+        recordTransformOperation(m_dragTransformState);
+    }
     bool changed = m_center != QRectF(m_source).center() || m_angle != 0
                    || m_scaleX != 1 || m_scaleY != 1;
     QRect target;
@@ -2417,6 +2524,8 @@ void Canvas::commitTransform()
     m_meshPoints.clear();
     m_meshDragPoints.clear();
     m_meshDragIndex = -1;
+    m_transformHistory.clear();
+    m_transformHistoryIndex = -1;
     emit transformingChanged(false);
     update();
 }
@@ -2433,6 +2542,8 @@ void Canvas::cancelTransform()
     m_meshPoints.clear();
     m_meshDragPoints.clear();
     m_meshDragIndex = -1;
+    m_transformHistory.clear();
+    m_transformHistoryIndex = -1;
     emit transformingChanged(false);
     update();
 }
@@ -2441,6 +2552,7 @@ void Canvas::flipTransform(bool horizontal)
 {
     if (!m_transforming)
         return;
+    const TransformState before = captureTransformState();
     if (m_meshTransformEnabled) {
         for (QPointF &point : m_meshPoints) {
             if (horizontal)
@@ -2451,6 +2563,7 @@ void Canvas::flipTransform(bool horizontal)
     } else {
         (horizontal ? m_scaleX : m_scaleY) *= -1;
     }
+    recordTransformOperation(before);
     update();
 }
 
@@ -2458,6 +2571,7 @@ void Canvas::turnTransform(qreal degrees)
 {
     if (!m_transforming)
         return;
+    const TransformState before = captureTransformState();
     if (m_meshTransformEnabled) {
         QTransform rotation;
         rotation.translate(m_center.x(), m_center.y());
@@ -2468,6 +2582,7 @@ void Canvas::turnTransform(qreal degrees)
     } else {
         m_angle += degrees;
     }
+    recordTransformOperation(before);
     update();
 }
 
@@ -2497,6 +2612,7 @@ void Canvas::startDrag(const QPointF &pos)
         }
         m_meshDragPoints = m_meshPoints;
         m_start = at;
+        m_dragTransformState = captureTransformState();
         m_action = Action::Dragging;
         return;
     }
@@ -2514,6 +2630,7 @@ void Canvas::startDrag(const QPointF &pos)
     m_start = at;
     m_dragCenter = m_center;
     m_dragAngle = m_angle;
+    m_dragTransformState = captureTransformState();
     m_action = Action::Dragging;
 }
 

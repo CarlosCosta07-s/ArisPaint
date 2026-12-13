@@ -471,16 +471,17 @@ QMenu *MainWindow::buildMenus()
     QMenu *edit = root->addMenu(tr("Editar"));
     add(edit, tr("Desfazer"), QKeySequence::Undo, [this] {
         if (m_canvas->transforming()) {
-            m_canvas->cancelTransform();
-            m_canvas->setTool(Canvas::Tool::Brush);
+            m_canvas->undoTransform();
             return;
         }
         m_canvas->finishInteraction();
         m_doc.undoStack()->undo();
     }, false);
     QAction *redo = add(edit, tr("Refazer"), QKeySequence(), [this] {
-        if (m_canvas->transforming())
+        if (m_canvas->transforming()) {
+            m_canvas->redoTransform();
             return;
+        }
         m_canvas->finishInteraction();
         m_doc.undoStack()->redo();
     }, false);
@@ -858,19 +859,22 @@ QWidget *MainWindow::buildTopBar()
     layout->addWidget(menuButton);
 
     auto *undo = iconButton(Icons::Id::Undo, tr("Desfazer (Ctrl+Z)"));
+    undo->setObjectName(QStringLiteral("undoTransformButton"));
     auto *redo = iconButton(Icons::Id::Redo, tr("Refazer (Ctrl+Y)"));
+    redo->setObjectName(QStringLiteral("redoTransformButton"));
     connect(undo, &QToolButton::clicked, this, [this] {
         if (m_canvas->transforming()) {
-            m_canvas->cancelTransform();
-            m_canvas->setTool(Canvas::Tool::Brush);
+            m_canvas->undoTransform();
             return;
         }
         m_canvas->finishInteraction();
         m_doc.undoStack()->undo();
     });
     connect(redo, &QToolButton::clicked, this, [this] {
-        if (m_canvas->transforming())
+        if (m_canvas->transforming()) {
+            m_canvas->redoTransform();
             return;
+        }
         m_canvas->finishInteraction();
         m_doc.undoStack()->redo();
     });

@@ -1271,12 +1271,66 @@ private slots:
         const QVector<QPointF> pointsAfter = w.canvas()->meshControlPoints();
         QCOMPARE(pointsAfter.size(), 9);
         QVERIFY(QLineF(pointsBefore.at(4), pointsAfter.at(4)).length() > 5.0);
+
+        QVERIFY(w.canvas()->undoTransform());
+        QCOMPARE(w.canvas()->meshControlPoints(), pointsBefore);
+        QVERIFY(w.canvas()->redoTransform());
+        QCOMPARE(w.canvas()->meshControlPoints(), pointsAfter);
+
         w.canvas()->commitTransform();
         const QImage after = w.document()->activeLayer().image;
         QVERIFY(after != before);
 
         w.document()->undoStack()->undo();
         QCOMPARE(w.document()->activeLayer().image, before);
+    }
+
+    void transformToolUndoRedoKeepsEachAdjustment()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        QImage source = Document::blankImage(QSize(100, 100));
+        {
+            QPainter painter(&source);
+            painter.fillRect(QRect(15, 30, 40, 20), Qt::black);
+            painter.fillRect(QRect(60, 20, 10, 60), Qt::red);
+        }
+        const int active = w.document()->activeIndex();
+        w.document()->replacePixels(active, w.document()->rect(), source,
+                                    QStringLiteral("Base da transformação"));
+        w.canvas()->setTool(Canvas::Tool::Transform);
+        QVERIFY(w.canvas()->transforming());
+
+        w.canvas()->turnTransform(30);
+        w.canvas()->turnTransform(30);
+        w.canvas()->flipTransform(true);
+
+        auto *undo = w.findChild<QToolButton *>(QStringLiteral("undoTransformButton"));
+        auto *redo = w.findChild<QToolButton *>(QStringLiteral("redoTransformButton"));
+        QVERIFY(undo);
+        QVERIFY(redo);
+
+        undo->click(); // desfaz apenas o espelhamento
+        QVERIFY(w.canvas()->transforming());
+        undo->click(); // desfaz apenas a segunda rotação
+        QVERIFY(w.canvas()->transforming());
+        redo->click(); // refaz a segunda rotação
+        QVERIFY(w.canvas()->transforming());
+        undo->click(); // volta a uma única rotação
+        QVERIFY(w.canvas()->transforming());
+
+        w.canvas()->commitTransform();
+        const QImage actual = w.document()->activeLayer().image;
+
+        MainWindow expected;
+        expected.document()->reset(QSize(100, 100), Qt::transparent);
+        const int expectedActive = expected.document()->activeIndex();
+        expected.document()->replacePixels(expectedActive, expected.document()->rect(), source,
+                                           QStringLiteral("Base esperada"));
+        expected.canvas()->setTool(Canvas::Tool::Transform);
+        expected.canvas()->turnTransform(30);
+        expected.canvas()->commitTransform();
+        QCOMPARE(actual, expected.document()->activeLayer().image);
     }
 
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
