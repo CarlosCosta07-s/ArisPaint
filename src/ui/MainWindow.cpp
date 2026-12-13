@@ -87,6 +87,11 @@ public:
         setProperty("previewTiltShapeMinimum", m_settings.tiltShapeMinimum);
         setProperty("previewSimulatesTilt",
                     m_settings.tiltAffectsShape && m_settings.customTip.isNull());
+        setProperty("previewPressureSizeEnabled", m_settings.pressureSize);
+        setProperty("previewPressureOpacityEnabled", m_settings.pressureOpacity);
+        setProperty("previewPressureCurve", int(m_settings.pressureCurve));
+        setProperty("previewRotationFollowsStylus", m_settings.rotationFollowsStylus);
+        setProperty("previewRotationFollowsTilt", m_settings.rotationFollowsTilt);
         update();
     }
 
@@ -164,11 +169,14 @@ protected:
             const qreal y = canvasSize.height() * 0.5
                 + std::sin(t * 6.283185307179586) * canvasSize.height() * 0.16;
             const qreal pressure = 0.32 + 0.68 * std::sin(t * 3.141592653589793);
-            const qreal tiltAngle = preview.tiltAffectsShape ? -28.0 : 0.0;
+            const qreal stylusRotation = preview.rotationFollowsStylus
+                ? 22.0 * std::sin(t * 3.141592653589793) : 0.0;
+            const qreal tiltAngle = (preview.tiltAffectsShape || preview.rotationFollowsTilt)
+                ? -28.0 : 0.0;
             const qreal tiltMagnitude = preview.tiltAffectsShape
                     && preview.customTip.isNull()
                 ? 0.9 * std::sin(t * 3.141592653589793) : 0.0;
-            stroke.addPoint(QPointF(x, y), pressure, 0.0,
+            stroke.addPoint(QPointF(x, y), pressure, stylusRotation,
                             tiltAngle, tiltMagnitude);
         }
         stroke.finish();
@@ -2186,6 +2194,7 @@ void MainWindow::buildPanels()
                     return;
                 m_canvas->settings().tipShape = static_cast<BrushTipShape>(m_tipShape->itemData(index).toInt());
                 m_canvas->update();
+                refreshBrushPreview();
             });
     form->addRow(tr("Forma da ponta"), m_tipShape);
 
@@ -2548,10 +2557,12 @@ void MainWindow::buildPanels()
     m_fastStabilizer->setToolTip(
         tr("Aumenta a correção conforme a velocidade da caneta aumenta."));
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
+    m_pressureSize->setObjectName(QStringLiteral("brushPressureSizeCheck"));
     m_pressureSize->setChecked(initial.pressureSize);
     m_pressureSize->setFocusPolicy(Qt::NoFocus);
     connect(m_pressureSize, &QCheckBox::toggled, this, [this](bool on) {
         m_canvas->settings().pressureSize = on;
+        refreshBrushPreview();
     });
     form->addRow(m_pressureSize);
 
@@ -2561,6 +2572,7 @@ void MainWindow::buildPanels()
     m_pressureOpacity->setFocusPolicy(Qt::NoFocus);
     connect(m_pressureOpacity, &QCheckBox::toggled, this, [this](bool on) {
         m_canvas->settings().pressureOpacity = on;
+        refreshBrushPreview();
     });
     form->addRow(m_pressureOpacity);
 
@@ -2575,9 +2587,11 @@ void MainWindow::buildPanels()
         tr("Ajusta como a pressão da caneta afeta o tamanho e a opacidade do pincel."));
     connect(m_pressureCurve, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [this](int index) {
-                if (index >= 0)
+                if (index >= 0) {
                     m_canvas->settings().pressureCurve = static_cast<PressureCurve>(
                         m_pressureCurve->itemData(index).toInt());
+                    refreshBrushPreview();
+                }
             });
     form->addRow(tr("Resposta da pressão"), m_pressureCurve);
 
@@ -2691,6 +2705,7 @@ void MainWindow::buildPanels()
     connect(m_rotationFollowsStylus, &QCheckBox::toggled, this, [this](bool on) {
         m_canvas->settings().rotationFollowsStylus = on;
         m_canvas->update();
+        refreshBrushPreview();
     });
     form->addRow(m_rotationFollowsStylus);
 
@@ -2703,6 +2718,7 @@ void MainWindow::buildPanels()
     connect(m_rotationFollowsTilt, &QCheckBox::toggled, this, [this](bool on) {
         m_canvas->settings().rotationFollowsTilt = on;
         m_canvas->update();
+        refreshBrushPreview();
     });
     form->addRow(m_rotationFollowsTilt);
 

@@ -162,6 +162,12 @@ private slots:
         auto *preview = w.findChild<QWidget *>(QStringLiteral("brushPreviewWidget"));
         auto *texture = w.findChild<QSlider *>(
             QStringLiteral("brushTextureIntensitySlider"));
+        auto *pressureSize = w.findChild<QCheckBox *>(
+            QStringLiteral("brushPressureSizeCheck"));
+        auto *pressureOpacity = w.findChild<QCheckBox *>(
+            QStringLiteral("brushPressureOpacityCheck"));
+        auto *pressureCurve = w.findChild<QComboBox *>(
+            QStringLiteral("brushPressureCurveCombo"));
         auto *pressureHardness = w.findChild<QCheckBox *>(
             QStringLiteral("brushPressureHardnessCheck"));
         auto *pressureHardnessMinimum = w.findChild<QSlider *>(
@@ -172,6 +178,9 @@ private slots:
             QStringLiteral("brushTiltShapeMinimumSlider"));
         QVERIFY(preview);
         QVERIFY(texture);
+        QVERIFY(pressureSize);
+        QVERIFY(pressureOpacity);
+        QVERIFY(pressureCurve);
         QVERIFY(pressureHardness);
         QVERIFY(pressureHardnessMinimum);
         QVERIFY(tiltAffectsShape);
@@ -185,6 +194,15 @@ private slots:
         QCOMPARE(w.canvas()->settings().textureIntensity, qreal(73));
         QCOMPARE(preview->property("previewTextureIntensity").toDouble(), 73.0);
 
+        pressureSize->setChecked(false);
+        pressureOpacity->setChecked(true);
+        pressureCurve->setCurrentIndex(
+            pressureCurve->findData(int(PressureCurve::Firm)));
+        QVERIFY(!preview->property("previewPressureSizeEnabled").toBool());
+        QVERIFY(preview->property("previewPressureOpacityEnabled").toBool());
+        QCOMPARE(preview->property("previewPressureCurve").toInt(),
+                 int(PressureCurve::Firm));
+
         pressureHardness->setChecked(true);
         pressureHardnessMinimum->setValue(24);
         tiltAffectsShape->setChecked(true);
@@ -194,6 +212,17 @@ private slots:
         QVERIFY(preview->property("previewTiltAffectsShape").toBool());
         QCOMPARE(preview->property("previewTiltShapeMinimum").toDouble(), 46.0);
         QVERIFY(preview->property("previewSimulatesTilt").toBool());
+
+        auto *rotateStylus = w.findChild<QCheckBox *>(
+            QStringLiteral("brushRotateWithStylusCheck"));
+        auto *rotateTilt = w.findChild<QCheckBox *>(
+            QStringLiteral("brushRotateWithTiltCheck"));
+        QVERIFY(rotateStylus);
+        QVERIFY(rotateTilt);
+        rotateStylus->setChecked(true);
+        rotateTilt->setChecked(true);
+        QVERIFY(preview->property("previewRotationFollowsStylus").toBool());
+        QVERIFY(preview->property("previewRotationFollowsTilt").toBool());
 
         const QColor selectedColor(QStringLiteral("#c04080"));
         Q_EMIT w.canvas()->colorPicked(selectedColor);
