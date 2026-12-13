@@ -1038,6 +1038,58 @@ private slots:
         QCOMPARE(w.document()->layer(1).opacity, qreal(1.0));
     }
 
+    void layerPanelSearchFiltersLayersAndFolders()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        const int undoCount = w.document()->undoStack()->count();
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("layerSearchEdit"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(search);
+        QVERIFY(panel);
+        QCOMPARE(list->count(), 5);
+
+        // A busca por membro mostra a pasta e apenas o resultado correspondente.
+        search->setText(QStringLiteral("CAMADA 2"));
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->item(0)->data(Qt::UserRole).toInt(), 1);
+        QCOMPARE(list->item(1)->data(Qt::UserRole + 1).toInt(), 2);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Pasta UI")));
+
+        // Buscar o nome da pasta mostra todos os seus membros.
+        search->setText(QStringLiteral("pasta ui"));
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(list->item(0)->data(Qt::UserRole).toInt(), 1);
+        QCOMPARE(list->item(1)->data(Qt::UserRole + 1).toInt(), 2);
+        QCOMPARE(list->item(2)->data(Qt::UserRole + 1).toInt(), 1);
+
+        // A pesquisa respeita o estado recolhido da pasta.
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 1);
+        search->setText(QStringLiteral("Camada 3"));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->data(Qt::UserRole + 1).toInt(), 3);
+        search->setText(QStringLiteral("nome que não existe"));
+        QCOMPARE(list->count(), 0);
+
+        search->clear();
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount);
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
     void layerPanelBulkVisibilityUsesOneUndoStep()
     {
         MainWindow w;

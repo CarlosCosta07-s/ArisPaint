@@ -98,6 +98,13 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("layerSearchEdit"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setPlaceholderText(tr("Pesquisar camadas e pastas..."));
+    m_search->setAccessibleName(tr("Pesquisar camadas e pastas"));
+    layout->addWidget(m_search);
+
     auto *top = new QHBoxLayout;
     auto *reorderableList = new ReorderableLayerList;
     m_list = reorderableList;
@@ -109,6 +116,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         [this](int sourceRow, int targetRow, bool dropAfter) {
             reorderItems(sourceRow, targetRow, dropAfter);
         });
+    connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
     top->addWidget(m_list, 1);
 
     auto *buttons = new QVBoxLayout;
@@ -498,13 +506,30 @@ void LayerPanel::refresh()
             ++it;
     }
 
+    const QString filter = m_search ? m_search->text().trimmed().toCaseFolded()
+                                    : QString();
+    QSet<quint32> matchingGroups;
+    QSet<quint32> matchingGroupNames;
+    for (const LayerGroup &group : m_doc->groups()) {
+        if (filter.isEmpty() || group.name.toCaseFolded().contains(filter)) {
+            matchingGroups.insert(group.id);
+            matchingGroupNames.insert(group.id);
+        }
+    }
+    if (!filter.isEmpty()) {
+        for (const Layer &layer : m_doc->layers()) {
+            if (layer.groupId != 0 && layer.name.toCaseFolded().contains(filter))
+                matchingGroups.insert(layer.groupId);
+        }
+    }
+
     QSet<quint32> shownGroups;
     for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
         const Layer &layer = m_doc->layer(i);
         const quint32 groupId = layer.groupId;
         if (groupId != 0) {
             const LayerGroup *group = m_doc->group(groupId);
-            if (!group)
+            if (!group || !matchingGroups.contains(groupId))
                 continue;
             if (!shownGroups.contains(groupId)) {
                 shownGroups.insert(groupId);
@@ -515,9 +540,16 @@ void LayerPanel::refresh()
                         + group->name, m_list);
                 header->setData(ItemKindRole, GroupItem);
                 header->setData(ItemDataRole, groupId);
-                header->setFlags(header->flags() | Qt::ItemIsUserCheckable
-                                 | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
-                header->setToolTip(tr("Arraste para mover a pasta inteira."));
+                Qt::ItemFlags headerFlags = header->flags() | Qt::ItemIsUserCheckable
+                    | Qt::ItemIsEditable;
+                if (filter.isEmpty()) {
+                    headerFlags |= Qt::ItemIsDragEnabled;
+                    header->setToolTip(tr("Arraste para mover a pasta inteira."));
+                } else {
+                    headerFlags &= ~Qt::ItemIsDragEnabled;
+                    header->setToolTip(tr("Limpe a pesquisa para reordenar as pastas."));
+                }
+                header->setFlags(headerFlags);
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
                 QFont font = header->font();
                 font.setBold(true);
@@ -525,6 +557,11 @@ void LayerPanel::refresh()
             }
             if (m_collapsedGroups.contains(groupId))
                 continue;
+            if (!matchingGroupNames.contains(groupId)
+                && !layer.name.toCaseFolded().contains(filter))
+                continue;
+        } else if (!filter.isEmpty() && !layer.name.toCaseFolded().contains(filter)) {
+            continue;
         }
 
         const QImage thumb = layer.image.scaled(
@@ -535,8 +572,13 @@ void LayerPanel::refresh()
         item->setData(ItemDataRole, i);
         Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
         if (groupId == 0) {
-            flags |= Qt::ItemIsDragEnabled;
-            item->setToolTip(tr("Arraste para reordenar esta camada."));
+            if (filter.isEmpty()) {
+                flags |= Qt::ItemIsDragEnabled;
+                item->setToolTip(tr("Arraste para reordenar esta camada."));
+            } else {
+                flags &= ~Qt::ItemIsDragEnabled;
+                item->setToolTip(tr("Limpe a pesquisa para reordenar as camadas."));
+            }
         } else {
             flags &= ~Qt::ItemIsDragEnabled;
             item->setToolTip(tr("Para mover a pasta, arraste o cabeçalho."));

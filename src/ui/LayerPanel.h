@@ -9,6 +9,7 @@ class Document;
 class QCheckBox;
 class QComboBox;
 class QListWidget;
+class QLineEdit;
 class QSlider;
 
 class LayerPanel : public QWidget {
@@ -30,6 +31,7 @@ private:
     Document *m_doc;
     Canvas *m_canvas;
     QListWidget *m_list;
+    QLineEdit *m_search = nullptr;
     QComboBox *m_blend;
     QSlider *m_opacity;
     QCheckBox *m_clipping;
