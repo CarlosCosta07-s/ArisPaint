@@ -1244,6 +1244,23 @@ private slots:
         QCOMPARE(w.document()->layer(2).groupId, groupId);
         QCOMPARE(w.document()->layer(3).groupId, groupId);
         QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+        bool selectedFolder = false;
+        bool selectedLooseLayer = false;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (!item->isSelected())
+                continue;
+            if (item->data(Qt::UserRole).toInt() == 1
+                && item->data(Qt::UserRole + 1).toUInt() == groupId) {
+                selectedFolder = true;
+            }
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 4) {
+                selectedLooseLayer = true;
+            }
+        }
+        QVERIFY(selectedFolder);
+        QVERIFY(selectedLooseLayer);
 
         w.document()->undoStack()->undo();
         QCOMPARE(w.document()->layer(1).groupId, groupId);

@@ -808,8 +808,11 @@ bool Document::moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove)
 
 
 bool Document::moveLayersTo(const QVector<int> &sourceIndices,
-                            int targetIndex, bool placeAbove)
+                            int targetIndex, bool placeAbove,
+                            QVector<int> *oldToNew)
 {
+    if (oldToNew)
+        oldToNew->clear();
     if (sourceIndices.isEmpty() || targetIndex < 0 || targetIndex >= m_layers.size())
         return false;
 
@@ -891,6 +894,9 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
 
     bool changed = false;
     int newActive = m_active;
+    QVector<int> indexMap;
+    if (oldToNew)
+        indexMap.resize(m_layers.size());
     for (int oldIndex = 0; oldIndex < m_layers.size(); ++oldIndex) {
         int newIndex = -1;
         if (movingMask.at(oldIndex)) {
@@ -901,6 +907,8 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
                 ? remainingIndex + moving.size() : remainingIndex;
         }
         changed = changed || newIndex != oldIndex;
+        if (oldToNew)
+            indexMap[oldIndex] = newIndex;
         if (oldIndex == m_active)
             newActive = newIndex;
     }
@@ -911,6 +919,8 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
     for (int i = 0; i < moving.size(); ++i)
         remaining.insert(insertion + i, moving.at(i));
 
+    if (oldToNew)
+        *oldToNew = indexMap;
     changeLayers(remaining, newActive, tr("Reordenar itens selecionados"));
     return true;
 }

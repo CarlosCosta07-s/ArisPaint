@@ -345,6 +345,7 @@ void LayerPanel::reorderItems(const QList<int> &sourceRows,
     }
 
     QVector<int> sourceIndices;
+    QSet<int> selectedLooseIndices;
     for (int row : selectedRows) {
         const QListWidgetItem *item = m_list->item(row);
         if (item->data(ItemKindRole).toInt() != LayerItem)
@@ -363,6 +364,7 @@ void LayerPanel::reorderItems(const QList<int> &sourceRows,
             return;
         }
         sourceIndices.append(index);
+        selectedLooseIndices.insert(index);
     }
 
     for (quint32 id : selectedGroups) {
@@ -399,8 +401,33 @@ void LayerPanel::reorderItems(const QList<int> &sourceRows,
     const quint32 previousSelectedGroup = m_selectedGroupId;
     m_selectedGroupId = selectedGroups.size() == 1
         ? *selectedGroups.cbegin() : 0;
-    if (!m_doc->moveLayersTo(sourceIndices, targetIndex, !dropAfter))
+    QVector<int> oldToNew;
+    if (!m_doc->moveLayersTo(sourceIndices, targetIndex, !dropAfter, &oldToNew)) {
         m_selectedGroupId = previousSelectedGroup;
+        return;
+    }
+
+    // changeLayers() atualiza a lista sincronamente. Restaure a seleção usando
+    // os índices mapeados pelo modelo e os IDs estáveis das pastas.
+    for (int row = 0; row < m_list->count(); ++row) {
+        QListWidgetItem *item = m_list->item(row);
+        const int kind = item->data(ItemKindRole).toInt();
+        if (kind == GroupItem) {
+            if (selectedGroups.contains(item->data(ItemDataRole).toUInt()))
+                item->setSelected(true);
+            continue;
+        }
+        if (kind != LayerItem)
+            continue;
+        const int newIndex = item->data(ItemDataRole).toInt();
+        for (int oldIndex : selectedLooseIndices) {
+            if (oldIndex >= 0 && oldIndex < oldToNew.size()
+                && oldToNew.at(oldIndex) == newIndex) {
+                item->setSelected(true);
+                break;
+            }
+        }
+    }
 }
 
 void LayerPanel::toggleGroupCollapsed(quint32 id)
