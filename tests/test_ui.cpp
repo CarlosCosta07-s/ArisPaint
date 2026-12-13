@@ -1368,7 +1368,15 @@ private slots:
         QCOMPARE(canvas->cursor().shape(), Qt::SizeFDiagCursor);
 
         hoverImagePoint(QPointF(5, 5));
-        QCOMPARE(canvas->cursor().shape(), Qt::CrossCursor);
+        QVERIFY(!canvas->cursor().pixmap().isNull());
+
+        canvas->turnTransform(45.0);
+        QTransform rotatedTransform;
+        rotatedTransform.translate(55.0, 45.0);
+        rotatedTransform.rotate(45.0);
+        rotatedTransform.translate(-25.0, -20.0);
+        hoverImagePoint(rotatedTransform.map(QPointF(0.0, 0.0)));
+        QCOMPARE(canvas->cursor().shape(), Qt::SizeVerCursor);
 
         QVERIFY(canvas->enableMeshTransform());
         const QVector<QPointF> meshPoints = canvas->meshControlPoints();

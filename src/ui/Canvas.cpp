@@ -14,6 +14,7 @@
 #include <QRadialGradient>
 #include <QPainter>
 #include <QPainterPathStroker>
+#include <QPixmap>
 #include <QTabletEvent>
 #include <QStringList>
 #include <QtMath>
@@ -88,6 +89,64 @@ static QCursor toolCursor(Canvas::Tool tool)
     return Qt::CrossCursor;
 }
 
+static QCursor rotationCursor()
+{
+    static const QCursor cursor = [] {
+        QPixmap pixmap(24, 24);
+        pixmap.fill(Qt::transparent);
+
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        QPainterPath arc;
+        arc.moveTo(6.4, 7.2);
+        arc.cubicTo(10.4, 2.8, 17.2, 3.2, 20.1, 8.6);
+        arc.cubicTo(23.0, 14.0, 19.1, 20.1, 13.0, 20.1);
+
+        QPainterPath arrow;
+        arrow.moveTo(13.0, 20.1);
+        arrow.lineTo(18.1, 20.8);
+        arrow.lineTo(15.8, 16.3);
+
+        const QPen outline(QColor(18, 22, 29), 3.4, Qt::SolidLine,
+                           Qt::RoundCap, Qt::RoundJoin);
+        const QPen highlight(QColor(248, 250, 253), 1.5, Qt::SolidLine,
+                             Qt::RoundCap, Qt::RoundJoin);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(outline);
+        painter.drawPath(arc);
+        painter.drawPath(arrow);
+        painter.setPen(highlight);
+        painter.drawPath(arc);
+        painter.drawPath(arrow);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(80, 145, 225));
+        painter.drawEllipse(QPointF(12.0, 12.0), 2.0, 2.0);
+        return QCursor(pixmap, 12, 12);
+    }();
+    return cursor;
+}
+
+static Qt::CursorShape resizeCursorForHandle(const QPointF &center,
+                                             const QPointF &handle)
+{
+    const QPointF direction = handle - center;
+    if (QLineF(center, handle).length() < 0.001)
+        return Qt::SizeFDiagCursor;
+
+    qreal angle = std::fmod(qRadiansToDegrees(
+                                std::atan2(direction.y(), direction.x())), 180.0);
+    if (angle < 0.0)
+        angle += 180.0;
+
+    switch (qRound(angle / 45.0) % 4) {
+    case 0: return Qt::SizeHorCursor;
+    case 1: return Qt::SizeFDiagCursor;
+    case 2: return Qt::SizeVerCursor;
+    default: return Qt::SizeBDiagCursor;
+    }
+}
+
 void Canvas::updateContextCursor(const QPointF &widgetPos)
 {
     if (m_action != Action::None)
@@ -124,20 +183,23 @@ void Canvas::updateContextCursor(const QPointF &widgetPos)
     }
 
     const QTransform transform = transformMatrix();
+    const QTransform view = viewTransform();
     const QRectF local(m_floating.rect());
     const QPolygonF box = transform.map(QPolygonF(local));
+    const QPointF widgetCenter = view.map(transform.map(local.center()));
     const QPointF corners[] = {
         local.topLeft(), local.topRight(), local.bottomRight(), local.bottomLeft()
     };
-    for (int i = 0; i < 4; ++i) {
-        if (QLineF(toWidget(transform.map(corners[i])), widgetPos).length() > 12.0)
+    for (const QPointF &corner : corners) {
+        const QPointF handle = view.map(transform.map(corner));
+        if (QLineF(handle, widgetPos).length() > 12.0)
             continue;
-        setCursor((i == 0 || i == 2) ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+        setCursor(resizeCursorForHandle(widgetCenter, handle));
         return;
     }
 
     setCursor(box.containsPoint(imagePos, Qt::OddEvenFill)
-                  ? Qt::SizeAllCursor : Qt::CrossCursor);
+                  ? Qt::SizeAllCursor : rotationCursor());
 }
 
 void Canvas::setSmartShapesEnabled(bool enabled)
