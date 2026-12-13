@@ -15,7 +15,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 5; // 5: máscaras raster por camada
+constexpr quint32 Version = 6; // 6: etiquetas de cor por camada
 
 bool fail(QString *error, const QString &message)
 {
@@ -69,6 +69,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << hasMask << l.maskEnabled;
         if (hasMask)
             out << maskPng;
+        out << l.labelColor;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -148,6 +149,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
                 ++maskCount;
             }
         }
+        if (version >= 6)
+            in >> l.labelColor;
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 

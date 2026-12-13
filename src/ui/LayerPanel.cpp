@@ -5,6 +5,7 @@
 #include "ui/Icons.h"
 
 #include <QAbstractItemView>
+#include <QAction>
 #include <algorithm>
 #include <QDropEvent>
 #include <QCheckBox>
@@ -15,12 +16,14 @@
 #include <QFont>
 #include <QInputDialog>
 #include <QListWidget>
+#include <QMenu>
 #include <QPainter>
 #include <QPixmap>
 #include <QLineEdit>
 #include <QToolButton>
 #include <QSlider>
 #include <QSignalBlocker>
+#include <QStringList>
 #include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -30,6 +33,7 @@ namespace {
 constexpr int ItemKindRole = Qt::UserRole;
 constexpr int ItemDataRole = Qt::UserRole + 1;
 constexpr int ItemGroupRole = Qt::UserRole + 2;
+constexpr int LayerLabelColorRole = Qt::UserRole + 3;
 constexpr int LayerItem = 0;
 constexpr int GroupItem = 1;
 
@@ -46,9 +50,10 @@ QString cleanItemName(QString text, int kind)
 
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
-QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped)
+QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
+                     const QColor &labelColor)
 {
-    QPixmap canvas(68, 48);
+    QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
     QPainter p(&canvas);
     const QSize box = image.size().scaled(48, 44, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
@@ -67,12 +72,18 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
     if (clipped)
         p.fillRect(QRect(grouped ? 12 : 0, 6, 3, 36), QColor(100, 151, 232));
     if (!mask.isNull()) {
-        const QRect maskRect(54, 12, 12, 24);
+        const QRect maskRect(58, 12, 12, 24);
         p.fillRect(maskRect, QColor(245, 245, 245));
         p.drawImage(maskRect, mask.scaled(maskRect.size(), Qt::IgnoreAspectRatio,
                                           Qt::SmoothTransformation));
         p.setPen(QColor(80, 86, 96));
         p.drawRect(maskRect.adjusted(0, 0, -1, -1));
+    }
+    if (labelColor.isValid()) {
+        const QRect marker(71, 6, 4, 36);
+        p.setPen(QPen(labelColor.darker(135), 1));
+        p.setBrush(labelColor);
+        p.drawRoundedRect(marker, 2, 2);
     }
     p.end();
     return QIcon(canvas);
@@ -80,10 +91,10 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
 
 QIcon folderThumbnail()
 {
-    QPixmap canvas(68, 48);
+    QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
     QPainter p(&canvas);
-    Icons::icon(Icons::Id::Folder).paint(&p, QRect(16, 10, 28, 28));
+    Icons::icon(Icons::Id::Folder).paint(&p, QRect(22, 10, 28, 28));
     p.end();
     return QIcon(canvas);
 }
@@ -181,33 +192,107 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_search->setClearButtonEnabled(true);
     m_search->setPlaceholderText(tr("Pesquisar camadas e pastas..."));
     m_search->setAccessibleName(tr("Pesquisar camadas e pastas"));
+    m_search->setMinimumHeight(34);
     layout->addWidget(m_search);
 
     auto *top = new QHBoxLayout;
     auto *reorderableList = new ReorderableLayerList;
     m_list = reorderableList;
     m_list->setObjectName(QStringLiteral("layerList"));
-    m_list->setIconSize(QSize(68, 48));
+    m_list->setIconSize(QSize(76, 48));
+    m_list->setSpacing(3);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_list->setStyleSheet(QStringLiteral(
+        "QListWidget { background:#20232a; border:1px solid #383e49; "
+        "border-radius:10px; padding:4px; outline:none; }"
+        "QListWidget::item { color:#e8ebf2; border-radius:7px; "
+        "padding:5px 7px; margin:2px 1px; }"
+        "QListWidget::item:selected { background:#344a68; "
+        "border:1px solid #587ba8; }"));
     reorderableList->setDropHandler(
         [this](const QList<int> &sourceRows, int targetRow, bool dropAfter) {
             reorderItems(sourceRows, targetRow, dropAfter);
         });
     connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
+    connect(m_list, &QListWidget::customContextMenuRequested, this,
+            [this](const QPoint &position) {
+        QListWidgetItem *item = m_list->itemAt(position);
+        if (!item || item->data(ItemKindRole).toInt() != LayerItem)
+            return;
+
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            return;
+        if (!item->isSelected()) {
+            m_list->clearSelection();
+            m_list->setCurrentItem(item);
+        }
+
+        QMenu menu(this);
+        menu.setObjectName(QStringLiteral("layerLabelContextMenu"));
+        QMenu *colors = menu.addMenu(tr("Cor da etiqueta"));
+        const QVector<QPair<QString, QString>> palette{
+            {tr("Vermelho"), QStringLiteral("#e66b72")},
+            {tr("Laranja"), QStringLiteral("#e99a55")},
+            {tr("Amarelo"), QStringLiteral("#d9bd58")},
+            {tr("Verde"), QStringLiteral("#69b987")},
+            {tr("Ciano"), QStringLiteral("#55b9c4")},
+            {tr("Azul"), QStringLiteral("#6795df")},
+            {tr("Roxo"), QStringLiteral("#a184d1")},
+            {tr("Rosa"), QStringLiteral("#d17fae")}
+        };
+        auto swatch = [](const QColor &color) {
+            QPixmap pixmap(18, 18);
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setPen(QPen(color.darker(145), 1));
+            painter.setBrush(color);
+            painter.drawRoundedRect(QRectF(2, 2, 14, 14), 4, 4);
+            return QIcon(pixmap);
+        };
+        QAction *clear = colors->addAction(tr("Sem etiqueta"));
+        clear->setObjectName(QStringLiteral("layerLabelColor_none"));
+        connect(clear, &QAction::triggered, &menu, [this, index] {
+            m_canvas->finishInteraction();
+            m_doc->setLayerLabelColor(index, QColor());
+        });
+        colors->addSeparator();
+        const QStringList colorIds{
+            QStringLiteral("vermelho"), QStringLiteral("laranja"),
+            QStringLiteral("amarelo"), QStringLiteral("verde"),
+            QStringLiteral("ciano"), QStringLiteral("azul"),
+            QStringLiteral("roxo"), QStringLiteral("rosa")
+        };
+        for (int i = 0; i < palette.size(); ++i) {
+            const QColor color(palette.at(i).second);
+            QAction *action = colors->addAction(swatch(color), palette.at(i).first);
+            action->setObjectName(QStringLiteral("layerLabelColor_") + colorIds.at(i));
+            action->setData(color);
+            connect(action, &QAction::triggered, &menu, [this, index, color] {
+                m_canvas->finishInteraction();
+                m_doc->setLayerLabelColor(index, color);
+            });
+        }
+        menu.exec(m_list->mapToGlobal(position));
+    });
     top->addWidget(m_list, 1);
 
     // À direita, ações da camada ativa; abaixo da lista, pastas e seleção múltipla.
     auto *buttons = new QVBoxLayout;
-    buttons->setSpacing(2);
+    buttons->setSpacing(4);
     auto *batch = new QHBoxLayout;
-    batch->setSpacing(2);
+    batch->setSpacing(4);
     QBoxLayout *target = buttons;
     auto addButton = [&](Icons::Id icon, const QString &tip,
                          const QString &objectName, auto action) {
         auto *button = new QToolButton;
         button->setIcon(Icons::icon(icon));
-        button->setIconSize(QSize(20, 20));
+        button->setIconSize(QSize(19, 19));
+        button->setMinimumSize(36, 36);
+        button->setAutoRaise(true);
         button->setToolTip(tip);
         button->setFocusPolicy(Qt::NoFocus);
         button->setObjectName(objectName);
@@ -871,6 +956,9 @@ void LayerPanel::refresh()
                 }
                 header->setFlags(headerFlags);
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
+                header->setSizeHint(QSize(0, 48));
+                header->setBackground(QColor("#303640"));
+                header->setForeground(QColor("#f0d6a0"));
                 QFont font = header->font();
                 font.setBold(true);
                 header->setFont(font);
@@ -885,11 +973,14 @@ void LayerPanel::refresh()
         }
 
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
-        auto *item = new QListWidgetItem(layerThumbnail(layer.image, layer.mask, groupId != 0, clipped),
+        auto *item = new QListWidgetItem(
+            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor),
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
+        item->setSizeHint(QSize(0, 62));
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
         item->setData(ItemGroupRole, groupId);
+        item->setData(LayerLabelColorRole, layer.labelColor);
         Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
         if (groupId == 0) {
             if (filter.isEmpty()) {
@@ -904,6 +995,9 @@ void LayerPanel::refresh()
             item->setToolTip(tr("Para mover a pasta, arraste o cabeçalho."));
         }
         QString hint = item->toolTip() + tr("\nDuplo clique ou F2 para renomear.");
+        hint += tr("\nClique com o botão direito para definir a cor da etiqueta.");
+        if (layer.labelColor.isValid())
+            hint += tr("\nEsta camada possui uma etiqueta colorida.");
         if (clipped)
             hint += tr("\nMáscara de recorte ativa.");
         if (!layer.mask.isNull())

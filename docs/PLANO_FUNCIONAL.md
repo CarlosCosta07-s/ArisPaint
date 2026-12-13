@@ -36,9 +36,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar, pesquisar e operações em lote.
 
-**Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 5.
+**Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6.
 
-**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, cores de identificação, bloqueios independentes e visualizações de composição.
+**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, bloqueios independentes e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 
@@ -91,6 +91,8 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 **Já existe:** atalhos, painéis, tema, salvamento de projeto, limites de memória, desfazer/refazer e testes para núcleo e interface.
 
 **Já existe:** cópia de recuperação automática a cada minuto.
+
+**Já existe:** etiquetas de cor por camada, configuráveis pelo menu de contexto, visíveis nas miniaturas e preservadas no projeto .aris versão 6; alterações fazem parte do histórico e podem ser desfeitas/refeitas.
 
 **Planejado:** histórico navegável, restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
 

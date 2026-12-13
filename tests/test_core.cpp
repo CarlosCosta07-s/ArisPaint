@@ -1841,6 +1841,7 @@ private slots:
         doc.reset(QSize(32, 16), Qt::white);
         doc.addLayer();
         doc.renameLayer(2, "Traços");
+        doc.setLayerLabelColor(2, QColor("#55b9c4"));
         doc.setLayerBlend(2, QPainter::CompositionMode_Multiply);
         doc.setLayerVisible(1, false);
         QString error;
@@ -1851,9 +1852,70 @@ private slots:
         QCOMPARE(loaded.size(), QSize(32, 16));
         QCOMPARE(loaded.layerCount(), 3);
         QCOMPARE(loaded.layer(2).name, QString("Traços"));
+        QCOMPARE(loaded.layer(2).labelColor, QColor("#55b9c4"));
         QCOMPARE(loaded.layer(2).blend, QPainter::CompositionMode_Multiply);
         QVERIFY(!loaded.layer(1).visible);
         QCOMPARE(loaded.composite(), doc.composite());
+
+    }
+
+    void projectVersionFiveLoadsWithoutColorLabels()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("antigo.aris"));
+        const QSize size(2, 2);
+        QImage image = Document::blankImage(size);
+        image.fill(Qt::red);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        buffer.close();
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(5) << size << qint32(1);
+        out << QStringLiteral("Camada antiga") << true << double(1.0)
+            << qint32(QPainter::CompositionMode_SourceOver) << png
+            << false << false << quint32(0) << false << true;
+        out << qint32(0); // sem pastas
+        file.close();
+        QCOMPARE(out.status(), QDataStream::Ok);
+
+        Document loaded;
+        QString error;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 1);
+        QCOMPARE(loaded.layer(0).name, QStringLiteral("Camada antiga"));
+        QVERIFY(!loaded.layer(0).labelColor.isValid());
+        QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
+    }
+
+    void layerLabelColorsAreUndoableAndDoNotChangePixels()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        const QImage before = doc.composite();
+        const int undoCount = doc.undoStack()->count();
+
+        doc.setLayerLabelColor(1, QColor("#e66b72"));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QCOMPARE(doc.layer(1).labelColor, QColor("#e66b72"));
+        QCOMPARE(doc.composite(), before);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).labelColor, QColor());
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).labelColor, QColor("#e66b72"));
+
+        const int afterRedo = doc.undoStack()->count();
+        doc.setLayerLabelColor(1, QColor("#e66b72"));
+        doc.setLayerLabelColor(-1, QColor("#6795df"));
+        doc.setLayerLabelColor(1, QColor());
+        QCOMPARE(doc.layer(1).labelColor, QColor());
+        QCOMPARE(doc.undoStack()->count(), afterRedo + 1);
     }
 
     void layerGroupsAreUndoableAndControlVisibility()

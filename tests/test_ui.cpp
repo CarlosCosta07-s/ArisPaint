@@ -7,6 +7,7 @@
 
 #include <QApplication>
 #include <QAction>
+#include <QMenu>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDialog>
@@ -2461,6 +2462,61 @@ private slots:
         opacity->setValue(35);
         QCOMPARE(qRound(w.document()->group(groupId)->opacity * 100), 35);
         QCOMPARE(w.document()->layer(1).opacity, qreal(1.0));
+    }
+
+    void layerPanelAssignsPersistentColorLabelsFromContextMenu()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+        int targetRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 1) {
+                targetRow = row;
+                break;
+            }
+        }
+        QVERIFY(targetRow >= 0);
+        QListWidgetItem *target = list->item(targetRow);
+        const QPoint position = list->visualItemRect(target).center();
+
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QAction *teal = menu->findChild<QAction *>(
+                QStringLiteral("layerLabelColor_ciano"));
+            if (teal) {
+                teal->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, position)));
+
+        QCOMPARE(w.document()->layer(1).labelColor, QColor("#55b9c4"));
+        bool found = false;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 1) {
+                found = true;
+                QCOMPARE(item->data(Qt::UserRole + 3).value<QColor>(),
+                         QColor("#55b9c4"));
+                QVERIFY(!item->icon().isNull());
+                break;
+            }
+        }
+        QVERIFY(found);
     }
 
     void layerPanelSearchFiltersLayersAndFolders()

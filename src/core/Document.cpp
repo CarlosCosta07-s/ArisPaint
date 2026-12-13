@@ -1368,6 +1368,19 @@ void Document::renameLayer(int i, const QString &name)
     changeLayers(next, m_active, tr("Renomear camada"));
 }
 
+void Document::setLayerLabelColor(int i, const QColor &color)
+{
+    if (i < 0 || i >= m_layers.size())
+        return;
+    const QColor normalized = color.isValid() ? color : QColor();
+    if (m_layers.at(i).labelColor == normalized)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].labelColor = normalized;
+    changeLayers(next, m_active, normalized.isValid()
+                 ? tr("Definir cor da camada") : tr("Remover cor da camada"));
+}
+
 void Document::setLayerVisible(int i, bool visible)
 {
     if (i < 0 || i >= m_layers.size() || m_layers[i].visible == visible)

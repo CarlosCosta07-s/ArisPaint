@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QImage>
 #include <QObject>
 #include <QPainter>
@@ -19,6 +20,7 @@ struct Layer {
     quint32 groupId = 0;    // zero indica que a camada não pertence a uma pasta
     QImage mask;            // máscara raster em escala de cinza, ARGB32 premultiplicado
     bool maskEnabled = true;
+    QColor labelColor; // etiqueta visual da camada; não afeta a composição
 };
 
 struct LayerGroup {
@@ -85,6 +87,7 @@ public:
                       QVector<int> *oldToNew = nullptr);
     void mergeDown();
     void renameLayer(int i, const QString &name);
+    void setLayerLabelColor(int i, const QColor &color);
     void setLayerVisible(int i, bool visible);
     bool setItemsVisible(const QVector<int> &layerIndices,
                          const QVector<quint32> &groupIds, bool visible);
