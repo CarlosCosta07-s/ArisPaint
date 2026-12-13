@@ -707,6 +707,66 @@ private slots:
         QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
     }
 
+    void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.canvas()->settings().size = 2.0;
+        w.canvas()->settings().opacity = 1.0;
+        w.canvas()->setColor(Qt::blue);
+        w.canvas()->setFillShapes(true);
+
+        auto *polygonAction = w.findChild<QAction *>(
+            QStringLiteral("polygonToolAction"));
+        auto *starAction = w.findChild<QAction *>(
+            QStringLiteral("starToolAction"));
+        auto *sides = w.findChild<QSlider *>(
+            QStringLiteral("shapeSidesSlider"));
+        QVERIFY(polygonAction);
+        QVERIFY(starAction);
+        QVERIFY(sides);
+        QCOMPARE(sides->minimum(), 3);
+        QCOMPARE(sides->maximum(), 12);
+        QCOMPARE(sides->value(), 5);
+        QCOMPARE(w.canvas()->shapeSides(), 5);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        const int initialUndoCount = w.document()->undoStack()->count();
+        polygonAction->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::Polygon);
+        drag(w.canvas(), QPointF(20, 20), QPointF(80, 80));
+        const QImage polygon = w.document()->layer(1).image;
+        QVERIFY(polygon != QImage());
+        int polygonPixels = 0;
+        for (int y = 0; y < polygon.height(); ++y) {
+            for (int x = 0; x < polygon.width(); ++x)
+                polygonPixels += polygon.pixelColor(x, y).alpha() > 0;
+        }
+        QVERIFY(polygonPixels > 1200);
+        QCOMPARE(w.document()->undoStack()->count(), initialUndoCount + 1);
+
+        w.document()->undoStack()->undo();
+        starAction->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::Star);
+        drag(w.canvas(), QPointF(20, 20), QPointF(80, 80));
+        const QImage star = w.document()->layer(1).image;
+        QVERIFY(star != QImage());
+        QVERIFY(star != polygon);
+        int starPixels = 0;
+        for (int y = 0; y < star.height(); ++y) {
+            for (int x = 0; x < star.width(); ++x)
+                starPixels += star.pixelColor(x, y).alpha() > 0;
+        }
+        QVERIFY(starPixels > 500);
+
+        sides->setValue(7);
+        QCOMPARE(w.canvas()->shapeSides(), 7);
+    }
+
     void oilPaintFilterIsAvailableAndAppliesItsSettings()
     {
         MainWindow w;

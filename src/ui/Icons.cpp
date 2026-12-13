@@ -86,6 +86,13 @@ void draw(QPainter &p, Icons::Id id)
     case Id::Ellipse:
         p.drawEllipse(QRectF(4, 5, 16, 14));
         break;
+    case Id::Polygon:
+        shape({{12, 3}, {21, 9}, {18, 20}, {6, 20}, {3, 9}});
+        break;
+    case Id::Star:
+        shape({{12, 2}, {14.4, 8.2}, {21, 8.5}, {16, 12.8}, {17.8, 20},
+               {12, 16.2}, {6.2, 20}, {8, 12.8}, {3, 8.5}, {9.6, 8.2}});
+        break;
     case Id::Select: {
         QPen pen = p.pen();
         pen.setDashPattern({1.5, 2});

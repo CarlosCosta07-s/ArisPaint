@@ -6,7 +6,7 @@
 namespace Icons {
 enum class Id {
     Menu, Undo, Redo, Save, Export, Mirror, Fit,
-    Brush, Eraser, Fill, Picker, Line, Rectangle, Ellipse, Select, Transform, Hand, Layers, Tools,
+    Brush, Eraser, Fill, Picker, Line, Rectangle, Ellipse, Polygon, Star, Select, Transform, Hand, Layers, Tools,
     Pencil, Lasso, Wand, Smudge, Text, Move, Rotate, Gradient, Reference,
     Add, Duplicate, Delete, Up, Down, Merge, FlipH, FlipV, Check, Close, Folder,
     Grid, Ungroup, DuplicateAll, DeleteAll, Eye, EyeOff, Opacity, Record

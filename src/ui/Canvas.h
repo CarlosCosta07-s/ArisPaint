@@ -17,7 +17,8 @@ class Canvas : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
-                      SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand, Transform, Reference };
+                      Polygon, Star, SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand,
+                      Transform, Reference };
     enum class GradientType { Linear, Radial };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
@@ -29,6 +30,8 @@ public:
     BrushSettings &brushSettings() { return m_settings; }
     void setSymmetry(bool horizontal, bool vertical, int radial);
     void setFillShapes(bool fill) { m_fillShapes = fill; }
+    void setShapeSides(int sides) { m_shapeSides = qBound(3, sides, 12); }
+    int shapeSides() const { return m_shapeSides; }
     void setSmartShapesEnabled(bool enabled);
     bool smartShapesEnabled() const { return m_smartShapesEnabled; }
     int fillTolerance() const { return m_tolerance; }
@@ -246,6 +249,7 @@ private:
 
     BrushSettings m_eraser;
     bool m_fillShapes = false;
+    int m_shapeSides = 5;
     qreal m_strokeOpacity = 1;
     std::unique_ptr<::Smudge> m_smudge;
     QImage m_preview;          // filtro em prévia

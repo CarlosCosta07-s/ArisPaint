@@ -489,12 +489,35 @@ void Canvas::drawShape(QPainter &p) const
     p.setPen(QPen(color, m_settings.size, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(m_fillShapes ? QBrush(color) : QBrush(Qt::NoBrush));
 
-    if (m_tool == Tool::Line)
+    const QRectF bounds = QRectF(m_start, m_end).normalized();
+    if (m_tool == Tool::Line) {
         p.drawLine(m_start, m_end);
-    else if (m_tool == Tool::Rectangle)
-        p.drawRect(QRectF(m_start, m_end).normalized());
-    else
-        p.drawEllipse(QRectF(m_start, m_end).normalized());
+    } else if (m_tool == Tool::Rectangle) {
+        p.drawRect(bounds);
+    } else if (m_tool == Tool::Ellipse) {
+        p.drawEllipse(bounds);
+    } else {
+        const int sides = qBound(3, m_shapeSides, 12);
+        const bool star = m_tool == Tool::Star;
+        const int vertices = star ? sides * 2 : sides;
+        const QPointF center = bounds.center();
+        const qreal radiusX = bounds.width() / 2.0;
+        const qreal radiusY = bounds.height() / 2.0;
+        QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
+        for (int i = 0; i < vertices; ++i) {
+            const qreal angle = -M_PI / 2.0 + (2.0 * M_PI * i / vertices);
+            const qreal factor = star && (i % 2 != 0) ? qreal(0.43) : qreal(1.0);
+            const QPointF point(center.x() + std::cos(angle) * radiusX * factor,
+                                center.y() + std::sin(angle) * radiusY * factor);
+            if (i == 0)
+                path.moveTo(point);
+            else
+                path.lineTo(point);
+        }
+        path.closeSubpath();
+        p.drawPath(path);
+    }
 }
 
 QRect Canvas::shapeBounds() const
@@ -1185,6 +1208,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     case Tool::Line:
     case Tool::Rectangle:
     case Tool::Ellipse:
+    case Tool::Polygon:
+    case Tool::Star:
         m_action = Action::Shape;
         emit colorUsed(m_color);
         break;

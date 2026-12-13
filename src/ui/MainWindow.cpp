@@ -101,6 +101,8 @@ const ToolInfo toolInfos[] = {
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
     {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
+    {T::Polygon, QT_TRANSLATE_NOOP("MainWindow", "Polígono"), Icons::Id::Polygon, "N"},
+    {T::Star, QT_TRANSLATE_NOOP("MainWindow", "Estrela"), Icons::Id::Star, "J"},
     {T::Hand, QT_TRANSLATE_NOOP("MainWindow", "Mão"), Icons::Id::Hand, "H"},
 };
 
@@ -626,6 +628,10 @@ void MainWindow::buildTools()
         a->setShortcut(QKeySequence(info.key));
         a->setToolTip(QStringLiteral("%1 (%2)").arg(tr(info.name), info.key));
         a->setData(int(info.tool));
+        if (info.tool == Canvas::Tool::Polygon)
+            a->setObjectName(QStringLiteral("polygonToolAction"));
+        else if (info.tool == Canvas::Tool::Star)
+            a->setObjectName(QStringLiteral("starToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);
         addAction(a);
         const Canvas::Tool tool = info.tool;
@@ -1240,6 +1246,29 @@ void MainWindow::buildPanels()
             });
     gradientRow->addWidget(gradientMode, 1);
     toolsLayout->addLayout(gradientRow);
+
+    auto *shapeSidesRow = new QHBoxLayout;
+    shapeSidesRow->addWidget(new QLabel(tr("Lados / pontas")));
+    auto *shapeSides = new QSlider(Qt::Horizontal);
+    shapeSides->setObjectName(QStringLiteral("shapeSidesSlider"));
+    shapeSides->setRange(3, 12);
+    const int initialShapeSides = qBound(
+        3, m_settings.value(QStringLiteral("shapes/sides"), 5).toInt(), 12);
+    shapeSides->setValue(initialShapeSides);
+    shapeSides->setToolTip(
+        tr("Número de lados do polígono ou pontas da estrela."));
+    shapeSides->setFocusPolicy(Qt::NoFocus);
+    auto *shapeSidesValue = new QLabel(QString::number(initialShapeSides));
+    shapeSidesValue->setMinimumWidth(22);
+    shapeSidesRow->addWidget(shapeSides, 1);
+    shapeSidesRow->addWidget(shapeSidesValue);
+    toolsLayout->addLayout(shapeSidesRow);
+    m_canvas->setShapeSides(initialShapeSides);
+    connect(shapeSides, &QSlider::valueChanged, this, [this, shapeSidesValue](int value) {
+        m_canvas->setShapeSides(value);
+        shapeSidesValue->setNum(value);
+        m_settings.setValue(QStringLiteral("shapes/sides"), value);
+    });
 
     auto *fillAllLayers = new QCheckBox(tr("Balde e varinha consideram todas as camadas"));
     auto *fillShapes = new QCheckBox(tr("Formas preenchidas"));
