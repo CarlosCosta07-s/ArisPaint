@@ -2376,11 +2376,15 @@ private slots:
         c->settings().size = 8.0;
         c->settings().opacity = 1.0;
         c->setColor(Qt::black);
-        drag(c, ruler.curveStart, ruler.curveEnd);
+        // Evita os pontos de extremidade: eles são alças de edição da régua.
+        const QPointF strokeStart = ruler.curvePoint(0.08);
+        const QPointF strokeEnd = ruler.curvePoint(0.92);
+        drag(c, strokeStart, strokeEnd);
 
         const QImage art = w.document()->composite();
         const QPointF bend = ruler.curvePoint(0.25);
-        const QPointF chord = ruler.curveStart + (ruler.curveEnd - ruler.curveStart) * 0.25;
+        const QPointF chord = strokeStart + (strokeEnd - strokeStart)
+            * ((0.25 - 0.08) / (0.92 - 0.08));
         auto hasInkNear = [&art](const QPointF &point) {
             for (int y = qRound(point.y()) - 3; y <= qRound(point.y()) + 3; ++y) {
                 for (int x = qRound(point.x()) - 3; x <= qRound(point.x()) + 3; ++x) {
