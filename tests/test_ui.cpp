@@ -1453,6 +1453,75 @@ private slots:
         QCOMPARE(w.canvas()->shapeSides(), 7);
     }
 
+    void bezierToolDrawsWithBrushSettingsAndUndoesAsOneOperation()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(180, 120), Qt::transparent);
+        BrushSettings &brush = w.canvas()->settings();
+        brush.size = 8.0;
+        brush.opacity = 1.0;
+        brush.hardness = 1.0;
+        brush.stabilizer = 0.0;
+        brush.pressureSize = false;
+        brush.pressureOpacity = false;
+        w.canvas()->setColor(Qt::blue);
+
+        QAction *action = w.findChild<QAction *>(QStringLiteral("bezierToolAction"));
+        QVERIFY(action);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        action->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::Bezier);
+
+        const QImage before = w.document()->composite();
+        const int undoBefore = w.document()->undoStack()->count();
+        auto addNode = [&w](const QPointF &anchor, const QPointF &handle) {
+            const QPoint start = w.canvas()->toWidget(anchor).toPoint();
+            const QPoint end = w.canvas()->toWidget(anchor + handle).toPoint();
+            QTest::mousePress(w.canvas(), Qt::LeftButton, Qt::NoModifier, start);
+            if (handle != QPointF()) {
+                QMouseEvent move(QEvent::MouseMove, end, w.canvas()->mapToGlobal(end),
+                                 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(w.canvas(), &move);
+            }
+            QTest::mouseRelease(w.canvas(), Qt::LeftButton, Qt::NoModifier, end);
+        };
+
+        addNode(QPointF(20, 80), QPointF(30, -40));
+        addNode(QPointF(150, 80), QPointF(10, 40));
+        QCOMPARE(w.document()->composite(), before); // prévia não altera os pixels
+        QVERIFY(w.canvas()->busy());
+
+        QTest::keyClick(w.canvas(), Qt::Key_Return);
+        QVERIFY(!w.canvas()->busy());
+        QCOMPARE(w.document()->undoStack()->count(), undoBefore + 1);
+        QVERIFY(w.document()->composite().pixelColor(92, 50).blue() > 100);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->composite(), before);
+    }
+
+    void bezierToolEscapeCancelsWithoutChangingTheDocument()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(100, 80), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::Bezier);
+        const QImage before = w.document()->composite();
+        const int undoBefore = w.document()->undoStack()->count();
+        const QPoint point = w.canvas()->toWidget(QPointF(25, 30)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, Qt::NoModifier, point);
+        QVERIFY(w.canvas()->busy());
+        QTest::keyClick(w.canvas(), Qt::Key_Escape);
+        QVERIFY(!w.canvas()->busy());
+        QCOMPARE(w.document()->composite(), before);
+        QCOMPARE(w.document()->undoStack()->count(), undoBefore);
+    }
+
     void oilPaintFilterIsAvailableAndAppliesItsSettings()
     {
         MainWindow w;

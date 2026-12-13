@@ -17,7 +17,7 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Bezier, Gradient, Rectangle, Ellipse,
                       Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference, Balloon };
     enum class GradientType { Linear, Radial };
@@ -139,7 +139,8 @@ public:
 
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();
-    bool busy() const { return m_action != Action::None || m_transforming; }
+    void cancelBezierCurve();
+    bool busy() const { return m_action != Action::None || m_transforming || m_bezierActive; }
 
     qreal zoom() const { return m_zoom; }
     void zoomBy(qreal factor, const QPointF &anchor);
@@ -209,6 +210,8 @@ private:
     QImage activePreview(const QRect &area) const;
     QImage activeMaskPreview(const QRect &area) const;
     void drawShape(QPainter &p) const;
+    QPainterPath bezierPath(bool includeCursor = false) const;
+    void finishBezierCurve();
     QRect shapeBounds() const;
     QRect selectionBounds() const;
     QPainterPath selectionPath() const;
@@ -279,6 +282,7 @@ private:
     QVector<QPointF> m_smartShapePoints;
     QVector<qreal> m_smartShapePressures;
     bool m_erasing = false;
+    bool m_bezierCommit = false;
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
     QRect m_selection;
@@ -292,6 +296,12 @@ private:
     QVector<QPointF> m_polygonSelectionPoints;
     QPointF m_polygonSelectionCursor;
     bool m_polygonSelectionActive = false;
+    bool m_bezierActive = false;
+    bool m_bezierDraggingHandle = false;
+    QVector<QPointF> m_bezierAnchors;
+    QVector<QPointF> m_bezierHandles;
+    QVector<qreal> m_bezierPressures;
+    QPointF m_bezierCursor;
     QImage m_selectionImage;
     bool m_hasSelection = false;
     QPointF m_smoothed;

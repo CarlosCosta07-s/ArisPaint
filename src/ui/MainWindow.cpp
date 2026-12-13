@@ -252,6 +252,7 @@ const ToolInfo toolInfos[] = {
     {T::Text, QT_TRANSLATE_NOOP("MainWindow", "Texto"), Icons::Id::Text, "T"},
     {T::Balloon, QT_TRANSLATE_NOOP("MainWindow", "Balão"), Icons::Id::Balloon, "Shift+B"},
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
+    {T::Bezier, QT_TRANSLATE_NOOP("MainWindow", "Curva Bézier"), Icons::Id::Line, "C"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
     {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
     {T::Polygon, QT_TRANSLATE_NOOP("MainWindow", "Polígono"), Icons::Id::Polygon, "N"},
@@ -902,11 +903,17 @@ QMenu *MainWindow::buildMenus()
     add(nullptr, tr("Aplicar"), QKeySequence(Qt::Key_Return), [this] {
         if (m_canvas->transforming())
             m_canvas->setTool(Canvas::Tool::Brush);
+        else if (m_canvas->tool() == Canvas::Tool::Bezier && m_canvas->busy())
+            m_canvas->finishInteraction();
     }, false);
     add(nullptr, tr("Cancelar"), QKeySequence(Qt::Key_Escape), [this] {
         if (m_canvas->transforming()) {
             m_canvas->cancelTransform();
             m_canvas->setTool(Canvas::Tool::Brush);
+            return;
+        }
+        if (m_canvas->tool() == Canvas::Tool::Bezier && m_canvas->busy()) {
+            m_canvas->cancelBezierCurve();
             return;
         }
         for (QFrame *frame : m_panels)
@@ -943,6 +950,8 @@ void MainWindow::buildTools()
             a->setObjectName(QStringLiteral("colorSelectionToolAction"));
         else if (info.tool == Canvas::Tool::Star)
             a->setObjectName(QStringLiteral("starToolAction"));
+        else if (info.tool == Canvas::Tool::Bezier)
+            a->setObjectName(QStringLiteral("bezierToolAction"));
         else if (info.tool == Canvas::Tool::Balloon)
             a->setObjectName(QStringLiteral("balloonToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);
@@ -2245,7 +2254,7 @@ void MainWindow::buildPanels()
                          Tool::Gradient, Tool::Picker}},
         {tr("Seleção"), {Tool::SelectRect, Tool::SelectFree, Tool::SelectPolygon,
                          Tool::SelectMagnetic, Tool::SelectColor, Tool::Wand}},
-        {tr("Formas"), {Tool::Line, Tool::Rectangle, Tool::Ellipse, Tool::Polygon, Tool::Star}},
+        {tr("Formas"), {Tool::Line, Tool::Bezier, Tool::Rectangle, Tool::Ellipse, Tool::Polygon, Tool::Star}},
         {tr("Outros"), {Tool::Move, Tool::Transform, Tool::Text, Tool::Balloon,
                         Tool::Reference, Tool::Hand}},
     };

@@ -24,7 +24,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** encaixe magnético opcional às guias visíveis, aplicado a pincel, lápis, borracha, formas, degradê, seleção, balão e texto. A tolerância é de 10 px na tela e permanece consistente com zoom, rotação e espelhamento da visão; a preferência é persistida nas configurações.
 
-**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada e régua curva.
+**Já existe:** ferramenta de curvas Bézier com nós sucessivos, alças tangentes ajustáveis por arrasto, prévia no canvas, suporte às configurações atuais do pincel, pressão da caneta, encaixe às guias e aplicação em uma única operação de histórico.
+
+**Planejado:** polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada e régua curva.
 
 ## 3. Seleção e transformação
 

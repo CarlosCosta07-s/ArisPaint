@@ -1493,6 +1493,39 @@ void Canvas::drawOverlays(QPainter &p) const
         p.drawPath(view.map(outline));
     }
 
+    if (m_tool == Tool::Bezier && m_bezierActive) {
+        p.save();
+        p.setTransform(view, true);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setBrush(Qt::NoBrush);
+        QPen curvePen(QColor(255, 190, 80, 190),
+                      qMax(qreal(1.0), m_activeStrokeSettings.size),
+                      Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        p.setPen(curvePen);
+        p.drawPath(bezierPath(true));
+
+        QPen handlePen(QColor(90, 190, 245, 220), 1.0, Qt::DashLine);
+        handlePen.setCosmetic(true);
+        p.setPen(handlePen);
+        for (int i = 0; i < m_bezierAnchors.size(); ++i) {
+            const QPointF anchor = m_bezierAnchors.at(i);
+            const QPointF handle = i < m_bezierHandles.size()
+                ? m_bezierHandles.at(i) : QPointF();
+            if (QLineF(QPointF(), handle).length() > 0.5) {
+                p.drawLine(anchor - handle, anchor + handle);
+                p.setBrush(QColor(90, 190, 245));
+                p.drawEllipse(anchor - handle, 3.5 / m_zoom, 3.5 / m_zoom);
+                p.drawEllipse(anchor + handle, 3.5 / m_zoom, 3.5 / m_zoom);
+                p.setBrush(Qt::NoBrush);
+            }
+        }
+        p.setPen(QPen(QColor(35, 42, 52), 1.0 / m_zoom));
+        p.setBrush(QColor(255, 220, 145));
+        for (const QPointF &anchor : m_bezierAnchors)
+            p.drawEllipse(anchor, 5.0 / m_zoom, 5.0 / m_zoom);
+        p.restore();
+    }
+
     if (m_polygonSelectionActive && !m_polygonSelectionPoints.isEmpty()) {
         QPainterPath preview;
         preview.moveTo(m_polygonSelectionPoints.first());
@@ -1615,9 +1648,14 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         || m_tool == Tool::Rectangle || m_tool == Tool::Ellipse || m_tool == Tool::Polygon
         || m_tool == Tool::Star || m_tool == Tool::Gradient || m_tool == Tool::SelectRect
         || m_tool == Tool::SelectFree || m_tool == Tool::SelectPolygon
-        || m_tool == Tool::SelectMagnetic || m_tool == Tool::Balloon || m_tool == Tool::Text;
+        || m_tool == Tool::SelectMagnetic || m_tool == Tool::Balloon || m_tool == Tool::Text
+        || m_tool == Tool::Bezier;
     const QPointF at = button == Qt::LeftButton && guideSnapTool && !m_ruler.active()
         ? snapToGuides(rawAt) : rawAt;
+    if (m_tool == Tool::Bezier && button == Qt::RightButton && m_bezierActive) {
+        finishBezierCurve();
+        return;
+    }
     const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
     // A alça central reposiciona a régua sem pintar.
     if (button == Qt::LeftButton && rulerTool && m_ruler.active()
@@ -1758,6 +1796,38 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         emit message(tr("A camada está oculta."));
         return;
     }
+    if (m_tool == Tool::Bezier) {
+        if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
+            return;
+        if (m_bezierActive && m_layer != m_doc->activeIndex())
+            finishBezierCurve();
+        if (!m_bezierActive) {
+            m_layer = m_doc->activeIndex();
+            m_activeStrokeSettings = m_settings;
+            m_activeStrokeColor = m_color;
+            m_strokeOpacity = m_settings.opacity;
+            m_activePickupSource = m_settings.colorPickup > 0.0
+                ? (m_settings.colorPickupVisibleLayers ? m_doc->composite()
+                                                       : m_doc->activeLayer().image)
+                : QImage();
+            m_bezierActive = true;
+            m_bezierAnchors.clear();
+            m_bezierHandles.clear();
+            m_bezierPressures.clear();
+            emit colorUsed(m_color);
+            emit message(tr("Curva Bézier: clique para criar nós e arraste para ajustar as alças. Enter ou clique direito conclui; Esc cancela."));
+        }
+        if (!m_bezierAnchors.isEmpty()
+            && QLineF(m_bezierAnchors.constLast(), at).length() < 1.0)
+            return;
+        m_bezierAnchors.append(at);
+        m_bezierHandles.append(QPointF());
+        m_bezierPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
+        m_bezierCursor = at;
+        m_bezierDraggingHandle = true;
+        update();
+        return;
+    }
     if (m_tool == Tool::Transform) {
         if (m_transforming || beginTransform())
             startDrag(pos);
@@ -1877,12 +1947,26 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         || m_action == Action::SelectingFree || m_action == Action::Smudging
         || m_action == Action::DrawingBalloon
         || (m_action == Action::None && m_tool == Tool::SelectPolygon
-            && m_polygonSelectionActive);
+            && m_polygonSelectionActive)
+        || (m_action == Action::None && m_tool == Tool::Bezier && m_bezierActive);
     const QPointF at = snapGesture && !m_ruler.active()
         ? snapToGuides(rawAt) : rawAt;
     emit cursorMoved(QPoint(qFloor(rawAt.x()), qFloor(rawAt.y())));
     if (m_polygonSelectionActive) {
         m_polygonSelectionCursor = at;
+        update();
+    }
+    if (m_tool == Tool::Bezier && m_bezierActive && m_action == Action::None) {
+        m_bezierCursor = at;
+        if (m_bezierDraggingHandle && !m_bezierHandles.isEmpty()) {
+            QPointF handle = at - m_bezierAnchors.constLast();
+            const qreal maximumHandle = std::hypot(
+                qreal(m_doc->size().width()), qreal(m_doc->size().height()));
+            const qreal handleLength = QLineF(QPointF(), handle).length();
+            if (handleLength > maximumHandle && handleLength > 0.0)
+                handle *= maximumHandle / handleLength;
+            m_bezierHandles.last() = handle;
+        }
         update();
     }
 
@@ -2017,6 +2101,12 @@ void Canvas::move(const QPointF &pos, qreal pressure,
 
 void Canvas::release()
 {
+    if (m_tool == Tool::Bezier && m_bezierActive
+        && m_bezierDraggingHandle && m_action == Action::None) {
+        m_bezierDraggingHandle = false;
+        update();
+        return;
+    }
     const Action action = m_action;
     if (action == Action::None)
         return;
@@ -2099,8 +2189,12 @@ void Canvas::release()
         if (editingMask)
             m_doc->replaceMaskPixels(m_layer, area, pixels,
                                      m_erasing ? tr("Apagar na máscara") : tr("Pintar máscara"));
-        else
-            m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
+        else {
+            const QString undoLabel = m_bezierCommit ? tr("Curva Bézier")
+                : (m_erasing ? tr("Apagar") : tr("Traço"));
+            m_bezierCommit = false;
+            m_doc->replacePixels(m_layer, area, pixels, undoLabel);
+        }
     } else if (action == Action::Smudging) {
         const QRect area = m_smudge->bounds();
         QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
@@ -2200,9 +2294,123 @@ void Canvas::release()
     update();
 }
 
+QPainterPath Canvas::bezierPath(bool includeCursor) const
+{
+    QPainterPath path;
+    if (m_bezierAnchors.isEmpty())
+        return path;
+
+    path.moveTo(m_bezierAnchors.first());
+    for (int i = 1; i < m_bezierAnchors.size(); ++i) {
+        const QPointF start = m_bezierAnchors.at(i - 1);
+        const QPointF end = m_bezierAnchors.at(i);
+        const QPointF outgoing = i - 1 < m_bezierHandles.size()
+            ? m_bezierHandles.at(i - 1) : QPointF();
+        const QPointF incoming = i < m_bezierHandles.size()
+            ? m_bezierHandles.at(i) : QPointF();
+        path.cubicTo(start + outgoing, end - incoming, end);
+    }
+
+    if (includeCursor && !m_bezierDraggingHandle && !m_bezierAnchors.isEmpty()) {
+        const QPointF start = m_bezierAnchors.constLast();
+        const QPointF delta = m_bezierCursor - start;
+        if (QLineF(start, m_bezierCursor).length() >= 0.5) {
+            const QPointF outgoing = m_bezierHandles.isEmpty()
+                ? QPointF() : m_bezierHandles.constLast();
+            path.cubicTo(start + outgoing, m_bezierCursor - delta / 3.0,
+                         m_bezierCursor);
+        }
+    }
+    return path;
+}
+
+void Canvas::finishBezierCurve()
+{
+    if (!m_bezierActive)
+        return;
+
+    m_bezierDraggingHandle = false;
+    const QVector<QPointF> anchors = m_bezierAnchors;
+    const QVector<QPointF> handles = m_bezierHandles;
+    const QVector<qreal> pressures = m_bezierPressures;
+    m_bezierActive = false;
+    m_bezierAnchors.clear();
+    m_bezierHandles.clear();
+    m_bezierPressures.clear();
+    update();
+
+    if (anchors.size() < 2 || m_layer < 0 || m_layer >= m_doc->layers().size()
+        || !m_doc->isLayerShown(m_layer)) {
+        m_activePickupSource = QImage();
+        return;
+    }
+
+    m_stroke = std::make_unique<Stroke>(
+        m_doc->size(), m_activeStrokeSettings, m_activeStrokeColor,
+        m_activePickupSource);
+    const qreal spacing = qMax(qreal(1.0),
+        m_activeStrokeSettings.size * m_activeStrokeSettings.spacing / 100.0 * 0.5);
+    int remainingSamples = 16384;
+    for (int i = 1; i < anchors.size() && remainingSamples > 1; ++i) {
+        const QPointF start = anchors.at(i - 1);
+        const QPointF end = anchors.at(i);
+        const QPointF outgoing = i - 1 < handles.size() ? handles.at(i - 1) : QPointF();
+        const QPointF incoming = i < handles.size() ? handles.at(i) : QPointF();
+        QPainterPath segment;
+        segment.moveTo(start);
+        segment.cubicTo(start + outgoing, end - incoming, end);
+        const qreal length = segment.length();
+        if (!std::isfinite(length) || length < 0.01)
+            continue;
+
+        const int samples = qBound(2, qCeil(length / spacing),
+                                   qMin(4096, remainingSamples));
+        const qreal startPressure = qBound(qreal(0.0),
+            pressures.value(i - 1, qreal(1.0)), qreal(1.0));
+        const qreal endPressure = qBound(qreal(0.0),
+            pressures.value(i, qreal(1.0)), qreal(1.0));
+        for (int sample = 0; sample <= samples; ++sample) {
+            const qreal distance = length * sample / qreal(samples);
+            const qreal percent = segment.percentAtLength(distance);
+            const qreal pressure = startPressure
+                + (endPressure - startPressure) * (sample / qreal(samples));
+            m_stroke->addPoint(segment.pointAtPercent(percent), pressure);
+        }
+        remainingSamples -= samples + 1;
+    }
+
+    if (m_stroke->bounds().isEmpty()) {
+        m_stroke.reset();
+        m_activePickupSource = QImage();
+        return;
+    }
+
+    m_erasing = false;
+    m_activeStabilizer = 0.0;
+    m_smoothed = m_end = anchors.constLast();
+    m_endPressure = pressures.value(pressures.size() - 1, qreal(1.0));
+    m_action = Action::Painting;
+    m_bezierCommit = true;
+    release();
+}
+
+void Canvas::cancelBezierCurve()
+{
+    if (!m_bezierActive)
+        return;
+    m_bezierActive = false;
+    m_bezierDraggingHandle = false;
+    m_bezierAnchors.clear();
+    m_bezierHandles.clear();
+    m_bezierPressures.clear();
+    m_activePickupSource = QImage();
+    update();
+}
+
 void Canvas::finishInteraction()
 {
     release();
+    finishBezierCurve();
     commitTransform();
     finishPolygonSelection();
 }
@@ -3002,6 +3210,12 @@ void Canvas::mouseReleaseEvent(QMouseEvent *)
 
 void Canvas::mouseDoubleClickEvent(QMouseEvent *e)
 {
+    if (m_tool == Tool::Bezier && m_bezierActive
+        && e->button() == Qt::LeftButton) {
+        finishBezierCurve();
+        e->accept();
+        return;
+    }
     if (m_tool == Tool::SelectPolygon && m_polygonSelectionActive
         && e->button() == Qt::LeftButton) {
         const QPointF at = toImage(e->position());
@@ -3059,7 +3273,13 @@ void Canvas::wheelEvent(QWheelEvent *e)
 
 void Canvas::keyPressEvent(QKeyEvent *e)
 {
-    if (m_polygonSelectionActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
+    if (m_bezierActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
+        finishBezierCurve();
+        e->accept();
+    } else if (m_bezierActive && e->key() == Qt::Key_Escape) {
+        cancelBezierCurve();
+        e->accept();
+    } else if (m_polygonSelectionActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
         finishPolygonSelection();
         e->accept();
     } else if (m_polygonSelectionActive && e->key() == Qt::Key_Escape) {
