@@ -984,9 +984,27 @@ void Canvas::drawOverlays(QPainter &p) const
         p.drawPath(view.map(outline));
     }
 
-    const QPainterPath selection = selectionPath();
-    if (!selection.isEmpty())
-        dashed(view.map(selection));
+    if (m_polygonSelectionActive && !m_polygonSelectionPoints.isEmpty()) {
+        QPainterPath preview;
+        preview.moveTo(m_polygonSelectionPoints.first());
+        for (int i = 1; i < m_polygonSelectionPoints.size(); ++i)
+            preview.lineTo(m_polygonSelectionPoints.at(i));
+        preview.lineTo(m_polygonSelectionCursor);
+        if (m_polygonSelectionPoints.size() >= 3)
+            preview.lineTo(m_polygonSelectionPoints.first());
+        dashed(view.map(preview));
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(QColor(25, 25, 28), 1.5));
+        p.setBrush(Qt::white);
+        for (const QPointF &point : m_polygonSelectionPoints)
+            p.drawEllipse(view.map(point), 3.5, 3.5);
+        p.restore();
+    } else {
+        const QPainterPath selection = selectionPath();
+        if (!selection.isEmpty())
+            dashed(view.map(selection));
+    }
 
     if (m_action == Action::Gradient) {
         const QPointF first = view.map(m_start);
@@ -1084,6 +1102,10 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     }
     const QPointF at = toImage(pos);
     if (button == Qt::RightButton) {
+        if (m_polygonSelectionActive) {
+            finishPolygonSelection();
+            return;
+        }
         m_action = Action::Picking;
         pick(at);
         return;
@@ -1116,6 +1138,25 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         const QPoint textPosition(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(textPosition) && m_doc->isLayerShown(m_doc->activeIndex()))
             emit textRequested(textPosition);
+        return;
+    }
+    if (m_tool == Tool::SelectPolygon) {
+        if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
+            return;
+        if (!m_polygonSelectionActive) {
+            m_polygonSelectionActive = true;
+            m_polygonSelectionPoints.clear();
+        } else if (m_polygonSelectionPoints.size() >= 3
+                   && QLineF(at, m_polygonSelectionPoints.first()).length()
+                       <= 6.0 / qMax(qreal(0.05), m_zoom)) {
+            finishPolygonSelection();
+            return;
+        }
+        if (m_polygonSelectionPoints.isEmpty()
+            || QLineF(m_polygonSelectionPoints.constLast(), at).length() >= 1.0)
+            m_polygonSelectionPoints.append(at);
+        m_polygonSelectionCursor = at;
+        update();
         return;
     }
     if (m_tool == Tool::SelectRect || m_tool == Tool::SelectFree) {
@@ -1253,6 +1294,10 @@ void Canvas::move(const QPointF &pos, qreal pressure,
 
     const QPointF at = toImage(pos);
     emit cursorMoved(QPoint(qFloor(at.x()), qFloor(at.y())));
+    if (m_polygonSelectionActive) {
+        m_polygonSelectionCursor = at;
+        update();
+    }
 
     switch (m_action) {
     case Action::Panning:
@@ -1496,6 +1541,34 @@ void Canvas::finishInteraction()
 {
     release();
     commitTransform();
+    finishPolygonSelection();
+}
+
+void Canvas::finishPolygonSelection()
+{
+    if (!m_polygonSelectionActive)
+        return;
+
+    QPainterPath path;
+    if (m_polygonSelectionPoints.size() >= 3) {
+        path.moveTo(m_polygonSelectionPoints.first());
+        for (int i = 1; i < m_polygonSelectionPoints.size(); ++i)
+            path.lineTo(m_polygonSelectionPoints.at(i));
+        path.closeSubpath();
+    }
+
+    m_polygonSelectionActive = false;
+    m_polygonSelectionPoints.clear();
+    setSelectionPath(path);
+}
+
+void Canvas::cancelPolygonSelection()
+{
+    if (!m_polygonSelectionActive)
+        return;
+    m_polygonSelectionActive = false;
+    m_polygonSelectionPoints.clear();
+    update();
 }
 
 void Canvas::setSelectionPath(const QPainterPath &path)
@@ -1812,6 +1885,22 @@ void Canvas::mouseReleaseEvent(QMouseEvent *)
     release();
 }
 
+void Canvas::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    if (m_tool == Tool::SelectPolygon && m_polygonSelectionActive
+        && e->button() == Qt::LeftButton) {
+        const QPointF at = toImage(e->position());
+        if (m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y())))
+            && (m_polygonSelectionPoints.isEmpty()
+                || QLineF(m_polygonSelectionPoints.constLast(), at).length() >= 1.0))
+            m_polygonSelectionPoints.append(at);
+        finishPolygonSelection();
+        e->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(e);
+}
+
 // Mesa digitalizadora. Aceitar o evento impede o Qt de gerar um clique falso.
 void Canvas::tabletEvent(QTabletEvent *e)
 {
@@ -1851,7 +1940,13 @@ void Canvas::wheelEvent(QWheelEvent *e)
 
 void Canvas::keyPressEvent(QKeyEvent *e)
 {
-    if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
+    if (m_polygonSelectionActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
+        finishPolygonSelection();
+        e->accept();
+    } else if (m_polygonSelectionActive && e->key() == Qt::Key_Escape) {
+        cancelPolygonSelection();
+        e->accept();
+    } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
         m_space = true;
         setCursor(Qt::OpenHandCursor);
     } else {
