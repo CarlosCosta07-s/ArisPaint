@@ -223,6 +223,7 @@ private:
     void cancelPolygonSelection();
     void startDrag(const QPointF &pos);
     void drag(const QPointF &imagePos);
+    void updateContextCursor(const QPointF &widgetPos);
     QTransform transformMatrix() const;
     QPointF mapMeshPoint(const QPointF &local) const;
     QPainterPath meshTransformedSelectionPath() const;

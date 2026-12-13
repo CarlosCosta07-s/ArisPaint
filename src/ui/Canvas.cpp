@@ -88,6 +88,58 @@ static QCursor toolCursor(Canvas::Tool tool)
     return Qt::CrossCursor;
 }
 
+void Canvas::updateContextCursor(const QPointF &widgetPos)
+{
+    if (m_action != Action::None)
+        return;
+
+    if (m_tool != Tool::Transform || !m_transforming) {
+        setCursor(toolCursor(m_tool));
+        return;
+    }
+
+    const QPointF imagePos = toImage(widgetPos);
+    if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+        int nearestPoint = -1;
+        qreal nearestDistance = 13.0;
+        for (int i = 0; i < m_meshPoints.size(); ++i) {
+            const qreal distance = QLineF(toWidget(m_meshPoints.at(i)), widgetPos).length();
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearestPoint = i;
+            }
+        }
+
+        if (nearestPoint >= 0) {
+            setCursor(Qt::SizeAllCursor);
+            return;
+        }
+
+        QPolygonF boundary;
+        boundary << m_meshPoints.at(0) << m_meshPoints.at(2)
+                 << m_meshPoints.at(8) << m_meshPoints.at(6);
+        setCursor(boundary.containsPoint(imagePos, Qt::OddEvenFill)
+                      ? Qt::SizeAllCursor : Qt::CrossCursor);
+        return;
+    }
+
+    const QTransform transform = transformMatrix();
+    const QRectF local(m_floating.rect());
+    const QPolygonF box = transform.map(QPolygonF(local));
+    const QPointF corners[] = {
+        local.topLeft(), local.topRight(), local.bottomRight(), local.bottomLeft()
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (QLineF(toWidget(transform.map(corners[i])), widgetPos).length() > 12.0)
+            continue;
+        setCursor((i == 0 || i == 2) ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+        return;
+    }
+
+    setCursor(box.containsPoint(imagePos, Qt::OddEvenFill)
+                  ? Qt::SizeAllCursor : Qt::CrossCursor);
+}
+
 void Canvas::setSmartShapesEnabled(bool enabled)
 {
     if (m_smartShapesEnabled == enabled)
@@ -1678,6 +1730,8 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     update(oldCursor.adjusted(-radius, -radius, radius, radius));
     m_cursor = pos;
     m_hover = true;
+    if (m_action == Action::None)
+        updateContextCursor(pos);
     update(QRect(pos.toPoint(), QSize()).adjusted(-radius, -radius, radius, radius));
     const BrushSettings &symmetry = m_settings;
     if (symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1)
@@ -1991,6 +2045,7 @@ void Canvas::release()
         if (action == Action::Panning)
             setCursor(m_space ? QCursor(Qt::OpenHandCursor) : toolCursor(m_tool));
     }
+    updateContextCursor(m_cursor);
     update();
 }
 

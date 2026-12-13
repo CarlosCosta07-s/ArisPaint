@@ -1334,6 +1334,52 @@ private slots:
         QCOMPARE(actual, expected.document()->activeLayer().image);
     }
 
+    void transformCursorChangesForMoveRotateScaleAndMesh()
+    {
+        MainWindow w;
+        const QSize pageSize(120, 100);
+        w.document()->reset(pageSize, Qt::transparent);
+        QImage pixels = Document::blankImage(pageSize);
+        {
+            QPainter painter(&pixels);
+            painter.fillRect(QRect(30, 25, 50, 40), Qt::blue);
+        }
+        w.document()->replacePixels(w.document()->activeIndex(), w.document()->rect(),
+                                    pixels, QStringLiteral("Preparar cursor de transformação"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *canvas = w.canvas();
+        canvas->fitToWindow();
+        canvas->setTool(Canvas::Tool::Transform);
+        QVERIFY(canvas->transforming());
+
+        auto hoverImagePoint = [canvas](const QPointF &imagePoint) {
+            const QPoint position = canvas->toWidget(imagePoint).toPoint();
+            QMouseEvent event(QEvent::MouseMove, position, canvas->mapToGlobal(position),
+                              Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(canvas, &event);
+        };
+
+        hoverImagePoint(QPointF(50, 45));
+        QCOMPARE(canvas->cursor().shape(), Qt::SizeAllCursor);
+
+        hoverImagePoint(QPointF(30, 25));
+        QCOMPARE(canvas->cursor().shape(), Qt::SizeFDiagCursor);
+
+        hoverImagePoint(QPointF(5, 5));
+        QCOMPARE(canvas->cursor().shape(), Qt::CrossCursor);
+
+        QVERIFY(canvas->enableMeshTransform());
+        const QVector<QPointF> meshPoints = canvas->meshControlPoints();
+        QCOMPARE(meshPoints.size(), 9);
+        hoverImagePoint(meshPoints.at(4));
+        QCOMPARE(canvas->cursor().shape(), Qt::SizeAllCursor);
+
+        hoverImagePoint(QPointF(5, 5));
+        QCOMPARE(canvas->cursor().shape(), Qt::CrossCursor);
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
