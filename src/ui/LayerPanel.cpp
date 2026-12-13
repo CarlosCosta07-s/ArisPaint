@@ -215,6 +215,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             m_canvas->finishInteraction();
             action();
         });
+        return button;
     };
     addButton(Icons::Id::Add, tr("Nova camada"), QStringLiteral("addLayerButton"),
               [doc] { doc->addLayer(); });
@@ -262,24 +263,21 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
     auto *maskActions = new QHBoxLayout;
     target = maskActions;
-    addButton(Icons::Id::Add, tr("Adicionar máscara à camada ativa"),
+    m_addMaskButton = addButton(Icons::Id::Add, tr("Adicionar máscara à camada ativa"),
               QStringLiteral("addLayerMaskButton"), [this] {
         if (!m_doc->addLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("Não foi possível adicionar a máscara. Verifique se já existe ou se há memória disponível."), m_list);
     });
-    addButton(Icons::Id::Delete, tr("Remover máscara da camada ativa"),
+    m_removeMaskButton = addButton(Icons::Id::Delete, tr("Remover máscara da camada ativa"),
               QStringLiteral("removeLayerMaskButton"), [this] {
         if (!m_doc->removeLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
     });
-    addButton(Icons::Id::Mirror, tr("Inverter máscara (branco ↔ preto)"),
+    m_invertMaskButton = addButton(Icons::Id::Mirror, tr("Inverter máscara (branco ↔ preto)"),
               QStringLiteral("invertLayerMaskButton"), [this] {
         if (!m_doc->invertLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
     });
-    m_addMaskButton = findChild<QToolButton *>(QStringLiteral("addLayerMaskButton"));
-    m_removeMaskButton = findChild<QToolButton *>(QStringLiteral("removeLayerMaskButton"));
-    m_invertMaskButton = findChild<QToolButton *>(QStringLiteral("invertLayerMaskButton"));
     layout->addLayout(maskActions);
 
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
