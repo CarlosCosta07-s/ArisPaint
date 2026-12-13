@@ -60,7 +60,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 9. Animação e gravação
 
-**Planejado:** linha do tempo, quadros, duração por quadro, duplicação e agrupamento de quadros, sobreposição de quadros anteriores/posteriores, pré-visualização, áudio de referência, exportação GIF/vídeo e gravação do processo de desenho.
+**Já existe:** gravação do processo de desenho com exportação em vídeo AVI (Motion JPEG).
+
+**Planejado:** linha do tempo, quadros, duração por quadro, duplicação e agrupamento de quadros, sobreposição de quadros anteriores/posteriores, pré-visualização, áudio de referência, exportação GIF/vídeo da animação.
 
 ## 10. Arquivos, cor e publicação
 

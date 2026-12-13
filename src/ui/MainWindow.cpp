@@ -444,6 +444,8 @@ QMenu *MainWindow::buildMenus()
             tr("Imagem de referência carregada. Use a ferramenta Referência (K) para movê-la."), 5000);
     });
 
+    buildRecordingMenu(root);
+
     QMenu *view = root->addMenu(tr("Exibir"));
     add(view, tr("Aproximar"), QKeySequence::ZoomIn,
         [this] { m_canvas->zoomBy(1.25, m_canvas->rect().center()); }, false);
@@ -670,11 +672,16 @@ QWidget *MainWindow::buildTopBar()
     gridButton->setDefaultAction(m_gridAction);
     gridButton->setIconSize(fit->iconSize());
     gridButton->setFocusPolicy(Qt::NoFocus);
+    auto *recordButton = new QToolButton;
+    recordButton->setObjectName(QStringLiteral("recordButton"));
+    recordButton->setDefaultAction(m_recordAction);
+    recordButton->setFocusPolicy(Qt::NoFocus);
+    recordButton->setIconSize(fit->iconSize());
     auto *saveButton = iconButton(Icons::Id::Save, tr("Salvar (Ctrl+S)"));
     connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
     auto *exportButton = iconButton(Icons::Id::Export, tr("Exportar imagem (Ctrl+E)"));
     connect(exportButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); exportAs(); });
-    for (QToolButton *button : {symmetry, flip, rotate, fit, gridButton, saveButton, exportButton})
+    for (QToolButton *button : {symmetry, flip, rotate, fit, gridButton, recordButton, saveButton, exportButton})
         layout->addWidget(button);
     return bar;
 }
@@ -2304,9 +2311,111 @@ bool MainWindow::confirmDiscard()
     return box.clickedButton() == discard;
 }
 
+void MainWindow::buildRecordingMenu(QMenu *root)
+{
+    m_captureTimer.setSingleShot(true);
+    m_captureTimer.setInterval(250);
+    connect(&m_captureTimer, &QTimer::timeout, this, &MainWindow::captureFrame);
+    connect(m_doc.undoStack(), &QUndoStack::indexChanged, this, [this] {
+        // Não reinicia o temporizador: pintura contínua também precisa gerar quadros.
+        if (m_recordAction->isChecked() && !m_captureTimer.isActive())
+            m_captureTimer.start();
+    });
+    // Outro desenho: pausa, mas preserva o que já foi gravado.
+    connect(&m_doc, &Document::replaced, this, [this] {
+        m_captureTimer.stop();
+        if (m_recordAction->isChecked()) {
+            m_recordAction->setChecked(false);
+            statusBar()->showMessage(tr("Gravação pausada porque outro desenho foi aberto."), 5000);
+        }
+    });
+
+    QMenu *menu = root->addMenu(tr("Gravação do processo"));
+    m_recordAction = menu->addAction(tr("Gravar o processo"));
+    m_recordAction->setObjectName(QStringLiteral("recordProcessAction"));
+    m_recordAction->setIcon(Icons::icon(Icons::Id::Record));
+    m_recordAction->setCheckable(true);
+    m_recordAction->setToolTip(tr("Gravar o processo do desenho"));
+    connect(m_recordAction, &QAction::toggled, this, &MainWindow::setRecording);
+    QAction *save = menu->addAction(tr("Exportar vídeo..."));
+    save->setObjectName(QStringLiteral("exportRecordingAction"));
+    connect(save, &QAction::triggered, this, [this] {
+        m_canvas->finishInteraction();
+        exportRecording();
+    });
+    QAction *discard = menu->addAction(tr("Descartar gravação"));
+    discard->setObjectName(QStringLiteral("discardRecordingAction"));
+    connect(discard, &QAction::triggered, this, [this] { discardRecording(); });
+}
+
+void MainWindow::setRecording(bool on)
+{
+    if (on) {
+        captureFrame();
+        statusBar()->showMessage(tr("Gravando o processo do desenho."), 4000);
+    } else if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
+    }
+}
+
+void MainWindow::captureFrame()
+{
+    const int before = m_recorder.frameCount();
+    m_recorder.addFrame(m_doc.composite());
+    // Só o quadro inicial não é um processo que valha a pena proteger.
+    if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1)
+        m_recordingSaved = false;
+}
+
+void MainWindow::exportRecording()
+{
+    if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
+    }
+    if (m_recorder.frameCount() == 0) {
+        QMessageBox::information(this, tr("Gravação do processo"),
+                                 tr("Nada foi gravado ainda. Ative \"Gravar o processo\" e desenhe."));
+        return;
+    }
+    bool accepted = false;
+    const int fps = QInputDialog::getInt(this, tr("Exportar vídeo"), tr("Quadros por segundo:"),
+                                         12, 1, 60, 1, &accepted);
+    if (!accepted)
+        return;
+    QString path = QFileDialog::getSaveFileName(this, tr("Exportar vídeo do processo"),
+                                                QString(), tr("Vídeo AVI (*.avi)"));
+    if (path.isEmpty())
+        return;
+    if (!path.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
+        path += QStringLiteral(".avi");
+    QString error;
+    if (!m_recorder.saveAvi(path, fps, &error)) {
+        QMessageBox::warning(this, tr("Falha ao exportar"), error);
+        return;
+    }
+    m_recordingSaved = true;
+    statusBar()->showMessage(tr("Vídeo exportado."), 4000);
+}
+
+void MainWindow::discardRecording()
+{
+    m_captureTimer.stop();
+    m_recorder.clear();
+    m_recordingSaved = true;
+    if (m_recordAction->isChecked())
+        captureFrame();
+    statusBar()->showMessage(tr("Gravação descartada."), 3000);
+}
+
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (confirmDiscard())
+    if (confirmDiscard()
+        && (m_recordingSaved
+            || QMessageBox::question(this, tr("Gravação não exportada"),
+                                     tr("O vídeo do processo ainda não foi exportado. Sair mesmo assim?"))
+                   == QMessageBox::Yes))
         e->accept();
     else
         e->ignore();

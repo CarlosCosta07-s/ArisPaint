@@ -13,6 +13,7 @@ QToolButton { background: transparent; border: 1px solid transparent; border-rad
 QToolButton:hover { background: #30333c; border-color: #414550; }
 QToolButton:pressed, QToolButton:checked { background: #315eaa; border-color: #477ccc; }
 QToolButton:disabled { color: #777b86; }
+QToolButton#recordButton:checked { background: #b23a3a; border-color: #d65b5b; }
 #panel { background: #282a31; border: 1px solid #41444e; border-radius: 14px; }
 #panel QLabel#title { color: #f3f4f8; font-weight: 600; font-size: 14px; }
 QPushButton { background: #353842; border: 1px solid #454955; border-radius: 8px; padding: 7px 14px; }

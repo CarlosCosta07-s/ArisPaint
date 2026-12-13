@@ -35,6 +35,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Duplicação em lote: copie camadas soltas e pastas inteiras mantendo a estrutura e com um único passo de desfazer
 - Exclusão em lote: remova camadas soltas e pastas completas selecionadas em uma única ação, sem permitir apagar a última camada
 - Miniaturas sobre quadriculado, com recuo para camadas em pasta e marca azul nas máscaras de recorte; duplo clique renomeia a camada
+- Gravação do processo do desenho, com exportação em vídeo AVI (até 1280 px; a gravação não é salva no projeto)
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores
@@ -97,10 +98,6 @@ Consulte [`docs/PLANO_FUNCIONAL.md`](docs/PLANO_FUNCIONAL.md) para acompanhar os
 - `src/core` — documento, camadas, pincel, preenchimento e arquivos
 - `src/ui` — janela, tela de desenho e painéis
 - `tests` — testes automatizados
-
-## Ideias para as próximas versões
-
-Gravação do processo do desenho.
 
 ## Licença
 

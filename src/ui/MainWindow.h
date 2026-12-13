@@ -4,11 +4,13 @@
 #include "core/ColorPalette.h"
 #include "core/Document.h"
 #include "core/Filters.h"
+#include "core/ProcessRecorder.h"
 #include "ui/Canvas.h"
 #include "ui/Icons.h"
 
 #include <QMainWindow>
 #include <QSettings>
+#include <QTimer>
 
 class QCheckBox;
 class QLabel;
@@ -34,6 +36,7 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     void openPath(const QString &path);
     Document *document() { return &m_doc; }
+    int recordedFrames() const { return m_recorder.frameCount(); }
     Canvas *canvas() { return m_canvas; }
     void togglePanel(Panel panel);
     void closePanels();
@@ -66,6 +69,11 @@ private:
     void generatePaletteHarmony();
     void importColorPalette();
     void exportColorPalette();
+    void buildRecordingMenu(QMenu *root);
+    void setRecording(bool on);
+    void captureFrame();
+    void exportRecording();
+    void discardRecording();
     void copy();
     void paste();
     void runFilter(Filters::Type type, const QString &title);
@@ -86,6 +94,10 @@ private:
     void applyBrushSettings(const BrushSettings &settings);
 
     Document m_doc;
+    ProcessRecorder m_recorder;
+    QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
+    QAction *m_recordAction = nullptr;
+    bool m_recordingSaved = true;
     Canvas *m_canvas;
     ColorPicker *m_picker = nullptr;
     QPushButton *m_swatch = nullptr;

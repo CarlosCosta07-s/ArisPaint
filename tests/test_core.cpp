@@ -1,3 +1,5 @@
+#include <QtEndian>
+#include "core/ProcessRecorder.h"
 #include "core/Brush.h"
 #include "core/BrushPreset.h"
 #include "core/ColorPalette.h"
@@ -1150,6 +1152,49 @@ private slots:
         QCOMPARE(doc.layer(1).name, QStringLiteral("Camada do topo"));
         QCOMPARE(doc.layer(2).groupId, groupId);
         QCOMPARE(doc.layer(3).groupId, groupId);
+    }
+
+    void processRecordingExportsAviVideo()
+    {
+        ProcessRecorder recorder;
+        QString error;
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("processo.avi"));
+        QVERIFY(!recorder.saveAvi(path, 12, &error));
+        QVERIFY(!error.isEmpty());
+
+        QImage frame(1999, 1001, QImage::Format_ARGB32_Premultiplied);
+        for (const Qt::GlobalColor color : {Qt::red, Qt::green, Qt::blue}) {
+            frame.fill(color);
+            recorder.addFrame(frame);
+        }
+        QCOMPARE(recorder.frameCount(), 3);
+        QCOMPARE(recorder.frameSize(), QSize(1280, 640));
+        QVERIFY(recorder.saveAvi(path, 10, &error, 1));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray data = file.readAll();
+        QCOMPARE(data.left(4), QByteArray("RIFF"));
+        QCOMPARE(data.mid(8, 4), QByteArray("AVI "));
+        QCOMPARE(data.mid(212, 4), QByteArray("LIST"));
+        QCOMPARE(data.mid(220, 4), QByteArray("movi"));
+        auto number = [&data](int at) { return qFromLittleEndian<quint32>(data.constData() + at); };
+        QCOMPARE(number(4), quint32(data.size() - 8));
+        QCOMPARE(number(48), quint32(13)); // 3 quadros + 1 s do último
+    }
+
+    void longRecordingIsThinnedInsteadOfGrowingForever()
+    {
+        ProcessRecorder recorder(8);
+        QImage frame(16, 16, QImage::Format_RGB32);
+        frame.fill(Qt::black);
+        for (int i = 0; i < 200; ++i)
+            recorder.addFrame(frame);
+        QVERIFY(recorder.frameCount() >= 4);
+        QVERIFY(recorder.frameCount() < 8);
+        recorder.clear();
+        QCOMPARE(recorder.frameCount(), 0);
     }
 
     void looseLayerMovesPastWholeFolder()

@@ -940,6 +940,35 @@ private slots:
         QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
     }
 
+    void processRecordingCapturesStrokesOnlyWhileActive()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 100), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *record = w.findChild<QAction *>(QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        record->setChecked(true);
+        QCOMPARE(w.recordedFrames(), 1);
+
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        drag(w.canvas(), QPointF(20, 30), QPointF(180, 30));
+        QTRY_COMPARE(w.recordedFrames(), 2);
+
+        record->setChecked(false);
+        drag(w.canvas(), QPointF(20, 60), QPointF(180, 60));
+        QTest::qWait(400);
+        QCOMPARE(w.recordedFrames(), 2);
+
+        record->setChecked(true);
+        QCOMPARE(w.recordedFrames(), 3);
+        w.document()->reset(QSize(50, 50), Qt::white);
+        QVERIFY(!record->isChecked());
+        QCOMPARE(w.recordedFrames(), 3);
+        w.findChild<QAction *>(QStringLiteral("discardRecordingAction"))->trigger();
+        QCOMPARE(w.recordedFrames(), 0);
+    }
+
     void gridIsActuallyDrawnOverTheCanvas()
     {
         MainWindow w;

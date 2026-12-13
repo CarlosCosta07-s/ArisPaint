@@ -16,6 +16,7 @@ add_library(arispaint_lib STATIC
     src/core/Filters.cpp
     src/core/Smudge.cpp
     src/core/FloodFill.cpp
+    src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp
     src/ui/ColorPicker.cpp
