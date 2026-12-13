@@ -2182,14 +2182,71 @@ void MainWindow::buildPanels()
     customTipLayout->setContentsMargins(0, 0, 0, 0);
     auto *loadCustomTip = new QPushButton(tr("Importar PNG"));
     loadCustomTip->setObjectName(QStringLiteral("loadCustomBrushTipButton"));
+    m_editCustomTipButton = new QToolButton;
+    m_editCustomTipButton->setObjectName(QStringLiteral("editCustomBrushTipButton"));
+    m_editCustomTipButton->setText(tr("Editar"));
+    m_editCustomTipButton->setToolTip(
+        tr("Cortar margens transparentes, inverter a máscara ou espelhar a ponta."));
+    m_editCustomTipButton->setPopupMode(QToolButton::InstantPopup);
+    auto *tipMenu = new QMenu(m_editCustomTipButton);
+    QAction *cropTipAction = tipMenu->addAction(tr("Cortar margens transparentes"));
+    cropTipAction->setObjectName(QStringLiteral("cropCustomBrushTipAction"));
+    QAction *invertTipAction = tipMenu->addAction(tr("Inverter máscara alfa"));
+    invertTipAction->setObjectName(QStringLiteral("invertCustomBrushTipAction"));
+    tipMenu->addSeparator();
+    QAction *flipTipHorizontalAction = tipMenu->addAction(tr("Espelhar horizontalmente"));
+    flipTipHorizontalAction->setObjectName(QStringLiteral("flipHorizontalCustomBrushTipAction"));
+    QAction *flipTipVerticalAction = tipMenu->addAction(tr("Espelhar verticalmente"));
+    flipTipVerticalAction->setObjectName(QStringLiteral("flipVerticalCustomBrushTipAction"));
+    QAction *rotateTipAction = tipMenu->addAction(tr("Girar 90°"));
+    rotateTipAction->setObjectName(QStringLiteral("rotateCustomBrushTipAction"));
+    m_editCustomTipButton->setMenu(tipMenu);
     m_clearCustomTipButton = new QPushButton(tr("Remover"));
     m_clearCustomTipButton->setObjectName(QStringLiteral("clearCustomBrushTipButton"));
     m_customTipInfo = new QLabel(tr("Nenhuma"));
-    m_customTipInfo->setMinimumWidth(90);
+    m_customTipInfo->setMinimumWidth(70);
     customTipLayout->addWidget(loadCustomTip);
+    customTipLayout->addWidget(m_editCustomTipButton);
     customTipLayout->addWidget(m_clearCustomTipButton);
     customTipLayout->addWidget(m_customTipInfo, 1);
     form->addRow(tr("Ponta personalizada"), customTipRow);
+
+    auto editCustomTip = [this](const QString &description,
+                                const auto &operation) {
+        BrushSettings updated = m_canvas->settings();
+        const QImage edited = operation(updated.customTip);
+        if (edited.isNull()) {
+            QMessageBox::warning(this, tr("Ponta não alterada"),
+                tr("A operação não produziu uma máscara válida. Verifique se a imagem "
+                   "contém pixels visíveis e tente novamente."));
+            return;
+        }
+        updated.customTip = edited;
+        applyBrushSettings(updated);
+        statusBar()->showMessage(description, 3000);
+    };
+    connect(cropTipAction, &QAction::triggered, this, [editCustomTip] {
+        editCustomTip(tr("Margens transparentes removidas da ponta."),
+                      cropBrushTipTransparentMargins);
+    });
+    connect(invertTipAction, &QAction::triggered, this, [editCustomTip] {
+        editCustomTip(tr("Máscara alfa da ponta invertida."),
+                      invertBrushTipAlphaMask);
+    });
+    connect(flipTipHorizontalAction, &QAction::triggered, this, [editCustomTip] {
+        editCustomTip(tr("Ponta espelhada horizontalmente."),
+                      [](const QImage &image) { return image.mirrored(true, false); });
+    });
+    connect(flipTipVerticalAction, &QAction::triggered, this, [editCustomTip] {
+        editCustomTip(tr("Ponta espelhada verticalmente."),
+                      [](const QImage &image) { return image.mirrored(false, true); });
+    });
+    connect(rotateTipAction, &QAction::triggered, this, [editCustomTip] {
+        editCustomTip(tr("Ponta girada em 90 graus."),
+                      [](const QImage &image) {
+                          return image.transformed(QTransform().rotate(90));
+                      });
+    });
 
     connect(loadCustomTip, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(
@@ -2371,12 +2428,19 @@ void MainWindow::buildPanels()
     m_loadCustomTextureButton = new QPushButton(tr("Importar PNG"));
     m_loadCustomTextureButton->setObjectName(
         QStringLiteral("loadCustomBrushTextureButton"));
+    m_invertCustomTextureButton = new QPushButton(tr("Inverter"));
+    m_invertCustomTextureButton->setObjectName(
+        QStringLiteral("invertCustomBrushTextureButton"));
+    m_invertCustomTextureButton->setToolTip(
+        tr("Inverte os tons da máscara: áreas claras passam a reduzir a tinta e vice-versa."));
+    m_invertCustomTextureButton->setMaximumWidth(66);
     m_clearCustomTextureButton = new QPushButton(tr("Remover"));
     m_clearCustomTextureButton->setObjectName(
         QStringLiteral("clearCustomBrushTextureButton"));
     m_customTextureInfo = new QLabel(tr("Nenhuma"));
-    m_customTextureInfo->setMinimumWidth(90);
+    m_customTextureInfo->setMinimumWidth(70);
     customTextureLayout->addWidget(m_loadCustomTextureButton);
+    customTextureLayout->addWidget(m_invertCustomTextureButton);
     customTextureLayout->addWidget(m_clearCustomTextureButton);
     customTextureLayout->addWidget(m_customTextureInfo, 1);
     form->addRow(tr("Textura personalizada"), customTextureRow);
@@ -2424,6 +2488,18 @@ void MainWindow::buildPanels()
         statusBar()->showMessage(
             tr("Textura importada: %1 × %2 px. Branco mantém a tinta; preto reduz a cobertura.")
                 .arg(texture.width()).arg(texture.height()), 5000);
+    });
+
+    connect(m_invertCustomTextureButton, &QPushButton::clicked, this, [this] {
+        BrushSettings updated = m_canvas->settings();
+        const QImage inverted = invertBrushTextureMask(updated.customTexture);
+        if (inverted.isNull()) {
+            statusBar()->showMessage(tr("Não há textura personalizada válida para inverter."), 3000);
+            return;
+        }
+        updated.customTexture = inverted;
+        applyBrushSettings(updated);
+        statusBar()->showMessage(tr("Máscara de textura invertida."), 3000);
     });
 
     connect(m_clearCustomTextureButton, &QPushButton::clicked, this, [this] {
@@ -3028,6 +3104,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     const bool hasCustomTexture = !safe.customTexture.isNull();
     m_texturePattern->setEnabled(!hasCustomTexture);
     m_clearCustomTextureButton->setEnabled(hasCustomTexture);
+    m_invertCustomTextureButton->setEnabled(hasCustomTexture);
     m_customTextureInfo->setText(hasCustomTexture
         ? tr("%1 × %2 px").arg(safe.customTexture.width())
               .arg(safe.customTexture.height())
@@ -3036,6 +3113,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     const bool hasCustomTip = !safe.customTip.isNull();
     m_tipShape->setEnabled(!hasCustomTip);
     m_clearCustomTipButton->setEnabled(hasCustomTip);
+    m_editCustomTipButton->setEnabled(hasCustomTip);
     m_customTipInfo->setText(hasCustomTip
         ? tr("%1 × %2 px").arg(safe.customTip.width()).arg(safe.customTip.height())
         : tr("Nenhuma"));
