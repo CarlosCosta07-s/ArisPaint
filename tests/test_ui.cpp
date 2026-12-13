@@ -1453,6 +1453,62 @@ private slots:
         QCOMPARE(w.canvas()->shapeSides(), 7);
     }
 
+    void rotatedRectangleUsesThreePointsAndOneUndoOperation()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(120, 120), Qt::transparent);
+        w.canvas()->settings().size = 2.0;
+        w.canvas()->settings().opacity = 1.0;
+        w.canvas()->setColor(Qt::blue);
+        w.canvas()->setFillShapes(true);
+
+        QAction *action = w.findChild<QAction *>(
+            QStringLiteral("rotatedRectangleToolAction"));
+        QVERIFY(action);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        action->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::RotatedRectangle);
+
+        const QImage before = w.document()->composite();
+        const int undoBefore = w.document()->undoStack()->count();
+        drag(w.canvas(), QPointF(20, 20), QPointF(80, 50));
+        QVERIFY(w.canvas()->busy());
+        QCOMPARE(w.document()->composite(), before);
+        QCOMPARE(w.document()->undoStack()->count(), undoBefore);
+
+        const QPoint thirdPoint = w.canvas()->toWidget(QPointF(35, 70)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, Qt::NoModifier, thirdPoint);
+        QVERIFY(!w.canvas()->busy());
+        QCOMPARE(w.document()->undoStack()->count(), undoBefore + 1);
+        QVERIFY(w.document()->composite().pixelColor(42, 52).blue() > 100);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->composite(), before);
+    }
+
+    void rotatedRectangleEscapeCancelsTheIncompleteShape()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(120, 120), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::RotatedRectangle);
+
+        const QImage before = w.document()->composite();
+        const int undoBefore = w.document()->undoStack()->count();
+        drag(w.canvas(), QPointF(20, 20), QPointF(80, 50));
+        QVERIFY(w.canvas()->busy());
+        QTest::keyClick(w.canvas(), Qt::Key_Escape);
+        QVERIFY(!w.canvas()->busy());
+        QCOMPARE(w.document()->composite(), before);
+        QCOMPARE(w.document()->undoStack()->count(), undoBefore);
+    }
+
     void bezierToolDrawsWithBrushSettingsAndUndoesAsOneOperation()
     {
         MainWindow w;

@@ -103,6 +103,13 @@ void draw(QPainter &p, Icons::Id id)
     case Id::Rectangle:
         p.drawRect(QRectF(4, 6, 16, 12));
         break;
+    case Id::RotatedRectangle: {
+        QPolygonF rectangle;
+        rectangle << QPointF(7, 3) << QPointF(21, 7)
+                  << QPointF(17, 21) << QPointF(3, 17);
+        p.drawPolygon(rectangle);
+        break;
+    }
     case Id::Ellipse:
         p.drawEllipse(QRectF(4, 5, 16, 14));
         break;

@@ -17,7 +17,7 @@ class Document;
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Bezier, Gradient, Rectangle, Ellipse,
+    enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Bezier, Gradient, Rectangle, RotatedRectangle, Ellipse,
                       Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference, Balloon };
     enum class GradientType { Linear, Radial };
@@ -140,7 +140,12 @@ public:
     // Conclui o gesto em andamento (chame antes de mexer em camadas ou salvar).
     void finishInteraction();
     void cancelBezierCurve();
-    bool busy() const { return m_action != Action::None || m_transforming || m_bezierActive; }
+    void cancelRotatedRectangle();
+    bool busy() const
+    {
+        return m_action != Action::None || m_transforming || m_bezierActive
+            || m_rotatedRectangleStage > 0;
+    }
 
     qreal zoom() const { return m_zoom; }
     void zoomBy(qreal factor, const QPointF &anchor);
@@ -210,6 +215,7 @@ private:
     QImage activePreview(const QRect &area) const;
     QImage activeMaskPreview(const QRect &area) const;
     void drawShape(QPainter &p) const;
+    QPainterPath rotatedRectanglePath() const;
     QPainterPath bezierPath(bool includeCursor = false) const;
     void finishBezierCurve();
     QRect shapeBounds() const;
@@ -285,6 +291,9 @@ private:
     bool m_bezierCommit = false;
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
+    int m_rotatedRectangleStage = 0; // 0 = inativo, 1 = primeiro lado, 2 = altura
+    QPointF m_rotatedRectangleBaseEnd;
+    QPointF m_rotatedRectangleCursor;
     QRect m_selection;
     QPainterPath m_selectionPath;
     QImage m_selectionMask;

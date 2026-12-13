@@ -952,6 +952,8 @@ void MainWindow::buildTools()
             a->setObjectName(QStringLiteral("starToolAction"));
         else if (info.tool == Canvas::Tool::Bezier)
             a->setObjectName(QStringLiteral("bezierToolAction"));
+        else if (info.tool == Canvas::Tool::RotatedRectangle)
+            a->setObjectName(QStringLiteral("rotatedRectangleToolAction"));
         else if (info.tool == Canvas::Tool::Balloon)
             a->setObjectName(QStringLiteral("balloonToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);

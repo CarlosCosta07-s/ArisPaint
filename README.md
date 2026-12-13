@@ -25,6 +25,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência, corte margens vazias, inverta a máscara alfa, espelhe e gire a ponta
 - Pincel com dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, coleta de cor da camada ou da composição visível sob a ponta, mistura progressiva entre carimbos, afilamento configurável no início e no fim do traço, curvas de pressão linear, sensível, firme e em S, e rotação da ponta pela orientação/inclinação de canetas compatíveis
 - Curvas Bézier com vários nós e alças tangentes; arraste pontos já criados para editar a curva, conclua com Enter, clique direito ou duplo clique, ou cancele com Esc. A curva usa as configurações atuais do pincel e entra no histórico como uma única operação
+- Retângulo rotacionado de três pontos: arraste para definir o primeiro lado, mova para ajustar a altura perpendicular e clique para aplicar; o contorno ou preenchimento usa a cor e a espessura atuais, com encaixe às guias e uma única etapa de desfazer
 - Formas inteligentes opcionais que corrigem traços livres em linhas retas, retângulos alinhados, elipses, polígonos regulares e estrelas, mantendo o resultado em um único passo de histórico
 - Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
 - Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
@@ -91,7 +92,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 | Tecla | Ação |
 |---|---|
 | B, P, E, G, I, D | Pincel, lápis, borracha, balde, conta-gotas, degradê |
-| L, C, R, O, S, F, T, V, H | Linha, curva Bézier, retângulo, elipse, seleção retangular, laço livre, texto, mover, mão |
+| L, C, R, Shift+R, O, S, F, T, V, H | Linha, curva Bézier, retângulo, retângulo rotacionado, elipse, seleção retangular, laço livre, texto, mover, mão |
 | U, W, Ctrl+T, K | Borrar, varinha mágica, transformar, mover referência |
 | F4, F5, F6, F7, F8 | Painéis de ferramentas, pincéis, cor, camadas e simetria |
 | Ctrl+G | Mostrar ou ocultar a grade de desenho |

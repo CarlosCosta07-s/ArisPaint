@@ -10,7 +10,7 @@ enum class Id {
     Pencil, Lasso, Wand, Smudge, Text, Move, Rotate, Gradient, Reference,
     Add, Duplicate, Delete, Up, Down, Merge, FlipH, FlipV, Check, Close, Folder,
     Grid, Ungroup, DuplicateAll, DeleteAll, Eye, EyeOff, Opacity, Record, Ruler, Frames, Balloon,
-    Bezier
+    Bezier, RotatedRectangle
 };
 QIcon icon(Id id);
 }

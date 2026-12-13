@@ -859,6 +859,19 @@ void Canvas::drawShape(QPainter &p) const
     p.setPen(QPen(color, m_settings.size, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(m_fillShapes ? QBrush(color) : QBrush(Qt::NoBrush));
 
+    if (m_tool == Tool::RotatedRectangle) {
+        if (m_rotatedRectangleStage == 1) {
+            p.setBrush(Qt::NoBrush);
+            p.drawLine(m_start, m_end);
+        } else {
+            const QPainterPath path = rotatedRectanglePath();
+            if (m_fillShapes)
+                p.fillPath(path, color);
+            p.drawPath(path);
+        }
+        return;
+    }
+
     const QRectF bounds = QRectF(m_start, m_end).normalized();
     if (m_tool == Tool::Line) {
         p.drawLine(m_start, m_end);
@@ -890,11 +903,51 @@ void Canvas::drawShape(QPainter &p) const
     }
 }
 
+QPainterPath Canvas::rotatedRectanglePath() const
+{
+    QPainterPath path;
+    if (m_rotatedRectangleStage != 2)
+        return path;
+
+    const QPointF base = m_rotatedRectangleBaseEnd - m_start;
+    const qreal baseLength = QLineF(QPointF(), base).length();
+    if (!std::isfinite(baseLength) || baseLength < 2.0)
+        return path;
+
+    const QPointF normal(-base.y() / baseLength, base.x() / baseLength);
+    const qreal height = QPointF::dotProduct(m_rotatedRectangleCursor - m_start, normal);
+    if (!std::isfinite(height) || qAbs(height) < 1.0)
+        return path;
+
+    const QPointF offset = normal * height;
+    path.moveTo(m_start);
+    path.lineTo(m_rotatedRectangleBaseEnd);
+    path.lineTo(m_rotatedRectangleBaseEnd + offset);
+    path.lineTo(m_start + offset);
+    path.closeSubpath();
+    return path;
+}
+
 QRect Canvas::shapeBounds() const
 {
     const qreal margin = m_settings.size / 2 + 2;
-    return QRectF(m_start, m_end).normalized()
-               .adjusted(-margin, -margin, margin, margin).toAlignedRect() & m_doc->rect();
+    const QRectF shape = m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2
+        ? rotatedRectanglePath().boundingRect() : QRectF(m_start, m_end).normalized();
+    if (shape.isEmpty())
+        return {};
+    return shape.adjusted(-margin, -margin, margin, margin).toAlignedRect() & m_doc->rect();
+}
+
+void Canvas::cancelRotatedRectangle()
+{
+    if (m_rotatedRectangleStage == 0)
+        return;
+    if (m_action == Action::Shape && m_tool == Tool::RotatedRectangle)
+        m_action = Action::None;
+    m_rotatedRectangleStage = 0;
+    m_rotatedRectangleBaseEnd = QPointF();
+    m_rotatedRectangleCursor = QPointF();
+    update();
 }
 
 QPainterPath Canvas::selectionPath() const
@@ -1526,6 +1579,23 @@ void Canvas::drawOverlays(QPainter &p) const
         p.restore();
     }
 
+    if (m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2) {
+        QPainterPath preview = rotatedRectanglePath();
+        if (preview.isEmpty()) {
+            preview.moveTo(m_start);
+            preview.lineTo(m_rotatedRectangleBaseEnd);
+        }
+        dashed(view.map(preview));
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(QColor(35, 42, 52), 1.5));
+        p.setBrush(QColor(255, 220, 145));
+        p.drawEllipse(view.map(m_start), 4.0, 4.0);
+        p.drawEllipse(view.map(m_rotatedRectangleBaseEnd), 4.0, 4.0);
+        p.drawEllipse(view.map(m_rotatedRectangleCursor), 4.0, 4.0);
+        p.restore();
+    }
+
     if (m_polygonSelectionActive && !m_polygonSelectionPoints.isEmpty()) {
         QPainterPath preview;
         preview.moveTo(m_polygonSelectionPoints.first());
@@ -1649,11 +1719,16 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         || m_tool == Tool::Star || m_tool == Tool::Gradient || m_tool == Tool::SelectRect
         || m_tool == Tool::SelectFree || m_tool == Tool::SelectPolygon
         || m_tool == Tool::SelectMagnetic || m_tool == Tool::Balloon || m_tool == Tool::Text
-        || m_tool == Tool::Bezier;
+        || m_tool == Tool::Bezier || m_tool == Tool::RotatedRectangle;
     const QPointF at = button == Qt::LeftButton && guideSnapTool && !m_ruler.active()
         ? snapToGuides(rawAt) : rawAt;
     if (m_tool == Tool::Bezier && button == Qt::RightButton && m_bezierActive) {
         finishBezierCurve();
+        return;
+    }
+    if (m_tool == Tool::RotatedRectangle && button == Qt::RightButton
+        && m_rotatedRectangleStage > 0) {
+        cancelRotatedRectangle();
         return;
     }
     const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
@@ -1794,6 +1869,29 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     // Não pinta em camada oculta: o usuário não veria o resultado.
     if (!m_doc->isLayerShown(m_doc->activeIndex())) {
         emit message(tr("A camada está oculta."));
+        return;
+    }
+    if (m_tool == Tool::RotatedRectangle) {
+        if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
+            return;
+        if (m_rotatedRectangleStage == 0) {
+            m_layer = m_doc->activeIndex();
+            m_start = m_end = at;
+            m_rotatedRectangleBaseEnd = at;
+            m_rotatedRectangleCursor = at;
+            m_rotatedRectangleStage = 1;
+            m_action = Action::Shape;
+            emit colorUsed(m_color);
+            emit message(tr("Retângulo rotacionado: arraste o primeiro lado; depois posicione a altura e clique para concluir. Esc cancela."));
+        } else if (m_rotatedRectangleStage == 2) {
+            if (m_layer != m_doc->activeIndex()) {
+                cancelRotatedRectangle();
+                return;
+            }
+            m_rotatedRectangleCursor = at;
+            m_action = Action::Shape;
+        }
+        update();
         return;
     }
     if (m_tool == Tool::Bezier) {
@@ -1999,12 +2097,19 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         || m_action == Action::DrawingBalloon
         || (m_action == Action::None && m_tool == Tool::SelectPolygon
             && m_polygonSelectionActive)
-        || (m_action == Action::None && m_tool == Tool::Bezier && m_bezierActive);
+        || (m_action == Action::None && m_tool == Tool::Bezier && m_bezierActive)
+        || (m_action == Action::None && m_tool == Tool::RotatedRectangle
+            && m_rotatedRectangleStage == 2);
     const QPointF at = snapGesture && !m_ruler.active()
         ? snapToGuides(rawAt) : rawAt;
     emit cursorMoved(QPoint(qFloor(rawAt.x()), qFloor(rawAt.y())));
     if (m_polygonSelectionActive) {
         m_polygonSelectionCursor = at;
+        update();
+    }
+    if (m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2
+        && m_action == Action::None) {
+        m_rotatedRectangleCursor = at;
         update();
     }
     if (m_tool == Tool::Bezier && m_bezierActive && m_action == Action::None) {
@@ -2110,8 +2215,12 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     }
     case Action::Shape: {
         const QRect before = shapeBounds();
-        m_end = at;
-        if (m_shift) { // Shift: linha em 45°, quadrado ou círculo
+        if (m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 2) {
+            m_rotatedRectangleCursor = at;
+        } else {
+            m_end = at;
+        }
+        if (m_shift && m_tool != Tool::RotatedRectangle) { // Shift: linha em 45°, quadrado ou círculo
             const QPointF d = at - m_start;
             if (m_tool == Tool::Line) {
                 const qreal step = M_PI / 4;
@@ -2273,14 +2382,37 @@ void Canvas::release()
         if (!area.isEmpty())
             m_doc->replacePixels(m_layer, area, pixels, tr("Borrar"));
     } else if (action == Action::Shape) {
+        if (m_tool == Tool::RotatedRectangle && m_rotatedRectangleStage == 1) {
+            m_rotatedRectangleBaseEnd = m_end;
+            m_rotatedRectangleCursor = m_end;
+            m_action = Action::None;
+            if (QLineF(m_start, m_rotatedRectangleBaseEnd).length() < 2.0) {
+                cancelRotatedRectangle();
+                emit message(tr("O primeiro lado do retângulo precisa ter pelo menos 2 px."));
+            } else {
+                m_rotatedRectangleStage = 2;
+                emit message(tr("Agora indique a altura do retângulo e clique para aplicar."));
+            }
+            update();
+            return;
+        }
         const QRect area = shapeBounds();
-        const bool drawn = m_start != m_end && !area.isEmpty();
+        const bool drawn = m_tool == Tool::RotatedRectangle
+            ? !rotatedRectanglePath().isEmpty() && !area.isEmpty()
+            : m_start != m_end && !area.isEmpty();
         QImage pixels = drawn ? activePreview(area) : QImage();
         if (drawn)
             applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
         m_action = Action::None;
+        if (m_tool == Tool::RotatedRectangle) {
+            m_rotatedRectangleStage = 0;
+            m_rotatedRectangleBaseEnd = QPointF();
+            m_rotatedRectangleCursor = QPointF();
+        }
         if (drawn)
-            m_doc->replacePixels(m_layer, area, pixels, tr("Forma"));
+            m_doc->replacePixels(m_layer, area, pixels,
+                                 m_tool == Tool::RotatedRectangle
+                                     ? tr("Retângulo rotacionado") : tr("Forma"));
     } else if (action == Action::Gradient) {
         const QRect area = editable() & m_doc->rect();
         const bool drawn = m_start != m_end && !area.isEmpty();
@@ -2485,6 +2617,7 @@ void Canvas::finishInteraction()
 {
     release();
     finishBezierCurve();
+    cancelRotatedRectangle();
     commitTransform();
     finishPolygonSelection();
 }
@@ -3352,6 +3485,10 @@ void Canvas::keyPressEvent(QKeyEvent *e)
         e->accept();
     } else if (m_bezierActive && e->key() == Qt::Key_Escape) {
         cancelBezierCurve();
+        e->accept();
+    } else if (m_tool == Tool::RotatedRectangle
+               && m_rotatedRectangleStage > 0 && e->key() == Qt::Key_Escape) {
+        cancelRotatedRectangle();
         e->accept();
     } else if (m_polygonSelectionActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
         finishPolygonSelection();

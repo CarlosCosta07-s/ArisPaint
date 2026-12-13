@@ -28,7 +28,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** reconhecimento opcional de polígonos regulares e estrelas de 3 a 12 pontas a partir de traços fechados, com filtragem de cantos para não confundir curvas suaves com formas poligonais.
 
-**Planejado:** retângulos rotacionados, ferramentas de simetria avançada e régua curva.
+**Já existe:** retângulo rotacionado definido por três pontos, com prévia, opção de preenchimento, encaixe às guias e aplicação em uma única operação de histórico.
+
+**Planejado:** ferramentas de simetria avançada e régua curva.
 
 ## 3. Seleção e transformação
 
