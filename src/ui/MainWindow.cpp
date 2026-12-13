@@ -1473,6 +1473,19 @@ void MainWindow::buildPanels()
     m_colorPickup->setObjectName(QStringLiteral("brushColorPickupSlider"));
     m_colorPickup->setToolTip(
         tr("Mistura a tinta escolhida com a cor já existente na camada sob a ponta. Zero desativa."));
+    m_colorPickupVisibleLayers = new QCheckBox(
+        tr("Coletar da composição visível"));
+    m_colorPickupVisibleLayers->setObjectName(
+        QStringLiteral("brushColorPickupVisibleLayersCheck"));
+    m_colorPickupVisibleLayers->setChecked(initial.colorPickupVisibleLayers);
+    m_colorPickupVisibleLayers->setToolTip(
+        tr("Lê a cor final mostrada na tela, considerando as camadas visíveis, "
+           "máscaras, opacidade e modos de mesclagem."));
+    m_colorPickupVisibleLayers->setFocusPolicy(Qt::NoFocus);
+    connect(m_colorPickupVisibleLayers, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().colorPickupVisibleLayers = on;
+    });
+    form->addRow(m_colorPickupVisibleLayers);
     m_wetMix = slider(tr("Mistura entre carimbos"), 0, 100,
                       qRound(initial.wetMix),
                       [this](int v) { m_canvas->settings().wetMix = v; });
@@ -2068,6 +2081,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.colorPickup = qBound(
         qreal(0.0), std::isfinite(requested.colorPickup)
             ? requested.colorPickup : qreal(0.0), qreal(100.0));
+    safe.colorPickupVisibleLayers = requested.colorPickupVisibleLayers;
     safe.wetMix = qBound(
         qreal(0.0), std::isfinite(requested.wetMix)
             ? requested.wetMix : qreal(0.0), qreal(100.0));
@@ -2128,6 +2142,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_saturationVariation->setValue(qRound(safe.saturationVariation));
     m_valueVariation->setValue(qRound(safe.valueVariation));
     m_colorPickup->setValue(qRound(safe.colorPickup));
+    m_colorPickupVisibleLayers->setChecked(safe.colorPickupVisibleLayers);
     m_wetMix->setValue(qRound(safe.wetMix));
     m_fadeStart->setValue(qRound(safe.fadeStart));
     m_fadeEnd->setValue(qRound(safe.fadeEnd));

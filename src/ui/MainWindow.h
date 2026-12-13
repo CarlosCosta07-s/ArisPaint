@@ -123,6 +123,7 @@ private:
     QSlider *m_saturationVariation = nullptr;
     QSlider *m_valueVariation = nullptr;
     QSlider *m_colorPickup = nullptr;
+    QCheckBox *m_colorPickupVisibleLayers = nullptr;
     QSlider *m_wetMix = nullptr;
     QSlider *m_fadeStart = nullptr;
     QSlider *m_fadeEnd = nullptr;

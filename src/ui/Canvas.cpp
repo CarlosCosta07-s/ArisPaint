@@ -1156,7 +1156,9 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
         m_activePickupSource = !m_erasing && !m_editingMask && brush.colorPickup > 0.0
-            ? m_doc->activeLayer().image : QImage();
+            ? (brush.colorPickupVisibleLayers ? m_doc->composite()
+                                              : m_doc->activeLayer().image)
+            : QImage();
         m_smartShapePoints.clear();
         m_smartShapePressures.clear();
         if (m_smartShapesEnabled && m_tool == Tool::Brush

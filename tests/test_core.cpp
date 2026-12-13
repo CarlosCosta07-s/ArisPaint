@@ -397,6 +397,7 @@ private slots:
         QCOMPARE(store.presets().last().settings.saturationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.valueVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.colorPickup, qreal(0));
+        QVERIFY(!store.presets().last().settings.colorPickupVisibleLayers);
         QCOMPARE(store.presets().last().settings.wetMix, qreal(0));
         QCOMPARE(store.presets().last().settings.constantStabilizer, qreal(0));
         QCOMPARE(store.presets().last().settings.fastStabilizer, qreal(0));
@@ -419,6 +420,7 @@ private slots:
         brush.saturationVariation = 41.0;
         brush.valueVariation = 29.0;
         brush.colorPickup = 65.0;
+        brush.colorPickupVisibleLayers = true;
         brush.wetMix = 42.0;
         brush.constantStabilizer = 37.0;
         brush.fastStabilizer = 68.0;
@@ -434,6 +436,7 @@ private slots:
             QCOMPARE(preset.settings.saturationVariation, qreal(41));
             QCOMPARE(preset.settings.valueVariation, qreal(29));
             QCOMPARE(preset.settings.colorPickup, qreal(65));
+            QVERIFY(preset.settings.colorPickupVisibleLayers);
             QCOMPARE(preset.settings.wetMix, qreal(42));
             QCOMPARE(preset.settings.constantStabilizer, qreal(37));
             QCOMPARE(preset.settings.fastStabilizer, qreal(68));

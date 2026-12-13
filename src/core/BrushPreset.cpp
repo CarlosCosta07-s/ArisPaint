@@ -159,6 +159,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("saturationVariation"), settings.saturationVariation},
         {QStringLiteral("valueVariation"), settings.valueVariation},
         {QStringLiteral("colorPickup"), settings.colorPickup},
+        {QStringLiteral("colorPickupVisibleLayers"), settings.colorPickupVisibleLayers},
         {QStringLiteral("wetMix"), settings.wetMix},
         {QStringLiteral("fadeStart"), settings.fadeStart},
         {QStringLiteral("fadeEnd"), settings.fadeEnd},
@@ -198,6 +199,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.saturationVariation = map.value(QStringLiteral("saturationVariation"), 0.0).toDouble();
     settings.valueVariation = map.value(QStringLiteral("valueVariation"), 0.0).toDouble();
     settings.colorPickup = map.value(QStringLiteral("colorPickup"), 0.0).toDouble();
+    settings.colorPickupVisibleLayers = map.value(
+        QStringLiteral("colorPickupVisibleLayers"), false).toBool();
     settings.wetMix = map.value(QStringLiteral("wetMix"), 0.0).toDouble();
     settings.fadeStart = map.value(QStringLiteral("fadeStart"), 0.0).toDouble();
     settings.fadeEnd = map.value(QStringLiteral("fadeEnd"), 0.0).toDouble();

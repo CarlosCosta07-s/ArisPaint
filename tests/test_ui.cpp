@@ -533,6 +533,47 @@ private slots:
         QCOMPARE(w.canvas()->settings().valueVariation, qreal(0));
     }
 
+    void brushColorPickupCanSampleVisibleCompositionOnEmptyLayer()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::transparent);
+        QImage underlay(80, 60, QImage::Format_ARGB32_Premultiplied);
+        underlay.fill(Qt::red);
+        w.document()->replacePixels(0, w.document()->rect(), underlay,
+                                    QStringLiteral("Cor de baixo"));
+        w.document()->setActiveIndex(1);
+
+        auto *pickup = w.findChild<QSlider *>(
+            QStringLiteral("brushColorPickupSlider"));
+        auto *visibleLayers = w.findChild<QCheckBox *>(
+            QStringLiteral("brushColorPickupVisibleLayersCheck"));
+        QVERIFY(pickup);
+        QVERIFY(visibleLayers);
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 14.0;
+        settings.hardness = 1.0;
+        settings.opacity = 1.0;
+        settings.spacing = 50.0;
+        settings.pressureSize = false;
+        settings.colorPickup = 100.0;
+        settings.colorPickupVisibleLayers = false;
+        w.canvas()->setColor(Qt::green);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        visibleLayers->setChecked(true);
+        drag(w.canvas(), QPointF(22, 30), QPointF(58, 30));
+
+        const QColor painted = w.document()->layer(1).image.pixelColor(40, 30);
+        QVERIFY(painted.red() > 240);
+        QVERIFY(painted.green() < 15);
+        QVERIFY(painted.blue() < 15);
+        QVERIFY(!w.document()->layer(0).image.isNull());
+        QCOMPARE(w.document()->layer(0).image.pixelColor(40, 30), QColor(Qt::red));
+    }
+
     void brushColorPickupAndWetMixControlsUpdateAndResetWithPresets()
     {
         MainWindow w;
@@ -540,18 +581,24 @@ private slots:
             QStringLiteral("brushColorPickupSlider"));
         auto *mix = w.findChild<QSlider *>(
             QStringLiteral("brushWetMixSlider"));
+        auto *visibleLayers = w.findChild<QCheckBox *>(
+            QStringLiteral("brushColorPickupVisibleLayersCheck"));
         auto *presets = w.findChild<QComboBox *>(
             QStringLiteral("brushPresetCombo"));
         QVERIFY(pickup);
         QVERIFY(mix);
+        QVERIFY(visibleLayers);
         QVERIFY(presets);
         QCOMPARE(pickup->value(), 0);
         QCOMPARE(mix->value(), 0);
+        QVERIFY(!visibleLayers->isChecked());
 
         pickup->setValue(65);
+        visibleLayers->setChecked(true);
         mix->setValue(42);
         QCOMPARE(w.canvas()->settings().colorPickup, qreal(65));
         QCOMPARE(w.canvas()->settings().wetMix, qreal(42));
+        QVERIFY(w.canvas()->settings().colorPickupVisibleLayers);
 
         const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
         QVERIFY(hardPreset >= 0);
@@ -560,6 +607,8 @@ private slots:
         QCOMPARE(mix->value(), 0);
         QCOMPARE(w.canvas()->settings().colorPickup, qreal(0));
         QCOMPARE(w.canvas()->settings().wetMix, qreal(0));
+        QVERIFY(!visibleLayers->isChecked());
+        QVERIFY(!w.canvas()->settings().colorPickupVisibleLayers);
     }
 
     void smartShapeToggleControlsCanvasAndPersists()

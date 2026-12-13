@@ -39,6 +39,7 @@ struct BrushSettings {
     qreal saturationVariation = 0.0; // variação aleatória da saturação por carimbo, em %
     qreal valueVariation = 0.0; // variação aleatória do brilho por carimbo, em %
     qreal colorPickup = 0.0; // intensidade de coleta da cor da camada atual, em %
+    bool colorPickupVisibleLayers = false; // coleta da composição visível em vez da camada ativa
     qreal wetMix = 0.0; // mistura da cor coletada com o carimbo anterior, em %
     qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
     qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
