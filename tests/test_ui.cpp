@@ -838,6 +838,55 @@ private slots:
         QCOMPARE(pixel(w, 10, 10), QColor(Qt::transparent));
     }
 
+    void colorSelectionFindsDisconnectedMatchingAreas()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(120, 100), Qt::transparent);
+
+        QImage art(120, 100, QImage::Format_ARGB32_Premultiplied);
+        art.fill(Qt::transparent);
+        for (int y = 20; y < 40; ++y) {
+            for (int x = 10; x < 30; ++x)
+                art.setPixelColor(x, y, QColor(220, 30, 30));
+            for (int x = 75; x < 95; ++x)
+                art.setPixelColor(x, y, QColor(220, 30, 30));
+            for (int x = 45; x < 65; ++x)
+                art.setPixelColor(x, y, QColor(30, 40, 220));
+        }
+        w.document()->replacePixels(w.document()->activeIndex(), w.document()->rect(),
+                                    art, QStringLiteral("Arte de teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setFillTolerance(0);
+
+        auto *colorSelect = w.findChild<QAction *>(
+            QStringLiteral("colorSelectionToolAction"));
+        QVERIFY(colorSelect);
+        colorSelect->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::SelectColor);
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, {},
+                          w.canvas()->toWidget(QPointF(20, 30)).toPoint());
+        QVERIFY(w.canvas()->hasSelection());
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 3.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        w.canvas()->setColor(Qt::green);
+        drag(w.canvas(), QPointF(85, 30), QPointF(85, 30));
+        drag(w.canvas(), QPointF(55, 30), QPointF(55, 30));
+
+        QVERIFY(pixel(w, 85, 30).green() > 180);
+        QCOMPARE(pixel(w, 55, 30), QColor(30, 40, 220));
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
