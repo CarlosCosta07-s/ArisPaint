@@ -788,6 +788,29 @@ private slots:
         QCOMPARE(w.document()->activeLayer().image.pixelColor(25, 70).alpha(), 0);
     }
 
+    void polygonSelectionCanBeConfirmedWithEnterShortcut()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        auto *polygonSelect = w.findChild<QAction *>(
+            QStringLiteral("polygonSelectionToolAction"));
+        QVERIFY(polygonSelect);
+        polygonSelect->trigger();
+
+        for (const QPointF &point : {QPointF(20, 20), QPointF(80, 20), QPointF(50, 80)})
+            QTest::mouseClick(w.canvas(), Qt::LeftButton, {},
+                              w.canvas()->toWidget(point).toPoint());
+        w.canvas()->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(w.canvas()->hasFocus());
+        QTest::keyClick(w.canvas(), Qt::Key_Return);
+        QVERIFY(w.canvas()->hasSelection());
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
