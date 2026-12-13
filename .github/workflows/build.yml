@@ -22,7 +22,11 @@ jobs:
           arch: win64_msvc2022_64
       - name: Instalar Qt (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
+        run: |
+          # O runner pode registrar a fonte Microsoft, que não é necessária para o Qt do Ubuntu.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -delete
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
       - name: Configurar CMake (Windows)
         if: runner.os == 'Windows'
         run: cmake -S . -B build
