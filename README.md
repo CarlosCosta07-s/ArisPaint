@@ -28,6 +28,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
+- Reorganização por arrastar e soltar: mova camadas soltas e pastas inteiras; os grupos permanecem contíguos e cada movimento pode ser desfeito
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores
@@ -89,7 +90,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 
 ## Ideias para as próximas versões
 
-Réguas e guias de perspectiva, pastas de camadas e gravação do processo do desenho.
+Gravação do processo do desenho.
 
 ## Licença
 

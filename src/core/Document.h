@@ -69,6 +69,8 @@ public:
     void duplicateLayer();
     void removeLayer();
     void moveLayer(int delta);
+    // Move uma camada solta ou um bloco de pasta para antes/depois do alvo.
+    bool moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove);
     void mergeDown();
     void renameLayer(int i, const QString &name);
     void setLayerVisible(int i, bool visible);

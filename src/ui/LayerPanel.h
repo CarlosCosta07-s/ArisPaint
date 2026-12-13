@@ -16,6 +16,7 @@ class LayerPanel : public QWidget {
 public:
     LayerPanel(Document *doc, Canvas *canvas, QWidget *parent = nullptr);
     void toggleGroupCollapsed(quint32 id);
+    void reorderItems(int sourceRow, int targetRow, bool dropAfter);
 
 private:
     void refresh();

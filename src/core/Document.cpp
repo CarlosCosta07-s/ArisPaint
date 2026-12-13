@@ -578,6 +578,73 @@ void Document::moveLayer(int delta)
     }
 }
 
+bool Document::moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove)
+{
+    if (sourceIndex < 0 || sourceIndex >= m_layers.size()
+        || targetIndex < 0 || targetIndex >= m_layers.size())
+        return false;
+
+    int first = sourceIndex;
+    int last = sourceIndex;
+    const quint32 movingGroup = m_layers.at(sourceIndex).groupId;
+    if (movingGroup != 0) {
+        while (first > 0 && m_layers.at(first - 1).groupId == movingGroup)
+            --first;
+        while (last + 1 < m_layers.size()
+               && m_layers.at(last + 1).groupId == movingGroup)
+            ++last;
+    }
+
+    if (targetIndex >= first && targetIndex <= last)
+        return false;
+
+    int targetFirst = targetIndex;
+    int targetLast = targetIndex;
+    const quint32 targetGroup = m_layers.at(targetIndex).groupId;
+    if (targetGroup != 0) {
+        while (targetFirst > 0
+               && m_layers.at(targetFirst - 1).groupId == targetGroup)
+            --targetFirst;
+        while (targetLast + 1 < m_layers.size()
+               && m_layers.at(targetLast + 1).groupId == targetGroup)
+            ++targetLast;
+    }
+
+    QVector<Layer> next = m_layers;
+    const QVector<Layer> moving = next.mid(first, last - first + 1);
+    const int movingCount = moving.size();
+    next.remove(first, movingCount);
+
+    // A remoção desloca o alvo quando a origem estava abaixo dele na pilha.
+    if (first < targetFirst) {
+        targetFirst -= movingCount;
+        targetLast -= movingCount;
+    }
+
+    // Índices maiores ficam visualmente acima. A inserção sempre ocorre
+    // na borda do alvo, portanto nunca divide uma pasta.
+    const int insertion = placeAbove ? targetLast + 1 : targetFirst;
+    if (insertion == first)
+        return false;
+
+    const int activeOffset = (m_active >= first && m_active <= last)
+        ? m_active - first : -1;
+    int newActive = m_active;
+    if (activeOffset < 0 && m_active > last)
+        newActive -= movingCount;
+    if (activeOffset < 0 && insertion <= newActive)
+        newActive += movingCount;
+    if (activeOffset >= 0)
+        newActive = insertion + activeOffset;
+
+    for (int i = 0; i < movingCount; ++i)
+        next.insert(insertion + i, moving.at(i));
+
+    changeLayers(next, qBound(0, newActive, next.size() - 1),
+                 tr("Reordenar camadas"));
+    return true;
+}
+
 void Document::mergeDown()
 {
     if (m_active == 0 || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)

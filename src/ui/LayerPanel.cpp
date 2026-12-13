@@ -5,10 +5,12 @@
 #include "ui/Icons.h"
 
 #include <QAbstractItemView>
+#include <QDropEvent>
 #include <QCheckBox>
 #include <QCursor>
 #include <QComboBox>
 #include <QFormLayout>
+#include <functional>
 #include <QFont>
 #include <QInputDialog>
 #include <QListWidget>
@@ -18,6 +20,7 @@
 #include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
+#include <utility>
 
 namespace {
 constexpr int ItemKindRole = Qt::UserRole;
@@ -35,6 +38,57 @@ QString cleanItemName(QString text, int kind)
         text = text.mid(1).trimmed();
     return text;
 }
+
+class ReorderableLayerList final : public QListWidget {
+public:
+    using DropHandler = std::function<void(int, int, bool)>;
+
+    explicit ReorderableLayerList(QWidget *parent = nullptr)
+        : QListWidget(parent)
+    {
+        setDragEnabled(true);
+        setAcceptDrops(true);
+        setDropIndicatorShown(true);
+        setDragDropMode(QAbstractItemView::InternalMove);
+        setDefaultDropAction(Qt::MoveAction);
+        setDragDropOverwriteMode(false);
+    }
+
+    void setDropHandler(DropHandler handler) { m_dropHandler = std::move(handler); }
+
+protected:
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        if (selectedItems().size() != 1 || !currentItem()
+            || !currentItem()->flags().testFlag(Qt::ItemIsDragEnabled))
+            return;
+        m_dragRow = currentRow();
+        QListWidget::startDrag(supportedActions);
+        m_dragRow = -1;
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        const int targetRow = indexAt(event->position().toPoint()).row();
+        if (m_dragRow < 0 || m_dragRow >= count()
+            || targetRow < 0 || targetRow >= count()) {
+            event->ignore();
+            return;
+        }
+
+        const QRect targetRect = visualItemRect(item(targetRow));
+        const bool dropAfter = event->position().y() > targetRect.center().y();
+        const int sourceRow = m_dragRow;
+        event->setDropAction(Qt::MoveAction);
+        event->accept();
+        if (m_dropHandler)
+            m_dropHandler(sourceRow, targetRow, dropAfter);
+    }
+
+private:
+    int m_dragRow = -1;
+    DropHandler m_dropHandler;
+};
 }
 
 LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
@@ -45,11 +99,16 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
 
     auto *top = new QHBoxLayout;
-    m_list = new QListWidget;
+    auto *reorderableList = new ReorderableLayerList;
+    m_list = reorderableList;
     m_list->setObjectName(QStringLiteral("layerList"));
     m_list->setIconSize(QSize(48, 48));
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
+    reorderableList->setDropHandler(
+        [this](int sourceRow, int targetRow, bool dropAfter) {
+            reorderItems(sourceRow, targetRow, dropAfter);
+        });
     top->addWidget(m_list, 1);
 
     auto *buttons = new QVBoxLayout;
@@ -207,6 +266,51 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     refresh();
 }
 
+void LayerPanel::reorderItems(int sourceRow, int targetRow, bool dropAfter)
+{
+    if (sourceRow < 0 || sourceRow >= m_list->count()
+        || targetRow < 0 || targetRow >= m_list->count()
+        || sourceRow == targetRow)
+        return;
+
+    const QListWidgetItem *sourceItem = m_list->item(sourceRow);
+    const QListWidgetItem *targetItem = m_list->item(targetRow);
+    const int sourceKind = sourceItem->data(ItemKindRole).toInt();
+    const int targetKind = targetItem->data(ItemKindRole).toInt();
+
+    auto layerIndexForItem = [this](const QListWidgetItem *item, int kind) {
+        if (kind == GroupItem) {
+            const quint32 id = item->data(ItemDataRole).toUInt();
+            for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
+                if (m_doc->layer(i).groupId == id)
+                    return i;
+            }
+            return -1;
+        }
+        return item->data(ItemDataRole).toInt();
+    };
+
+    const int sourceIndex = layerIndexForItem(sourceItem, sourceKind);
+    const int targetIndex = layerIndexForItem(targetItem, targetKind);
+    if (sourceIndex < 0 || targetIndex < 0
+        || sourceIndex >= m_doc->layerCount()
+        || targetIndex >= m_doc->layerCount())
+        return;
+
+    // Uma camada dentro de pasta não pode sair isolada: arraste o cabeçalho.
+    if (sourceKind == LayerItem && m_doc->layer(sourceIndex).groupId != 0) {
+        QToolTip::showText(QCursor::pos(),
+                           tr("Arraste o cabeçalho da pasta para mover o grupo inteiro."),
+                           m_list);
+        return;
+    }
+
+    m_canvas->finishInteraction();
+    m_selectedGroupId = sourceKind == GroupItem
+        ? sourceItem->data(ItemDataRole).toUInt() : 0;
+    m_doc->moveLayerTo(sourceIndex, targetIndex, !dropAfter);
+}
+
 void LayerPanel::toggleGroupCollapsed(quint32 id)
 {
     if (!m_doc->group(id))
@@ -310,7 +414,9 @@ void LayerPanel::refresh()
                         + group->name, m_list);
                 header->setData(ItemKindRole, GroupItem);
                 header->setData(ItemDataRole, groupId);
-                header->setFlags(header->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+                header->setFlags(header->flags() | Qt::ItemIsUserCheckable
+                                 | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
+                header->setToolTip(tr("Arraste para mover a pasta inteira."));
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
                 QFont font = header->font();
                 font.setBold(true);
@@ -326,7 +432,15 @@ void LayerPanel::refresh()
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+        Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
+        if (groupId == 0) {
+            flags |= Qt::ItemIsDragEnabled;
+            item->setToolTip(tr("Arraste para reordenar esta camada."));
+        } else {
+            flags &= ~Qt::ItemIsDragEnabled;
+            item->setToolTip(tr("Para mover a pasta, arraste o cabeçalho."));
+        }
+        item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
     }
 

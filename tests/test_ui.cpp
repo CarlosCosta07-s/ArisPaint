@@ -1037,6 +1037,79 @@ private slots:
         QCOMPARE(w.document()->layer(1).opacity, qreal(1.0));
     }
 
+    void layerPanelDragDropReordersLayersAndWholeFolders()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(panel);
+        QCOMPARE(list->count(), 5);
+
+        int sourceRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                sourceRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(sourceRow >= 0);
+        QVERIFY(groupRow >= 0);
+        QVERIFY(list->item(sourceRow)->flags().testFlag(Qt::ItemIsDragEnabled));
+        QVERIFY(list->item(groupRow)->flags().testFlag(Qt::ItemIsDragEnabled));
+        QVERIFY(!list->item(groupRow + 1)->flags().testFlag(Qt::ItemIsDragEnabled));
+
+        const int undoCount = w.document()->undoStack()->count();
+        panel->reorderItems(sourceRow, groupRow, true);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(list->count(), 5);
+
+        int reorderedGroupRow = -1;
+        int movedLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 1 && data == groupId)
+                reorderedGroupRow = row;
+            if (kind == 0 && data == 3)
+                movedLayerRow = row;
+        }
+        QVERIFY(reorderedGroupRow >= 0);
+        QVERIFY(movedLayerRow > reorderedGroupRow + 2);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+
+        // O cabeçalho move a pasta como um bloco para outra posição.
+        panel->reorderItems(reorderedGroupRow, list->count() - 1, false);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        w.document()->undoStack()->undo();
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
     void referenceImageIsMovableWithoutChangingTheArtwork()
     {
         MainWindow w;

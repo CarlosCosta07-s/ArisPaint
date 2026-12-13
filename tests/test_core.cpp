@@ -741,6 +741,55 @@ private slots:
         QCOMPARE(doc.layer(3).name, QStringLiteral("Camada 2"));
     }
 
+    void dragReorderingKeepsFoldersContiguousAndUndoable()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        doc.renameLayer(0, QStringLiteral("Fundo"));
+        doc.renameLayer(1, QStringLiteral("Grupo inferior"));
+        doc.renameLayer(2, QStringLiteral("Grupo superior"));
+        doc.renameLayer(3, QStringLiteral("Camada do meio"));
+        doc.renameLayer(4, QStringLiteral("Camada do topo"));
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+
+        const quint32 groupId = doc.layer(1).groupId;
+        QVERIFY(doc.moveLayerTo(4, 1, false));
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).name, QStringLiteral("Camada do topo"));
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.layer(4).name, QStringLiteral("Camada do meio"));
+        QCOMPARE(doc.activeIndex(), 1);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(4).name, QStringLiteral("Camada do topo"));
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).name, QStringLiteral("Camada do topo"));
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+
+        // Mover pelo índice de um membro representa a pasta inteira.
+        QVERIFY(doc.moveLayerTo(3, 0, true));
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, QStringLiteral("Camada do topo"));
+        QVERIFY(!doc.moveLayerTo(1, 2, true));
+        QVERIFY(!doc.moveLayerTo(-1, 0, true));
+        QVERIFY(!doc.moveLayerTo(0, 99, true));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).name, QStringLiteral("Camada do topo"));
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+    }
+
     void ungroupingHiddenFolderKeepsLayersHidden()
     {
         Document doc;
