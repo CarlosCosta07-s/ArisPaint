@@ -889,7 +889,6 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
     if (insertion < 0 || insertion > remaining.size())
         return false;
 
-    QVector<int> oldToNew(m_layers.size(), -1);
     bool changed = false;
     int newActive = m_active;
     for (int oldIndex = 0; oldIndex < m_layers.size(); ++oldIndex) {
@@ -901,7 +900,6 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
             newIndex = remainingIndex >= insertion
                 ? remainingIndex + moving.size() : remainingIndex;
         }
-        oldToNew[oldIndex] = newIndex;
         changed = changed || newIndex != oldIndex;
         if (oldIndex == m_active)
             newActive = newIndex;

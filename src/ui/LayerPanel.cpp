@@ -5,6 +5,7 @@
 #include "ui/Icons.h"
 
 #include <QAbstractItemView>
+#include <algorithm>
 #include <QDropEvent>
 #include <QCheckBox>
 #include <QCursor>
