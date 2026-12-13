@@ -93,6 +93,7 @@ const ToolInfo toolInfos[] = {
     {T::Gradient, QT_TRANSLATE_NOOP("MainWindow", "Degradê"), Icons::Id::Gradient, "D"},
     {T::SelectRect, QT_TRANSLATE_NOOP("MainWindow", "Seleção"), Icons::Id::Select, "S"},
     {T::SelectFree, QT_TRANSLATE_NOOP("MainWindow", "Laço"), Icons::Id::Lasso, "F"},
+    {T::SelectPolygon, QT_TRANSLATE_NOOP("MainWindow", "Laço poligonal"), Icons::Id::Lasso, "Shift+F"},
     {T::Wand, QT_TRANSLATE_NOOP("MainWindow", "Varinha"), Icons::Id::Wand, "W"},
     {T::Move, QT_TRANSLATE_NOOP("MainWindow", "Mover"), Icons::Id::Move, "V"},
     {T::Transform, QT_TRANSLATE_NOOP("MainWindow", "Transformar"), Icons::Id::Transform, "Ctrl+T"},
@@ -644,6 +645,8 @@ void MainWindow::buildTools()
         a->setData(int(info.tool));
         if (info.tool == Canvas::Tool::Polygon)
             a->setObjectName(QStringLiteral("polygonToolAction"));
+        else if (info.tool == Canvas::Tool::SelectPolygon)
+            a->setObjectName(QStringLiteral("polygonSelectionToolAction"));
         else if (info.tool == Canvas::Tool::Star)
             a->setObjectName(QStringLiteral("starToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);
