@@ -1268,6 +1268,9 @@ void MainWindow::buildRulerMenu(QMenu *root)
         {DrawingRuler::Type::Parallel, {tr("Linhas paralelas"), "rulerParallelAction"}},
         {DrawingRuler::Type::Radial, {tr("Linhas radiais"), "rulerRadialAction"}},
         {DrawingRuler::Type::Ellipse, {tr("Círculo ou elipse"), "rulerEllipseAction"}},
+        {DrawingRuler::Type::Perspective1, {tr("Perspectiva de 1 ponto"), "rulerPerspective1Action"}},
+        {DrawingRuler::Type::Perspective2, {tr("Perspectiva de 2 pontos"), "rulerPerspective2Action"}},
+        {DrawingRuler::Type::Perspective3, {tr("Perspectiva de 3 pontos"), "rulerPerspective3Action"}},
     };
     for (const auto &item : items) {
         const DrawingRuler::Type type = item.first;
@@ -1325,7 +1328,10 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
     DrawingRuler ruler = m_canvas->drawingRuler();
     if (!ruler.active())
         ruler.center = QPointF(m_doc.size().width() / 2.0, m_doc.size().height() / 2.0);
+    const bool newKind = ruler.type != type;
     ruler.type = type;
+    if (newKind && ruler.isPerspective())
+        ruler.placeVanishingPoints(m_doc.size());
     ruler.angle = m_rulerAngle->value();
     ruler.ratio = m_rulerRatio->value() / 100.0;
     m_canvas->setDrawingRuler(ruler);
@@ -1336,7 +1342,9 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
     const bool ellipse = type == DrawingRuler::Type::Ellipse;
     m_rulerName->setText(parallel ? tr("Régua paralela")
                          : ellipse ? tr("Régua elíptica")
-                                   : tr("Régua radial: arraste o centro"));
+                                   : ruler.isPerspective()
+                             ? tr("Perspectiva: arraste os pontos de fuga")
+                             : tr("Régua radial: arraste o centro"));
     m_rulerAngleBox->setVisible(parallel || ellipse);
     m_rulerRatioBox->setVisible(ellipse);
     m_rulerBar->setVisible(ruler.active());

@@ -73,6 +73,8 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
         m_verticalGuides.clear();
         m_horizontalGuides.clear();
         m_ruler.center = QPointF(m_doc->size().width() / 2.0, m_doc->size().height() / 2.0);
+        if (m_ruler.isPerspective())
+            m_ruler.placeVanishingPoints(m_doc->size());
         m_vanishingPoint = QPointF(m_doc->size().width() / 2.0,
                                    m_doc->size().height() / 2.0);
         update();
@@ -1332,6 +1334,22 @@ void Canvas::drawOverlays(QPainter &p) const
                 lines.moveTo(m_ruler.center);
                 lines.lineTo(m_ruler.center + QPointF(std::cos(a), std::sin(a)) * reach);
             }
+        } else if (m_ruler.isPerspective()) {
+            for (int v = 0; v < m_ruler.vanishingCount(); ++v) {
+                const QPointF from = m_ruler.vanishing[v];
+                const qreal length = std::hypot(page.width(), page.height())
+                    + QLineF(QPointF(page.width() / 2, page.height() / 2), from).length();
+                for (int i = 0; i < 24; ++i) {
+                    const qreal a = i * M_PI / 12.0;
+                    lines.moveTo(from);
+                    lines.lineTo(from + QPointF(std::cos(a), std::sin(a)) * length);
+                }
+            }
+            if (m_ruler.type == DrawingRuler::Type::Perspective2) { // linha do horizonte
+                const QPointF along = m_ruler.vanishing[1] - m_ruler.vanishing[0];
+                lines.moveTo(m_ruler.vanishing[0] - along * 20);
+                lines.lineTo(m_ruler.vanishing[1] + along * 20);
+            }
         } else {
             QTransform turn;
             turn.translate(m_ruler.center.x(), m_ruler.center.y());
@@ -1358,7 +1376,12 @@ void Canvas::drawOverlays(QPainter &p) const
             p.setRenderHint(QPainter::Antialiasing, true);
             p.setPen(QPen(Qt::white, 2));
             p.setBrush(QColor(150, 90, 230));
-            p.drawEllipse(view.map(m_ruler.center), 7, 7);
+            if (m_ruler.isPerspective()) {
+                for (int v = 0; v < m_ruler.vanishingCount(); ++v)
+                    p.drawEllipse(view.map(m_ruler.vanishing[v]), 7, 7);
+            } else {
+                p.drawEllipse(view.map(m_ruler.center), 7, 7);
+            }
             p.restore();
         }
     }
@@ -1556,10 +1579,16 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
     // A alça central reposiciona a régua sem pintar.
     if (button == Qt::LeftButton && rulerTool && m_ruler.active()
-        && m_ruler.type != DrawingRuler::Type::Parallel
-        && QLineF(viewTransform().map(m_ruler.center), pos).length() <= 12.0) {
-        m_action = Action::MovingRuler;
-        return;
+        && m_ruler.type != DrawingRuler::Type::Parallel) {
+        const int handles = m_ruler.isPerspective() ? m_ruler.vanishingCount() : 1;
+        for (int i = 0; i < handles; ++i) {
+            const QPointF handle = m_ruler.isPerspective() ? m_ruler.vanishing[i] : m_ruler.center;
+            if (QLineF(viewTransform().map(handle), pos).length() <= 12.0) {
+                m_rulerHandle = i;
+                m_action = Action::MovingRuler;
+                return;
+            }
+        }
     }
     if (button == Qt::RightButton) {
         if (m_polygonSelectionActive) {
@@ -1727,6 +1756,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_smartShapePoints.clear();
         m_smartShapePressures.clear();
         m_rulerLast = at;
+        m_rulerAxis = -1;
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask) {
             m_smartShapePoints.append(at);
@@ -1814,7 +1844,10 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         update();
         break;
     case Action::MovingRuler:
-        m_ruler.center = at;
+        if (m_ruler.isPerspective())
+            m_ruler.vanishing[m_rulerHandle] = at;
+        else
+            m_ruler.center = at;
         update();
         break;
     case Action::Picking:
@@ -1862,7 +1895,13 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             m_smartShapePressures.append(pressure);
         }
         if (m_ruler.active()) {
-            const QPointF target = m_ruler.constrain(m_start, m_smoothed);
+            // Em perspectiva, espera o traço andar um pouco para saber a direção.
+            if (m_ruler.isPerspective() && m_rulerAxis < 0) {
+                if (QLineF(m_start, m_smoothed).length() * m_zoom < 8.0)
+                    break;
+                m_rulerAxis = m_ruler.axisFor(m_start, m_smoothed);
+            }
+            const QPointF target = m_ruler.constrain(m_start, m_smoothed, m_rulerAxis);
             QRect changed;
             for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target))
                 changed |= m_stroke->addPoint(
@@ -1936,7 +1975,7 @@ void Canvas::release()
         if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
             if (m_ruler.active()) {
                 for (const QPointF &point : m_ruler.path(m_start, m_rulerLast,
-                                                         m_ruler.constrain(m_start, m_end)))
+                                                         m_ruler.constrain(m_start, m_end, m_rulerAxis)))
                     m_stroke->addPoint(point, m_endPressure, m_endStylusRotation,
                                        m_endTiltAngle, m_endTiltMagnitude);
             } else {

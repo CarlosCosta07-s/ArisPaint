@@ -50,6 +50,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Ferramentas agrupadas, opções da ferramenta atual sobre a tela e prévia do tamanho do pincel
 - Filtros de efeito: contorno, brilho difuso, mapa de degradê, ruído e aberração cromática
 - Mais modos de mesclagem: clarear cor, queimar cor, luz direta, luz suave, diferença e exclusão
+- Régua de perspectiva com 1, 2 ou 3 pontos de fuga arrastáveis: o traço segue a direção em que você começa
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis

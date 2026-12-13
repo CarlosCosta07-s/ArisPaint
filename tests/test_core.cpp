@@ -2319,6 +2319,32 @@ private slots:
         QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
     }
 
+    void perspectiveRulerFollowsVanishingPoints()
+    {
+        DrawingRuler ruler;
+        ruler.type = DrawingRuler::Type::Perspective2;
+        ruler.placeVanishingPoints({1000, 1000});
+        QCOMPARE(ruler.vanishingCount(), 2);
+        ruler.vanishing[0] = {0, 500};
+        ruler.vanishing[1] = {1000, 500};
+        const QPointF start(500, 700);
+        // Perto da direção do primeiro ponto de fuga: o traço cai na linha até ele.
+        const QPointF left = ruler.constrain(start, {400, 665});
+        QVERIFY(std::abs(QLineF(start, left).angleTo(QLineF(start, ruler.vanishing[0]))) < 0.01
+                || std::abs(QLineF(start, left).angleTo(QLineF(start, ruler.vanishing[0])) - 360) < 0.01);
+        // Quase vertical: fica vertical.
+        QCOMPARE(ruler.constrain(start, {505, 600}), QPointF(500, 600));
+        // Eixo travado não muda mesmo que o movimento desvie.
+        QCOMPARE(ruler.constrain(start, {520, 600}, 2), QPointF(500, 600));
+
+        ruler.type = DrawingRuler::Type::Perspective1;
+        ruler.vanishing[0] = {500, 100};
+        QCOMPARE(ruler.constrain(start, {600, 705}), QPointF(600, 700));
+        ruler.type = DrawingRuler::Type::Perspective3;
+        ruler.placeVanishingPoints({1000, 1000});
+        QCOMPARE(ruler.axisFor(start, {500, 800}), 2);
+    }
+
     void liquifyMovesPixelsAndCanRestoreThem()
     {
         QImage source(100, 100, QImage::Format_ARGB32_Premultiplied);

@@ -22,7 +22,49 @@ QPointF DrawingRuler::fromLocal(const QPointF &local) const
                             local.x() * std::sin(a) + y * std::cos(a));
 }
 
-QPointF DrawingRuler::constrain(const QPointF &start, const QPointF &point) const
+void DrawingRuler::placeVanishingPoints(const QSizeF &page)
+{
+    const qreal w = page.width();
+    const qreal h = page.height();
+    if (type == Type::Perspective1) {
+        vanishing[0] = {w / 2, h / 2};
+        return;
+    }
+    const qreal horizon = type == Type::Perspective3 ? h * 0.3 : h * 0.45;
+    vanishing[0] = {w * 0.06, horizon};
+    vanishing[1] = {w * 0.94, horizon};
+    vanishing[2] = {w * 0.5, h * 0.95};
+}
+
+// Um ponto: fuga, horizontal e vertical. Dois: duas fugas e vertical.
+// Três: as três fugas.
+QPointF DrawingRuler::axisDirection(const QPointF &start, int axis) const
+{
+    if (axis < vanishingCount())
+        return vanishing[axis] - start;
+    return type == Type::Perspective1 && axis == 1 ? QPointF(1, 0) : QPointF(0, 1);
+}
+
+int DrawingRuler::axisFor(const QPointF &start, const QPointF &point) const
+{
+    const QPointF motion = point - start;
+    int best = 0;
+    qreal bestScore = -1;
+    for (int axis = 0; axis < 3; ++axis) {
+        const QPointF direction = axisDirection(start, axis);
+        const qreal length = std::hypot(direction.x(), direction.y());
+        if (length < 1e-6)
+            continue;
+        const qreal score = std::abs(QPointF::dotProduct(motion, direction)) / length;
+        if (score > bestScore) {
+            bestScore = score;
+            best = axis;
+        }
+    }
+    return best;
+}
+
+QPointF DrawingRuler::constrain(const QPointF &start, const QPointF &point, int axis) const
 {
     auto project = [&](const QPointF &direction) {
         const qreal length = QPointF::dotProduct(direction, direction);
@@ -46,6 +88,10 @@ QPointF DrawingRuler::constrain(const QPointF &start, const QPointF &point) cons
             return start;
         return fromLocal(p * (radius / length));
     }
+    case Type::Perspective1:
+    case Type::Perspective2:
+    case Type::Perspective3:
+        return project(axisDirection(start, axis < 0 ? axisFor(start, point) : axis));
     case Type::None:
         break;
     }

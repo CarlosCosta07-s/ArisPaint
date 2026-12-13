@@ -20,9 +20,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
-**Já existe:** réguas paralela, radial e elíptica que conduzem o traço do pincel, lápis e borracha.
+**Já existe:** réguas paralela, radial, elíptica e de perspectiva (1, 2 e 3 pontos) que conduzem o traço do pincel, lápis e borracha.
 
-**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua curva e ajuste magnético às guias.
+**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada, régua curva e ajuste magnético às guias.
 
 ## 3. Seleção e transformação
 

@@ -242,6 +242,8 @@ private:
     bool m_guidesVisible = true;
     bool m_perspectiveGuidesVisible = false;
     DrawingRuler m_ruler;
+    int m_rulerAxis = -1; // eixo de perspectiva travado no traço atual
+    int m_rulerHandle = 0; // ponto de fuga que está sendo arrastado
     QPointF m_rulerLast; // último ponto do traço já ajustado à régua
     QVector<qreal> m_verticalGuides;
     QVector<qreal> m_horizontalGuides;
