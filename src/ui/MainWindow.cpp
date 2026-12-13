@@ -3836,7 +3836,7 @@ void MainWindow::newDocument()
 void MainWindow::open()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, tr("Abrir"), QString(), tr("Projetos e imagens (*.aris *.png *.jpg *.jpeg *.bmp)"));
+        this, tr("Abrir"), QString(), tr("Projetos e imagens (*.aris *.psd *.png *.jpg *.jpeg *.bmp)"));
     if (!path.isEmpty())
         openPath(path);
 }
@@ -3900,11 +3900,13 @@ void MainWindow::exportAs()
 {
     QString filter;
     QString path = QFileDialog::getSaveFileName(this, tr("Exportar imagem"), QString(),
-                                                tr("PNG (*.png);;JPEG (*.jpg);;BMP (*.bmp)"), &filter);
+                                                tr("PNG (*.png);;PSD com camadas (*.psd);;JPEG (*.jpg);;BMP (*.bmp)"),
+                                                &filter);
     if (path.isEmpty())
         return;
     if (QFileInfo(path).suffix().isEmpty())
-        path += filter.startsWith("JPEG") ? ".jpg" : filter.startsWith("BMP") ? ".bmp" : ".png";
+        path += filter.startsWith("JPEG") ? ".jpg" : filter.startsWith("BMP") ? ".bmp"
+            : filter.startsWith("PSD") ? ".psd" : ".png";
     QString error;
     if (!FileIO::exportImage(m_doc, path, &error))
         QMessageBox::warning(this, tr("Não foi possível exportar"), error);

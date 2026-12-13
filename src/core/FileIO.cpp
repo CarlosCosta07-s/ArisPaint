@@ -1,6 +1,7 @@
 #include "core/FileIO.h"
 
 #include "core/Document.h"
+#include "core/Psd.h"
 
 #include <QBuffer>
 #include <QDataStream>
@@ -224,6 +225,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
 
 bool importImage(Document &doc, const QString &path, QString *error)
 {
+    if (QFileInfo(path).suffix().compare("psd", Qt::CaseInsensitive) == 0)
+        return Psd::load(doc, path, error);
     QImageReader reader(path);
     reader.setAutoTransform(true);
     if (reader.size().isValid() && !validSize(reader.size()))
@@ -242,8 +245,10 @@ bool importImage(Document &doc, const QString &path, QString *error)
 
 bool exportImage(const Document &doc, const QString &path, QString *error)
 {
-    QImage image = doc.composite();
     const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == "psd") // mantém as camadas
+        return Psd::save(doc, path, error);
+    QImage image = doc.composite();
     if (suffix != "png") { // sem transparência: usa fundo branco
         QImage flat(image.size(), QImage::Format_RGB32);
         flat.fill(Qt::white);

@@ -88,7 +88,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** projeto nativo ArisPaint, abertura de imagens e exportação achatada em formatos comuns.
 
-**Planejado:** importação/exportação em camadas PSD, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
+**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem.
+
+**Planejado:** PSD de 16 bits e compressão ZIP, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
 
 ## 11. Experiência de uso e confiabilidade
 

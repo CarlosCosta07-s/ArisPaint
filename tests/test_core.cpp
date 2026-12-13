@@ -2319,6 +2319,68 @@ private slots:
         QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
     }
 
+    void psdKeepsLayersGroupsAndMasks()
+    {
+        Document doc;
+        doc.reset(QSize(70, 50), Qt::white);
+        QImage a(20, 10, QImage::Format_ARGB32_Premultiplied);
+        a.fill(Qt::red);
+        doc.addImageLayer(a, {5, 6}, QStringLiteral("Traço ção"));
+        doc.addImageLayer(a, {30, 20}, QStringLiteral("Sombra"));
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta 1")));
+        doc.setGroupOpacity(doc.layer(1).groupId, 0.6);
+        doc.setLayerBlend(2, QPainter::CompositionMode_Multiply);
+        doc.setLayerClipping(2, true);
+        doc.setLayerVisible(1, false);
+        QVERIFY(doc.addLayerMask(2));
+        doc.setActiveIndex(2);
+        doc.addLayer(); // camada vazia
+
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("a.psd"));
+        QString error;
+        QVERIFY2(FileIO::exportImage(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::importImage(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.size(), doc.size());
+        QCOMPARE(loaded.layerCount(), doc.layerCount());
+        for (int i = 0; i < doc.layerCount(); ++i) {
+            const Layer &in = doc.layer(i), &out = loaded.layer(i);
+            QCOMPARE(out.name, in.name);
+            QCOMPARE(out.image, in.image);
+            QCOMPARE(out.visible, in.visible);
+            QCOMPARE(out.blend, in.blend);
+            QCOMPARE(out.clipping, in.clipping);
+            QCOMPARE(out.mask, in.mask);
+            QCOMPARE(out.groupId != 0, in.groupId != 0);
+        }
+        QCOMPARE(loaded.groups().size(), 1);
+        QCOMPARE(loaded.groups().first().name, QStringLiteral("Pasta 1"));
+        QVERIFY(qAbs(loaded.groups().first().opacity - 0.6) < 0.01);
+
+        // Arquivos cortados ou trocados são recusados sem travar.
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray whole = file.readAll();
+        file.close();
+        for (const int length : {0, 3, 30, 60, int(whole.size() / 2)}) {
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(whole.left(length));
+            file.close();
+            Document broken;
+            QVERIFY(!FileIO::importImage(broken, path, &error));
+        }
+        for (int at = 26; at < whole.size(); at += 7) {
+            QByteArray damaged = whole;
+            damaged[at] = char(0xff);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(damaged);
+            file.close();
+            Document any;
+            FileIO::importImage(any, path, &error); // só não pode travar
+        }
+    }
+
     void perspectiveRulerFollowsVanishingPoints()
     {
         DrawingRuler ruler;
