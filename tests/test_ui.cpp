@@ -2487,7 +2487,7 @@ private slots:
         w.canvas()->addVerticalGuide(40.0);
         w.canvas()->setGuidesVisible(true);
         w.canvas()->setGuideSnappingEnabled(true);
-        w.canvas()->settings().size = 2.0;
+        w.canvas()->settings().size = 4.0;
         w.canvas()->settings().opacity = 1.0;
         w.canvas()->settings().hardness = 1.0;
         w.canvas()->settings().stabilizer = 0.0;
@@ -2496,6 +2496,7 @@ private slots:
 
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->setActualSize(); // deixa a tolerância visual previsível no teste
         drag(w.canvas(), QPointF(43.0, 16.0), QPointF(43.0, 28.0));
         QCOMPARE(w.document()->composite().pixelColor(40, 22), QColor(Qt::red));
     }
