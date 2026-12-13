@@ -6,7 +6,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização básica e individual por pincel, correção constante e reforço de correção conforme a velocidade do traço, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, afilamento ajustável no início e no fim, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.
 
-**Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis; correção constante e correção adicional proporcional à velocidade.
+**Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; limites mínimos independentes e configuráveis para tamanho e opacidade sob baixa pressão, persistidos nas predefinições; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis; correção constante e correção adicional proporcional à velocidade.
 
 **Já existe:** painel de ajustes dos pincéis dividido em cinco áreas com rolagem própria (ponta, dinâmica, fluxo e tinta, textura, pressão e estabilização), além de contador de resultados, limpeza rápida da busca e identificação do pincel ativo na biblioteca.
 
