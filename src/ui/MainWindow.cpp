@@ -1430,6 +1430,14 @@ void MainWindow::buildPanels()
     m_sizeVariation->setObjectName(QStringLiteral("brushSizeVariationSlider"));
     m_sizeVariation->setToolTip(
         tr("Varia o diâmetro de cada carimbo de forma determinística. Zero mantém tamanho uniforme."));
+    m_rotationVariation = slider(tr("Variação do ângulo"), 0, 180,
+                                  qRound(initial.rotationVariation),
+                                  [this](int v) {
+                                      m_canvas->settings().rotationVariation = v;
+                                  });
+    m_rotationVariation->setObjectName(QStringLiteral("brushRotationVariationSlider"));
+    m_rotationVariation->setToolTip(
+        tr("Aplica uma rotação aleatória e determinística a cada carimbo. Zero desativa."));
 
     m_texturePattern = new QComboBox;
     m_texturePattern->setObjectName(QStringLiteral("brushTexturePatternCombo"));
@@ -1958,6 +1966,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.sizeVariation = qBound(
         qreal(0.0), std::isfinite(requested.sizeVariation)
             ? requested.sizeVariation : qreal(0.0), qreal(100.0));
+    safe.rotationVariation = qBound(
+        qreal(0.0), std::isfinite(requested.rotationVariation)
+            ? requested.rotationVariation : qreal(0.0), qreal(180.0));
     safe.textureIntensity = qBound(
         qreal(0.0), std::isfinite(requested.textureIntensity)
             ? requested.textureIntensity : qreal(0.0), qreal(100.0));
@@ -1998,6 +2009,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_scatterAmount->setValue(qRound(safe.scatterAmount));
     m_scatterCount->setValue(safe.scatterCount);
     m_sizeVariation->setValue(qRound(safe.sizeVariation));
+    m_rotationVariation->setValue(qRound(safe.rotationVariation));
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));

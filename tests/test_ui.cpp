@@ -451,6 +451,25 @@ private slots:
         QCOMPARE(variation->value(), 0);
     }
 
+    void brushRotationVariationControlUpdatesAndResetsWithPresets()
+    {
+        MainWindow w;
+        auto *variation = w.findChild<QSlider *>(
+            QStringLiteral("brushRotationVariationSlider"));
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(variation);
+        QVERIFY(presets);
+        QCOMPARE(variation->value(), 0);
+        variation->setValue(75);
+        QCOMPARE(w.canvas()->settings().rotationVariation, qreal(75));
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(w.canvas()->settings().rotationVariation, qreal(0));
+        QCOMPARE(variation->value(), 0);
+    }
+
     void customBrushTipControlsAreAvailable()
     {
         MainWindow w;

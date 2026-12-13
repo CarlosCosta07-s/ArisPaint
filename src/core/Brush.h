@@ -30,6 +30,7 @@ struct BrushSettings {
     qreal spacing = 8.0;      // distância entre carimbos, em % do tamanho
     qreal scatterAmount = 0.0; // dispersão radial máxima, em % do tamanho
     qreal sizeVariation = 0.0; // variação determinística do diâmetro de cada carimbo, em %
+    qreal rotationVariation = 0.0; // variação determinística do ângulo de cada carimbo, em graus
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima

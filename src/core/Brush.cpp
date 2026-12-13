@@ -58,6 +58,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
     settings.sizeVariation = std::isfinite(source.sizeVariation)
         ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
+    settings.rotationVariation = std::isfinite(source.rotationVariation)
+        ? qBound(qreal(0.0), source.rotationVariation, qreal(180.0)) : qreal(0.0);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -355,13 +357,19 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         const qreal random = nextRandom() / qreal(4294967295.0);
         randomSizeScale += (random * 2.0 - 1.0) * m_settings.sizeVariation / 100.0;
     }
+    qreal randomRotation = 0.0;
+    if (m_settings.rotationVariation > 0.0) {
+        const qreal random = nextRandom() / qreal(4294967295.0);
+        randomRotation = (random * 2.0 - 1.0) * m_settings.rotationVariation;
+    }
     const qreal radius = qMax(0.5, m_settings.size * scale * randomSizeScale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
     const qreal stampRotation = m_settings.tipRotation
         + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0)
         + (m_settings.rotationFollowsStylus ? stylusRotation : 0.0)
-        + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0);
+        + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0)
+        + randomRotation;
     const qreal stampOpacity = m_settings.pressureOpacity ? response : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
 
