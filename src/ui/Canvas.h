@@ -56,6 +56,8 @@ public:
     // Transformação interativa: cantos redimensionam, fora da caixa gira.
     bool transforming() const { return m_transforming; }
     bool beginTransform();
+    bool enableMeshTransform();
+    bool meshTransformEnabled() const { return m_meshTransformEnabled; }
     void commitTransform();
     void cancelTransform();
     void flipTransform(bool horizontal);
@@ -171,7 +173,7 @@ private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
                         MovingRuler, DrawingBalloon };
-    enum class Handle { Move, Scale, Rotate };
+    enum class Handle { Move, Scale, Rotate, Mesh };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
                qreal stylusRotation = 0.0, qreal tiltAngle = 0.0);
@@ -201,6 +203,8 @@ private:
     void startDrag(const QPointF &pos);
     void drag(const QPointF &imagePos);
     QTransform transformMatrix() const;
+    QPointF mapMeshPoint(const QPointF &local) const;
+    QPainterPath meshTransformedSelectionPath() const;
     void drawOverlays(QPainter &p) const;
     QRect editable() const; // limites da seleção, ou a imagem inteira
 
@@ -292,5 +296,9 @@ private:
     QRect m_source;
     QPointF m_center, m_dragCenter, m_corner;
     qreal m_scaleX = 1, m_scaleY = 1, m_angle = 0, m_dragAngle = 0;
+    bool m_meshTransformEnabled = false;
+    QVector<QPointF> m_meshPoints;
+    QVector<QPointF> m_meshDragPoints;
+    int m_meshDragIndex = -1;
     Handle m_handle = Handle::Move;
 };
