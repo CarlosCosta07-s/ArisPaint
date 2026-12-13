@@ -45,6 +45,7 @@ public:
     bool hasSelection() const { return m_hasSelection; }
     void selectAll();
     void adjustSelection(int pixels);
+    bool featherSelection(int radius);
     QImage copySelection() const;
 
     // Transformação interativa: cantos redimensionam, fora da caixa gira.
@@ -179,6 +180,11 @@ private:
                                  bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
     void setSelectionPath(const QPainterPath &path);
+    QRect selectionCoverageRect() const;
+    int selectionCoverageAt(int x, int y) const;
+    void applySelectionCoverage(QImage &pixels, const QImage &original, const QRect &area) const;
+    void applySelectionAsAlpha(QImage &pixels, const QRect &area) const;
+    void applySelectionCutout(QImage &pixels, const QRect &area) const;
     QPointF magneticSelectionPoint(const QPointF &imagePos) const;
     void finishPolygonSelection();
     void cancelPolygonSelection();
@@ -233,6 +239,10 @@ private:
     QPointF m_start, m_end;   // coordenadas da imagem
     QRect m_selection;
     QPainterPath m_selectionPath;
+    QImage m_selectionMask;
+    QPoint m_selectionMaskOrigin;
+    int m_selectionFeatherRadius = 0;
+    QPoint m_selectionImageOrigin;
     QVector<QPointF> m_lassoPoints;
     QImage m_magneticSelectionSource;
     QVector<QPointF> m_polygonSelectionPoints;
