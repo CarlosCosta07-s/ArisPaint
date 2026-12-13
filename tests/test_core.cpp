@@ -436,6 +436,8 @@ private slots:
         QCOMPARE(pressureCurve, PressureCurve::Linear);
         QCOMPARE(store.presets().last().settings.pressureSizeMinimum, qreal(5));
         QCOMPARE(store.presets().last().settings.pressureOpacityMinimum, qreal(0));
+        QVERIFY(!store.presets().last().settings.pressureHardness);
+        QCOMPARE(store.presets().last().settings.pressureHardnessMinimum, qreal(0));
         QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.hueVariation, qreal(0));
@@ -486,6 +488,29 @@ private slots:
             QCOMPARE(preset.settings.constantStabilizer, qreal(37));
             QCOMPARE(preset.settings.fastStabilizer, qreal(68));
             QCOMPARE(preset.category, QStringLiteral("Texturas"));
+        }
+        QVERIFY(found);
+    }
+
+    void brushPresetPersistsPressureHardnessSettings()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath(QStringLiteral("pressure-hardness.ini")),
+                           QSettings::IniFormat);
+        BrushPresetStore store(settings);
+        BrushSettings brush;
+        brush.pressureHardness = true;
+        brush.pressureHardnessMinimum = 27.0;
+        QVERIFY(store.save(QStringLiteral("Dureza por pressão"), brush));
+
+        bool found = false;
+        for (const BrushPreset &preset : store.presets()) {
+            if (preset.name != QStringLiteral("Dureza por pressão"))
+                continue;
+            found = true;
+            QVERIFY(preset.settings.pressureHardness);
+            QCOMPARE(preset.settings.pressureHardnessMinimum, qreal(27));
         }
         QVERIFY(found);
     }
@@ -721,6 +746,39 @@ private slots:
         QVERIFY(noPressureAlpha >= 100 && noPressureAlpha <= 112);
         QCOMPARE(noPressureAlpha, lightPressureAlpha);
         QVERIFY(firmPressureAlpha > noPressureAlpha);
+    }
+
+    void brushPressureChangesHardnessWithoutChangingMaximumHardness()
+    {
+        BrushSettings settings;
+        settings.size = 32;
+        settings.hardness = 0.95;
+        settings.pressureSize = false;
+        settings.pressureOpacity = false;
+        settings.pressureHardness = true;
+        settings.pressureHardnessMinimum = 10.0;
+
+        auto strokeAtPressure = [&](qreal pressure, bool pressureDriven) {
+            BrushSettings current = settings;
+            current.pressureHardness = pressureDriven;
+            Stroke stroke(QSize(80, 80), current, Qt::black);
+            stroke.addPoint(QPointF(40, 40), pressure);
+            return stroke.buffer();
+        };
+
+        const QImage lightPressure = strokeAtPressure(0.0, true);
+        const QImage halfPressure = strokeAtPressure(0.5, true);
+        const QImage fullPressure = strokeAtPressure(1.0, true);
+        const QImage fixedHardness = strokeAtPressure(0.0, false);
+
+        QCOMPARE(lightPressure.pixelColor(40, 40).alpha(), 255);
+        QCOMPARE(halfPressure.pixelColor(40, 40).alpha(), 255);
+        QCOMPARE(fullPressure.pixelColor(40, 40).alpha(), 255);
+        QVERIFY(lightPressure.pixelColor(54, 40).alpha()
+                < halfPressure.pixelColor(54, 40).alpha());
+        QVERIFY(halfPressure.pixelColor(54, 40).alpha()
+                < fullPressure.pixelColor(54, 40).alpha());
+        QCOMPARE(fullPressure, fixedHardness);
     }
 
     void brushSizeVariationIsDeterministicAndChangesStampWidths()

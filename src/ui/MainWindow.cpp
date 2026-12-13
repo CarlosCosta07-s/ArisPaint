@@ -2598,6 +2598,37 @@ void MainWindow::buildPanels()
     connect(m_pressureOpacity, &QCheckBox::toggled,
             m_pressureOpacityMinimum, &QWidget::setEnabled);
 
+    m_pressureHardness = new QCheckBox(tr("Pressão altera a dureza"));
+    m_pressureHardness->setObjectName(QStringLiteral("brushPressureHardnessCheck"));
+    m_pressureHardness->setChecked(initial.pressureHardness);
+    m_pressureHardness->setEnabled(initial.customTip.isNull());
+    m_pressureHardness->setFocusPolicy(Qt::NoFocus);
+    m_pressureHardness->setToolTip(
+        tr("Varia a dureza da borda das pontas geométricas conforme a pressão. "
+           "Pontas PNG mantêm sua própria máscara."));
+    connect(m_pressureHardness, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().pressureHardness = on;
+        m_pressureHardnessMinimum->setEnabled(
+            on && m_canvas->settings().customTip.isNull());
+        m_canvas->update();
+    });
+    form->addRow(m_pressureHardness);
+
+    m_pressureHardnessMinimum = slider(
+        tr("Dureza mínima sob pressão"), 0, 100,
+        qRound(initial.pressureHardnessMinimum),
+        [this](int value) {
+            m_canvas->settings().pressureHardnessMinimum = value;
+            m_canvas->update();
+        });
+    m_pressureHardnessMinimum->setObjectName(
+        QStringLiteral("brushPressureHardnessMinimumSlider"));
+    m_pressureHardnessMinimum->setToolTip(
+        tr("Define a dureza mínima em baixa pressão. A dureza configurada no pincel "
+           "é atingida com pressão total."));
+    m_pressureHardnessMinimum->setEnabled(
+        initial.pressureHardness && initial.customTip.isNull());
+
     m_rotationFollowsDirection = new QCheckBox(tr("Rotacionar ponta conforme o traço"));
     m_rotationFollowsDirection->setObjectName(QStringLiteral("brushFollowDirectionCheck"));
     m_rotationFollowsDirection->setChecked(initial.rotationFollowsDirection);
@@ -3068,6 +3099,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.pressureOpacityMinimum = qBound(
         qreal(0.0), std::isfinite(requested.pressureOpacityMinimum)
             ? requested.pressureOpacityMinimum : qreal(0.0), qreal(100.0));
+    safe.pressureHardnessMinimum = qBound(
+        qreal(0.0), std::isfinite(requested.pressureHardnessMinimum)
+            ? requested.pressureHardnessMinimum : qreal(0.0), qreal(100.0));
     safe.fadeStart = qBound(qreal(0.0),
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
@@ -3158,6 +3192,11 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_pressureOpacityMinimum->setValue(qRound(safe.pressureOpacityMinimum));
     m_pressureSizeMinimum->setEnabled(safe.pressureSize);
     m_pressureOpacityMinimum->setEnabled(safe.pressureOpacity);
+    m_pressureHardness->setChecked(safe.pressureHardness);
+    m_pressureHardness->setEnabled(safe.customTip.isNull());
+    m_pressureHardnessMinimum->setValue(qRound(safe.pressureHardnessMinimum));
+    m_pressureHardnessMinimum->setEnabled(
+        safe.pressureHardness && safe.customTip.isNull());
     m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(safe.pressureCurve)));
     m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
     m_rotationFollowsStylus->setChecked(safe.rotationFollowsStylus);

@@ -60,8 +60,10 @@ struct BrushSettings {
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente
     bool pressureSize = true; // pressão da caneta altera o tamanho
     bool pressureOpacity = false; // pressão da caneta altera a opacidade
+    bool pressureHardness = false; // pressão da caneta altera a dureza da ponta geométrica
     qreal pressureSizeMinimum = 5.0; // diâmetro mínimo sob pressão baixa, em % do tamanho
     qreal pressureOpacityMinimum = 0.0; // opacidade mínima sob pressão baixa, em %
+    qreal pressureHardnessMinimum = 0.0; // dureza mínima sob pressão baixa, em %
     PressureCurve pressureCurve = PressureCurve::Linear; // resposta aplicada ao tamanho e à opacidade
     bool rotationFollowsStylus = false; // rotação do corpo da caneta, quando disponível
     bool rotationFollowsTilt = false; // direção da inclinação da caneta

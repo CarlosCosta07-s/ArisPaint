@@ -83,6 +83,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.pressureSizeMinimum, qreal(100.0)) : qreal(5.0);
     settings.pressureOpacityMinimum = std::isfinite(source.pressureOpacityMinimum)
         ? qBound(qreal(0.0), source.pressureOpacityMinimum, qreal(100.0)) : qreal(0.0);
+    settings.pressureHardnessMinimum = std::isfinite(source.pressureHardnessMinimum)
+        ? qBound(qreal(0.0), source.pressureHardnessMinimum, qreal(100.0)) : qreal(0.0);
     settings.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     settings.fadeEnd = std::isfinite(source.fadeEnd)
@@ -551,6 +553,12 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                   qreal stylusRotation, qreal tiltAngle, qreal taperScale)
 {
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
+    const qreal baseHardness = m_settings.hardness;
+    const qreal minimumHardness = qMin(
+        baseHardness, m_settings.pressureHardnessMinimum / 100.0);
+    const qreal effectiveHardness = m_settings.pressureHardness
+        ? minimumHardness + (baseHardness - minimumHardness) * response
+        : baseHardness;
     const qreal minimumSizeScale = m_settings.pressureSizeMinimum / 100.0;
     const qreal scale = m_settings.pressureSize
         ? qMax(minimumSizeScale, response) : 1.0;
@@ -680,14 +688,14 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         transform.rotate(stampRotation);
         path = transform.map(path);
 
-        if (!m_settings.antialias || m_settings.hardness >= 0.99) {
+        if (!m_settings.antialias || effectiveHardness >= 0.99) {
             target.fillPath(path, color);
         } else {
             QRadialGradient gradient(center, extent);
             QColor transparent = color;
             transparent.setAlpha(0);
             gradient.setColorAt(0.0, color);
-            gradient.setColorAt(m_settings.hardness, color);
+            gradient.setColorAt(effectiveHardness, color);
             gradient.setColorAt(1.0, transparent);
             target.fillPath(path, gradient);
         }
