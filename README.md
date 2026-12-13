@@ -42,6 +42,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Cópia de recuperação automática do desenho não salvo, oferecida ao reabrir após um fechamento inesperado
 - Réguas de desenho que conduzem o traço (paralela, radial e círculo/elipse), com centro arrastável
 - Quadros de página para quadrinhos: linhas, colunas, margem, espaço e contorno, criados como uma camada sobre a arte
+- Balões de fala: arraste para definir o tamanho e escolha oval, arredondado, pensamento, grito ou caixa de narração, com rabicho e texto que se ajusta sozinho (não são editáveis depois de criados)
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
@@ -88,6 +89,7 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 | Enter / Esc | Aplicar / cancelar a transformação |
 | `[` e `]` | Diminuir e aumentar o pincel |
 | X | Trocar entre a cor principal e a secundária |
+| Shift+B | Balão de fala |
 | Ctrl+Z / Ctrl+Y | Desfazer / refazer |
 | Delete | Apagar pixels selecionados |
 | Ctrl+D | Cancelar seleção |

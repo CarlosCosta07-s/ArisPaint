@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 
+#include "core/Balloon.h"
 #include "core/Comic.h"
 #include "core/FileIO.h"
 #include "ui/ColorPicker.h"
@@ -11,6 +12,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QPlainTextEdit>
 #include <QCloseEvent>
 #include <QColorDialog>
 #include <QComboBox>
@@ -103,6 +105,7 @@ const ToolInfo toolInfos[] = {
     {T::Transform, QT_TRANSLATE_NOOP("MainWindow", "Transformar"), Icons::Id::Transform, "Ctrl+T"},
     {T::Reference, QT_TRANSLATE_NOOP("MainWindow", "Referência"), Icons::Id::Reference, "K"},
     {T::Text, QT_TRANSLATE_NOOP("MainWindow", "Texto"), Icons::Id::Text, "T"},
+    {T::Balloon, QT_TRANSLATE_NOOP("MainWindow", "Balão"), Icons::Id::Balloon, "Shift+B"},
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
     {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
@@ -164,6 +167,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
     connect(m_canvas, &Canvas::colorUsed, this, &MainWindow::addRecentColor);
     connect(m_canvas, &Canvas::textRequested, this, &MainWindow::textDialog);
+    // Na fila: o diálogo só abre depois que o gesto do mouse terminou.
+    connect(m_canvas, &Canvas::balloonRequested, this, &MainWindow::balloonDialog,
+            Qt::QueuedConnection);
     connect(m_canvas, &Canvas::toolChanged, this, &MainWindow::showToolState);
     connect(m_canvas, &Canvas::pressed, this, &MainWindow::closePanels);
     connect(m_canvas, &Canvas::message, this,
@@ -423,6 +429,11 @@ QMenu *MainWindow::buildMenus()
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
+    QAction *balloon = add(comic, tr("Balão de fala (Shift+B)"), QKeySequence(), [this] {
+        m_canvas->setTool(Canvas::Tool::Balloon);
+        statusBar()->showMessage(tr("Arraste na tela para definir o tamanho do balão."), 5000);
+    });
+    balloon->setIcon(Icons::icon(Icons::Id::Balloon));
     frames->setObjectName(QStringLiteral("comicFramesAction"));
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
@@ -678,6 +689,8 @@ void MainWindow::buildTools()
             a->setObjectName(QStringLiteral("colorSelectionToolAction"));
         else if (info.tool == Canvas::Tool::Star)
             a->setObjectName(QStringLiteral("starToolAction"));
+        else if (info.tool == Canvas::Tool::Balloon)
+            a->setObjectName(QStringLiteral("balloonToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);
         addAction(a);
         const Canvas::Tool tool = info.tool;
@@ -1019,6 +1032,128 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
     m_rulerRatioBox->setVisible(ellipse);
     m_rulerBar->setVisible(ruler.active());
     placeOverlays();
+}
+
+void MainWindow::balloonDialog(const QRect &area)
+{
+    using Balloon = Comic::Balloon;
+    const QSize page = m_doc.size();
+
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("balloonDialog"));
+    dialog.setWindowTitle(tr("Balão de fala"));
+    auto *columns = new QHBoxLayout(&dialog);
+    auto *preview = new QLabel;
+    preview->setAlignment(Qt::AlignCenter);
+    preview->setMinimumSize(420, 420);
+    columns->addWidget(preview, 1);
+    auto *form = new QFormLayout;
+    columns->addLayout(form);
+
+    auto *text = new QPlainTextEdit;
+    text->setObjectName(QStringLiteral("balloonText"));
+    text->setPlaceholderText(tr("Digite a fala…"));
+    text->setFixedSize(230, 90);
+    text->setTabChangesFocus(true);
+    form->addRow(text);
+
+    auto *shape = new QComboBox;
+    shape->setObjectName(QStringLiteral("balloonShape"));
+    shape->addItem(tr("Oval"), int(Balloon::Shape::Oval));
+    shape->addItem(tr("Arredondado"), int(Balloon::Shape::Rounded));
+    shape->addItem(tr("Pensamento"), int(Balloon::Shape::Thought));
+    shape->addItem(tr("Grito"), int(Balloon::Shape::Shout));
+    shape->addItem(tr("Narração"), int(Balloon::Shape::Caption));
+    form->addRow(tr("Formato"), shape);
+
+    auto *tail = new QComboBox;
+    const std::pair<QString, Balloon::Tail> tails[] = {
+        {tr("Sem rabicho"), Balloon::Tail::None},
+        {tr("Abaixo, à esquerda"), Balloon::Tail::DownLeft},
+        {tr("Abaixo"), Balloon::Tail::Down},
+        {tr("Abaixo, à direita"), Balloon::Tail::DownRight},
+        {tr("À esquerda"), Balloon::Tail::Left},
+        {tr("À direita"), Balloon::Tail::Right},
+        {tr("Acima, à esquerda"), Balloon::Tail::UpLeft},
+        {tr("Acima"), Balloon::Tail::Up},
+        {tr("Acima, à direita"), Balloon::Tail::UpRight},
+    };
+    for (const auto &[label, value] : tails)
+        tail->addItem(label, int(value));
+    tail->setCurrentIndex(1);
+    form->addRow(tr("Rabicho"), tail);
+
+    auto spin = [&](const QString &label, int max, int value) {
+        auto *box = new QSpinBox;
+        box->setRange(0, max);
+        box->setValue(value);
+        form->addRow(label, box);
+        return box;
+    };
+    const int side = qMin(area.width(), area.height());
+    auto *length = spin(tr("Comprimento"), 2000, qBound(10, side / 3, 2000));
+    auto *border = spin(tr("Contorno"), 60,
+                        qBound(2, qMin(page.width(), page.height()) / 250, 60));
+    auto *fontFamily = new QFontComboBox;
+    fontFamily->setMaximumWidth(170);
+    form->addRow(tr("Fonte"), fontFamily);
+    auto *fontSize = spin(tr("Tamanho"), 600, 0);
+    fontSize->setSpecialValueText(tr("automático"));
+    auto *bold = new QCheckBox(tr("Negrito"));
+    form->addRow(bold);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+
+    auto read = [&] {
+        Balloon b;
+        b.shape = Balloon::Shape(shape->currentData().toInt());
+        b.tail = Balloon::Tail(tail->currentData().toInt());
+        b.body = area;
+        b.tailLength = length->value();
+        b.border = border->value();
+        b.text = text->toPlainText();
+        b.font = fontFamily->currentFont();
+        b.font.setBold(bold->isChecked());
+        b.fontSize = fontSize->value();
+        return b;
+    };
+    // A prévia mostra o balão no lugar, sobre o desenho, em escala reduzida.
+    const QImage art = m_doc.composite();
+    const int reach = length->value() + side / 4;
+    const QRect window = area.adjusted(-reach, -reach, reach, reach).intersected(m_doc.rect());
+    auto refresh = [&] {
+        const Balloon b = read();
+        const bool caption = b.shape == Balloon::Shape::Caption;
+        tail->setEnabled(!caption);
+        length->setEnabled(!caption && b.tail != Balloon::Tail::None);
+        QImage shown = art.copy(window);
+        QPainter(&shown).drawImage(-window.topLeft(), Comic::balloonLayer(page, b));
+        preview->setPixmap(QPixmap::fromImage(
+            shown.scaled(420, 420, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    };
+    connect(text, &QPlainTextEdit::textChanged, &dialog, refresh);
+    for (QComboBox *box : {shape, tail, static_cast<QComboBox *>(fontFamily)})
+        connect(box, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, refresh);
+    for (QSpinBox *box : {length, border, fontSize})
+        connect(box, qOverload<int>(&QSpinBox::valueChanged), &dialog, refresh);
+    connect(bold, &QCheckBox::toggled, &dialog, refresh);
+    refresh();
+    text->setFocus();
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const int before = m_doc.layerCount();
+    const int active = m_doc.activeIndex();
+    m_doc.setActiveIndex(before - 1); // balões ficam acima da arte e dos quadros
+    const QString name = text->toPlainText().simplified().left(24);
+    m_doc.addImageLayer(Comic::balloonLayer(page, read()), QPoint(),
+                        name.isEmpty() ? tr("Balão") : tr("Balão: %1").arg(name));
+    const bool added = m_doc.layerCount() > before;
+    m_doc.setActiveIndex(active);
+    if (!added)
+        statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 
 void MainWindow::frameDialog()
@@ -1501,7 +1636,7 @@ void MainWindow::buildPanels()
     });
 
     // Ferramentas
-    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(560, 370));
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(690, 370));
     auto *grid = new QGridLayout;
     int n = 0;
     for (QAction *action : m_toolActions->actions()) {

@@ -64,9 +64,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 8. Quadrinhos, páginas e lettering
 
-**Já existe:** divisão da página em quadros (linhas e colunas) como camada com contorno, e retícula de pontos como filtro.
+**Já existe:** divisão da página em quadros (linhas e colunas) como camada com contorno, retícula de pontos como filtro, e balões de fala e caixas de narração com texto ajustado automaticamente.
 
-**Planejado:** quadros de formato livre, balões, caixas de narração, fontes e estilos de texto, biblioteca de retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
+**Planejado:** quadros de formato livre, balões editáveis, fontes e estilos de texto, biblioteca de retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
 
 ## 9. Animação e gravação
 

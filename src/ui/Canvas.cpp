@@ -1076,6 +1076,17 @@ void Canvas::drawOverlays(QPainter &p) const
         p.restore();
     }
 
+    if (m_action == Action::DrawingBalloon) {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setBrush(QColor(255, 255, 255, 120));
+        p.setPen(QPen(QColor(60, 110, 210), 2, Qt::DashLine));
+        QPainterPath outline;
+        outline.addEllipse(QRectF(m_start, m_end).normalized());
+        p.drawPath(view.map(outline));
+        p.restore();
+    }
+
     if (m_ruler.active()) {
         const QSizeF page = m_doc->size();
         const qreal reach = std::hypot(page.width(), page.height())
@@ -1338,6 +1349,13 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         update();
         return;
     }
+    if (m_tool == Tool::Balloon) {
+        if (m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y())))) {
+            m_action = Action::DrawingBalloon;
+            m_start = m_end = at;
+        }
+        return;
+    }
     if (m_tool == Tool::Text) {
         const QPoint textPosition(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(textPosition) && m_doc->isLayerShown(m_doc->activeIndex()))
@@ -1552,6 +1570,10 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     case Action::Picking:
         pick(at);
         break;
+    case Action::DrawingBalloon:
+        m_end = at;
+        update();
+        break;
     case Action::Selecting:
         m_end = at;
         update();
@@ -1763,6 +1785,17 @@ void Canvas::release()
         m_action = Action::None;
         if (drawn)
             m_doc->replacePixels(m_layer, area, pixels, tr("Degradê"));
+    } else if (action == Action::DrawingBalloon) {
+        m_action = Action::None;
+        QRect area = QRectF(m_start, m_end).normalized().toAlignedRect();
+        if (area.width() < 20 || area.height() < 20) { // só um clique: tamanho padrão
+            const int side = qMin(m_doc->size().width(), m_doc->size().height());
+            area = QRect(0, 0, qMax(40, side / 3), qMax(30, side / 5));
+            area.moveCenter(m_start.toPoint());
+        }
+        update();
+        emit balloonRequested(area);
+        return;
     } else if (action == Action::Selecting || action == Action::SelectingFree) {
         QPainterPath selectedPath = selectionPath();
         QPainterPath documentPath;

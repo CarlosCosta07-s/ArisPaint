@@ -256,6 +256,13 @@ void draw(QPainter &p, Icons::Id id)
         p.drawRect(QRectF(4, 3, 16, 18));
         line(4, 11, 20, 11); line(12, 11, 12, 21);
         break;
+    case Id::Balloon: {
+        QPainterPath bubble;
+        bubble.addEllipse(QRectF(3, 3, 18, 14));
+        p.drawPath(bubble);
+        poly({{8, 16}, {6, 21}, {12, 17}});
+        break;
+    }
     case Id::Check:
         poly({{5, 13}, {10, 18}, {20, 7}});
         break;

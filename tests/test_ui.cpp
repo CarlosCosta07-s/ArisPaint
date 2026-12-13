@@ -1,3 +1,4 @@
+#include <QPlainTextEdit>
 #include "core/FileIO.h"
 #include "core/Filters.h"
 #include "ui/MainWindow.h"
@@ -1740,6 +1741,32 @@ private slots:
         const QImage art = w.document()->composite();
         QVERIFY(art.pixelColor(150, 50) != QColor(Qt::white));  // seguiu na horizontal
         QCOMPARE(art.pixelColor(150, 131), QColor(Qt::white));  // e não em diagonal
+    }
+
+    void draggingWithBalloonToolCreatesABalloonLayer()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(400, 400), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *tool = w.findChild<QAction *>(QStringLiteral("balloonToolAction"));
+        QVERIFY(tool);
+        tool->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::Balloon);
+        drag(w.canvas(), QPointF(100, 100), QPointF(300, 220));
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            dialog->findChild<QPlainTextEdit *>(QStringLiteral("balloonText"))
+                ->setPlainText(QStringLiteral("Olá!"));
+            dialog->accept();
+        });
+        Document *doc = w.document();
+        QTRY_COMPARE(doc->layerCount(), 3);
+        QCOMPARE(doc->layer(2).name, QStringLiteral("Balão: Olá!"));
+        QCOMPARE(doc->activeIndex(), 1); // continua na camada em que se desenhava
+        QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
     void comicFramesBecomeANewTopLayer()

@@ -19,7 +19,7 @@ class Canvas : public QWidget {
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
                       Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
-                      Transform, Reference };
+                      Transform, Reference, Balloon };
     enum class GradientType { Linear, Radial };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
@@ -140,6 +140,8 @@ signals:
     void zoomChanged(qreal zoom);
     void cursorMoved(const QPoint &imagePos);
     void textRequested(const QPoint &imagePos);
+    // Área arrastada com a ferramenta de balão, em coordenadas da imagem.
+    void balloonRequested(const QRect &area);
     void toolChanged(Canvas::Tool tool);
     void pressed();
     void colorUsed(const QColor &color);
@@ -164,7 +166,7 @@ protected:
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
-                        MovingRuler };
+                        MovingRuler, DrawingBalloon };
     enum class Handle { Move, Scale, Rotate };
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,

@@ -1,3 +1,4 @@
+#include "core/Balloon.h"
 #include <QLineF>
 #include "core/Comic.h"
 #include "core/DrawingRuler.h"
@@ -1910,6 +1911,34 @@ private slots:
         for (const QPointF &point : arc) {
             const QPointF d = point - ruler.center;
             QVERIFY(std::abs(d.x() * d.x() / 2500.0 + d.y() * d.y() / 625.0 - 1.0) < 0.001);
+        }
+    }
+
+    void speechBalloonDrawsOutlineTailAndFittedText()
+    {
+        Comic::Balloon b;
+        b.body = QRectF(50, 50, 200, 120);
+        b.tail = Comic::Balloon::Tail::Down;
+        b.tailLength = 60;
+        const QImage empty = Comic::balloonLayer(QSize(300, 300), b);
+        QCOMPARE(empty.pixelColor(150, 110), QColor(Qt::white)); // miolo
+        QCOMPARE(empty.pixelColor(50, 110), QColor(Qt::black));  // contorno
+        QCOMPARE(empty.pixelColor(10, 10).alpha(), 0);           // fora
+        QVERIFY(empty.pixelColor(150, 200).alpha() > 0);         // rabicho
+
+        b.tail = Comic::Balloon::Tail::None;
+        QCOMPARE(Comic::balloonLayer(QSize(300, 300), b).pixelColor(150, 200).alpha(), 0);
+
+        b.text = QStringLiteral("Oi");
+        const int shortSize = Comic::fittedFontSize(b);
+        b.text = QStringLiteral("Uma fala bem mais comprida, que precisa de várias linhas para caber");
+        QVERIFY(Comic::fittedFontSize(b) < shortSize);
+        QVERIFY(Comic::balloonLayer(QSize(300, 300), b) != empty);
+
+        for (const auto shape : {Comic::Balloon::Shape::Rounded, Comic::Balloon::Shape::Thought,
+                                 Comic::Balloon::Shape::Shout, Comic::Balloon::Shape::Caption}) {
+            b.shape = shape;
+            QCOMPARE(Comic::balloonLayer(QSize(300, 300), b).pixelColor(150, 55).alpha(), 255);
         }
     }
 

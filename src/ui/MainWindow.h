@@ -80,6 +80,7 @@ private:
     void buildRulerBar();
     void setRulerType(DrawingRuler::Type type);
     void frameDialog();
+    void balloonDialog(const QRect &area);
     void setRecording(bool on);
     void captureFrame();
     void exportRecording();
