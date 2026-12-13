@@ -84,6 +84,17 @@ void Canvas::setColorSampleSize(int size)
     m_colorSampleSize = bounded;
 }
 
+void Canvas::setEditingMask(bool editing)
+{
+    if (editing && m_doc->activeLayer().mask.isNull())
+        editing = false;
+    if (m_editingMask == editing)
+        return;
+    finishInteraction();
+    m_editingMask = editing;
+    update();
+}
+
 void Canvas::setSecondaryColor(const QColor &color)
 {
     if (!color.isValid())
@@ -212,7 +223,7 @@ void Canvas::centerReferenceImage()
 bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font,
                           int boxWidth, Qt::Alignment alignment)
 {
-    if (text.isEmpty() || text.size() > 4096 || !m_doc->rect().contains(imagePosition)
+    if (m_editingMask || text.isEmpty() || text.size() > 4096 || !m_doc->rect().contains(imagePosition)
         || !m_doc->isLayerShown(m_doc->activeIndex())) {
         return false;
     }
@@ -338,6 +349,35 @@ QRect Canvas::editable() const
 }
 
 // Camada ativa como ficará quando o gesto terminar, recortada em "area".
+QImage Canvas::activeMaskPreview(const QRect &area) const
+{
+    const int index = m_action == Action::Painting ? m_layer : m_doc->activeIndex();
+    if (index < 0 || index >= m_doc->layerCount() || m_doc->layer(index).mask.isNull())
+        return QImage();
+    QImage result = m_doc->layer(index).mask.copy(area);
+    if (result.isNull() || m_action != Action::Painting || !m_editingMask || !m_stroke)
+        return result;
+
+    const QImage &stroke = m_stroke->buffer();
+    const QRect affected = area.intersected(m_stroke->bounds());
+    const int paintValue = m_erasing ? 0 : qGray(m_color.rgb());
+    for (int y = affected.top(); y <= affected.bottom(); ++y) {
+        QRgb *maskLine = reinterpret_cast<QRgb *>(result.scanLine(y - area.y()));
+        const QRgb *strokeLine = reinterpret_cast<const QRgb *>(stroke.constScanLine(y));
+        for (int x = affected.left(); x <= affected.right(); ++x) {
+            if (m_hasSelection && !m_selectionPath.contains(QPointF(x + 0.5, y + 0.5)))
+                continue;
+            const int coverage = qRound(qAlpha(strokeLine[x]) * m_strokeOpacity);
+            if (coverage <= 0)
+                continue;
+            const int previous = qRed(maskLine[x - area.x()]);
+            const int value = (paintValue * coverage + previous * (255 - coverage) + 127) / 255;
+            maskLine[x - area.x()] = qRgba(value, value, value, 255);
+        }
+    }
+    return result;
+}
+
 QImage Canvas::activePreview(const QRect &area) const
 {
     const Layer &layer = m_doc->layer(m_layer);
@@ -521,11 +561,25 @@ void Canvas::clearSelection()
 void Canvas::deleteSelection()
 {
     finishInteraction();
-    if (!m_hasSelection || !m_doc->isLayerShown(m_doc->activeIndex()) || m_doc->activeLayer().alphaLock)
+    if (!m_hasSelection || !m_doc->isLayerShown(m_doc->activeIndex()))
         return;
 
     const QRect area = m_selection & m_doc->rect();
     if (area.isEmpty())
+        return;
+
+    if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
+        QImage mask = m_doc->activeLayer().mask.copy(area);
+        QPainter painter(&mask);
+        painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(mask.rect(), Qt::black);
+        painter.end();
+        m_doc->replaceMaskPixels(m_doc->activeIndex(), area, mask,
+                                 tr("Ocultar seleção na máscara"));
+        return;
+    }
+    if (m_doc->activeLayer().alphaLock)
         return;
 
     QImage pixels = m_doc->activeLayer().image.copy(area);
@@ -558,6 +612,8 @@ bool Canvas::cropToSelection()
 void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                      bool flipVertical, const QString &undoText)
 {
+    if (m_editingMask)
+        return;
     finishInteraction();
     if (!m_hasSelection || m_selection.isEmpty() || m_selectionPath.isEmpty()
         || !m_doc->isLayerShown(m_doc->activeIndex()) || !std::isfinite(scale) || scale <= 0.0
@@ -649,11 +705,26 @@ void Canvas::paintEvent(QPaintEvent *event)
             || m_action == Action::Painting || m_action == Action::Shape
             || m_action == Action::Gradient || m_action == Action::Smudging
             || m_action == Action::Moving || m_action == Action::MovingSelection;
+        const bool pixelPreview = !m_editingMask || m_action != Action::Painting;
         QImage preview;
-        if (previewing)
+        if (previewing && pixelPreview)
             preview = activePreview(area);
-        composeLayers(composer, m_doc->layers(), m_doc->groups(), area, m_layer,
-                      previewing ? &preview : nullptr);
+        composeLayers(composer, m_doc->layers(), m_doc->groups(), area,
+                      previewing && pixelPreview ? m_layer : -1,
+                      previewing && pixelPreview ? &preview : nullptr);
+        if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
+            const QImage mask = activeMaskPreview(area);
+            QImage overlay(area.size(), QImage::Format_ARGB32_Premultiplied);
+            for (int y = 0; y < mask.height(); ++y) {
+                const QRgb *maskLine = reinterpret_cast<const QRgb *>(mask.constScanLine(y));
+                QRgb *overlayLine = reinterpret_cast<QRgb *>(overlay.scanLine(y));
+                for (int x = 0; x < mask.width(); ++x) {
+                    const int alpha = (255 - qRed(maskLine[x])) * 115 / 255;
+                    overlayLine[x] = qPremultiply(qRgba(235, 35, 45, alpha));
+                }
+            }
+            composer.drawImage(QPoint(0, 0), overlay);
+        }
         composer.end();
 
         p.save();
@@ -991,6 +1062,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         pick(at);
         return;
     }
+    if (m_editingMask && m_tool != Tool::Brush && m_tool != Tool::Pencil
+        && m_tool != Tool::Eraser) {
+        emit message(tr("Use pincel, lápis ou borracha para editar a máscara."));
+        return;
+    }
     if (m_tool == Tool::Reference) {
         if (m_referenceVisible && !m_referenceImage.isNull()
             && referenceBounds().contains(at)) {
@@ -1051,7 +1127,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     case Tool::Pencil:
     case Tool::Eraser: {
         m_erasing = eraserTip || m_tool == Tool::Eraser;
-        if (m_erasing && m_doc->activeLayer().alphaLock) {
+        if (m_erasing && m_doc->activeLayer().alphaLock && !m_editingMask) {
             emit message(tr("A transparência desta camada está bloqueada."));
             return;
         }
@@ -1204,10 +1280,16 @@ void Canvas::release()
         if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
             m_stroke->addPoint(m_end, m_endPressure);
         const QRect area = m_stroke->bounds();
-        const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
+        const bool editingMask = m_editingMask && !m_doc->layer(m_layer).mask.isNull();
+        const QImage pixels = area.isEmpty() ? QImage()
+            : (editingMask ? activeMaskPreview(area) : activePreview(area));
         m_action = Action::None;
         m_stroke.reset();
-        m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
+        if (editingMask)
+            m_doc->replaceMaskPixels(m_layer, area, pixels,
+                                     m_erasing ? tr("Apagar na máscara") : tr("Pintar máscara"));
+        else
+            m_doc->replacePixels(m_layer, area, pixels, m_erasing ? tr("Apagar") : tr("Traço"));
     } else if (action == Action::Smudging) {
         const QRect area = m_smudge->bounds();
         const QImage pixels = area.isEmpty() ? QImage() : activePreview(area);
@@ -1305,7 +1387,9 @@ void Canvas::selectAll()
 QImage Canvas::copySelection() const
 {
     const QRect area = editable();
-    QImage result = m_doc->activeLayer().image.copy(area);
+    const QImage &source = m_editingMask ? m_doc->activeLayer().mask
+                                          : m_doc->activeLayer().image;
+    QImage result = source.copy(area);
     if (m_hasSelection) { // apaga o que está fora do contorno
         QPainterPath outside;
         outside.addRect(QRectF(result.rect()));
@@ -1336,6 +1420,8 @@ static QRect contentBounds(const QImage &image, const QRect &area)
 
 bool Canvas::beginTransform()
 {
+    if (m_editingMask)
+        return false;
     if (m_transforming)
         return true;
     release();
@@ -1484,6 +1570,8 @@ void Canvas::drag(const QPointF &at)
 
 void Canvas::previewLayer(const QImage &filtered)
 {
+    if (m_editingMask)
+        return;
     finishInteraction();
     const Layer &layer = m_doc->activeLayer();
     if (filtered.size() != layer.image.size())

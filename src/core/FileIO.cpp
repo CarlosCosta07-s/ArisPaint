@@ -15,7 +15,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 4; // 4: opacidade de pastas
+constexpr quint32 Version = 5; // 5: máscaras raster por camada
 
 bool fail(QString *error, const QString &message)
 {
@@ -58,6 +58,17 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
             return fail(error, Document::tr("Não foi possível codificar uma camada."));
         out << l.name << l.visible << double(l.opacity) << qint32(l.blend)
             << png << l.clipping << l.alphaLock << l.groupId;
+        const bool hasMask = !l.mask.isNull();
+        QByteArray maskPng;
+        if (hasMask) {
+            QBuffer maskBuffer(&maskPng);
+            maskBuffer.open(QIODevice::WriteOnly);
+            if (!l.mask.save(&maskBuffer, "PNG"))
+                return fail(error, Document::tr("Não foi possível codificar uma máscara de camada."));
+        }
+        out << hasMask << l.maskEnabled;
+        if (hasMask)
+            out << maskPng;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -103,6 +114,7 @@ bool loadProject(Document &doc, const QString &path, QString *error)
     }
 
     QVector<Layer> layers;
+    qsizetype maskCount = 0;
     for (int i = 0; i < count; ++i) {
         Layer l;
         double opacity = 1;
@@ -113,6 +125,29 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             in >> l.clipping >> l.alphaLock;
         if (version >= 3)
             in >> l.groupId;
+        if (version >= 5) {
+            bool hasMask = false;
+            in >> hasMask >> l.maskEnabled;
+            if (hasMask) {
+                // Verifica o orçamento antes da decodificação para evitar alocação acima de 512 MiB.
+                if (bytesPerLayer > Document::MaxDocumentBytes
+                    / static_cast<quint64>(count + maskCount + 1)) {
+                    return fail(error, Document::tr(
+                        "Camadas e máscaras excedem o limite de memória de 512 MiB."));
+                }
+                QByteArray maskPng;
+                in >> maskPng;
+                QBuffer maskBuffer(&maskPng);
+                maskBuffer.open(QIODevice::ReadOnly);
+                QImageReader maskReader(&maskBuffer, "PNG");
+                if (maskReader.size() != size)
+                    return fail(error, invalid);
+                l.mask = maskReader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                if (l.mask.isNull())
+                    return fail(error, invalid);
+                ++maskCount;
+            }
+        }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 
@@ -127,6 +162,11 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         l.opacity = qBound(0.0, opacity, 1.0);
         l.blend = static_cast<QPainter::CompositionMode>(blend);
         layers.append(l);
+    }
+
+    if (bytesPerLayer > Document::MaxDocumentBytes
+        / static_cast<quint64>(count + maskCount)) {
+        return fail(error, Document::tr("Camadas e máscaras excedem o limite de memória de 512 MiB."));
     }
 
     QVector<LayerGroup> groups;

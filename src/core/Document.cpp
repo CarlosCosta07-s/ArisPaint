@@ -22,16 +22,21 @@ bool validDocumentSize(const QSize &size)
     return pixels <= Document::MaxPixels;
 }
 
-bool fitsMemoryBudget(const QSize &size, qsizetype layerCount)
+bool fitsMemoryBudget(const QSize &size, qsizetype layerCount, qsizetype maskCount = 0)
 {
-    if (layerCount < 1)
+    if (layerCount < 1 || maskCount < 0)
         return false;
-
     const quint64 pixels = static_cast<quint64>(size.width())
         * static_cast<quint64>(size.height());
-    const quint64 bytesPerLayer = pixels * 4ULL;
-    return bytesPerLayer <= Document::MaxDocumentBytes
-        / static_cast<quint64>(layerCount);
+    const quint64 bytesPerRaster = pixels * 4ULL;
+    const quint64 rasterCount = static_cast<quint64>(layerCount + maskCount);
+    return rasterCount > 0 && bytesPerRaster <= Document::MaxDocumentBytes / rasterCount;
+}
+
+qsizetype countLayerMasks(const QVector<Layer> &layers)
+{
+    return std::count_if(layers.cbegin(), layers.cend(),
+                         [](const Layer &layer) { return !layer.mask.isNull(); });
 }
 
 }
@@ -40,7 +45,13 @@ class PixelCommand : public QUndoCommand {
 public:
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after, const QString &text)
         : QUndoCommand(text), m_doc(doc), m_layer(layer), m_area(area),
-          m_before(doc->m_layers[layer].image.copy(area)), m_after(after) {}
+          m_mask(false), m_before(doc->m_layers[layer].image.copy(area)), m_after(after) {}
+
+    PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
+                 const QString &text, bool mask)
+        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_area(area), m_mask(mask),
+          m_before(mask ? doc->m_layers[layer].mask.copy(area)
+                        : doc->m_layers[layer].image.copy(area)), m_after(after) {}
 
     void undo() override { write(m_before); }
     void redo() override { write(m_after); }
@@ -48,7 +59,9 @@ public:
 private:
     void write(const QImage &pixels)
     {
-        QPainter p(&m_doc->m_layers[m_layer].image);
+        QImage &target = m_mask ? m_doc->m_layers[m_layer].mask
+                                : m_doc->m_layers[m_layer].image;
+        QPainter p(&target);
         p.setCompositionMode(QPainter::CompositionMode_Source);
         p.drawImage(m_area.topLeft(), pixels);
         p.end();
@@ -58,6 +71,7 @@ private:
     Document *m_doc;
     int m_layer;
     QRect m_area;
+    bool m_mask;
     QImage m_before;
     QImage m_after;
 };
@@ -154,7 +168,25 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                    int replaced, const QImage *replacement)
 {
     auto pixels = [&](int i) {
-        return (i == replaced && replacement) ? *replacement : layers[i].image.copy(area);
+        const Layer &sourceLayer = layers.at(i);
+        QImage image = (i == replaced && replacement)
+            ? *replacement : sourceLayer.image.copy(area);
+        if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
+            const QImage maskImage = sourceLayer.mask.copy(area);
+            for (int y = 0; y < image.height(); ++y) {
+                QRgb *destination = reinterpret_cast<QRgb *>(image.scanLine(y));
+                const QRgb *maskLine = reinterpret_cast<const QRgb *>(maskImage.constScanLine(y));
+                for (int x = 0; x < image.width(); ++x) {
+                    const int factor = qRed(maskLine[x]);
+                    const QRgb pixel = destination[x];
+                    destination[x] = qRgba(qRed(pixel) * factor / 255,
+                                           qGreen(pixel) * factor / 255,
+                                           qBlue(pixel) * factor / 255,
+                                           qAlpha(pixel) * factor / 255);
+                }
+            }
+        }
+        return image;
     };
     auto findGroup = [&groups](quint32 id) -> const LayerGroup * {
         if (id == 0)
@@ -262,9 +294,11 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
 
     const bool allLayersMatch = std::all_of(layers.cbegin(), layers.cend(),
         [&size](const Layer &layer) {
-            return !layer.image.isNull() && layer.image.size() == size;
+            return !layer.image.isNull() && layer.image.size() == size
+            && (layer.mask.isNull() || (layer.mask.size() == size
+                && layer.mask.format() == QImage::Format_ARGB32_Premultiplied));
         });
-    if (!allLayersMatch)
+    if (!allLayersMatch || !fitsMemoryBudget(size, layers.size(), countLayerMasks(layers)))
         return;
 
     QSet<quint32> groupIds;
@@ -324,6 +358,12 @@ bool Document::cropToRect(const QRect &area)
         if (cropped.isNull() || cropped.size() != area.size())
             return false;
         croppedLayers[i].image = cropped;
+        if (!m_layers.at(i).mask.isNull()) {
+            QImage croppedMask = m_layers.at(i).mask.copy(area);
+            if (croppedMask.isNull() || croppedMask.size() != area.size())
+                return false;
+            croppedLayers[i].mask = croppedMask;
+        }
     }
 
     m_undo.push(new CropCommand(this, area.size(), croppedLayers));
@@ -587,7 +627,16 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
     if (duplicateCount == 0
         || duplicateCount > MaxLayers - m_layers.size()
         || selectedGroups.size() > MaxLayers - m_groups.size()
-        || !fitsMemoryBudget(m_size, static_cast<qsizetype>(m_layers.size()) + duplicateCount)) {
+        || !fitsMemoryBudget(m_size,
+            static_cast<qsizetype>(m_layers.size()) + duplicateCount,
+            countLayerMasks(m_layers) + [&] {
+                qsizetype copies = 0;
+                for (int index : selectedLayers)
+                    copies += !m_layers.at(index).mask.isNull();
+                for (const Layer &layer : m_layers)
+                    copies += selectedGroups.contains(layer.groupId) && !layer.mask.isNull();
+                return copies;
+            }())) {
         return false;
     }
 
@@ -676,7 +725,8 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
 void Document::addLayer()
 {
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
-    if (m_layers.size() >= MaxLayers || !fitsMemoryBudget(m_size, nextCount))
+    if (m_layers.size() >= MaxLayers
+        || !fitsMemoryBudget(m_size, nextCount, countLayerMasks(m_layers)))
         return;
     QVector<Layer> next = m_layers;
     Layer created{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)};
@@ -688,7 +738,9 @@ void Document::addLayer()
 void Document::duplicateLayer()
 {
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
-    if (m_layers.size() >= MaxLayers || !fitsMemoryBudget(m_size, nextCount))
+    if (m_layers.size() >= MaxLayers
+        || !fitsMemoryBudget(m_size, nextCount,
+                             countLayerMasks(m_layers) + !activeLayer().mask.isNull()))
         return;
     QVector<Layer> next = m_layers;
     Layer copy = activeLayer();
@@ -1049,20 +1101,39 @@ void Document::mergeDown()
     const Layer top = next.takeAt(m_active);
     Layer &bottom = next[m_active - 1];
 
-    auto masked = [&](const Layer &l, const QImage &mask) {
-        QImage image = l.image.copy();
-        QPainter p(&image);
-        p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-        p.drawImage(0, 0, mask);
+    auto layerPixels = [](const Layer &layer) {
+        QImage image = layer.image.copy();
+        if (!layer.mask.isNull() && layer.maskEnabled) {
+            for (int y = 0; y < image.height(); ++y) {
+                QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+                const QRgb *maskLine = reinterpret_cast<const QRgb *>(layer.mask.constScanLine(y));
+                for (int x = 0; x < image.width(); ++x) {
+                    const int factor = qRed(maskLine[x]);
+                    const QRgb pixel = line[x];
+                    line[x] = qRgba(qRed(pixel) * factor / 255,
+                                    qGreen(pixel) * factor / 255,
+                                    qBlue(pixel) * factor / 255,
+                                    qAlpha(pixel) * factor / 255);
+                }
+            }
+        }
         return image;
     };
-    // Aplica o recorte que deixaria de valer depois de juntar as duas.
-    QImage topImage = top.image;
-    QImage bottomImage = bottom.image;
+    auto clippedPixels = [&](const Layer &layer, const QImage &clipMask) {
+        QImage image = layerPixels(layer);
+        QPainter painter(&image);
+        painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        painter.drawImage(0, 0, clipMask);
+        return image;
+    };
+    // Aplica tanto a máscara raster quanto o recorte que deixaria de valer após a mesclagem.
+    QImage topImage = layerPixels(top);
+    QImage bottomImage = layerPixels(bottom);
     if (top.clipping && !bottom.clipping)
-        topImage = masked(top, bottom.image);
+        topImage = clippedPixels(top, layerPixels(bottom));
     if (!top.clipping && bottom.clipping && m_active - 1 > 0) {
-        bottomImage = masked(bottom, m_layers[clippingBase(m_layers, m_active - 1)].image);
+        bottomImage = clippedPixels(
+            bottom, layerPixels(m_layers[clippingBase(m_layers, m_active - 1)]));
         bottom.clipping = false;
     }
 
@@ -1080,6 +1151,8 @@ void Document::mergeDown()
     p.end();
 
     bottom.image = merged;
+    bottom.mask = QImage(); // as máscaras de ambas as camadas já foram aplicadas
+    bottom.maskEnabled = true;
     bottom.opacity = 1.0;
     bottom.visible = true;
 
@@ -1125,10 +1198,63 @@ void Document::setLayerAlphaLock(int i, bool lock)
     changeLayers(next, m_active, tr("Bloqueio de transparência"));
 }
 
+bool Document::addLayerMask(int i)
+{
+    if (i < 0 || i >= m_layers.size() || !m_layers.at(i).mask.isNull()
+        || !fitsMemoryBudget(m_size, m_layers.size(), countLayerMasks(m_layers) + 1))
+        return false;
+    QVector<Layer> next = m_layers;
+    next[i].mask = blankImage(m_size);
+    next[i].mask.fill(Qt::white);
+    next[i].maskEnabled = true;
+    changeLayers(next, m_active, tr("Adicionar máscara de camada"));
+    return true;
+}
+
+bool Document::removeLayerMask(int i)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).mask.isNull())
+        return false;
+    QVector<Layer> next = m_layers;
+    next[i].mask = QImage();
+    next[i].maskEnabled = true;
+    changeLayers(next, m_active, tr("Remover máscara de camada"));
+    return true;
+}
+
+void Document::setLayerMaskEnabled(int i, bool enabled)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).mask.isNull()
+        || m_layers.at(i).maskEnabled == enabled)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].maskEnabled = enabled;
+    changeLayers(next, m_active, enabled ? tr("Ativar máscara de camada")
+                                         : tr("Desativar máscara de camada"));
+}
+
+bool Document::invertLayerMask(int i)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).mask.isNull())
+        return false;
+    QImage inverted = m_layers.at(i).mask.copy();
+    for (int y = 0; y < inverted.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(inverted.scanLine(y));
+        for (int x = 0; x < inverted.width(); ++x) {
+            const int value = 255 - qRed(line[x]);
+            line[x] = qRgba(value, value, value, 255);
+        }
+    }
+    QVector<Layer> next = m_layers;
+    next[i].mask = inverted;
+    changeLayers(next, m_active, tr("Inverter máscara de camada"));
+    return true;
+}
+
 void Document::addImageLayer(const QImage &image, const QPoint &topLeft)
 {
     if (m_layers.size() >= MaxLayers || image.isNull()
-        || !fitsMemoryBudget(m_size, m_layers.size() + 1))
+        || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
         return;
     Layer layer{tr("Colado"), blankImage(m_size)};
     layer.groupId = activeLayer().groupId;
@@ -1181,6 +1307,18 @@ void Document::replacePixels(int layer, const QRect &area, const QImage &pixels,
         return;
     Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
     m_undo.push(new PixelCommand(this, layer, area, pixels, text));
+}
+
+void Document::replaceMaskPixels(int layer, const QRect &area, const QImage &pixels,
+                                 const QString &text)
+{
+    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).mask.isNull()
+        || area.isEmpty() || !rect().contains(area) || pixels.size() != area.size())
+        return;
+    QImage prepared = pixels.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (prepared.isNull())
+        return;
+    m_undo.push(new PixelCommand(this, layer, area, prepared, text, true));
 }
 
 QImage Document::composite() const

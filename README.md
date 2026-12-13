@@ -27,6 +27,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
 - Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
+- Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
 - Pesquisa instantânea por nome de camada ou pasta, respeitando pastas recolhidas e sem alterar o documento
 - Reorganização por arrastar e soltar: mova uma ou várias camadas soltas e pastas inteiras como blocos; os grupos permanecem contíguos e cada movimento pode ser desfeito em um passo
@@ -39,7 +40,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Cópia de recuperação automática do desenho não salvo, oferecida ao reabrir após um fechamento inesperado
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores
+- Projeto `.aris` versão 5 com pastas, opacidade de grupo e máscaras raster; mantém compatibilidade com projetos das versões anteriores
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows

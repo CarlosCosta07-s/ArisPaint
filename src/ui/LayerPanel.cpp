@@ -45,7 +45,7 @@ QString cleanItemName(QString text, int kind)
 
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
-QIcon layerThumbnail(const QImage &image, bool grouped, bool clipped)
+QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped)
 {
     QPixmap canvas(68, 48);
     canvas.fill(Qt::transparent);
@@ -65,6 +65,14 @@ QIcon layerThumbnail(const QImage &image, bool grouped, bool clipped)
     p.drawRect(area.adjusted(0, 0, -1, -1));
     if (clipped)
         p.fillRect(QRect(grouped ? 12 : 0, 6, 3, 36), QColor(100, 151, 232));
+    if (!mask.isNull()) {
+        const QRect maskRect(54, 12, 12, 24);
+        p.fillRect(maskRect, QColor(245, 245, 245));
+        p.drawImage(maskRect, mask.scaled(maskRect.size(), Qt::IgnoreAspectRatio,
+                                          Qt::SmoothTransformation));
+        p.setPen(QColor(80, 86, 96));
+        p.drawRect(maskRect.adjusted(0, 0, -1, -1));
+    }
     p.end();
     return QIcon(canvas);
 }
@@ -252,12 +260,42 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     layout->addLayout(top, 1);
     layout->addLayout(batch);
 
+    auto *maskActions = new QHBoxLayout;
+    target = maskActions;
+    addButton(Icons::Id::Add, tr("Adicionar máscara à camada ativa"),
+              QStringLiteral("addLayerMaskButton"), [this] {
+        if (!m_doc->addLayerMask(m_doc->activeIndex()))
+            QToolTip::showText(QCursor::pos(), tr("Não foi possível adicionar a máscara. Verifique se já existe ou se há memória disponível."), m_list);
+    });
+    addButton(Icons::Id::Delete, tr("Remover máscara da camada ativa"),
+              QStringLiteral("removeLayerMaskButton"), [this] {
+        if (!m_doc->removeLayerMask(m_doc->activeIndex()))
+            QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
+    });
+    addButton(Icons::Id::Mirror, tr("Inverter máscara (branco ↔ preto)"),
+              QStringLiteral("invertLayerMaskButton"), [this] {
+        if (!m_doc->invertLayerMask(m_doc->activeIndex()))
+            QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
+    });
+    m_addMaskButton = findChild<QToolButton *>(QStringLiteral("addLayerMaskButton"));
+    m_removeMaskButton = findChild<QToolButton *>(QStringLiteral("removeLayerMaskButton"));
+    m_invertMaskButton = findChild<QToolButton *>(QStringLiteral("invertLayerMaskButton"));
+    layout->addLayout(maskActions);
+
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
     m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
     m_alphaLock = new QCheckBox(tr("Bloquear transparência"));
     m_alphaLock->setToolTip(tr("Pinta apenas sobre o que já está desenhado"));
+    m_maskEnabled = new QCheckBox(tr("Ativar máscara"));
+    m_maskEnabled->setObjectName(QStringLiteral("layerMaskEnabledCheck"));
+    m_editMask = new QCheckBox(tr("Editar máscara com o pincel"));
+    m_editMask->setObjectName(QStringLiteral("editLayerMaskCheck"));
+    m_editMask->setToolTip(tr("Pinte com preto para ocultar, branco para revelar e cinza para transparência parcial."));
+    m_maskEnabled->setToolTip(tr("Ativa ou desativa o efeito da máscara sem apagar seus dados."));
     layout->addWidget(m_clipping);
     layout->addWidget(m_alphaLock);
+    layout->addWidget(m_maskEnabled);
+    layout->addWidget(m_editMask);
 
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
@@ -290,6 +328,16 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             m_canvas->finishInteraction();
             m_doc->setLayerAlphaLock(m_doc->activeIndex(), on);
         }
+    });
+    connect(m_maskEnabled, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshing) {
+            m_canvas->finishInteraction();
+            m_doc->setLayerMaskEnabled(m_doc->activeIndex(), on);
+        }
+    });
+    connect(m_editMask, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshing)
+            m_canvas->setEditingMask(on);
     });
 
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -822,7 +870,7 @@ void LayerPanel::refresh()
         }
 
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
-        auto *item = new QListWidgetItem(layerThumbnail(layer.image, groupId != 0, clipped),
+        auto *item = new QListWidgetItem(layerThumbnail(layer.image, layer.mask, groupId != 0, clipped),
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
@@ -843,6 +891,8 @@ void LayerPanel::refresh()
         QString hint = item->toolTip() + tr("\nDuplo clique ou F2 para renomear.");
         if (clipped)
             hint += tr("\nMáscara de recorte ativa.");
+        if (!layer.mask.isNull())
+            hint += tr("\nMáscara raster presente: branco revela e preto oculta.");
         item->setToolTip(hint);
         item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
@@ -885,6 +935,12 @@ void LayerPanel::refreshProperties()
             m_blend->setEnabled(false);
             m_clipping->setEnabled(false);
             m_alphaLock->setEnabled(false);
+            m_maskEnabled->setEnabled(false);
+            m_editMask->setEnabled(false);
+            m_addMaskButton->setEnabled(false);
+            m_removeMaskButton->setEnabled(false);
+            m_invertMaskButton->setEnabled(false);
+            m_canvas->setEditingMask(false);
             m_refreshing = previousRefreshing;
             return;
         }
@@ -896,5 +952,15 @@ void LayerPanel::refreshProperties()
     m_clipping->setChecked(m_doc->activeLayer().clipping);
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
     m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
+    const Layer &active = m_doc->activeLayer();
+    const bool hasMask = !active.mask.isNull();
+    m_maskEnabled->setEnabled(hasMask);
+    m_maskEnabled->setChecked(hasMask && active.maskEnabled);
+    m_editMask->setEnabled(hasMask);
+    m_addMaskButton->setEnabled(!hasMask);
+    m_removeMaskButton->setEnabled(hasMask);
+    m_invertMaskButton->setEnabled(hasMask);
+    m_editMask->setChecked(hasMask && m_canvas->editingMask());
+    m_canvas->setEditingMask(hasMask && m_editMask->isChecked());
     m_refreshing = previousRefreshing;
 }

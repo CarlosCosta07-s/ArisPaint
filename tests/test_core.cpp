@@ -721,6 +721,156 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void layerMasksModifyCompositeAndSupportUndoRedo()
+    {
+        Document doc;
+        doc.reset(QSize(4, 4), Qt::white);
+        QImage red(4, 4, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Camada vermelha"));
+        const QImage fullyVisible = doc.composite();
+
+        QVERIFY(doc.addLayerMask(1));
+        QVERIFY(!doc.layer(1).mask.isNull());
+        QCOMPARE(doc.layer(1).mask.size(), doc.size());
+        QCOMPARE(doc.composite(), fullyVisible);
+
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(Qt::black);
+        mask.setPixelColor(1, 1, QColor(128, 128, 128));
+        mask.setPixelColor(2, 2, Qt::white);
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Pintar máscara"));
+
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
+        QVERIFY(doc.composite().pixelColor(1, 1).red() > 250);
+        QVERIFY(doc.composite().pixelColor(1, 1).green() > 100);
+        QCOMPARE(doc.composite().pixelColor(2, 2), QColor(Qt::red));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.composite(), fullyVisible);
+        doc.undoStack()->redo();
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
+
+        QVERIFY(doc.invertLayerMask(1));
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::red));
+        QCOMPARE(doc.composite().pixelColor(2, 2), QColor(Qt::white));
+        doc.setLayerMaskEnabled(1, false);
+        QCOMPARE(doc.composite(), fullyVisible);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::red));
+
+        QVERIFY(doc.removeLayerMask(1));
+        QVERIFY(doc.layer(1).mask.isNull());
+        QCOMPARE(doc.composite(), fullyVisible);
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).mask.isNull());
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::red));
+    }
+
+    void mergingLayerMasksBakesThemIntoPixels()
+    {
+        Document doc;
+        doc.reset(QSize(6, 4), Qt::white);
+        QImage red(6, 4, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Camada vermelha"));
+        QVERIFY(doc.addLayerMask(1));
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(Qt::black);
+        for (int y = 0; y < mask.height(); ++y) {
+            for (int x = 3; x < mask.width(); ++x)
+                mask.setPixelColor(x, y, Qt::white);
+        }
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Metade oculta"));
+        const QImage before = doc.composite();
+
+        doc.mergeDown();
+        QCOMPARE(doc.layerCount(), 1);
+        QVERIFY(doc.layer(0).mask.isNull());
+        QCOMPARE(doc.composite(), before);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 2);
+        QVERIFY(!doc.layer(1).mask.isNull());
+        QCOMPARE(doc.composite(), before);
+        doc.undoStack()->redo();
+        QCOMPARE(doc.composite(), before);
+    }
+
+    void croppedDocumentsKeepTheirLayerMasks()
+    {
+        Document doc;
+        doc.reset(QSize(8, 6), Qt::white);
+        QVERIFY(doc.addLayerMask(1));
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(Qt::black);
+        mask.setPixelColor(4, 3, Qt::white);
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Máscara pontual"));
+        const QImage before = doc.layer(1).mask;
+        QVERIFY(doc.cropToRect(QRect(2, 1, 4, 4)));
+        QCOMPARE(doc.layer(1).mask.size(), QSize(4, 4));
+        QCOMPARE(doc.layer(1).mask.pixelColor(2, 2), QColor(Qt::white));
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).mask, before);
+    }
+
+    void duplicatingLayerKeepsItsIndependentMask()
+    {
+        Document doc;
+        doc.reset(QSize(5, 5), Qt::white);
+        QVERIFY(doc.addLayerMask(1));
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(Qt::black);
+        mask.setPixelColor(2, 2, Qt::white);
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Máscara original"));
+        doc.setLayerMaskEnabled(1, false);
+
+        doc.duplicateLayer();
+        QCOMPARE(doc.layerCount(), 3);
+        QVERIFY(!doc.layer(2).mask.isNull());
+        QCOMPARE(doc.layer(2).mask, doc.layer(1).mask);
+        QVERIFY(!doc.layer(2).maskEnabled);
+        QVERIFY(doc.layer(2).mask.cacheKey() == doc.layer(1).mask.cacheKey());
+
+        QImage independent = doc.layer(2).mask.copy();
+        independent.fill(Qt::white);
+        doc.replaceMaskPixels(2, doc.rect(), independent, QStringLiteral("Editar cópia"));
+        QCOMPARE(qRed(doc.layer(1).mask.pixel(0, 0)), 0);
+        QCOMPARE(qRed(doc.layer(2).mask.pixel(0, 0)), 255);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(2).mask, doc.layer(1).mask);
+    }
+
+    void layerMasksPersistInVersionFiveProjects()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc;
+        doc.reset(QSize(6, 5), Qt::white);
+        QImage red(6, 5, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Pintura"));
+        QVERIFY(doc.addLayerMask(1));
+
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(QColor(128, 128, 128));
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Meia máscara"));
+        doc.setLayerMaskEnabled(1, false);
+
+        QString error;
+        const QString path = dir.filePath(QStringLiteral("mascara.aris"));
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QVERIFY(!loaded.layer(1).mask.isNull());
+        QVERIFY(!loaded.layer(1).maskEnabled);
+        QCOMPARE(loaded.layer(1).mask.pixelColor(0, 0), QColor(128, 128, 128));
+        QCOMPARE(loaded.composite(), doc.composite());
+
+        loaded.setLayerMaskEnabled(1, true);
+        QCOMPARE(loaded.composite().pixelColor(2, 2), QColor(255, 127, 127));
+    }
+
     void levelsAdjustBlackWhiteAndGammaPreservingAlpha()
     {
         QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);

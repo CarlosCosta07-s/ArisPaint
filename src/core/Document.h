@@ -17,6 +17,8 @@ struct Layer {
     bool clipping = false;  // aparece só onde a camada de baixo tem pixels
     bool alphaLock = false; // pintar não altera a transparência
     quint32 groupId = 0;    // zero indica que a camada não pertence a uma pasta
+    QImage mask;            // máscara raster em escala de cinza, ARGB32 premultiplicado
+    bool maskEnabled = true;
 };
 
 struct LayerGroup {
@@ -94,6 +96,10 @@ public:
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);
     void setLayerAlphaLock(int i, bool lock);
+    bool addLayerMask(int i);
+    bool removeLayerMask(int i);
+    void setLayerMaskEnabled(int i, bool enabled);
+    bool invertLayerMask(int i);
     bool createGroup(const QVector<int> &layerIndices, const QString &name);
     bool ungroup(quint32 id);
     void renameGroup(quint32 id, const QString &name);
@@ -104,6 +110,7 @@ public:
 
     // Substitui os pixels de uma área da camada, registrando no histórico.
     void replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text);
+    void replaceMaskPixels(int layer, const QRect &area, const QImage &pixels, const QString &text);
 
     QImage composite() const;
     static QImage blankImage(const QSize &size);

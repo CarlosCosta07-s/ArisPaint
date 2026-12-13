@@ -26,7 +26,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar, pesquisar e operações em lote.
 
-**Planejado:** máscaras raster por camada, máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, cores de identificação, bloqueios independentes e visualizações de composição.
+**Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 5.
+
+**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, cores de identificação, bloqueios independentes e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 

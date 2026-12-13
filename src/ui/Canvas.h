@@ -33,6 +33,8 @@ public:
     int fillGapClosure() const { return m_fillGapClosure; }
     void setColorSampleSize(int size);
     int colorSampleSize() const { return m_colorSampleSize; }
+    void setEditingMask(bool editing);
+    bool editingMask() const { return m_editingMask; }
 
     bool hasSelection() const { return m_hasSelection; }
     void selectAll();
@@ -158,6 +160,7 @@ private:
     void pick(const QPointF &imagePos);
     void fill(const QPointF &imagePos);
     QImage activePreview(const QRect &area) const;
+    QImage activeMaskPreview(const QRect &area) const;
     void drawShape(QPainter &p) const;
     QRect shapeBounds() const;
     QRect selectionBounds() const;
@@ -196,6 +199,7 @@ private:
     int m_tolerance = 24;
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;
+    bool m_editingMask = false;
     bool m_fillAllLayers = false;
 
     Action m_action = Action::None;

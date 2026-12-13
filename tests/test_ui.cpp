@@ -1848,6 +1848,58 @@ private slots:
         QCOMPARE(w.document()->layer(1).image, before);
     }
 
+    void layerMaskCanBePaintedWithBrushAndUndone()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(60, 50), Qt::white);
+        QImage red(60, 50, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        w.document()->replacePixels(1, w.document()->rect(), red,
+                                    QStringLiteral("Base para máscara"));
+
+        auto *addMask = w.findChild<QToolButton *>(QStringLiteral("addLayerMaskButton"));
+        auto *editMask = w.findChild<QCheckBox *>(QStringLiteral("editLayerMaskCheck"));
+        auto *enableMask = w.findChild<QCheckBox *>(QStringLiteral("layerMaskEnabledCheck"));
+        QVERIFY(addMask);
+        QVERIFY(editMask);
+        QVERIFY(enableMask);
+        addMask->click();
+        QVERIFY(!w.document()->layer(1).mask.isNull());
+        QVERIFY(enableMask->isChecked());
+        auto *removeMask = w.findChild<QToolButton *>(QStringLiteral("removeLayerMaskButton"));
+        auto *invertMask = w.findChild<QToolButton *>(QStringLiteral("invertLayerMaskButton"));
+        QVERIFY(removeMask && invertMask);
+        QVERIFY(!addMask->isEnabled());
+        QVERIFY(removeMask->isEnabled());
+        QVERIFY(invertMask->isEnabled());
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->settings().size = 14;
+        w.canvas()->settings().opacity = 1.0;
+        w.canvas()->settings().hardness = 1.0;
+        w.canvas()->settings().antialias = false;
+        w.canvas()->setStabilizer(0.0);
+        w.canvas()->setColor(Qt::black);
+        editMask->setChecked(true);
+        QVERIFY(w.canvas()->editingMask());
+
+        drag(w.canvas(), QPointF(20, 25), QPointF(40, 25));
+        const QImage paintedMask = w.document()->layer(1).mask;
+        QVERIFY(qRed(paintedMask.pixel(30, 25)) < 100);
+        QCOMPARE(pixel(w, 30, 25), QColor(Qt::white));
+        QCOMPARE(pixel(w, 8, 8), QColor(Qt::red));
+
+        w.document()->undoStack()->undo();
+        QVERIFY(qRed(w.document()->layer(1).mask.pixel(30, 25)) > 240);
+        QCOMPARE(pixel(w, 30, 25), QColor(Qt::red));
+
+        editMask->setChecked(false);
+        enableMask->setChecked(false);
+        QCOMPARE(pixel(w, 30, 25), QColor(Qt::red));
+    }
+
     void curvesFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;

@@ -12,6 +12,7 @@ class QComboBox;
 class QListWidget;
 class QLineEdit;
 class QSlider;
+class QToolButton;
 
 class LayerPanel : public QWidget {
     Q_OBJECT
@@ -40,6 +41,11 @@ private:
     QSlider *m_opacity;
     QCheckBox *m_clipping;
     QCheckBox *m_alphaLock;
+    QCheckBox *m_maskEnabled = nullptr;
+    QCheckBox *m_editMask = nullptr;
+    QToolButton *m_addMaskButton = nullptr;
+    QToolButton *m_removeMaskButton = nullptr;
+    QToolButton *m_invertMaskButton = nullptr;
     QSet<quint32> m_collapsedGroups;
     quint32 m_selectedGroupId = 0;
     bool m_refreshing = false;
