@@ -121,6 +121,7 @@ private:
     QSlider *m_rotationVariation = nullptr;
     QSlider *m_fadeStart = nullptr;
     QSlider *m_fadeEnd = nullptr;
+    QSlider *m_stabilizer = nullptr;
     QComboBox *m_texturePattern = nullptr;
     QSlider *m_textureIntensity = nullptr;
     QSlider *m_textureScale = nullptr;

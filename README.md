@@ -25,7 +25,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
 - Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), com escala ajustável e persistência nos presets
 - Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
-- Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
+- Estabilização independente por pincel e borracha, simetria horizontal e predefinições personalizáveis e persistentes
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo

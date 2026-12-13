@@ -1137,6 +1137,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         BrushSettings brush = m_erasing ? m_eraser : m_settings;
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
+        m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
         m_strokeOpacity = brush.opacity;
         m_stroke = std::make_unique<Stroke>(m_doc->size(), brush, m_color);
         m_action = Action::Painting;
@@ -1220,7 +1221,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         break;
     case Action::Painting:
         // Estabilizador: o traço persegue o cursor com um leve atraso.
-        m_smoothed += (at - m_smoothed) * (1.0 - m_stabilizer);
+        m_smoothed += (at - m_smoothed) * (1.0 - m_activeStabilizer);
         m_end = at;
         m_endPressure = pressure;
         updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
@@ -1283,7 +1284,7 @@ void Canvas::release()
         return;
 
     if (action == Action::Painting) {
-        if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
+        if (m_activeStabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
             m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
         m_stroke->finish();
         const QRect area = m_stroke->bounds();

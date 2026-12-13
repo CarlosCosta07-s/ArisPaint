@@ -99,7 +99,7 @@ public:
     QRectF referenceBounds() const;
     void setReferencePosition(const QPointF &position);
     void centerReferenceImage();
-    void setStabilizer(qreal amount) { m_stabilizer = qBound(0.0, amount, 0.95); }
+    void setStabilizer(qreal amount) { settings().stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
     void scaleSelection(qreal factor);
@@ -197,7 +197,7 @@ private:
     qreal m_referenceOpacity = 0.5;
     qreal m_referenceScale = 1.0;
     bool m_referenceVisible = false;
-    qreal m_stabilizer = 0.2;
+    qreal m_activeStabilizer = 0.2;
     int m_tolerance = 24;
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;

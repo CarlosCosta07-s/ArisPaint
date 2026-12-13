@@ -1549,9 +1549,13 @@ void MainWindow::buildPanels()
         statusBar()->showMessage(tr("Textura personalizada removida."), 3000);
     });
 
-    slider(tr("Estabilizar"), 0, 95, 20, [this](int v) {
-        m_canvas->setStabilizer(v / 100.0);
-    });
+    m_stabilizer = slider(tr("Estabilizar"), 0, 95,
+                          qRound(initial.stabilizer * 100.0), [this](int v) {
+                              m_canvas->settings().stabilizer = v / 100.0;
+                          });
+    m_stabilizer->setObjectName(QStringLiteral("brushStabilizerSlider"));
+    m_stabilizer->setToolTip(
+        tr("Suavização independente por pincel; valores maiores atrasam mais o traço."));
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
     m_pressureSize->setChecked(initial.pressureSize);
     m_pressureSize->setFocusPolicy(Qt::NoFocus);
@@ -1983,6 +1987,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
         std::isfinite(requested.fadeEnd) ? requested.fadeEnd : qreal(0.0), qreal(500.0));
+    safe.stabilizer = qBound(qreal(0.0),
+        std::isfinite(requested.stabilizer) ? requested.stabilizer : qreal(0.2), qreal(0.95));
     safe.textureIntensity = qBound(
         qreal(0.0), std::isfinite(requested.textureIntensity)
             ? requested.textureIntensity : qreal(0.0), qreal(100.0));
@@ -2026,6 +2032,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_rotationVariation->setValue(qRound(safe.rotationVariation));
     m_fadeStart->setValue(qRound(safe.fadeStart));
     m_fadeEnd->setValue(qRound(safe.fadeEnd));
+    m_stabilizer->setValue(qRound(safe.stabilizer * 100.0));
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));

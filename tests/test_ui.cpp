@@ -496,6 +496,27 @@ private slots:
         QCOMPARE(end->value(), 0);
     }
 
+    void brushStabilizerIsPerBrushAndPresetCompatible()
+    {
+        MainWindow w;
+        auto *stabilizer = w.findChild<QSlider *>(
+            QStringLiteral("brushStabilizerSlider"));
+        QVERIFY(stabilizer);
+        QCOMPARE(stabilizer->value(), 20);
+        stabilizer->setValue(72);
+        QCOMPARE(w.canvas()->brushSettings().stabilizer, qreal(0.72));
+
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        QCOMPARE(stabilizer->value(), 20);
+        QCOMPARE(w.canvas()->settings().stabilizer, qreal(0.2));
+        stabilizer->setValue(35);
+        QCOMPARE(w.canvas()->settings().stabilizer, qreal(0.35));
+
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        QCOMPARE(stabilizer->value(), 72);
+        QCOMPARE(w.canvas()->brushSettings().stabilizer, qreal(0.72));
+    }
+
     void customBrushTipControlsAreAvailable()
     {
         MainWindow w;

@@ -33,6 +33,7 @@ struct BrushSettings {
     qreal rotationVariation = 0.0; // variação determinística do ângulo de cada carimbo, em graus
     qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
     qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
+    qreal stabilizer = 0.2; // suavização do movimento, entre 0 e 0.95
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima

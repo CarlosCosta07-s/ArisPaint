@@ -64,6 +64,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     settings.fadeEnd = std::isfinite(source.fadeEnd)
         ? qBound(qreal(0.0), source.fadeEnd, qreal(500.0)) : qreal(0.0);
+    settings.stabilizer = std::isfinite(source.stabilizer)
+        ? qBound(qreal(0.0), source.stabilizer, qreal(0.95)) : qreal(0.2);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);

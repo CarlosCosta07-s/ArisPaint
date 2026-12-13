@@ -344,6 +344,7 @@ private slots:
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeStart, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeEnd, qreal(0));
+        QCOMPARE(store.presets().last().settings.stabilizer, qreal(0.2));
         QVERIFY(!store.presets().last().settings.rotationFollowsStylus);
         QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
     }
@@ -738,6 +739,7 @@ private slots:
             custom.rotationVariation = 67;
             custom.fadeStart = 125;
             custom.fadeEnd = 225;
+            custom.stabilizer = 0.73;
             custom.scatterCount = 7;
             custom.texturePattern = BrushTexturePattern::Canvas;
             custom.textureIntensity = 76;
@@ -789,6 +791,7 @@ private slots:
             QCOMPARE(presets.last().settings.rotationVariation, qreal(67));
             QCOMPARE(presets.last().settings.fadeStart, qreal(125));
             QCOMPARE(presets.last().settings.fadeEnd, qreal(225));
+            QCOMPARE(presets.last().settings.stabilizer, qreal(0.73));
             QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
             QCOMPARE(presets.last().settings.textureIntensity, qreal(76));
