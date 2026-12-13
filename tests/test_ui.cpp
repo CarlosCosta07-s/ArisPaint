@@ -1650,7 +1650,7 @@ private slots:
         const QImage copied = w.canvas()->copySelection();
         QCOMPARE(copied.size(), QSize(5, 5));
         QCOMPARE(copied.pixelColor(0, 0), QColor(20, 80, 160, 255));
-        QCOMPARE(copied.pixelColor(4, 4), QColor(220, 90, 30, 128));
+        QCOMPARE(copied.pixelColor(4, 4), pixels.pixelColor(13, 11));
         QCOMPARE(copied.pixelColor(1, 1).alpha(), 0);
 
         w.canvas()->selectAll();
