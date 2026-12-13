@@ -788,6 +788,56 @@ private slots:
         QCOMPARE(w.document()->activeLayer().image.pixelColor(25, 70).alpha(), 0);
     }
 
+    void magneticLassoSnapsToVisibleEdgesAndClipsPainting()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+
+        QImage art(100, 100, QImage::Format_ARGB32_Premultiplied);
+        art.fill(Qt::white);
+        for (int y = 25; y < 75; ++y) {
+            for (int x = 25; x < 75; ++x)
+                art.setPixelColor(x, y, Qt::black);
+        }
+        w.document()->replacePixels(w.document()->activeIndex(), w.document()->rect(),
+                                    art, QStringLiteral("Imagem de teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        auto *magneticSelect = w.findChild<QAction *>(
+            QStringLiteral("magneticSelectionToolAction"));
+        QVERIFY(magneticSelect);
+        magneticSelect->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::SelectMagnetic);
+
+        lasso(w.canvas(), {
+            QPointF(24, 40), QPointF(24, 30), QPointF(30, 24),
+            QPointF(45, 24), QPointF(60, 24), QPointF(75, 24),
+            QPointF(75, 40), QPointF(75, 60), QPointF(75, 75),
+            QPointF(60, 75), QPointF(45, 75), QPointF(30, 75),
+            QPointF(24, 60), QPointF(24, 45)
+        });
+        QVERIFY(w.canvas()->hasSelection());
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 2.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        w.canvas()->setColor(Qt::red);
+        drag(w.canvas(), QPointF(50, 50), QPointF(50, 50));
+        drag(w.canvas(), QPointF(10, 10), QPointF(10, 10));
+
+        QVERIFY(pixel(w, 50, 50).red() > 200);
+        QCOMPARE(pixel(w, 10, 10), QColor(Qt::white));
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
