@@ -98,6 +98,36 @@ QVector<QPointF> simplifyClosedPath(const QVector<QPointF> &points, qreal tolera
         if (QLineF(result.constLast(), secondHalf.at(i)).length() >= 0.5)
             result.append(secondHalf.at(i));
     }
+
+    // O algoritmo pode escolher um ponto intermediário de uma aresta longa
+    // como divisão; remove-o quando os segmentos adjacentes são colineares.
+    bool removed = true;
+    while (removed && result.size() > 3) {
+        removed = false;
+        for (int i = 0; i < result.size(); ++i) {
+            const QPointF previous = result.at((i - 1 + result.size()) % result.size());
+            const QPointF current = result.at(i);
+            const QPointF next = result.at((i + 1) % result.size());
+            const QPointF incoming = current - previous;
+            const QPointF outgoing = next - current;
+            const qreal incomingLength = QLineF(QPointF(), incoming).length();
+            const qreal outgoingLength = QLineF(QPointF(), outgoing).length();
+            if (incomingLength < 0.1 || outgoingLength < 0.1) {
+                result.removeAt(i);
+                removed = true;
+                break;
+            }
+            const qreal cosine = qBound(qreal(-1.0),
+                QPointF::dotProduct(incoming, outgoing)
+                    / (incomingLength * outgoingLength),
+                qreal(1.0));
+            if (qAcos(cosine) < qDegreesToRadians(qreal(8.0))) {
+                result.removeAt(i);
+                removed = true;
+                break;
+            }
+        }
+    }
     return result;
 }
 
