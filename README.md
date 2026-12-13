@@ -19,12 +19,12 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Formas preenchidas, cores recentes, paletas nomeadas e persistentes, harmonias cromáticas, importação e exportação de arquivos .gpl, troca visível entre cores principal/secundária e restauração rápida de preto/branco, e ajustes separados para a borracha
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, polígonos regulares e estrelas de 3 a 12 pontas, seleção retangular, laço livre, laço poligonal por vértices, laço magnético com ajuste a bordas de contraste e seleção global por cor, suavização de bordas (raios de 1 a 32 px) aplicada à pintura, preenchimento, filtros e transformação, expandir/contrair seleção, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
-- Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
+- Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência, corte margens vazias, inverta a máscara alfa, espelhe e gire a ponta
 - Pincel com dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, coleta de cor da camada ou da composição visível sob a ponta, mistura progressiva entre carimbos, afilamento configurável no início e no fim do traço, curvas de pressão linear, sensível, firme e em S, e rotação da ponta pela orientação/inclinação de canetas compatíveis
 - Formas inteligentes opcionais que corrigem traços livres em linhas retas, retângulos alinhados aos eixos e elipses, mantendo o resultado em um único passo de histórico
 - Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
 - Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
-- Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), com escala ajustável e persistência nos presets
+- Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), inversão rápida da máscara, escala ajustável e persistência nos presets
 - Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa com limpeza rápida, contador de resultados, identificação do pincel ativo, categorias personalizadas, duplicação e atualização de predefinições; pré-visualização ao vivo renderizada pelo motor real do pincel e sincronizada com cor e ajustes; ajustes avançados separados em cinco seções com rolagem independente
 - Estabilização independente por pincel e borracha, combinando suavização básica com correção constante e reforço automático em movimentos rápidos; valores salvos nos presets
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
