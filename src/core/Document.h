@@ -74,6 +74,8 @@ public:
     void mergeDown();
     void renameLayer(int i, const QString &name);
     void setLayerVisible(int i, bool visible);
+    bool setItemsVisible(const QVector<int> &layerIndices,
+                         const QVector<quint32> &groupIds, bool visible);
     void setLayerOpacity(int i, qreal opacity);
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);

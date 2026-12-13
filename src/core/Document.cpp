@@ -441,6 +441,47 @@ void Document::setGroupVisible(quint32 id, bool visible)
                  visible ? tr("Mostrar pasta") : tr("Ocultar pasta"), -1, &groups);
 }
 
+bool Document::setItemsVisible(const QVector<int> &layerIndices,
+                               const QVector<quint32> &groupIds, bool visible)
+{
+    QVector<Layer> nextLayers = m_layers;
+    QVector<LayerGroup> nextGroups = m_groups;
+    QSet<int> seenLayers;
+    QSet<quint32> seenGroups;
+    bool changed = false;
+
+    for (int index : layerIndices) {
+        if (index < 0 || index >= nextLayers.size() || seenLayers.contains(index))
+            continue;
+        seenLayers.insert(index);
+        if (nextLayers[index].visible == visible)
+            continue;
+        nextLayers[index].visible = visible;
+        changed = true;
+    }
+
+    for (quint32 id : groupIds) {
+        if (id == 0 || seenGroups.contains(id))
+            continue;
+        seenGroups.insert(id);
+        const auto it = std::find_if(nextGroups.begin(), nextGroups.end(),
+                                     [id](const LayerGroup &group) { return group.id == id; });
+        if (it == nextGroups.end() || it->visible == visible)
+            continue;
+        it->visible = visible;
+        changed = true;
+    }
+
+    if (!changed)
+        return false;
+
+    changeLayers(nextLayers, m_active,
+                 visible ? tr("Mostrar itens selecionados")
+                         : tr("Ocultar itens selecionados"),
+                 -1, &nextGroups);
+    return true;
+}
+
 void Document::setGroupOpacity(quint32 id, qreal opacity)
 {
     if (!std::isfinite(opacity))

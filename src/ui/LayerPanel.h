@@ -23,6 +23,7 @@ private:
     void refreshProperties();
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
+    void setSelectedVisibility(bool visible);
     quint32 selectedGroupId() const;
 
     Document *m_doc;

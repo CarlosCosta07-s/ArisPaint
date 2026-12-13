@@ -149,6 +149,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         else if (id == 0)
             QToolTip::showText(QCursor::pos(), tr("Selecione uma camada que pertença a uma pasta."), m_list);
     });
+    addButton(Icons::Id::Check, tr("Mostrar camadas e pastas selecionadas"),
+              QStringLiteral("showSelectedLayersButton"),
+              [this] { setSelectedVisibility(true); });
+    addButton(Icons::Id::Close, tr("Ocultar camadas e pastas selecionadas"),
+              QStringLiteral("hideSelectedLayersButton"),
+              [this] { setSelectedVisibility(false); });
     buttons->addStretch();
     top->addLayout(buttons);
     layout->addLayout(top, 1);
@@ -352,6 +358,45 @@ void LayerPanel::moveSelectedLayer(int delta)
         }
     }
     m_doc->moveLayer(delta);
+}
+
+void LayerPanel::setSelectedVisibility(bool visible)
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        // O cabeçalho selecionado representa a pasta inteira.
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(QCursor::pos(),
+                           tr("Selecione uma ou mais camadas ou pastas primeiro."),
+                           m_list);
+        return;
+    }
+
+    m_doc->setItemsVisible(layerIndices, groupIds, visible);
 }
 
 void LayerPanel::createGroupFromSelection()

@@ -728,6 +728,40 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void bulkVisibilityChangesLayersAndFoldersInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        QCOMPARE(doc.layerCount(), 4);
+        QCOMPARE(doc.layer(3).groupId, quint32(0));
+
+        const int undoCount = doc.undoStack()->count();
+        QVERIFY(doc.setItemsVisible({0, 3}, {groupId}, false));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QVERIFY(!doc.layer(0).visible);
+        QVERIFY(!doc.layer(3).visible);
+        QVERIFY(!doc.group(groupId)->visible);
+        QVERIFY(doc.layer(1).visible);
+        QVERIFY(doc.layer(2).visible);
+
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(0).visible);
+        QVERIFY(doc.layer(3).visible);
+        QVERIFY(doc.group(groupId)->visible);
+
+        doc.undoStack()->redo();
+        QVERIFY(!doc.layer(0).visible);
+        QVERIFY(!doc.layer(3).visible);
+        QVERIFY(!doc.group(groupId)->visible);
+
+        QVERIFY(!doc.setItemsVisible({-1, 99}, {0, 123456}, false));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+    }
+
     void movingStandaloneLayerMovesOnlyOneStep()
     {
         Document doc;
