@@ -21,6 +21,10 @@ QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
 QImage brushTextureMask(BrushTexturePattern pattern);
 QImage scaleBrushTextureMask(const QImage &mask, qreal scalePercent);
 QImage normalizeBrushTextureImage(const QImage &source);
+// Edita máscaras importadas sem alterar o recurso original.
+QImage invertBrushTextureMask(const QImage &source);
+QImage cropBrushTipTransparentMargins(const QImage &source);
+QImage invertBrushTipAlphaMask(const QImage &source);
 QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
 
 struct BrushSettings;
