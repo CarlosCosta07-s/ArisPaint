@@ -31,6 +31,8 @@ struct BrushSettings {
     qreal scatterAmount = 0.0; // dispersão radial máxima, em % do tamanho
     qreal sizeVariation = 0.0; // variação determinística do diâmetro de cada carimbo, em %
     qreal rotationVariation = 0.0; // variação determinística do ângulo de cada carimbo, em graus
+    qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
+    qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima
@@ -60,13 +62,24 @@ public:
     // Acrescenta um ponto e devolve a área alterada.
     QRect addPoint(const QPointF &pos, qreal pressure, qreal stylusRotation = 0.0,
                    qreal tiltAngle = 0.0);
+    // Finaliza o traço e aplica o afilamento final, se configurado.
+    QRect finish();
 
     const QImage &buffer() const { return m_buffer; }
     QRect bounds() const { return m_bounds; }
 
 private:
+    struct DabPoint {
+        QPointF position;
+        qreal pressure = 1.0;
+        qreal directionDegrees = 0.0;
+        qreal stylusRotation = 0.0;
+        qreal tiltAngle = 0.0;
+        qreal distance = 0.0;
+    };
+
     QRect dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
-              qreal stylusRotation, qreal tiltAngle);
+              qreal stylusRotation, qreal tiltAngle, qreal taperScale);
     quint32 nextRandom();
 
     BrushSettings m_settings;
@@ -76,11 +89,16 @@ private:
     QImage m_textureAlphaMask;
     QImage m_stampBuffer;
     QRect m_bounds;
+    QVector<DabPoint> m_dabs;
     QPointF m_last;
     qreal m_lastPressure = 1;
     qreal m_lastStylusRotation = 0;
     qreal m_lastTiltAngle = 0;
     qreal m_carry = 0;
+    qreal m_strokeLength = 0.0;
+    qreal m_lastDirectionDegrees = 0.0;
     quint32 m_randomState = 0x9e3779b9U;
+    quint32 m_randomSeed = 0x9e3779b9U;
     bool m_started = false;
+    bool m_finished = false;
 };

@@ -342,6 +342,8 @@ private slots:
         QCOMPARE(pressureCurve, PressureCurve::Linear);
         QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
+        QCOMPARE(store.presets().last().settings.fadeStart, qreal(0));
+        QCOMPARE(store.presets().last().settings.fadeEnd, qreal(0));
         QVERIFY(!store.presets().last().settings.rotationFollowsStylus);
         QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
     }
@@ -598,6 +600,46 @@ private slots:
         QCOMPARE(disabled.buffer(), baseline.buffer());
     }
 
+    void brushStartAndEndFadeTaperStrokeDeterministically()
+    {
+        BrushSettings settings;
+        settings.size = 20;
+        settings.spacing = 30;
+        settings.pressureSize = false;
+        settings.hardness = 1.0;
+        settings.antialias = false;
+        settings.fadeStart = 300.0;
+        settings.fadeEnd = 300.0;
+
+        Stroke first(QSize(220, 64), settings, Qt::black);
+        Stroke second(QSize(220, 64), settings, Qt::black);
+        for (Stroke *stroke : {&first, &second}) {
+            stroke->addPoint(QPointF(20, 32), 1.0);
+            stroke->addPoint(QPointF(100, 32), 1.0);
+            stroke->addPoint(QPointF(180, 32), 1.0);
+            stroke->finish();
+        }
+
+        QCOMPARE(first.buffer(), second.buffer());
+
+        auto thicknessAt = [](const QImage &image, int x) {
+            int thickness = 0;
+            for (int y = 4; y < image.height() - 4; ++y) {
+                if (image.pixelColor(x, y).alpha() > 0)
+                    ++thickness;
+            }
+            return thickness;
+        };
+
+        const int startThickness = thicknessAt(first.buffer(), 20);
+        const int middleThickness = thicknessAt(first.buffer(), 104);
+        const int endThickness = thicknessAt(first.buffer(), 180);
+        QVERIFY(startThickness > 0);
+        QVERIFY(endThickness > 0);
+        QVERIFY(startThickness < middleThickness);
+        QVERIFY(endThickness < middleThickness);
+    }
+
     void brushTipCanFollowStylusRotationAndTilt()
     {
         BrushSettings settings;
@@ -694,6 +736,8 @@ private slots:
             custom.scatterAmount = 64;
             custom.sizeVariation = 42;
             custom.rotationVariation = 67;
+            custom.fadeStart = 125;
+            custom.fadeEnd = 225;
             custom.scatterCount = 7;
             custom.texturePattern = BrushTexturePattern::Canvas;
             custom.textureIntensity = 76;
@@ -743,6 +787,8 @@ private slots:
             QCOMPARE(presets.last().settings.scatterAmount, qreal(64));
             QCOMPARE(presets.last().settings.sizeVariation, qreal(42));
             QCOMPARE(presets.last().settings.rotationVariation, qreal(67));
+            QCOMPARE(presets.last().settings.fadeStart, qreal(125));
+            QCOMPARE(presets.last().settings.fadeEnd, qreal(225));
             QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
             QCOMPARE(presets.last().settings.textureIntensity, qreal(76));

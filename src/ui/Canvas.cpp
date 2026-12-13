@@ -1285,6 +1285,7 @@ void Canvas::release()
     if (action == Action::Painting) {
         if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
             m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+        m_stroke->finish();
         const QRect area = m_stroke->bounds();
         const bool editingMask = m_editingMask && !m_doc->layer(m_layer).mask.isNull();
         const QImage pixels = area.isEmpty() ? QImage()

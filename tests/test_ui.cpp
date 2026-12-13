@@ -470,6 +470,32 @@ private slots:
         QCOMPARE(variation->value(), 0);
     }
 
+    void brushTaperControlsUpdateAndResetWithPresets()
+    {
+        MainWindow w;
+        auto *start = w.findChild<QSlider *>(QStringLiteral("brushFadeStartSlider"));
+        auto *end = w.findChild<QSlider *>(QStringLiteral("brushFadeEndSlider"));
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(start);
+        QVERIFY(end);
+        QVERIFY(presets);
+        QCOMPARE(start->value(), 0);
+        QCOMPARE(end->value(), 0);
+
+        start->setValue(125);
+        end->setValue(225);
+        QCOMPARE(w.canvas()->settings().fadeStart, qreal(125));
+        QCOMPARE(w.canvas()->settings().fadeEnd, qreal(225));
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(w.canvas()->settings().fadeStart, qreal(0));
+        QCOMPARE(w.canvas()->settings().fadeEnd, qreal(0));
+        QCOMPARE(start->value(), 0);
+        QCOMPARE(end->value(), 0);
+    }
+
     void customBrushTipControlsAreAvailable()
     {
         MainWindow w;

@@ -20,7 +20,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
 - Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
-- Pincel com dispersão, variação determinística de tamanho e ângulo por carimbo, curvas de pressão linear, sensível, firme e em S, e rotação da ponta pela orientação/inclinação de canetas compatíveis
+- Pincel com dispersão, variação determinística de tamanho e ângulo por carimbo, afilamento configurável no início e no fim do traço, curvas de pressão linear, sensível, firme e em S, e rotação da ponta pela orientação/inclinação de canetas compatíveis
 - Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
 - Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
 - Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), com escala ajustável e persistência nos presets

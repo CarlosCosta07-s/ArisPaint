@@ -60,6 +60,10 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
     settings.rotationVariation = std::isfinite(source.rotationVariation)
         ? qBound(qreal(0.0), source.rotationVariation, qreal(180.0)) : qreal(0.0);
+    settings.fadeStart = std::isfinite(source.fadeStart)
+        ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
+    settings.fadeEnd = std::isfinite(source.fadeEnd)
+        ? qBound(qreal(0.0), source.fadeEnd, qreal(500.0)) : qreal(0.0);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -298,9 +302,13 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
 QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
                        qreal stylusRotation, qreal tiltAngle)
 {
+    if (m_finished)
+        return {};
+
     pressure = qBound(0.0, pressure, 1.0);
     stylusRotation = finiteAngle(stylusRotation);
     tiltAngle = finiteAngle(tiltAngle);
+    const bool taperEnabled = m_settings.fadeStart > 0.0 || m_settings.fadeEnd > 0.0;
     QRect dirty;
     if (!m_started) {
         m_started = true;
@@ -311,7 +319,11 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
             ^ (sizeSeed * 0xc2b2ae35U) ^ 0x9e3779b9U;
         if (m_randomState == 0)
             m_randomState = 0x9e3779b9U;
-        dirty = dab(pos, pressure, 0.0, stylusRotation, tiltAngle);
+        m_randomSeed = m_randomState;
+        if (taperEnabled)
+            m_dabs.append({pos, pressure, 0.0, stylusRotation, tiltAngle, 0.0});
+        const qreal startScale = m_settings.fadeStart > 0.0 ? qreal(0.1) : qreal(1.0);
+        dirty = dab(pos, pressure, 0.0, stylusRotation, tiltAngle, startScale);
     } else {
         // Carimbos a distância regular, mesmo entre eventos distantes.
         const qreal spacing = qMax(0.5, m_settings.size * m_settings.spacing / 100.0);
@@ -322,19 +334,75 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
         qreal at = spacing - m_carry;
         for (; at <= length; at += spacing) {
             const qreal t = at / length;
-            dirty |= dab(m_last + delta * t,
-                         m_lastPressure + (pressure - m_lastPressure) * t,
-                         directionDegrees,
-                         interpolateAngle(m_lastStylusRotation, stylusRotation, t),
-                         interpolateAngle(m_lastTiltAngle, tiltAngle, t));
+            const QPointF dabPosition = m_last + delta * t;
+            const qreal dabDistance = m_strokeLength + at;
+            const qreal dabPressure = m_lastPressure + (pressure - m_lastPressure) * t;
+            const qreal dabStylusRotation =
+                interpolateAngle(m_lastStylusRotation, stylusRotation, t);
+            const qreal dabTiltAngle = interpolateAngle(m_lastTiltAngle, tiltAngle, t);
+            if (taperEnabled) {
+                m_dabs.append({dabPosition, dabPressure, directionDegrees,
+                               dabStylusRotation, dabTiltAngle, dabDistance});
+            }
+            const qreal startLength = m_settings.size * m_settings.fadeStart / 100.0;
+            const qreal startScale = startLength > 0.0
+                ? qBound(qreal(0.1), dabDistance / startLength, qreal(1.0))
+                : qreal(1.0);
+            dirty |= dab(dabPosition, dabPressure, directionDegrees,
+                         dabStylusRotation, dabTiltAngle, startScale);
         }
         m_carry = length - (at - spacing);
+        m_strokeLength += length;
+        m_lastDirectionDegrees = directionDegrees;
     }
     m_last = pos;
     m_lastPressure = pressure;
     m_lastStylusRotation = stylusRotation;
     m_lastTiltAngle = tiltAngle;
     m_bounds |= dirty;
+    return dirty;
+}
+
+QRect Stroke::finish()
+{
+    if (m_finished)
+        return {};
+    m_finished = true;
+
+    if (!m_started || (m_settings.fadeStart <= 0.0 && m_settings.fadeEnd <= 0.0))
+        return {};
+
+    // Garante um carimbo no ponto final, para que o afilamento alcance a ponta
+    // mesmo quando o espaçamento não coincide com o último evento da caneta.
+    if (m_strokeLength > 0.5
+        && (m_dabs.isEmpty() || m_dabs.constLast().distance < m_strokeLength - 0.01)) {
+        m_dabs.append({m_last, m_lastPressure, m_lastDirectionDegrees,
+                       m_lastStylusRotation, m_lastTiltAngle, m_strokeLength});
+    }
+
+    m_buffer.fill(Qt::transparent);
+    m_bounds = QRect();
+    m_randomState = m_randomSeed;
+    QRect dirty;
+
+    // Toques e cliques sem deslocamento continuam sendo pontos cheios.
+    const bool hasUsableLength = m_strokeLength > 0.5;
+    const qreal startLength = m_settings.size * m_settings.fadeStart / 100.0;
+    const qreal endLength = m_settings.size * m_settings.fadeEnd / 100.0;
+    for (const DabPoint &point : m_dabs) {
+        qreal taperScale = 1.0;
+        if (hasUsableLength && startLength > 0.0)
+            taperScale = qMin(taperScale,
+                qBound(qreal(0.1), point.distance / startLength, qreal(1.0)));
+        if (hasUsableLength && endLength > 0.0)
+            taperScale = qMin(taperScale,
+                qBound(qreal(0.1),
+                       (m_strokeLength - point.distance) / endLength, qreal(1.0)));
+        dirty |= dab(point.position, point.pressure, point.directionDegrees,
+                     point.stylusRotation, point.tiltAngle, taperScale);
+    }
+    m_bounds = dirty;
+    m_dabs.clear();
     return dirty;
 }
 
@@ -348,7 +416,7 @@ quint32 Stroke::nextRandom()
 }
 
 QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
-                  qreal stylusRotation, qreal tiltAngle)
+                  qreal stylusRotation, qreal tiltAngle, qreal taperScale)
 {
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
     const qreal scale = m_settings.pressureSize ? qMax(0.05, response) : 1.0;
@@ -362,7 +430,9 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         const qreal random = nextRandom() / qreal(4294967295.0);
         randomRotation = (random * 2.0 - 1.0) * m_settings.rotationVariation;
     }
-    const qreal radius = qMax(0.5, m_settings.size * scale * randomSizeScale / 2.0);
+    taperScale = qBound(qreal(0.1), taperScale, qreal(1.0));
+    const qreal radius = qMax(0.5,
+        m_settings.size * scale * randomSizeScale * taperScale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
     const qreal stampRotation = m_settings.tipRotation
@@ -510,7 +580,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
     };
 
     QRect dirty;
-    const qreal maxScatter = m_settings.size * scale
+    const qreal maxScatter = m_settings.size * scale * taperScale
         * m_settings.scatterAmount / 100.0;
     constexpr qreal TwoPi = 6.28318530717958647692;
     const int stampCount = maxScatter > 0.0 ? m_settings.scatterCount : 1;

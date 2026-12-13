@@ -1438,6 +1438,16 @@ void MainWindow::buildPanels()
     m_rotationVariation->setObjectName(QStringLiteral("brushRotationVariationSlider"));
     m_rotationVariation->setToolTip(
         tr("Aplica uma rotação aleatória e determinística a cada carimbo. Zero desativa."));
+    m_fadeStart = slider(tr("Afilamento inicial"), 0, 500, qRound(initial.fadeStart),
+                         [this](int v) { m_canvas->settings().fadeStart = v; });
+    m_fadeStart->setObjectName(QStringLiteral("brushFadeStartSlider"));
+    m_fadeStart->setToolTip(
+        tr("Afina o início do traço. 100% corresponde a um diâmetro do pincel; zero desativa."));
+    m_fadeEnd = slider(tr("Afilamento final"), 0, 500, qRound(initial.fadeEnd),
+                       [this](int v) { m_canvas->settings().fadeEnd = v; });
+    m_fadeEnd->setObjectName(QStringLiteral("brushFadeEndSlider"));
+    m_fadeEnd->setToolTip(
+        tr("Afina o final do traço. 100% corresponde a um diâmetro do pincel; zero desativa."));
 
     m_texturePattern = new QComboBox;
     m_texturePattern->setObjectName(QStringLiteral("brushTexturePatternCombo"));
@@ -1969,6 +1979,10 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.rotationVariation = qBound(
         qreal(0.0), std::isfinite(requested.rotationVariation)
             ? requested.rotationVariation : qreal(0.0), qreal(180.0));
+    safe.fadeStart = qBound(qreal(0.0),
+        std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
+    safe.fadeEnd = qBound(qreal(0.0),
+        std::isfinite(requested.fadeEnd) ? requested.fadeEnd : qreal(0.0), qreal(500.0));
     safe.textureIntensity = qBound(
         qreal(0.0), std::isfinite(requested.textureIntensity)
             ? requested.textureIntensity : qreal(0.0), qreal(100.0));
@@ -2010,6 +2024,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_scatterCount->setValue(safe.scatterCount);
     m_sizeVariation->setValue(qRound(safe.sizeVariation));
     m_rotationVariation->setValue(qRound(safe.rotationVariation));
+    m_fadeStart->setValue(qRound(safe.fadeStart));
+    m_fadeEnd->setValue(qRound(safe.fadeEnd));
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
