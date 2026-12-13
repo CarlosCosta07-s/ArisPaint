@@ -1729,6 +1729,12 @@ void MainWindow::buildPanels()
     swapButton->setToolTip(tr("Trocar as cores principal e secundária (X)"));
     swapButton->setAccessibleName(tr("Trocar cores"));
     swapButton->setFocusPolicy(Qt::NoFocus);
+    swapButton->setStyleSheet(
+        QStringLiteral("QToolButton { background:#34343d; color:#f0f0f4; "
+                       "border:1px solid #5b5b66; border-radius:6px; "
+                       "font-size:20px; font-weight:600; }"
+                       "QToolButton:hover { background:#484852; }"
+                       "QToolButton:pressed { background:#25252c; }"));
     connect(swapButton, &QToolButton::clicked, this, &MainWindow::swapColors);
 
     auto *resetButton = new QToolButton;
@@ -1738,6 +1744,12 @@ void MainWindow::buildPanels()
     resetButton->setToolTip(tr("Restaurar cores padrão: preto e branco"));
     resetButton->setAccessibleName(tr("Restaurar preto e branco"));
     resetButton->setFocusPolicy(Qt::NoFocus);
+    resetButton->setStyleSheet(
+        QStringLiteral("QToolButton { background:#34343d; color:#f0f0f4; "
+                       "border:1px solid #5b5b66; border-radius:6px; "
+                       "font-size:11px; font-weight:600; }"
+                       "QToolButton:hover { background:#484852; }"
+                       "QToolButton:pressed { background:#25252c; }"));
     connect(resetButton, &QToolButton::clicked, this, &MainWindow::resetColors);
 
     auto *swatchRow = new QHBoxLayout;
@@ -3038,8 +3050,10 @@ void MainWindow::setColor(const QColor &color)
     if (m_picker->color().rgb() != color.rgb())
         m_picker->setColor(color);
     m_swatch->setText(tr("Principal %1").arg(color.name().toUpper()));
-    m_swatch->setStyleSheet(QStringLiteral("background:%1; color:%2; padding:5px;")
-                                .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
+    m_swatch->setStyleSheet(
+        QStringLiteral("background:%1; color:%2; padding:5px; "
+                       "border:1px solid #55555f; border-radius:6px;")
+            .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
 
     QPixmap pixmap(64, 64);
     pixmap.fill(Qt::transparent);
