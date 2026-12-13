@@ -2223,11 +2223,19 @@ void Canvas::adjustSelection(int pixels)
     setSelectionPath(adjusted);
 }
 
+static QRect contentBounds(const QImage &image, const QRect &area);
+
 QImage Canvas::copySelection() const
 {
-    const QRect area = editable();
+    QRect area = editable();
     const QImage &source = m_editingMask ? m_doc->activeLayer().mask
                                           : m_doc->activeLayer().image;
+    if (!m_hasSelection) {
+        area = contentBounds(source, area);
+        if (area.isEmpty())
+            return {};
+    }
+
     QImage result = source.copy(area);
     if (m_hasSelection) {
         if (!m_selectionMask.isNull()) {

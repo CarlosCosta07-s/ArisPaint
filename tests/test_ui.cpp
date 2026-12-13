@@ -1632,6 +1632,33 @@ private slots:
         QCOMPARE(pixel(w, 3, 3), QColor(Qt::blue));
     }
 
+    void copyWithoutSelectionUsesDrawnContentBounds()
+    {
+        MainWindow w;
+        const QSize pageSize(40, 30);
+        w.document()->reset(pageSize, Qt::transparent);
+        QVERIFY(w.canvas()->copySelection().isNull());
+
+        QImage pixels = Document::blankImage(pageSize);
+        pixels.setPixelColor(9, 7, QColor(20, 80, 160, 255));
+        pixels.setPixelColor(13, 11, QColor(220, 90, 30, 128));
+        // Cor RGB sem alfa não deve ampliar os limites da cópia.
+        pixels.setPixelColor(4, 4, QColor(255, 0, 0, 0));
+        w.document()->replacePixels(w.document()->activeIndex(), w.document()->rect(),
+                                    pixels, QStringLiteral("Preparar cópia"));
+
+        const QImage copied = w.canvas()->copySelection();
+        QCOMPARE(copied.size(), QSize(5, 5));
+        QCOMPARE(copied.pixelColor(0, 0), QColor(20, 80, 160, 255));
+        QCOMPARE(copied.pixelColor(4, 4), QColor(220, 90, 30, 128));
+        QCOMPARE(copied.pixelColor(1, 1).alpha(), 0);
+
+        w.canvas()->selectAll();
+        const QImage selectedCopy = w.canvas()->copySelection();
+        QCOMPARE(selectedCopy.size(), pageSize);
+        QCOMPARE(selectedCopy.pixelColor(9, 7), QColor(20, 80, 160, 255));
+    }
+
     void freehandLassoMovePreservesPixelsOutsidePolygon()
     {
         MainWindow w;

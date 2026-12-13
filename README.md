@@ -9,7 +9,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Interface limpa: a tela ocupa a janela, com barra inferior e painéis que abrem só quando você precisa
 - Borrar (arrasta a tinta), varinha mágica e transformação com alças (mover, redimensionar, girar, inverter) e deformação por malha 3×3 com nove pontos
 - Histórico independente de desfazer/refazer dentro da ferramenta Transformar, registrando cada ajuste sem sair da ferramenta
-- Máscara de recorte, bloqueio de transparência, copiar e colar como camada
+- Máscara de recorte, bloqueio de transparência, copiar e colar como camada (sem seleção, copia somente os limites dos pixels desenhados)
 - Ajuste numérico da tela: posição, largura, altura e rotação; permite expandir para fora do conteúdo existente, preservando camadas e máscaras no histórico
 - Simetria horizontal, vertical e radial (até 16 repetições)
 - Girar e espelhar a visão sem alterar o desenho
