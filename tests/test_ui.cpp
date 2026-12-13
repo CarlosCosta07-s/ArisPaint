@@ -2611,6 +2611,55 @@ private slots:
         QCOMPARE(pixel(w, 30, 25), QColor(Qt::red));
     }
 
+    void colorBalanceFilterPreviewsAndAppliesWithUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(3, 1), Qt::white);
+        QImage source(3, 1, QImage::Format_ARGB32_Premultiplied);
+        source.setPixelColor(0, 0, QColor(20, 30, 40));
+        source.setPixelColor(1, 0, QColor(120, 130, 140));
+        source.setPixelColor(2, 0, QColor(235, 225, 215));
+        w.document()->replacePixels(1, w.document()->rect(), source,
+                                    QStringLiteral("Base de balanço"));
+        QAction *balance = w.findChild<QAction *>(
+            QStringLiteral("colorBalanceFilterAction"));
+        QVERIFY(balance);
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Balanço de cores"))
+                    continue;
+                auto *shadows = dialog->findChild<QSlider *>(
+                    QStringLiteral("colorBalanceShadowsRedSlider"));
+                auto *midtones = dialog->findChild<QSlider *>(
+                    QStringLiteral("colorBalanceMidtonesGreenSlider"));
+                auto *highlights = dialog->findChild<QSlider *>(
+                    QStringLiteral("colorBalanceHighlightsBlueSlider"));
+                auto *preserve = dialog->findChild<QCheckBox *>(
+                    QStringLiteral("colorBalancePreserveLuminosity"));
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (shadows && midtones && highlights && preserve && buttons) {
+                    shadows->setValue(80);
+                    midtones->setValue(80);
+                    highlights->setValue(-80);
+                    preserve->setChecked(false);
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+
+        const QImage before = w.document()->layer(1).image;
+        balance->trigger();
+        const QImage after = w.document()->layer(1).image;
+        QVERIFY(after.pixelColor(0, 0).red() > before.pixelColor(0, 0).red());
+        QVERIFY(after.pixelColor(1, 0).green() > before.pixelColor(1, 0).green());
+        QVERIFY(after.pixelColor(2, 0).blue() < before.pixelColor(2, 0).blue());
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).image, before);
+    }
+
     void curvesFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;
