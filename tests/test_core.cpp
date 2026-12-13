@@ -434,6 +434,8 @@ private slots:
         QVERIFY(found);
         QCOMPARE(textureScale, qreal(100));
         QCOMPARE(pressureCurve, PressureCurve::Linear);
+        QCOMPARE(store.presets().last().settings.pressureSizeMinimum, qreal(5));
+        QCOMPARE(store.presets().last().settings.pressureOpacityMinimum, qreal(0));
         QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.hueVariation, qreal(0));
@@ -680,6 +682,45 @@ private slots:
         const int firmWidth = widthAtPressure(PressureCurve::Firm);
         QVERIFY(sensitiveWidth > linearWidth);
         QVERIFY(linearWidth > firmWidth);
+    }
+
+    void brushPressureMinimumRangesSetIndependentFloors()
+    {
+        BrushSettings settings;
+        settings.size = 32;
+        settings.hardness = 1.0;
+        settings.antialias = false;
+        settings.pressureSize = true;
+        settings.pressureSizeMinimum = 60.0;
+
+        auto widthAtPressure = [&](qreal pressure) {
+            Stroke stroke(QSize(80, 80), settings, Qt::black);
+            stroke.addPoint(QPointF(40, 40), pressure);
+            return stroke.bounds().width();
+        };
+        const int noPressureWidth = widthAtPressure(0.0);
+        const int lightPressureWidth = widthAtPressure(0.3);
+        const int fullPressureWidth = widthAtPressure(1.0);
+        QCOMPARE(noPressureWidth, lightPressureWidth);
+        QVERIFY(fullPressureWidth > noPressureWidth);
+
+        settings.pressureSize = false;
+        QCOMPARE(widthAtPressure(0.0), fullPressureWidth);
+
+        settings.pressureOpacity = true;
+        settings.pressureOpacityMinimum = 42.0;
+        settings.pressureSize = false;
+        auto alphaAtPressure = [&](qreal pressure) {
+            Stroke stroke(QSize(80, 80), settings, Qt::black);
+            stroke.addPoint(QPointF(40, 40), pressure);
+            return stroke.buffer().pixelColor(40, 40).alpha();
+        };
+        const int noPressureAlpha = alphaAtPressure(0.0);
+        const int lightPressureAlpha = alphaAtPressure(0.2);
+        const int firmPressureAlpha = alphaAtPressure(0.8);
+        QVERIFY(noPressureAlpha >= 100 && noPressureAlpha <= 112);
+        QCOMPARE(noPressureAlpha, lightPressureAlpha);
+        QVERIFY(firmPressureAlpha > noPressureAlpha);
     }
 
     void brushSizeVariationIsDeterministicAndChangesStampWidths()
@@ -1036,6 +1077,8 @@ private slots:
             custom.hardness = 0.15;
             custom.pressureSize = false;
             custom.pressureOpacity = true;
+            custom.pressureSizeMinimum = 63;
+            custom.pressureOpacityMinimum = 37;
             custom.pressureCurve = PressureCurve::Sensitive;
             custom.rotationFollowsStylus = true;
             custom.rotationFollowsTilt = true;
@@ -1119,6 +1162,8 @@ private slots:
             QCOMPARE(presets.last().settings.customTip.pixelColor(0, 0).alpha(), 0);
             QVERIFY(!presets.last().settings.pressureSize);
             QVERIFY(presets.last().settings.pressureOpacity);
+            QCOMPARE(presets.last().settings.pressureSizeMinimum, qreal(63));
+            QCOMPARE(presets.last().settings.pressureOpacityMinimum, qreal(37));
             QCOMPARE(presets.last().settings.pressureCurve, PressureCurve::Sensitive);
             QVERIFY(presets.last().settings.rotationFollowsStylus);
             QVERIFY(presets.last().settings.rotationFollowsTilt);
