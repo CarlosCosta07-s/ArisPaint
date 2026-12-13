@@ -331,6 +331,44 @@ private slots:
         QVERIFY(firstSpread.bounds().width() > normalStroke.bounds().width());
     }
 
+    void customBrushMasksCanBeEditedWithoutLosingAlphaOrGrayscale()
+    {
+        QImage padded(8, 6, QImage::Format_ARGB32);
+        padded.fill(Qt::transparent);
+        padded.setPixelColor(2, 1, QColor(40, 80, 120, 255));
+        padded.setPixelColor(5, 4, QColor(40, 80, 120, 128));
+
+        const QImage cropped = cropBrushTipTransparentMargins(padded);
+        QCOMPARE(cropped.size(), QSize(4, 4));
+        QCOMPARE(cropped.pixelColor(0, 0).alpha(), 255);
+        QCOMPARE(cropped.pixelColor(3, 3).alpha(), 128);
+        QVERIFY(cropBrushTipTransparentMargins(QImage()).isNull());
+
+        QImage alphaMask(3, 1, QImage::Format_ARGB32);
+        alphaMask.setPixelColor(0, 0, QColor(255, 255, 255, 0));
+        alphaMask.setPixelColor(1, 0, QColor(255, 255, 255, 128));
+        alphaMask.setPixelColor(2, 0, QColor(255, 255, 255, 255));
+        const QImage invertedTip = invertBrushTipAlphaMask(alphaMask);
+        QVERIFY(!invertedTip.isNull());
+        QCOMPARE(invertedTip.pixelColor(0, 0).alpha(), 255);
+        QCOMPARE(invertedTip.pixelColor(1, 0).alpha(), 127);
+        QCOMPARE(invertedTip.pixelColor(2, 0).alpha(), 0);
+        QVERIFY(invertBrushTipAlphaMask(QImage()).isNull());
+
+        QImage texture(3, 1, QImage::Format_Grayscale8);
+        uchar *row = texture.scanLine(0);
+        row[0] = 0;
+        row[1] = 96;
+        row[2] = 255;
+        const QImage invertedTexture = invertBrushTextureMask(texture);
+        QVERIFY(!invertedTexture.isNull());
+        QVERIFY(invertedTexture.format() == QImage::Format_Grayscale8);
+        QCOMPARE(int(invertedTexture.constScanLine(0)[0]), 255);
+        QCOMPARE(int(invertedTexture.constScanLine(0)[1]), 159);
+        QCOMPARE(int(invertedTexture.constScanLine(0)[2]), 0);
+        QVERIFY(invertBrushTextureMask(QImage()).isNull());
+    }
+
     void brushTextureMasksAreAvailableForEveryPattern()
     {
         const BrushTexturePattern patterns[] = {
