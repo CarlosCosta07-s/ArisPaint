@@ -670,6 +670,23 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void levelsAdjustBlackWhiteAndGammaPreservingAlpha()
+    {
+        QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);
+        image.setPixelColor(0, 0, QColor(0, 0, 0, 255));
+        image.setPixelColor(1, 0, QColor(32, 64, 96, 255));
+        image.setPixelColor(2, 0, QColor(128, 128, 128, 255));
+        image.setPixelColor(3, 0, QColor(255, 255, 255, 0));
+
+        const QImage adjusted = Filters::apply(image, Filters::Type::Levels, 32, 224, 2.0);
+        QCOMPARE(adjusted.pixelColor(0, 0), QColor(0, 0, 0, 255));
+        QCOMPARE(adjusted.pixelColor(1, 0).red(), 0);
+        QVERIFY(adjusted.pixelColor(2, 0).red() > 175);
+        QVERIFY(adjusted.pixelColor(2, 0).red() < 185);
+        QCOMPARE(adjusted.pixelColor(3, 0).alpha(), 0);
+        QCOMPARE(adjusted.pixelColor(3, 0).red(), 0);
+    }
+
     void filtersKeepTransparency()
     {
         QImage image = Document::blankImage(QSize(4, 1));

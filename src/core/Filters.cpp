@@ -42,7 +42,7 @@ void blurPass(QImage &image, int radius, bool horizontal)
 
 namespace Filters {
 
-QImage apply(const QImage &source, Type type, int a, int b)
+QImage apply(const QImage &source, Type type, int a, int b, qreal c)
 {
     QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (image.isNull())
@@ -57,6 +57,9 @@ QImage apply(const QImage &source, Type type, int a, int b)
         return image;
     }
 
+    const int blackPoint = qBound(0, a, 254);
+    const int whitePoint = qBound(blackPoint + 1, b, 255);
+    const qreal gamma = std::isfinite(c) ? qBound(qreal(0.1), c, qreal(3.0)) : qreal(1.0);
     const qreal brightness = qBound(-100, a, 100) * 2.55;
     const qreal contrast = std::pow((qBound(-100, b, 100) + 100) / 100.0, 2);
     for (int y = 0; y < image.height(); ++y) {
@@ -81,6 +84,17 @@ QImage apply(const QImage &source, Type type, int a, int b)
                     h = (h + a + 360) % 360;
                 s = qBound(0, qRound(s * (qBound(-100, b, 100) + 100) / 100.0), 255);
                 QColor::fromHsv(h, s, v).getRgb(&r, &g, &blue);
+                break;
+            }
+            case Type::Levels: {
+                auto adjust = [&](int value) {
+                    const qreal normalized = qBound(qreal(0.0),
+                        (value - blackPoint) / qreal(whitePoint - blackPoint), qreal(1.0));
+                    return qBound(0, qRound(std::pow(normalized, 1.0 / gamma) * 255.0), 255);
+                };
+                r = adjust(r);
+                g = adjust(g);
+                blue = adjust(blue);
                 break;
             }
             case Type::Grayscale:
