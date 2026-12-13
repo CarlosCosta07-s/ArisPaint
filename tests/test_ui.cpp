@@ -1,6 +1,8 @@
 #include <QPlainTextEdit>
 #include "core/FileIO.h"
 #include "core/Filters.h"
+#include <QFormLayout>
+#include "ui/UiKit.h"
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/CurveEditor.h"
@@ -2252,6 +2254,31 @@ private slots:
         QCOMPARE(doc->layer(2).name, QStringLiteral("Balão: Olá!"));
         QCOMPARE(doc->activeIndex(), 1); // continua na camada em que se desenhava
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
+    }
+
+    void dialogsShareButtonsAndSliderValues()
+    {
+        QDialog dialog;
+        auto *form = new QFormLayout(&dialog);
+        auto *slider = new QSlider(Qt::Horizontal);
+        slider->setRange(0, 300);
+        slider->setValue(150);
+        slider->setProperty("decimals", 2);
+        form->addRow(QStringLiteral("Gama"), slider);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form->addRow(buttons);
+        UiKit::addSliderValues(&dialog);
+        UiKit::addSliderValues(&dialog); // repetir não duplica
+        const auto values = dialog.findChildren<QLabel *>(QStringLiteral("sliderValue"));
+        QCOMPARE(values.size(), 1);
+        QCOMPARE(values.first()->text(), QStringLiteral("1.50"));
+        slider->setValue(200);
+        QCOMPARE(values.first()->text(), QStringLiteral("2.00"));
+        UiKit::standardizeButtons(buttons);
+        QCOMPARE(buttons->button(QDialogButtonBox::Ok)->text(), QStringLiteral("Aplicar"));
+        QCOMPARE(buttons->button(QDialogButtonBox::Cancel)->text(), QStringLiteral("Cancelar"));
+        QVERIFY(buttons->button(QDialogButtonBox::Ok)->property("primary").toBool());
+        QVERIFY(!buttons->button(QDialogButtonBox::Cancel)->property("primary").toBool());
     }
 
     void toolOptionsFollowTheSelectedToolAndMaskControlsNeedAMask()

@@ -1,4 +1,5 @@
 #include "ui/LiquifyDialog.h"
+#include "ui/UiKit.h"
 #include "ui/MainWindow.h"
 
 #include "core/Balloon.h"
@@ -424,7 +425,7 @@ void MainWindow::textDialog(const QPoint &position)
     auto *form = new QFormLayout;
     auto *editor = new QTextEdit;
     editor->setAcceptRichText(false);
-    editor->setPlaceholderText(tr("Digite o texto..."));
+    editor->setPlaceholderText(tr("Digite o texto…"));
     editor->setMinimumHeight(110);
 
     auto *fontFamily = new QFontComboBox;
@@ -669,7 +670,7 @@ QMenu *MainWindow::buildMenus()
     frames->setObjectName(QStringLiteral("comicFramesAction"));
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
-    QAction *openReference = reference->addAction(tr("Abrir imagem..."));
+    QAction *openReference = reference->addAction(tr("Abrir imagem…"));
     QAction *visibility = reference->addAction(tr("Mostrar imagem de referência"));
     visibility->setObjectName(QStringLiteral("toggleReferenceVisibilityAction"));
     visibility->setCheckable(true);
@@ -683,7 +684,7 @@ QMenu *MainWindow::buildMenus()
     QAction *center = add(reference, tr("Centralizar"), QKeySequence(), [this] {
         m_canvas->centerReferenceImage();
     });
-    QAction *opacity = add(reference, tr("Definir opacidade..."), QKeySequence(), [this] {
+    QAction *opacity = add(reference, tr("Definir opacidade…"), QKeySequence(), [this] {
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Opacidade da referência"), tr("Opacidade (%):"),
@@ -691,7 +692,7 @@ QMenu *MainWindow::buildMenus()
         if (accepted)
             m_canvas->setReferenceOpacity(value / 100.0);
     });
-    QAction *scale = add(reference, tr("Definir escala..."), QKeySequence(), [this] {
+    QAction *scale = add(reference, tr("Definir escala…"), QKeySequence(), [this] {
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Escala da referência"), tr("Escala (%):"),
@@ -810,7 +811,7 @@ QMenu *MainWindow::buildMenus()
         m_settings.setValue(QStringLiteral("view/guidesVisible"), visible);
     });
 
-    add(view, tr("Adicionar guia vertical..."), QKeySequence(), [this] {
+    add(view, tr("Adicionar guia vertical…"), QKeySequence(), [this] {
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Guia vertical"), tr("Posição X (pixels):"),
@@ -818,7 +819,7 @@ QMenu *MainWindow::buildMenus()
         if (accepted && !m_canvas->addVerticalGuide(value))
             statusBar()->showMessage(tr("Já existe uma guia nessa posição."), 3000);
     });
-    add(view, tr("Adicionar guia horizontal..."), QKeySequence(), [this] {
+    add(view, tr("Adicionar guia horizontal…"), QKeySequence(), [this] {
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Guia horizontal"), tr("Posição Y (pixels):"),
@@ -841,7 +842,7 @@ QMenu *MainWindow::buildMenus()
         m_canvas->setPerspectiveGuidesVisible(visible);
         m_settings.setValue(QStringLiteral("view/perspectiveGuidesVisible"), visible);
     });
-    add(view, tr("Definir ponto de fuga..."), QKeySequence(), [this] {
+    add(view, tr("Definir ponto de fuga…"), QKeySequence(), [this] {
         bool acceptedX = false;
         bool acceptedY = false;
         const QPointF current = m_canvas->vanishingPoint();
@@ -1504,7 +1505,9 @@ void MainWindow::materialDialog()
     };
     auto *scale = addSlider(tr("Escala"), 25, 400, 100);
     scale->setObjectName(QStringLiteral("materialScale"));
+    scale->setProperty("suffix", QStringLiteral("%"));
     auto *angle = addSlider(tr("Ângulo"), 0, 359, 0);
+    angle->setProperty("suffix", QStringLiteral("°"));
     auto *colorButton = new QPushButton;
     QColor color = Qt::black;
     form->addRow(tr("Cor"), colorButton);
@@ -1927,11 +1930,13 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         second->setObjectName(QStringLiteral("filterWhitePointSlider"));
         third = add(tr("Gama"), 10, 300, 100);
         third->setObjectName(QStringLiteral("filterGammaSlider"));
+        third->setProperty("decimals", 2);
     } else if (type == Filters::Type::Posterize) {
         first = add(tr("Tons por canal"), 2, 16, 4);
     } else if (type == Filters::Type::Halftone) {
         first = add(tr("Espaçamento dos pontos"), 4, 40, 10);
         second = add(tr("Ângulo da trama"), 0, 90, 45);
+        second->setProperty("suffix", QStringLiteral("°"));
     } else if (type == Filters::Type::Sharpen) {
         first = add(tr("Intensidade"), 1, 100, 40);
     } else if (type == Filters::Type::Pixelate) {
@@ -2041,12 +2046,6 @@ void MainWindow::buildPanels()
     swapButton->setToolTip(tr("Trocar as cores principal e secundária (X)"));
     swapButton->setAccessibleName(tr("Trocar cores"));
     swapButton->setFocusPolicy(Qt::NoFocus);
-    swapButton->setStyleSheet(
-        QStringLiteral("QToolButton { background:#34343d; color:#f0f0f4; "
-                       "border:1px solid #5b5b66; border-radius:6px; "
-                       "font-size:20px; font-weight:600; }"
-                       "QToolButton:hover { background:#484852; }"
-                       "QToolButton:pressed { background:#25252c; }"));
     connect(swapButton, &QToolButton::clicked, this, &MainWindow::swapColors);
 
     auto *resetButton = new QToolButton;
@@ -2056,12 +2055,6 @@ void MainWindow::buildPanels()
     resetButton->setToolTip(tr("Restaurar cores padrão: preto e branco"));
     resetButton->setAccessibleName(tr("Restaurar preto e branco"));
     resetButton->setFocusPolicy(Qt::NoFocus);
-    resetButton->setStyleSheet(
-        QStringLiteral("QToolButton { background:#34343d; color:#f0f0f4; "
-                       "border:1px solid #5b5b66; border-radius:6px; "
-                       "font-size:11px; font-weight:600; }"
-                       "QToolButton:hover { background:#484852; }"
-                       "QToolButton:pressed { background:#25252c; }"));
     connect(resetButton, &QToolButton::clicked, this, &MainWindow::resetColors);
 
     auto *swatchRow = new QHBoxLayout;
@@ -2349,7 +2342,7 @@ void MainWindow::buildPanels()
     symmetryLayout->addLayout(radialRow);
 
     // Pincéis: biblioteca e ajustes em abas
-    auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(380, 560));
+    auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(470, 580));
     m_brushPreview = new BrushPreviewWidget;
     brushLayout->addWidget(m_brushPreview);
     auto *tabs = new QTabWidget;
@@ -2969,7 +2962,7 @@ void MainWindow::buildPanels()
 
     m_brushPresetSearch = new QLineEdit;
     m_brushPresetSearch->setObjectName(QStringLiteral("brushPresetSearch"));
-    m_brushPresetSearch->setPlaceholderText(tr("Pesquisar por nome..."));
+    m_brushPresetSearch->setPlaceholderText(tr("Pesquisar por nome…"));
     m_brushPresetSearch->setClearButtonEnabled(true);
     m_brushPresetSearch->setToolTip(tr("Filtrar predefinições pelo nome. Use o X para limpar."));
     library->addWidget(m_brushPresetSearch);
@@ -3205,6 +3198,9 @@ void MainWindow::buildPanels()
     refreshBrushPreview();
 
     make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(&m_doc, m_canvas));
+    for (QFrame *frame : m_panels)
+        if (frame)
+            UiKit::addSliderValues(frame);
 }
 
 void MainWindow::refreshBrushPreview()
@@ -3773,6 +3769,7 @@ void MainWindow::newDocument()
     background->addItem(tr("Transparente"), QColor(Qt::transparent));
     background->addItem(tr("Preto"), QColor(Qt::black));
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setProperty("label", tr("Criar"));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     form->addRow(tr("Largura"), width);
@@ -3934,7 +3931,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
     m_recordAction->setCheckable(true);
     m_recordAction->setToolTip(tr("Gravar o processo do desenho"));
     connect(m_recordAction, &QAction::toggled, this, &MainWindow::setRecording);
-    QAction *save = menu->addAction(tr("Exportar vídeo..."));
+    QAction *save = menu->addAction(tr("Exportar vídeo…"));
     save->setObjectName(QStringLiteral("exportRecordingAction"));
     connect(save, &QAction::triggered, this, [this] {
         m_canvas->finishInteraction();

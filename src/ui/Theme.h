@@ -20,6 +20,19 @@ QToolButton#recordButton:checked { background: #b23a3a; border-color: #d65b5b; }
 QPushButton { background: #353842; border: 1px solid #454955; border-radius: 8px; padding: 7px 14px; }
 QPushButton:hover { background: #414653; border-color: #596274; }
 QPushButton:pressed { background: #2c548f; }
+QPushButton:checked { background: #315eaa; border-color: #477ccc; }
+QPushButton[primary="true"] { background: #315eaa; border-color: #477ccc; font-weight: 600; }
+QPushButton[primary="true"]:hover { background: #3a6dc2; }
+QPushButton[primary="true"]:pressed { background: #2c548f; }
+QDialogButtonBox QPushButton { min-width: 72px; }
+QLabel#sliderValue { color: #b8c2d5; }
+QToolButton#swapColorsButton, QToolButton#resetColorsButton { background: #353842; border: 1px solid #454955; border-radius: 8px; font-weight: 600; padding: 0; }
+QToolButton#swapColorsButton { font-size: 19px; }
+QToolButton#resetColorsButton { font-size: 11px; }
+QToolButton#swapColorsButton:hover, QToolButton#resetColorsButton:hover { background: #414653; }
+QListWidget#layerList { background: #20232a; border: 1px solid #383e49; border-radius: 10px; padding: 4px; }
+QListWidget#layerList::item { color: #e8ebf2; border-radius: 7px; padding: 5px 7px; margin: 2px 1px; }
+QListWidget#layerList::item:selected { background: #344a68; border: 1px solid #587ba8; }
 QPushButton:disabled { color: #777b86; background: #2a2c33; border-color: #353842; }
 QListWidget { background: #252529; border: none; border-radius: 8px; outline: none; }
 QListWidget::item { border-radius: 6px; padding: 4px; }
@@ -34,6 +47,7 @@ QMenu::separator { height: 1px; background: #45454d; margin: 4px 8px; }
 QTabWidget::pane { border: none; }
 QTabBar::tab { background: transparent; padding: 6px 18px; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { border-bottom: 2px solid #5b8ce6; }
+QTabWidget#brushSettingsSections QTabBar::tab { padding: 6px 8px; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 QListView { background: #252529; border: none; border-radius: 8px; outline: none; }
 QListView::item { border-radius: 6px; padding: 3px; }

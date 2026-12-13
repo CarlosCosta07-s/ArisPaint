@@ -1,4 +1,5 @@
 #include "ui/LayerPanel.h"
+#include "ui/UiKit.h"
 
 #include "core/Document.h"
 #include "ui/Canvas.h"
@@ -190,7 +191,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_search = new QLineEdit(this);
     m_search->setObjectName(QStringLiteral("layerSearchEdit"));
     m_search->setClearButtonEnabled(true);
-    m_search->setPlaceholderText(tr("Pesquisar camadas e pastas..."));
+    m_search->setPlaceholderText(tr("Pesquisar camadas e pastas…"));
     m_search->setAccessibleName(tr("Pesquisar camadas e pastas"));
     m_search->setMinimumHeight(34);
     layout->addWidget(m_search);
@@ -204,13 +205,6 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_list->setStyleSheet(QStringLiteral(
-        "QListWidget { background:#20232a; border:1px solid #383e49; "
-        "border-radius:10px; padding:4px; outline:none; }"
-        "QListWidget::item { color:#e8ebf2; border-radius:7px; "
-        "padding:5px 7px; margin:2px 1px; }"
-        "QListWidget::item:selected { background:#344a68; "
-        "border:1px solid #587ba8; }"));
     reorderableList->setDropHandler(
         [this](const QList<int> &sourceRows, int targetRow, bool dropAfter) {
             reorderItems(sourceRows, targetRow, dropAfter);
@@ -428,9 +422,11 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_opacity = new QSlider(Qt::Horizontal);
     m_opacity->setObjectName(QStringLiteral("groupOpacitySlider"));
     m_opacity->setRange(0, 100);
+    m_opacity->setProperty("suffix", QStringLiteral("%"));
     form->addRow(tr("Modo"), m_blend);
     form->addRow(tr("Opacidade"), m_opacity);
     layout->addLayout(form);
+    UiKit::addSliderValues(this);
 
     connect(m_clipping, &QCheckBox::toggled, this, [this](bool on) {
         if (!m_refreshing) {

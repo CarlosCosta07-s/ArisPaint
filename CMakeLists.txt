@@ -32,6 +32,7 @@ add_library(arispaint_lib STATIC
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
     src/ui/LiquifyDialog.cpp
+    src/ui/UiKit.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)
 target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets)

@@ -46,6 +46,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Réguas de desenho que conduzem o traço (paralela, radial e círculo/elipse), com centro arrastável
 - Quadros de página para quadrinhos: linhas, colunas, margem, espaço e contorno, criados como uma camada sobre a arte
 - Balões de fala: arraste para definir o tamanho e escolha oval, arredondado, pensamento, grito ou caixa de narração, com rabicho e texto que se ajusta sozinho (não são editáveis depois de criados)
+- Janelas padronizadas: mesmos botões em português, valores visíveis nos controles e mesmo espaçamento
 - Ferramentas agrupadas, opções da ferramenta atual sobre a tela e prévia do tamanho do pincel
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões

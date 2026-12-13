@@ -186,6 +186,7 @@ LiquifyDialog::LiquifyDialog(const Document &doc, const QImage &coverage, QWidge
 
     auto *form = new QFormLayout;
     auto *size = new QSlider(Qt::Horizontal);
+    size->setProperty("suffix", tr(" px"));
     size->setRange(5, qBound(50, qMax(doc.size().width(), doc.size().height()) / 3, 1000));
     size->setValue(qMin(size->maximum(), qMax(doc.size().width(), doc.size().height()) / 12));
     m_view->setRadius(size->value());
@@ -194,6 +195,7 @@ LiquifyDialog::LiquifyDialog(const Document &doc, const QImage &coverage, QWidge
     auto *strength = new QSlider(Qt::Horizontal);
     strength->setRange(5, 100);
     strength->setValue(60);
+    strength->setProperty("suffix", QStringLiteral("%"));
     connect(strength, &QSlider::valueChanged, m_view,
             [view = m_view](int value) { view->setStrength(value / 100.0); });
     form->addRow(tr("Intensidade"), strength);

@@ -1,10 +1,9 @@
 #include "ui/MainWindow.h"
-#include "ui/Theme.h"
+#include "ui/UiKit.h"
 
 #include <QApplication>
 #include <QLibraryInfo>
 #include <QStandardPaths>
-#include <QStyleFactory>
 #include <QTranslator>
 
 int main(int argc, char *argv[])
@@ -25,15 +24,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    app.setStyle(QStyleFactory::create("Fusion"));
-    QPalette dark(QColor(58, 58, 65), QColor(37, 37, 41));
-    dark.setColor(QPalette::Base, QColor(37, 37, 41));
-    for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})
-        dark.setColor(role, QColor(225, 225, 230));
-    dark.setColor(QPalette::Highlight, QColor(61, 111, 209));
-    dark.setColor(QPalette::HighlightedText, Qt::white);
-    app.setPalette(dark);
-    app.setStyleSheet(arisStyleSheet());
+    UiKit::apply(app);
 
     MainWindow window;
     window.startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
