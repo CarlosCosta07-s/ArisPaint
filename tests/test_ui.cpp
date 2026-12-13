@@ -533,6 +533,35 @@ private slots:
         QCOMPARE(w.canvas()->settings().valueVariation, qreal(0));
     }
 
+    void brushColorPickupAndWetMixControlsUpdateAndResetWithPresets()
+    {
+        MainWindow w;
+        auto *pickup = w.findChild<QSlider *>(
+            QStringLiteral("brushColorPickupSlider"));
+        auto *mix = w.findChild<QSlider *>(
+            QStringLiteral("brushWetMixSlider"));
+        auto *presets = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(pickup);
+        QVERIFY(mix);
+        QVERIFY(presets);
+        QCOMPARE(pickup->value(), 0);
+        QCOMPARE(mix->value(), 0);
+
+        pickup->setValue(65);
+        mix->setValue(42);
+        QCOMPARE(w.canvas()->settings().colorPickup, qreal(65));
+        QCOMPARE(w.canvas()->settings().wetMix, qreal(42));
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(pickup->value(), 0);
+        QCOMPARE(mix->value(), 0);
+        QCOMPARE(w.canvas()->settings().colorPickup, qreal(0));
+        QCOMPARE(w.canvas()->settings().wetMix, qreal(0));
+    }
+
     void brushStabilizerIsPerBrushAndPresetCompatible()
     {
         MainWindow w;

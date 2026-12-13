@@ -345,6 +345,8 @@ private slots:
         QCOMPARE(store.presets().last().settings.hueVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.saturationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.valueVariation, qreal(0));
+        QCOMPARE(store.presets().last().settings.colorPickup, qreal(0));
+        QCOMPARE(store.presets().last().settings.wetMix, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeStart, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeEnd, qreal(0));
         QCOMPARE(store.presets().last().settings.stabilizer, qreal(0.2));
@@ -363,6 +365,8 @@ private slots:
         brush.hueVariation = 73.0;
         brush.saturationVariation = 41.0;
         brush.valueVariation = 29.0;
+        brush.colorPickup = 65.0;
+        brush.wetMix = 42.0;
         QVERIFY(store.save(QStringLiteral("Pincel colorido"), brush,
                            QStringLiteral("Texturas")));
 
@@ -374,6 +378,8 @@ private slots:
             QCOMPARE(preset.settings.hueVariation, qreal(73));
             QCOMPARE(preset.settings.saturationVariation, qreal(41));
             QCOMPARE(preset.settings.valueVariation, qreal(29));
+            QCOMPARE(preset.settings.colorPickup, qreal(65));
+            QCOMPARE(preset.settings.wetMix, qreal(42));
             QCOMPARE(preset.category, QStringLiteral("Texturas"));
         }
         QVERIFY(found);
@@ -683,6 +689,54 @@ private slots:
         const QColor customColor = customStroke.buffer().pixelColor(24, 24);
         QVERIFY(customColor.alpha() > 0);
         QVERIFY(customColor != baseColor);
+    }
+
+    void brushColorPickupAndWetMixAreDeterministic()
+    {
+        QImage source(96, 48, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        for (int y = 0; y < source.height(); ++y) {
+            for (int x = 0; x < 48; ++x)
+                source.setPixelColor(x, y, Qt::red);
+            for (int x = 48; x < source.width(); ++x)
+                source.setPixelColor(x, y, Qt::blue);
+        }
+
+        BrushSettings settings;
+        settings.size = 16;
+        settings.spacing = 50;
+        settings.pressureSize = false;
+        settings.hardness = 1.0;
+        settings.antialias = false;
+        settings.colorPickup = 100.0;
+
+        const QColor brushColor(Qt::green);
+        Stroke picked(QSize(96, 48), settings, brushColor, source);
+        picked.addPoint(QPointF(20, 24), 1.0);
+        QCOMPARE(picked.buffer().pixelColor(20, 24), QColor(Qt::red));
+
+        settings.colorPickup = 50.0;
+        Stroke halfPicked(QSize(96, 48), settings, brushColor, source);
+        halfPicked.addPoint(QPointF(20, 24), 1.0);
+        QCOMPARE(halfPicked.buffer().pixelColor(20, 24), QColor(128, 128, 0));
+
+        settings.colorPickup = 100.0;
+        settings.wetMix = 60.0;
+        settings.fadeStart = 25.0;
+        settings.fadeEnd = 25.0;
+        Stroke first(QSize(96, 48), settings, brushColor, source);
+        Stroke second(QSize(96, 48), settings, brushColor, source);
+        for (Stroke *stroke : {&first, &second}) {
+            stroke->addPoint(QPointF(20, 24), 1.0);
+            stroke->addPoint(QPointF(76, 24), 1.0);
+            stroke->finish();
+        }
+
+        QCOMPARE(first.buffer(), second.buffer());
+        const QColor transition = first.buffer().pixelColor(52, 24);
+        QVERIFY(transition.red() > 0);
+        QVERIFY(transition.blue() > 0);
+        QVERIFY(transition.green() < 20);
     }
 
     void brushStartAndEndFadeTaperStrokeDeterministically()

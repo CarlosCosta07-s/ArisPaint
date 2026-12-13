@@ -82,6 +82,10 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.saturationVariation, qreal(100.0)) : qreal(0.0);
     result.valueVariation = std::isfinite(source.valueVariation)
         ? qBound(qreal(0.0), source.valueVariation, qreal(100.0)) : qreal(0.0);
+    result.colorPickup = std::isfinite(source.colorPickup)
+        ? qBound(qreal(0.0), source.colorPickup, qreal(100.0)) : qreal(0.0);
+    result.wetMix = std::isfinite(source.wetMix)
+        ? qBound(qreal(0.0), source.wetMix, qreal(100.0)) : qreal(0.0);
     result.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     result.fadeEnd = std::isfinite(source.fadeEnd)
@@ -150,6 +154,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("hueVariation"), settings.hueVariation},
         {QStringLiteral("saturationVariation"), settings.saturationVariation},
         {QStringLiteral("valueVariation"), settings.valueVariation},
+        {QStringLiteral("colorPickup"), settings.colorPickup},
+        {QStringLiteral("wetMix"), settings.wetMix},
         {QStringLiteral("fadeStart"), settings.fadeStart},
         {QStringLiteral("fadeEnd"), settings.fadeEnd},
         {QStringLiteral("stabilizer"), settings.stabilizer},
@@ -185,6 +191,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.hueVariation = map.value(QStringLiteral("hueVariation"), 0.0).toDouble();
     settings.saturationVariation = map.value(QStringLiteral("saturationVariation"), 0.0).toDouble();
     settings.valueVariation = map.value(QStringLiteral("valueVariation"), 0.0).toDouble();
+    settings.colorPickup = map.value(QStringLiteral("colorPickup"), 0.0).toDouble();
+    settings.wetMix = map.value(QStringLiteral("wetMix"), 0.0).toDouble();
     settings.fadeStart = map.value(QStringLiteral("fadeStart"), 0.0).toDouble();
     settings.fadeEnd = map.value(QStringLiteral("fadeEnd"), 0.0).toDouble();
     settings.stabilizer = map.value(QStringLiteral("stabilizer"), 0.2).toDouble();

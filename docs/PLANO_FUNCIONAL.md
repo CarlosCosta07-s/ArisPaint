@@ -8,7 +8,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis.
 
-**Próximos recursos:** mistura de tinta úmida e coleta de cor da tela pelo pincel.
+**Já existe:** coleta ajustável de cor da camada atual e mistura progressiva entre carimbos do mesmo traço, persistidas nos presets e compatíveis com afilamento.
+
+**Próximos recursos:** simulação mais avançada de aquarela e óleo, com difusão, água e acúmulo de pigmento nas bordas; coleta a partir da composição visível de várias camadas.
 
 ## 2. Ferramentas de desenho e precisão
 

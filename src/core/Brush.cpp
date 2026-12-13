@@ -27,6 +27,15 @@ qreal finiteAngle(qreal angle)
     return std::isfinite(angle) ? angle : qreal(0.0);
 }
 
+QColor blendOpaqueColors(const QColor &first, const QColor &second, qreal amount)
+{
+    const qreal t = qBound(qreal(0.0), amount, qreal(1.0));
+    return QColor::fromRgb(
+        qRound(first.red() * (1.0 - t) + second.red() * t),
+        qRound(first.green() * (1.0 - t) + second.green() * t),
+        qRound(first.blue() * (1.0 - t) + second.blue() * t));
+}
+
 qreal pressureResponse(qreal pressure, PressureCurve curve)
 {
     const qreal value = qBound(qreal(0.0), pressure, qreal(1.0));
@@ -66,6 +75,10 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.saturationVariation, qreal(100.0)) : qreal(0.0);
     settings.valueVariation = std::isfinite(source.valueVariation)
         ? qBound(qreal(0.0), source.valueVariation, qreal(100.0)) : qreal(0.0);
+    settings.colorPickup = std::isfinite(source.colorPickup)
+        ? qBound(qreal(0.0), source.colorPickup, qreal(100.0)) : qreal(0.0);
+    settings.wetMix = std::isfinite(source.wetMix)
+        ? qBound(qreal(0.0), source.wetMix, qreal(100.0)) : qreal(0.0);
     settings.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     settings.fadeEnd = std::isfinite(source.fadeEnd)
@@ -281,12 +294,16 @@ QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color)
     return tinted;
 }
 
-Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color)
+Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color,
+               const QImage &pickupSource)
     : m_settings(normalizedBrushSettings(settings)),
       m_color(color),
+      m_pickupSource(m_settings.colorPickup > 0.0 && !pickupSource.isNull()
+          ? pickupSource.convertToFormat(QImage::Format_ARGB32_Premultiplied) : QImage()),
       m_buffer(Document::blankImage(canvas))
 {
     m_color.setAlpha(255);
+    m_wetColor = m_color;
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
     if (m_settings.textureIntensity > 0.0) {
         const QImage sourceTexture = m_settings.customTexture.isNull()
@@ -391,6 +408,8 @@ QRect Stroke::finish()
     m_buffer.fill(Qt::transparent);
     m_bounds = QRect();
     m_randomState = m_randomSeed;
+    m_wetColor = m_color;
+    m_wetColorStarted = false;
     QRect dirty;
 
     // Toques e cliques sem deslocamento continuam sendo pontos cheios.
@@ -452,6 +471,44 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
     const bool textureEnabled = !m_textureAlphaMask.isNull();
     QColor stampColor = m_color;
     QImage stampCustomTip = m_customTip;
+
+    auto samplePickupColor = [&](const QPointF &center) {
+        if (m_pickupSource.isNull() || m_settings.colorPickup <= 0.0)
+            return QColor();
+
+        const int sampleRadius = qBound(1, qRound(m_settings.size / 12.0), 8);
+        const int centerX = qRound(center.x());
+        const int centerY = qRound(center.y());
+        const QRect sampleArea = QRect(centerX - sampleRadius, centerY - sampleRadius,
+                                       sampleRadius * 2 + 1, sampleRadius * 2 + 1)
+            & m_pickupSource.rect();
+        if (sampleArea.isEmpty())
+            return QColor();
+
+        qint64 red = 0;
+        qint64 green = 0;
+        qint64 blue = 0;
+        qint64 alpha = 0;
+        for (int y = sampleArea.top(); y <= sampleArea.bottom(); ++y) {
+            for (int x = sampleArea.left(); x <= sampleArea.right(); ++x) {
+                const QColor pixel = m_pickupSource.pixelColor(x, y);
+                const int pixelAlpha = pixel.alpha();
+                red += qint64(pixel.red()) * pixelAlpha;
+                green += qint64(pixel.green()) * pixelAlpha;
+                blue += qint64(pixel.blue()) * pixelAlpha;
+                alpha += pixelAlpha;
+            }
+        }
+        if (alpha <= 0)
+            return QColor();
+
+        const QColor sampled(
+            int(red / alpha), int(green / alpha), int(blue / alpha));
+        const qreal coverage = alpha
+            / qreal(255 * sampleArea.width() * sampleArea.height());
+        return blendOpaqueColors(m_color, sampled,
+            (m_settings.colorPickup / 100.0) * coverage);
+    };
 
     QPainter painter(&m_buffer);
     painter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
@@ -606,15 +663,20 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                               std::sin(angle) * distance);
         }
 
-        stampColor = m_color;
+        stampColor = samplePickupColor(center);
+        if (!stampColor.isValid())
+            stampColor = m_color;
+        if (m_wetColorStarted && m_settings.wetMix > 0.0)
+            stampColor = blendOpaqueColors(stampColor, m_wetColor,
+                                            m_settings.wetMix / 100.0);
         const bool varyColor = m_settings.hueVariation > 0.0
             || m_settings.saturationVariation > 0.0
             || m_settings.valueVariation > 0.0;
         if (varyColor) {
-            int hue = m_color.hsvHue();
-            int saturation = m_color.hsvSaturation();
-            int value = m_color.value();
-            const int alpha = m_color.alpha();
+            int hue = stampColor.hsvHue();
+            int saturation = stampColor.hsvSaturation();
+            int value = stampColor.value();
+            const int alpha = stampColor.alpha();
             if (hue < 0)
                 hue = 0;
             auto randomSigned = [this] {
@@ -636,6 +698,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
             stampColor = QColor::fromHsv(hue, saturation, value, alpha);
         }
 
+        m_wetColor = stampColor;
+        m_wetColorStarted = true;
         stampCustomTip = m_customTip;
         if (!stampCustomTip.isNull() && stampColor != m_color)
             stampCustomTip = tintBrushTipImage(m_settings.customTip, stampColor);

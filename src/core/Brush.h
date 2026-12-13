@@ -34,6 +34,8 @@ struct BrushSettings {
     qreal hueVariation = 0.0; // variação aleatória da matiz por carimbo, em graus
     qreal saturationVariation = 0.0; // variação aleatória da saturação por carimbo, em %
     qreal valueVariation = 0.0; // variação aleatória do brilho por carimbo, em %
+    qreal colorPickup = 0.0; // intensidade de coleta da cor da camada atual, em %
+    qreal wetMix = 0.0; // mistura da cor coletada com o carimbo anterior, em %
     qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
     qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
     qreal stabilizer = 0.2; // suavização do movimento, entre 0 e 0.95
@@ -61,7 +63,8 @@ struct BrushSettings {
 // para que a opacidade não se acumule onde o traço cruza a si mesmo.
 class Stroke {
 public:
-    Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color);
+    Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color,
+           const QImage &pickupSource = QImage());
 
     // Acrescenta um ponto e devolve a área alterada.
     QRect addPoint(const QPointF &pos, qreal pressure, qreal stylusRotation = 0.0,
@@ -88,6 +91,8 @@ private:
 
     BrushSettings m_settings;
     QColor m_color;
+    QColor m_wetColor;
+    QImage m_pickupSource;
     QImage m_buffer;
     QImage m_customTip;
     QImage m_textureAlphaMask;
@@ -103,6 +108,7 @@ private:
     qreal m_lastDirectionDegrees = 0.0;
     quint32 m_randomState = 0x9e3779b9U;
     quint32 m_randomSeed = 0x9e3779b9U;
+    bool m_wetColorStarted = false;
     bool m_started = false;
     bool m_finished = false;
 };

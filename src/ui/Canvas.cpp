@@ -1139,7 +1139,9 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             brush.antialias = false;
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
         m_strokeOpacity = brush.opacity;
-        m_stroke = std::make_unique<Stroke>(m_doc->size(), brush, m_color);
+        const QImage pickupSource = !m_erasing && !m_editingMask && brush.colorPickup > 0.0
+            ? m_doc->activeLayer().image : QImage();
+        m_stroke = std::make_unique<Stroke>(m_doc->size(), brush, m_color, pickupSource);
         m_action = Action::Painting;
         if (!m_erasing)
             emit colorUsed(m_color);

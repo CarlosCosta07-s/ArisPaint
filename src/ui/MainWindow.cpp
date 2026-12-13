@@ -1459,6 +1459,18 @@ void MainWindow::buildPanels()
     m_valueVariation->setObjectName(QStringLiteral("brushValueVariationSlider"));
     m_valueVariation->setToolTip(
         tr("Varia o brilho de cada carimbo em até ±100 pontos percentuais."));
+    m_colorPickup = slider(tr("Coleta de cor da camada"), 0, 100,
+                           qRound(initial.colorPickup),
+                           [this](int v) { m_canvas->settings().colorPickup = v; });
+    m_colorPickup->setObjectName(QStringLiteral("brushColorPickupSlider"));
+    m_colorPickup->setToolTip(
+        tr("Mistura a tinta escolhida com a cor já existente na camada sob a ponta. Zero desativa."));
+    m_wetMix = slider(tr("Mistura entre carimbos"), 0, 100,
+                      qRound(initial.wetMix),
+                      [this](int v) { m_canvas->settings().wetMix = v; });
+    m_wetMix->setObjectName(QStringLiteral("brushWetMixSlider"));
+    m_wetMix->setToolTip(
+        tr("Carrega parte da cor do carimbo anterior para o próximo, criando transições contínuas."));
     m_fadeStart = slider(tr("Afilamento inicial"), 0, 500, qRound(initial.fadeStart),
                          [this](int v) { m_canvas->settings().fadeStart = v; });
     m_fadeStart->setObjectName(QStringLiteral("brushFadeStartSlider"));
@@ -2013,6 +2025,12 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.valueVariation = qBound(
         qreal(0.0), std::isfinite(requested.valueVariation)
             ? requested.valueVariation : qreal(0.0), qreal(100.0));
+    safe.colorPickup = qBound(
+        qreal(0.0), std::isfinite(requested.colorPickup)
+            ? requested.colorPickup : qreal(0.0), qreal(100.0));
+    safe.wetMix = qBound(
+        qreal(0.0), std::isfinite(requested.wetMix)
+            ? requested.wetMix : qreal(0.0), qreal(100.0));
     safe.fadeStart = qBound(qreal(0.0),
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
@@ -2063,6 +2081,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_hueVariation->setValue(qRound(safe.hueVariation));
     m_saturationVariation->setValue(qRound(safe.saturationVariation));
     m_valueVariation->setValue(qRound(safe.valueVariation));
+    m_colorPickup->setValue(qRound(safe.colorPickup));
+    m_wetMix->setValue(qRound(safe.wetMix));
     m_fadeStart->setValue(qRound(safe.fadeStart));
     m_fadeEnd->setValue(qRound(safe.fadeEnd));
     m_stabilizer->setValue(qRound(safe.stabilizer * 100.0));
