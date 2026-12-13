@@ -63,6 +63,8 @@ private:
     void addColorToPalette();
     void removeLastPaletteColor();
     void deleteColorPalette();
+    void importColorPalette();
+    void exportColorPalette();
     void copy();
     void paste();
     void runFilter(Filters::Type type, const QString &title);
@@ -126,6 +128,8 @@ private:
     QPushButton *m_addPaletteColorButton = nullptr;
     QPushButton *m_removePaletteColorButton = nullptr;
     QPushButton *m_deletePaletteButton = nullptr;
+    QPushButton *m_importPaletteButton = nullptr;
+    QPushButton *m_exportPaletteButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris
     QSettings m_settings;

@@ -1583,6 +1583,22 @@ private slots:
         QVERIFY(secondCombo->findText(name) < 0);
     }
 
+    void colorPalettesExposeGplImportAndExportControls()
+    {
+        MainWindow w;
+        auto *paletteCombo = w.findChild<QComboBox *>(
+            QStringLiteral("colorPaletteCombo"));
+        auto *importButton = w.findChild<QPushButton *>(
+            QStringLiteral("importColorPaletteButton"));
+        auto *exportButton = w.findChild<QPushButton *>(
+            QStringLiteral("exportColorPaletteButton"));
+        QVERIFY(paletteCombo);
+        QVERIFY(importButton);
+        QVERIFY(exportButton);
+        QVERIFY(paletteCombo->findText(QStringLiteral("Básica")) >= 0);
+        QVERIFY(!exportButton->isEnabled() || paletteCombo->count() > 0);
+    }
+
     void levelsFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;

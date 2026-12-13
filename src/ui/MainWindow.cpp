@@ -1035,6 +1035,21 @@ void MainWindow::buildPanels()
     m_deletePaletteButton->setToolTip(tr("Excluir a paleta personalizada selecionada"));
     paletteControls->addWidget(m_deletePaletteButton);
     colorContentLayout->addLayout(paletteControls);
+    auto *paletteFileControls = new QHBoxLayout;
+    m_importPaletteButton = new QPushButton(tr("Importar .gpl"));
+    m_importPaletteButton->setObjectName(QStringLiteral("importColorPaletteButton"));
+    m_importPaletteButton->setToolTip(tr("Importar uma paleta de arquivo .gpl"));
+    m_exportPaletteButton = new QPushButton(tr("Exportar .gpl"));
+    m_exportPaletteButton->setObjectName(QStringLiteral("exportColorPaletteButton"));
+    m_exportPaletteButton->setToolTip(tr("Exportar a paleta selecionada para .gpl"));
+    paletteFileControls->addWidget(m_importPaletteButton);
+    paletteFileControls->addWidget(m_exportPaletteButton);
+    colorContentLayout->addLayout(paletteFileControls);
+
+    connect(m_importPaletteButton, &QPushButton::clicked,
+            this, &MainWindow::importColorPalette);
+    connect(m_exportPaletteButton, &QPushButton::clicked,
+            this, &MainWindow::exportColorPalette);
 
     m_paletteSwatchWidget = new QWidget;
     m_paletteSwatchWidget->setObjectName(QStringLiteral("paletteSwatchesWidget"));
@@ -1933,6 +1948,47 @@ void MainWindow::removeLastPaletteColor()
         return;
     }
     refreshColorPalette();
+}
+
+void MainWindow::importColorPalette()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Importar paleta"), QString(),
+        tr("Paletas (*.gpl);;Todos os arquivos (*)"));
+    if (path.isEmpty())
+        return;
+
+    QString importedName;
+    if (!m_colorPaletteStore.importGpl(path, &importedName)) {
+        QMessageBox::warning(
+            this, tr("Importar paleta"),
+            tr("O arquivo não é uma paleta válida, tem cores demais ou usa um nome já existente."));
+        return;
+    }
+    reloadColorPalettes(importedName);
+    statusBar()->showMessage(tr("Paleta importada: %1").arg(importedName), 3000);
+}
+
+void MainWindow::exportColorPalette()
+{
+    const QString name = m_colorPaletteCombo->currentText();
+    if (name.isEmpty())
+        return;
+    QString suggested = name;
+    suggested.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\\"<>|]")),
+                      QStringLiteral("_"));
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar paleta"), suggested + QStringLiteral(".gpl"),
+        tr("Paletas (*.gpl)"));
+    if (path.isEmpty())
+        return;
+    if (!m_colorPaletteStore.exportGpl(name, path)) {
+        QMessageBox::warning(
+            this, tr("Exportar paleta"),
+            tr("Não foi possível salvar a paleta selecionada."));
+        return;
+    }
+    statusBar()->showMessage(tr("Paleta exportada."), 3000);
 }
 
 void MainWindow::deleteColorPalette()
