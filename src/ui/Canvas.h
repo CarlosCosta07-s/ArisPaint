@@ -17,7 +17,7 @@ class Canvas : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
-                      Polygon, Star, SelectRect, SelectFree, Text, Move, Hand, Smudge, Wand,
+                      Polygon, Star, SelectRect, SelectFree, SelectPolygon, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference };
     enum class GradientType { Linear, Radial };
 
@@ -149,6 +149,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
     void tabletEvent(QTabletEvent *) override;
     void wheelEvent(QWheelEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
@@ -178,6 +179,8 @@ private:
                                  bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
     void setSelectionPath(const QPainterPath &path);
+    void finishPolygonSelection();
+    void cancelPolygonSelection();
     void startDrag(const QPointF &pos);
     void drag(const QPointF &imagePos);
     QTransform transformMatrix() const;
@@ -230,6 +233,9 @@ private:
     QRect m_selection;
     QPainterPath m_selectionPath;
     QVector<QPointF> m_lassoPoints;
+    QVector<QPointF> m_polygonSelectionPoints;
+    QPointF m_polygonSelectionCursor;
+    bool m_polygonSelectionActive = false;
     QImage m_selectionImage;
     bool m_hasSelection = false;
     QPointF m_smoothed;
