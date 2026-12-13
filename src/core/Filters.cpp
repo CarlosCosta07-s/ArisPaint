@@ -268,6 +268,7 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
             case Type::Sharpen:
             case Type::Pixelate:
             case Type::OilPaint:
+            case Type::ColorBalance:
                 break;
             }
             line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));
@@ -413,6 +414,76 @@ QImage applyCurves(const QImage &source, CurveChannel channel,
                 break;
             }
             line[x] = qPremultiply(qRgba(red, green, blue, alpha));
+        }
+    }
+    return image;
+}
+
+
+QImage applyColorBalance(const QImage &source, const ColorBalanceSettings &settings)
+{
+    QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull())
+        return image;
+
+    auto smoothStep = [](qreal edge0, qreal edge1, qreal value) {
+        const qreal t = qBound(qreal(0.0), (value - edge0) / (edge1 - edge0), qreal(1.0));
+        return t * t * (3.0 - 2.0 * t);
+    };
+    auto bounded = [](int value) { return qBound(-100, value, 100); };
+
+    for (int y = 0; y < image.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(line[x]) == 0)
+                continue;
+
+            const QRgb straight = qUnpremultiply(line[x]);
+            const int originalRed = qRed(straight);
+            const int originalGreen = qGreen(straight);
+            const int originalBlue = qBlue(straight);
+            const qreal luminance = qGray(originalRed, originalGreen, originalBlue) / 255.0;
+
+            qreal shadows = 1.0 - smoothStep(0.0, 0.66, luminance);
+            qreal highlights = smoothStep(0.34, 1.0, luminance);
+            qreal midtones = qMax(qreal(0.0), 1.0 - shadows - highlights);
+            const qreal total = shadows + midtones + highlights;
+            if (total > 0.0) {
+                shadows /= total;
+                midtones /= total;
+                highlights /= total;
+            }
+
+            const qreal redShift =
+                (shadows * bounded(settings.shadowsCyanRed)
+                 + midtones * bounded(settings.midtonesCyanRed)
+                 + highlights * bounded(settings.highlightsCyanRed)) * 1.275;
+            const qreal greenShift =
+                (shadows * bounded(settings.shadowsMagentaGreen)
+                 + midtones * bounded(settings.midtonesMagentaGreen)
+                 + highlights * bounded(settings.highlightsMagentaGreen)) * 1.275;
+            const qreal blueShift =
+                (shadows * bounded(settings.shadowsYellowBlue)
+                 + midtones * bounded(settings.midtonesYellowBlue)
+                 + highlights * bounded(settings.highlightsYellowBlue)) * 1.275;
+
+            qreal red = qBound(qreal(0.0), originalRed + redShift, qreal(255.0));
+            qreal green = qBound(qreal(0.0), originalGreen + greenShift, qreal(255.0));
+            qreal blue = qBound(qreal(0.0), originalBlue + blueShift, qreal(255.0));
+
+            if (settings.preserveLuminosity) {
+                const qreal originalLuminance = qGray(originalRed, originalGreen, originalBlue);
+                const qreal adjustedLuminance = qGray(qRound(red), qRound(green), qRound(blue));
+                if (adjustedLuminance > 0.0) {
+                    const qreal scale = originalLuminance / adjustedLuminance;
+                    red = qBound(qreal(0.0), red * scale, qreal(255.0));
+                    green = qBound(qreal(0.0), green * scale, qreal(255.0));
+                    blue = qBound(qreal(0.0), blue * scale, qreal(255.0));
+                }
+            }
+
+            line[x] = qPremultiply(qRgba(qRound(red), qRound(green), qRound(blue),
+                                         qAlpha(straight)));
         }
     }
     return image;
