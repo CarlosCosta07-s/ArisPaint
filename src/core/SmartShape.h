@@ -8,7 +8,9 @@ enum class SmartShapeType {
     None,
     Line,
     Rectangle,
-    Ellipse
+    Ellipse,
+    Polygon,
+    Star
 };
 
 struct SmartShapeResult {

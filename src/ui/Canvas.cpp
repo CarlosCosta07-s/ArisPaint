@@ -2231,6 +2231,12 @@ void Canvas::release()
                 case SmartShapeType::Ellipse:
                     emit message(tr("Forma inteligente: elipse."));
                     break;
+                case SmartShapeType::Polygon:
+                    emit message(tr("Forma inteligente: polígono."));
+                    break;
+                case SmartShapeType::Star:
+                    emit message(tr("Forma inteligente: estrela."));
+                    break;
                 case SmartShapeType::None:
                     break;
                 }

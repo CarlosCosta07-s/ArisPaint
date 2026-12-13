@@ -1102,6 +1102,48 @@ private slots:
         QCOMPARE(detectSmartShape(openZigzag).type, SmartShapeType::None);
     }
 
+    void smartShapeDetectorRecognizesRegularPolygonsAndStars()
+    {
+        auto outline = [](int vertices, qreal radius, qreal centerX, qreal centerY,
+                          const auto &radiusAt) {
+            constexpr qreal TwoPi = 6.28318530717958647692;
+            constexpr qreal Pi = 3.14159265358979323846;
+            QVector<QPointF> points;
+            for (int i = 0; i < vertices; ++i) {
+                const qreal a0 = -Pi / 2.0 + TwoPi * i / vertices;
+                const qreal a1 = -Pi / 2.0 + TwoPi * (i + 1) / vertices;
+                const qreal r0 = radiusAt(i, radius);
+                const qreal r1 = radiusAt((i + 1) % vertices, radius);
+                const QPointF from(centerX + std::cos(a0) * r0,
+                                   centerY + std::sin(a0) * r0);
+                const QPointF to(centerX + std::cos(a1) * r1,
+                                 centerY + std::sin(a1) * r1);
+                for (int step = 0; step < 24; ++step)
+                    points.append(from + (to - from) * (step / 24.0));
+            }
+            points.append(points.first());
+            return points;
+        };
+
+        const QVector<QPointF> hexagon = outline(
+            6, 48.0, 70.0, 60.0,
+            [](int, qreal radius) { return radius; });
+        const SmartShapeResult polygon = detectSmartShape(hexagon);
+        QCOMPARE(polygon.type, SmartShapeType::Polygon);
+        QVERIFY(polygon.path.contains(QPointF(70.0, 60.0)));
+        QVERIFY(polygon.path.elementCount() >= 6);
+
+        const QVector<QPointF> starPoints = outline(
+            10, 46.0, 70.0, 60.0,
+            [](int index, qreal radius) {
+                return (index % 2 == 0) ? radius : radius * 0.43;
+            });
+        const SmartShapeResult star = detectSmartShape(starPoints);
+        QCOMPARE(star.type, SmartShapeType::Star);
+        QVERIFY(star.path.contains(QPointF(70.0, 60.0)));
+        QVERIFY(star.path.elementCount() >= 10);
+    }
+
     void brushColorPickupAndWetMixAreDeterministic()
     {
         QImage source(96, 48, QImage::Format_ARGB32_Premultiplied);

@@ -26,7 +26,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** ferramenta de curvas Bézier com nós sucessivos, alças tangentes e edição posterior dos pontos por arrasto, prévia no canvas, suporte às configurações atuais do pincel, pressão da caneta, encaixe às guias e aplicação em uma única operação de histórico.
 
-**Planejado:** polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada e régua curva.
+**Já existe:** reconhecimento opcional de polígonos regulares e estrelas de 3 a 12 pontas a partir de traços fechados, com filtragem de cantos para não confundir curvas suaves com formas poligonais.
+
+**Planejado:** retângulos rotacionados, ferramentas de simetria avançada e régua curva.
 
 ## 3. Seleção e transformação
 
