@@ -17,7 +17,7 @@ class Canvas : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
-                      Polygon, Star, SelectRect, SelectFree, SelectPolygon, Text, Move, Hand, Smudge, Wand,
+                      Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference };
     enum class GradientType { Linear, Radial };
 
@@ -179,6 +179,7 @@ private:
                                  bool flipVertical, const QString &undoText);
     void updateImage(const QRect &area);
     void setSelectionPath(const QPainterPath &path);
+    QPointF magneticSelectionPoint(const QPointF &imagePos) const;
     void finishPolygonSelection();
     void cancelPolygonSelection();
     void startDrag(const QPointF &pos);
@@ -233,6 +234,7 @@ private:
     QRect m_selection;
     QPainterPath m_selectionPath;
     QVector<QPointF> m_lassoPoints;
+    QImage m_magneticSelectionLuma;
     QVector<QPointF> m_polygonSelectionPoints;
     QPointF m_polygonSelectionCursor;
     bool m_polygonSelectionActive = false;
