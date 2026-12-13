@@ -793,8 +793,8 @@ private slots:
         QCOMPARE(doc.layer(5).groupId, copiedGroupId);
         QCOMPARE(doc.group(copiedGroupId)->name, QStringLiteral("Pasta (cópia)"));
         QCOMPARE(doc.group(copiedGroupId)->opacity, qreal(0.4));
-        QCOMPARE(doc.layer(4).name, QStringLiteral("Camada 2 (cópia)"));
-        QCOMPARE(doc.layer(5).name, QStringLiteral("Camada 3 (cópia)"));
+        QCOMPARE(doc.layer(4).name, QStringLiteral("Camada 1 (cópia)"));
+        QCOMPARE(doc.layer(5).name, QStringLiteral("Camada 2 (cópia)"));
         QCOMPARE(doc.layer(4).opacity, qreal(0.65));
         QVERIFY(!doc.layer(5).visible);
         QCOMPARE(doc.layer(6).name, QStringLiteral("Camada 3"));
