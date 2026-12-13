@@ -231,7 +231,9 @@ bool importImage(Document &doc, const QString &path, QString *error)
     if (!validSize(image.size()))
         return fail(error, Document::tr("Imagem grande demais (máximo de %1 px por lado).").arg(Document::MaxSide));
     doc.load(image.size(), {Layer{QFileInfo(path).completeBaseName(),
-                                  image.convertToFormat(QImage::Format_ARGB32_Premultiplied)}});
+                                  image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+                                  true, 1.0, QPainter::CompositionMode_SourceOver,
+                                  false, false, 0, {}, true}});
     return true;
 }
 
