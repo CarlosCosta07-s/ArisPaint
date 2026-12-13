@@ -365,6 +365,7 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::Blur, tr("Desfoque…")},
         {Filters::Type::Sharpen, tr("Nitidez…")},
         {Filters::Type::Pixelate, tr("Pixelizar…")},
+        {Filters::Type::OilPaint, tr("Pintura a óleo…")},
         {Filters::Type::Posterize, tr("Posterizar…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
         {Filters::Type::Sepia, tr("Sépia")},
@@ -379,6 +380,8 @@ QMenu *MainWindow::buildMenus()
             filterAction->setObjectName(QStringLiteral("levelsFilterAction"));
         else if (id == Filters::Type::Curves)
             filterAction->setObjectName(QStringLiteral("curvesFilterAction"));
+        else if (id == Filters::Type::OilPaint)
+            filterAction->setObjectName(QStringLiteral("oilPaintFilterAction"));
     }
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
@@ -1020,6 +1023,11 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         first = add(tr("Intensidade"), 1, 100, 40);
     } else if (type == Filters::Type::Pixelate) {
         first = add(tr("Tamanho do bloco"), 2, 64, 8);
+    } else if (type == Filters::Type::OilPaint) {
+        first = add(tr("Raio da pincelada"), 1, 8, 2);
+        first->setObjectName(QStringLiteral("oilPaintRadiusSlider"));
+        second = add(tr("Níveis de cor"), 2, 32, 8);
+        second->setObjectName(QStringLiteral("oilPaintLevelsSlider"));
     } else {
         first = add(tr("Intensidade"), 1, 50, 4);
     }

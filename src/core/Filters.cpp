@@ -43,6 +43,87 @@ void blurPass(QImage &image, int radius, bool horizontal)
     }
 }
 
+
+QImage oilPaint(const QImage &source, int radius, int levels)
+{
+    const QImage input = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (input.isNull())
+        return {};
+
+    radius = qBound(1, radius, 8);
+    levels = qBound(2, levels, 32);
+    QImage output = input.copy();
+    if (output.isNull())
+        return {};
+
+    struct Bucket {
+        qint64 alpha = 0;
+        qint64 red = 0;
+        qint64 green = 0;
+        qint64 blue = 0;
+    };
+
+    const int width = input.width();
+    const int height = input.height();
+    for (int y = 0; y < height; ++y) {
+        QVector<Bucket> histogram(levels);
+        auto addColumn = [&](int column, int sign) {
+            const int x = qBound(0, column, width - 1);
+            for (int offsetY = -radius; offsetY <= radius; ++offsetY) {
+                const int sampleY = qBound(0, y + offsetY, height - 1);
+                const QRgb pixel = reinterpret_cast<const QRgb *>(
+                    input.constScanLine(sampleY))[x];
+                const int alpha = qAlpha(pixel);
+                if (alpha <= 0)
+                    continue;
+
+                const QRgb straight = qUnpremultiply(pixel);
+                const int intensity = qGray(straight);
+                const int bucketIndex = qBound(0, intensity * levels / 256, levels - 1);
+                Bucket &bucket = histogram[bucketIndex];
+                const qint64 weight = qint64(sign) * alpha;
+                bucket.alpha += weight;
+                bucket.red += weight * qRed(straight);
+                bucket.green += weight * qGreen(straight);
+                bucket.blue += weight * qBlue(straight);
+            }
+        };
+
+        for (int column = -radius; column <= radius; ++column)
+            addColumn(column, 1);
+
+        for (int x = 0; x < width; ++x) {
+            const QRgb center = reinterpret_cast<const QRgb *>(
+                input.constScanLine(y))[x];
+            int dominant = -1;
+            qint64 dominantAlpha = 0;
+            for (int bucket = 0; bucket < levels; ++bucket) {
+                if (histogram[bucket].alpha > dominantAlpha) {
+                    dominantAlpha = histogram[bucket].alpha;
+                    dominant = bucket;
+                }
+            }
+
+            if (dominant >= 0 && qAlpha(center) > 0) {
+                const Bucket &bucket = histogram[dominant];
+                const int red = int(bucket.red / bucket.alpha);
+                const int green = int(bucket.green / bucket.alpha);
+                const int blue = int(bucket.blue / bucket.alpha);
+                reinterpret_cast<QRgb *>(output.scanLine(y))[x] =
+                    qPremultiply(qRgba(red, green, blue, qAlpha(center)));
+            } else {
+                reinterpret_cast<QRgb *>(output.scanLine(y))[x] = center;
+            }
+
+            if (x + 1 < width) {
+                addColumn(x - radius, -1);
+                addColumn(x + radius + 1, 1);
+            }
+        }
+    }
+    return output;
+}
+
 }
 
 namespace Filters {
@@ -56,6 +137,9 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
     if (type == Type::Curves)
         return applyCurves(source, CurveChannel::RGB,
                            {{0.0, 0.0}, {128.0, 128.0}, {255.0, 255.0}});
+
+    if (type == Type::OilPaint)
+        return oilPaint(image, a, b);
 
     if (type == Type::Blur) {
         const int radius = qBound(0, a, 100);
@@ -183,6 +267,7 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
             case Type::Blur:
             case Type::Sharpen:
             case Type::Pixelate:
+            case Type::OilPaint:
                 break;
             }
             line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));

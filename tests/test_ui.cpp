@@ -657,6 +657,44 @@ private slots:
         QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
     }
 
+    void oilPaintFilterIsAvailableAndAppliesItsSettings()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(9, 9), Qt::transparent);
+        QImage source(9, 9, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::blue);
+        source.setPixelColor(4, 4, Qt::red);
+        w.document()->replacePixels(1, w.document()->rect(), source,
+                                    QStringLiteral("Base do filtro"));
+
+        QAction *oilPaint = w.findChild<QAction *>(
+            QStringLiteral("oilPaintFilterAction"));
+        QVERIFY(oilPaint);
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Pintura a óleo"))
+                    continue;
+                auto *radius = dialog->findChild<QSlider *>(
+                    QStringLiteral("oilPaintRadiusSlider"));
+                auto *levels = dialog->findChild<QSlider *>(
+                    QStringLiteral("oilPaintLevelsSlider"));
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (radius && levels && buttons) {
+                    radius->setValue(1);
+                    levels->setValue(8);
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+        const QImage before = w.document()->layer(1).image;
+        oilPaint->trigger();
+        const QImage after = w.document()->layer(1).image;
+        QVERIFY(after != before);
+        QCOMPARE(after.pixelColor(4, 4), QColor(Qt::blue));
+    }
+
     void soloLayerButtonTogglesTemporaryIsolation()
     {
         MainWindow w;

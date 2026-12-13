@@ -7,7 +7,7 @@
 namespace Filters {
 
 enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, Blur, Grayscale, Invert,
-                  Sepia, Posterize, Sharpen, Pixelate };
+                  Sepia, Posterize, Sharpen, Pixelate, OilPaint };
 
 enum class CurveChannel { RGB, Red, Green, Blue };
 

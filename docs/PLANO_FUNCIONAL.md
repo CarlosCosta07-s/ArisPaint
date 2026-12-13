@@ -48,7 +48,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 6. Filtros e correção de imagem
 
-**Já existe:** brilho/contraste, matiz/saturação, níveis, desfoque, nitidez, pixelização, posterização, tons de cinza, sépia e inversão.
+**Já existe:** brilho/contraste, matiz/saturação, níveis, curvas por canal, desfoque, nitidez, pintura a óleo com raio de amostra e níveis de cor ajustáveis, pixelização, posterização, tons de cinza, sépia e inversão.
 
 **Já existe:** curvas de tons com editor interativo, pontos de controle, canais RGB individuais e prévia antes da aplicação.
 

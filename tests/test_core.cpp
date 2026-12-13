@@ -1808,6 +1808,26 @@ private slots:
         QCOMPARE(sharp.pixelColor(3, 0).alpha(), 0);
     }
 
+    void oilPaintFilterIsDeterministicAndPreservesTransparency()
+    {
+        QImage source(9, 9, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::blue);
+        source.setPixelColor(4, 4, Qt::red);
+        source.setPixelColor(8, 8, Qt::transparent);
+
+        const QImage oil = Filters::apply(source, Filters::Type::OilPaint, 1, 8);
+        const QImage repeated = Filters::apply(source, Filters::Type::OilPaint, 1, 8);
+        QCOMPARE(oil, repeated);
+        QCOMPARE(oil.size(), source.size());
+        QCOMPARE(oil.pixelColor(4, 4), QColor(Qt::blue));
+        QCOMPARE(oil.pixelColor(0, 0), QColor(Qt::blue));
+        QCOMPARE(oil.pixelColor(8, 8).alpha(), 0);
+
+        const QImage smallerRadius = Filters::apply(source, Filters::Type::OilPaint, 0, 1);
+        QCOMPARE(smallerRadius.size(), source.size());
+        QCOMPARE(smallerRadius.pixelColor(8, 8).alpha(), 0);
+    }
+
     void recoveryCopyFollowsUnsavedChangesAndDetectsAbandonedFiles()
     {
         QTemporaryDir dir;
