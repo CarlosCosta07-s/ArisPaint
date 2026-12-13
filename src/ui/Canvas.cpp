@@ -772,18 +772,25 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
         return;
     }
 
+    const int featherRadius = m_selectionFeatherRadius;
+    const bool feathered = !m_selectionMask.isNull();
     scale = qBound(0.05, scale, 16.0);
-    QImage selected = m_doc->activeLayer().image.copy(m_selection);
+    const QRect sourceRect = editable();
+    QImage selected = m_doc->activeLayer().image.copy(sourceRect);
     if (selected.isNull())
         return;
 
-    const QPainterPath localPath = m_selectionPath.translated(-m_selection.x(), -m_selection.y());
-    QPainter maskPainter(&selected);
-    QPainterPath imageBounds;
-    imageBounds.addRect(QRectF(0, 0, selected.width(), selected.height()));
-    maskPainter.setCompositionMode(QPainter::CompositionMode_Clear);
-    maskPainter.fillPath(imageBounds.subtracted(localPath), Qt::transparent);
-    maskPainter.end();
+    const QPainterPath localPath =
+        m_selectionPath.translated(-sourceRect.x(), -sourceRect.y());
+    if (feathered) {
+        applySelectionAsAlpha(selected, sourceRect);
+    } else {
+        QPainterPath imageBounds;
+        imageBounds.addRect(QRectF(0, 0, selected.width(), selected.height()));
+        QPainter maskPainter(&selected);
+        maskPainter.setCompositionMode(QPainter::CompositionMode_Clear);
+        maskPainter.fillPath(imageBounds.subtracted(localPath), Qt::transparent);
+    }
 
     const QPointF center(selected.width() / 2.0, selected.height() / 2.0);
     QTransform localTransform;
@@ -794,9 +801,10 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
     localTransform.translate(-center.x(), -center.y());
 
     QPainterPath transformedPath = localTransform.map(localPath);
-    transformedPath.translate(m_selection.x(), m_selection.y());
-    const QRect targetBounds = transformedPath.boundingRect().toAlignedRect();
-    const QRect area = (m_selection.united(targetBounds) & m_doc->rect());
+    transformedPath.translate(sourceRect.x(), sourceRect.y());
+    const QRect targetBounds =
+        localTransform.mapRect(QRectF(selected.rect())).toAlignedRect().translated(sourceRect.topLeft());
+    const QRect area = (sourceRect.united(targetBounds) & m_doc->rect());
     if (area.isEmpty())
         return;
 
@@ -805,18 +813,23 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
         return;
 
     QPainter painter(&pixels);
-    const QPainterPath originalLocal = m_selectionPath.translated(-area.x(), -area.y());
-    painter.setClipPath(originalLocal);
-    painter.setCompositionMode(QPainter::CompositionMode_Clear);
-    painter.fillPath(originalLocal, Qt::transparent);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    if (feathered) {
+        applySelectionCutout(pixels, area);
+    } else {
+        const QPainterPath originalLocal = m_selectionPath.translated(-area.x(), -area.y());
+        painter.setClipPath(originalLocal);
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.fillPath(originalLocal, Qt::transparent);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    }
 
     const QPainterPath transformedLocal = transformedPath.translated(-area.x(), -area.y());
-    painter.setClipPath(transformedLocal);
+    if (!feathered)
+        painter.setClipPath(transformedLocal);
     painter.setRenderHint(QPainter::SmoothPixmapTransform,
                           !qFuzzyCompare(scale, 1.0) || !qFuzzyIsNull(degrees));
     painter.translate(-area.x(), -area.y());
-    painter.translate(m_selection.x(), m_selection.y());
+    painter.translate(sourceRect.x(), sourceRect.y());
     painter.translate(center.x(), center.y());
     painter.rotate(degrees);
     painter.scale(scale * (flipHorizontal ? -1.0 : 1.0),
@@ -826,13 +839,9 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
     painter.end();
 
     m_doc->replacePixels(m_doc->activeIndex(), area, pixels, undoText);
-
-    QPainterPath documentPath;
-    documentPath.addRect(QRectF(m_doc->rect()));
-    m_selectionPath = transformedPath.intersected(documentPath);
-    m_selection = m_selectionPath.isEmpty()
-        ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
-    m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
+    setSelectionPath(transformedPath);
+    if (featherRadius > 0)
+        featherSelection(featherRadius);
     update();
 }
 
