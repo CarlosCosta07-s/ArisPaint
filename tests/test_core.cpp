@@ -745,6 +745,7 @@ private slots:
     {
         Document doc;
         doc.reset(QSize(8, 8), Qt::white);
+        doc.removeLayer(); // mantém apenas a camada de fundo
         doc.addLayer();
         doc.addLayer();
         doc.addLayer();
