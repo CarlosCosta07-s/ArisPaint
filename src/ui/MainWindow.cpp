@@ -2730,7 +2730,7 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
         hasSelection && selectedIsCustom && selectedIsActive);
     m_moveBrushPresetButton->setEnabled(hasSelection && selectedIsCustom);
     m_brushPresetCount->setText(
-        hasSelection
+        m_brushPresets->count() > 0
             ? tr("%n predefinição(ões)", nullptr, m_brushPresets->count())
             : tr("Nenhum resultado"));
     if (hasSelection) {
