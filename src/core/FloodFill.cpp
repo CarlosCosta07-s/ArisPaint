@@ -64,6 +64,73 @@ void closeBarrierGaps(QVector<quint8> &barrier, QVector<quint8> &work,
     verticalMorph(work, barrier, width, height, radius, false);
 }
 
+QPainterPath outlineFromMask(const QImage &mask, const QPoint &offset)
+{
+    QPainterPath path;
+    if (mask.isNull())
+        return path;
+
+    auto inside = [&mask](int x, int y) {
+        if (!mask.rect().contains(x, y))
+            return false;
+        if (mask.format() == QImage::Format_Alpha8)
+            return mask.constScanLine(y)[x] != 0;
+        return qAlpha(reinterpret_cast<const QRgb *>(mask.constScanLine(y))[x]) != 0;
+    };
+
+    auto key = [](const QPoint &point) {
+        return (quint64(quint32(point.y())) << 32) | quint32(point.x());
+    };
+    QHash<quint64, QVector<QPoint>> edges;
+    constexpr qsizetype MaxBoundaryEdges = 250000;
+    qsizetype edgeCount = 0;
+    bool tooComplex = false;
+    auto edge = [&](int x1, int y1, int x2, int y2) {
+        if (++edgeCount > MaxBoundaryEdges) {
+            tooComplex = true;
+            return;
+        }
+        edges[key({x1, y1})].append({x2, y2});
+    };
+
+    for (int y = 0; y < mask.height() && !tooComplex; ++y) {
+        for (int x = 0; x < mask.width(); ++x) {
+            if (!inside(x, y))
+                continue;
+            if (!inside(x, y - 1)) edge(x, y, x + 1, y);
+            if (!inside(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
+            if (!inside(x, y + 1)) edge(x + 1, y + 1, x, y + 1);
+            if (!inside(x - 1, y)) edge(x, y + 1, x, y);
+            if (tooComplex)
+                break;
+        }
+    }
+    if (tooComplex)
+        return {};
+
+    while (!edges.isEmpty()) {
+        const quint64 first = edges.constBegin().key();
+        const QPoint start(int(first & 0xffffffffU), int(first >> 32));
+        QPoint at = start;
+        QPoint direction;
+        path.moveTo(start + offset);
+        do {
+            auto it = edges.find(key(at));
+            if (it == edges.end())
+                break;
+            const QPoint next = it->takeLast();
+            if (it->isEmpty())
+                edges.erase(it);
+            if (!direction.isNull() && next - at != direction)
+                path.lineTo(at + offset);
+            direction = next - at;
+            at = next;
+        } while (at != start);
+        path.closeSubpath();
+    }
+    return path;
+}
+
 } // namespace
 
 FillResult floodFill(const QImage &target, const QImage &reference, const QPoint &seed,
@@ -196,47 +263,39 @@ QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tole
     QImage blank(reference.size(), QImage::Format_ARGB32_Premultiplied);
     blank.fill(Qt::transparent);
     const FillResult region = floodFill(blank, reference, seed, Qt::black, tolerance, gapClosure);
-    QPainterPath path;
     if (region.area.isEmpty())
-        return path;
+        return {};
+    return outlineFromMask(region.pixels, region.area.topLeft());
+}
 
-    const QImage &mask = region.pixels;
-    auto inside = [&mask](int x, int y) {
-        return mask.rect().contains(x, y)
-            && qAlpha(reinterpret_cast<const QRgb *>(mask.constScanLine(y))[x]) != 0;
-    };
-    // Arestas entre dentro e fora, orientadas no sentido horário, depois encadeadas.
-    auto key = [](const QPoint &p) { return (quint64(quint32(p.y())) << 32) | quint32(p.x()); };
-    QHash<quint64, QVector<QPoint>> edges;
-    auto edge = [&](int x1, int y1, int x2, int y2) { edges[key({x1, y1})].append({x2, y2}); };
-    for (int y = 0; y < mask.height(); ++y) {
-        for (int x = 0; x < mask.width(); ++x) {
-            if (!inside(x, y))
-                continue;
-            if (!inside(x, y - 1)) edge(x, y, x + 1, y);
-            if (!inside(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
-            if (!inside(x, y + 1)) edge(x + 1, y + 1, x, y + 1);
-            if (!inside(x - 1, y)) edge(x, y + 1, x, y);
+QPainterPath colorRangeOutline(const QImage &reference, const QPoint &seed, int tolerance)
+{
+    if (!reference.rect().contains(seed))
+        return {};
+
+    const QImage source = reference.format() == QImage::Format_ARGB32_Premultiplied
+        ? reference : reference.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (source.isNull())
+        return {};
+
+    const QRgb wanted = reinterpret_cast<const QRgb *>(source.constScanLine(seed.y()))[seed.x()];
+    const int allowed = qBound(0, tolerance, 255);
+    QImage mask(source.size(), QImage::Format_Alpha8);
+    if (mask.isNull())
+        return {};
+    mask.fill(0);
+
+    for (int y = 0; y < source.height(); ++y) {
+        const QRgb *input = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        uchar *output = mask.scanLine(y);
+        for (int x = 0; x < source.width(); ++x) {
+            const QRgb pixel = input[x];
+            const bool matches = std::abs(qRed(pixel) - qRed(wanted)) <= allowed
+                && std::abs(qGreen(pixel) - qGreen(wanted)) <= allowed
+                && std::abs(qBlue(pixel) - qBlue(wanted)) <= allowed
+                && std::abs(qAlpha(pixel) - qAlpha(wanted)) <= allowed;
+            output[x] = matches ? 255 : 0;
         }
     }
-    while (!edges.isEmpty()) {
-        const quint64 first = edges.constBegin().key();
-        const QPoint start(int(first & 0xffffffffU), int(first >> 32));
-        QPoint at = start, direction;
-        path.moveTo(start + region.area.topLeft());
-        do {
-            auto it = edges.find(key(at));
-            if (it == edges.end())
-                break;
-            const QPoint next = it->takeLast();
-            if (it->isEmpty())
-                edges.erase(it);
-            if (!direction.isNull() && next - at != direction)
-                path.lineTo(at + region.area.topLeft()); // só guarda os cantos
-            direction = next - at;
-            at = next;
-        } while (at != start);
-        path.closeSubpath();
-    }
-    return path;
+    return outlineFromMask(mask, QPoint());
 }
