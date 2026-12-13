@@ -13,6 +13,7 @@
 #include <QMouseEvent>
 #include <QRadialGradient>
 #include <QPainter>
+#include <QPainterPathStroker>
 #include <QTabletEvent>
 #include <QStringList>
 #include <QtMath>
@@ -1515,6 +1516,24 @@ void Canvas::selectAll()
     QPainterPath all;
     all.addRect(QRectF(m_doc->rect()));
     setSelectionPath(all);
+}
+
+void Canvas::adjustSelection(int pixels)
+{
+    finishInteraction();
+    if (!m_hasSelection || pixels == 0)
+        return;
+
+    const int amount = qBound(-256, pixels, 256);
+    QPainterPathStroker stroker;
+    stroker.setWidth(qAbs(amount) * 2.0);
+    stroker.setJoinStyle(Qt::RoundJoin);
+    stroker.setCapStyle(Qt::RoundCap);
+    const QPainterPath border = stroker.createStroke(m_selectionPath);
+    const QPainterPath adjusted = amount > 0
+        ? m_selectionPath.united(border)
+        : m_selectionPath.subtracted(border);
+    setSelectionPath(adjusted);
 }
 
 QImage Canvas::copySelection() const

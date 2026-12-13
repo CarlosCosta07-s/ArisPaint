@@ -44,6 +44,7 @@ public:
 
     bool hasSelection() const { return m_hasSelection; }
     void selectAll();
+    void adjustSelection(int pixels);
     QImage copySelection() const;
 
     // Transformação interativa: cantos redimensionam, fora da caixa gira.

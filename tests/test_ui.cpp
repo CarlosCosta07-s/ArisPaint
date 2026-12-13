@@ -707,6 +707,49 @@ private slots:
         QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
     }
 
+    void selectionCanExpandAndContractFromEditMenu()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), QPointF(30, 30), QPointF(60, 60));
+        QVERIFY(w.canvas()->hasSelection());
+
+        auto *expand = w.findChild<QAction *>(
+            QStringLiteral("expandSelection5Action"));
+        auto *contract = w.findChild<QAction *>(
+            QStringLiteral("contractSelection5Action"));
+        QVERIFY(expand);
+        QVERIFY(contract);
+        const int historyBefore = w.document()->undoStack()->count();
+        expand->trigger();
+        QCOMPARE(w.document()->undoStack()->count(), historyBefore);
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 2.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        drag(w.canvas(), QPointF(26, 45), QPointF(26, 45));
+        QVERIFY(w.document()->layer(1).image.pixelColor(26, 45).alpha() > 0);
+        const int historyAfterPaint = w.document()->undoStack()->count();
+        QCOMPARE(historyAfterPaint, historyBefore + 1);
+
+        contract->trigger();
+        QCOMPARE(w.document()->undoStack()->count(), historyAfterPaint);
+        drag(w.canvas(), QPointF(27, 50), QPointF(27, 50));
+        QCOMPARE(w.document()->layer(1).image.pixelColor(27, 50).alpha(), 0);
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;

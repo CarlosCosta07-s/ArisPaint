@@ -17,7 +17,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Réguas graduadas em pixels, guias horizontais/verticais configuráveis e guias de perspectiva com um ponto de fuga, todos independentes da arte
 - Imagem de referência flutuante com reposicionamento, escala e opacidade ajustáveis, independente do desenho e da exportação
 - Formas preenchidas, cores recentes, paletas nomeadas e persistentes, harmonias cromáticas, importação e exportação de arquivos .gpl, e ajustes separados para a borracha
-- Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, polígonos regulares e estrelas de 3 a 12 pontas, seleção retangular, laço livre, mover e transformar seleção
+- Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, polígonos regulares e estrelas de 3 a 12 pontas, seleção retangular, laço livre, expandir/contrair seleção, mover e transformar seleção
 - Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
 - Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
 - Pincel com dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, coleta de cor da camada ou da composição visível sob a ponta, mistura progressiva entre carimbos, afilamento configurável no início e no fim do traço, curvas de pressão linear, sensível, firme e em S, e rotação da ponta pela orientação/inclinação de canetas compatíveis

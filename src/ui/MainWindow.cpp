@@ -344,6 +344,20 @@ QMenu *MainWindow::buildMenus()
     add(edit, tr("Apagar pixels selecionados"), QKeySequence(Qt::Key_Delete),
         [this] { m_canvas->deleteSelection(); });
 
+    QMenu *modifySelection = edit->addMenu(tr("Modificar seleção"));
+    QAction *expandOne = add(modifySelection, tr("Expandir 1 px"), QKeySequence(),
+                             [this] { m_canvas->adjustSelection(1); });
+    expandOne->setObjectName(QStringLiteral("expandSelection1Action"));
+    QAction *expandFive = add(modifySelection, tr("Expandir 5 px"), QKeySequence(),
+                              [this] { m_canvas->adjustSelection(5); });
+    expandFive->setObjectName(QStringLiteral("expandSelection5Action"));
+    QAction *contractOne = add(modifySelection, tr("Contrair 1 px"), QKeySequence(),
+                               [this] { m_canvas->adjustSelection(-1); });
+    contractOne->setObjectName(QStringLiteral("contractSelection1Action"));
+    QAction *contractFive = add(modifySelection, tr("Contrair 5 px"), QKeySequence(),
+                                [this] { m_canvas->adjustSelection(-5); });
+    contractFive->setObjectName(QStringLiteral("contractSelection5Action"));
+
     QMenu *transform = edit->addMenu(tr("Transformar seleção"));
     add(transform, tr("Redimensionar para 50%"), QKeySequence(), [this] { m_canvas->scaleSelection(0.5); });
     add(transform, tr("Redimensionar para 200%"), QKeySequence(), [this] { m_canvas->scaleSelection(2.0); });
