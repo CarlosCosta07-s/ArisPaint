@@ -1,6 +1,7 @@
 #include <QPlainTextEdit>
 #include "core/FileIO.h"
 #include "core/Filters.h"
+#include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
@@ -33,7 +34,8 @@
 class UiTest : public QObject {
     Q_OBJECT
 
-    static void drag(Canvas *c, const QPointF &from, const QPointF &to)
+    template <typename View>
+    static void drag(View *c, const QPointF &from, const QPointF &to)
     {
         const QPoint a = c->toWidget(from).toPoint(), b = c->toWidget(to).toPoint();
         QTest::mousePress(c, Qt::LeftButton, {}, a);
@@ -2250,6 +2252,43 @@ private slots:
         QCOMPARE(doc->layer(2).name, QStringLiteral("Balão: Olá!"));
         QCOMPARE(doc->activeIndex(), 1); // continua na camada em que se desenhava
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
+    }
+
+    void liquifyChangesOnlyTheSelectionAndCanBeUndone()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(300, 300), Qt::white);
+        QImage stripe(20, 300, QImage::Format_ARGB32_Premultiplied);
+        stripe.fill(Qt::black);
+        doc->addImageLayer(stripe, QPoint(140, 0));
+        const QImage before = doc->activeLayer().image;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), QPointF(0, 0), QPointF(299, 150));
+        QVERIFY(w.canvas()->hasSelection());
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *view = dialog->findChild<LiquifyView *>();
+            view->setRadius(80);
+            view->setStrength(1.0);
+            drag(view, {150, 150}, {200, 150});
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("liquifyAction"))->trigger();
+        const QImage after = doc->activeLayer().image;
+        int inside = 0, outside = 0;
+        for (int x = 170; x < 260; ++x) {
+            inside += after.pixelColor(x, 140).alpha() > 200;
+            outside += after.pixelColor(x, 160).alpha() > 0;
+        }
+        QVERIFY(inside > 5);   // empurrado
+        QCOMPARE(outside, 0);  // fora da seleção
+        doc->undoStack()->undo();
+        QCOMPARE(doc->activeLayer().image, before);
     }
 
     void materialFillsOnlyTheSelectionOnANewLayer()

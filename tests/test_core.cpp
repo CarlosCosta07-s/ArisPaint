@@ -1,3 +1,4 @@
+#include "core/Liquify.h"
 #include "core/Materials.h"
 #include "core/Balloon.h"
 #include <QLineF>
@@ -2284,6 +2285,33 @@ private slots:
             b.shape = shape;
             QCOMPARE(Comic::balloonLayer(QSize(300, 300), b).pixelColor(150, 55).alpha(), 255);
         }
+    }
+
+    void liquifyMovesPixelsAndCanRestoreThem()
+    {
+        QImage source(100, 100, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        {
+            QPainter p(&source);
+            p.fillRect(40, 40, 10, 20, Qt::red);
+        }
+        Liquify liquify(source);
+        QCOMPARE(liquify.result(), source);
+        QVERIFY(!liquify.isChanged());
+        const QRect dirty = liquify.apply(Liquify::Mode::Push, {45, 50}, {65, 50}, 30, 1.0);
+        QVERIFY(liquify.isChanged());
+        QVERIFY(dirty.contains(65, 50));
+        QVERIFY(liquify.result().pixelColor(60, 50).alpha() > 200);
+        QCOMPARE(liquify.result().pixelColor(5, 5).alpha(), 0);
+        QCOMPARE(liquify.source(), source);
+        liquify.reset();
+        QCOMPARE(liquify.result(), source);
+
+        liquify.apply(Liquify::Mode::Bloat, {45, 50}, {45, 50}, 30, 1.0);
+        QVERIFY(liquify.result().pixelColor(39, 50).alpha() > 0);
+        for (int i = 0; i < 60; ++i)
+            liquify.apply(Liquify::Mode::Restore, {45, 50}, {45, 50}, 60, 1.0);
+        QVERIFY(liquify.result().pixelColor(38, 50).alpha() < 20);
     }
 
     void materialsStayInsideTheAreaAndUseTheChosenColor()

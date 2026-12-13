@@ -85,6 +85,7 @@ private:
     void frameDialog();
     void materialDialog();
     void trimDialog();
+    void liquifyDialog();
     void balloonDialog(const QRect &area);
     void setRecording(bool on);
     void captureFrame();

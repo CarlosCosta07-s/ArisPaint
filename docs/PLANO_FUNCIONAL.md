@@ -30,7 +30,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** transformação em malha 3×3, com nove pontos arrastáveis, prévia e aplicação em uma única etapa de histórico.
 
-**Planejado:** deformação livre e liquefação.
+**Já existe:** liquefação da camada (empurrar, inflar, encolher, girar e restaurar) com pré-visualização, respeito à seleção e desfazer.
+
+**Planejado:** deformação livre.
 
 ## 4. Camadas e composição
 

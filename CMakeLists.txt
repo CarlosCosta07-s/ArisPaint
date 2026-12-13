@@ -22,6 +22,7 @@ add_library(arispaint_lib STATIC
     src/core/SmartShape.cpp
     src/core/FloodFill.cpp
     src/core/Materials.cpp
+    src/core/Liquify.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp
@@ -30,6 +31,7 @@ add_library(arispaint_lib STATIC
     src/ui/Icons.cpp
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
+    src/ui/LiquifyDialog.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)
 target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets)

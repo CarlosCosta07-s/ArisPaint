@@ -1,3 +1,4 @@
+#include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
 
 #include "core/Balloon.h"
@@ -649,6 +650,9 @@ QMenu *MainWindow::buildMenus()
         else if (id == Filters::Type::OilPaint)
             filterAction->setObjectName(QStringLiteral("oilPaintFilterAction"));
     }
+    filters->addSeparator();
+    add(filters, tr("Liquefazer…"), QKeySequence(), [this] { liquifyDialog(); })
+        ->setObjectName(QStringLiteral("liquifyAction"));
 
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
@@ -1904,6 +1908,29 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
     } else {
         m_canvas->discardPreview();
     }
+}
+
+void MainWindow::liquifyDialog()
+{
+    if (!m_doc.isLayerShown(m_doc.activeIndex())) {
+        statusBar()->showMessage(tr("A camada está oculta."), 3000);
+        return;
+    }
+    if (m_canvas->editingMask()) {
+        statusBar()->showMessage(tr("Saia da edição da máscara para liquefazer."), 4000);
+        return;
+    }
+    QImage coverage;
+    if (m_canvas->hasSelection()) {
+        coverage = Document::blankImage(m_doc.size());
+        coverage.fill(Qt::white);
+        m_canvas->clipToSelection(coverage);
+    }
+    LiquifyDialog dialog(m_doc, coverage, this);
+    if (dialog.exec() != QDialog::Accepted || !dialog.isChanged())
+        return;
+    m_canvas->previewLayer(dialog.result());
+    m_canvas->applyPreview(tr("Liquefazer"));
 }
 
 void MainWindow::buildPanels()
