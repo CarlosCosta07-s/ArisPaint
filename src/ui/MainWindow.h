@@ -165,6 +165,8 @@ private:
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;
     QLineEdit *m_brushPresetSearch = nullptr;
+    QLabel *m_brushPresetCount = nullptr;
+    QLabel *m_activeBrushPresetLabel = nullptr;
     QString m_activeBrushPresetName;
     QComboBox *m_brushPresetCategory = nullptr;
     QComboBox *m_brushPresetAssignmentCategory = nullptr;
