@@ -977,6 +977,41 @@ private slots:
         QVERIFY(transformedEdge > 0);
     }
 
+    void meshTransformDeformsImageAndUndoRestoresPixels()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        QImage source(100, 100, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        {
+            QPainter painter(&source);
+            painter.fillRect(QRect(20, 20, 60, 60), Qt::red);
+        }
+        w.document()->replacePixels(1, w.document()->rect(), source,
+                                    QStringLiteral("Base da malha"));
+        const QImage before = w.document()->activeLayer().image;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::Transform);
+        QVERIFY(w.canvas()->transforming());
+
+        auto *mesh = w.findChild<QToolButton *>(QStringLiteral("meshTransformButton"));
+        QVERIFY(mesh);
+        mesh->click();
+        QVERIFY(w.canvas()->meshTransformEnabled());
+
+        drag(w.canvas(), QPointF(50, 50), QPointF(50, 65));
+        w.canvas()->commitTransform();
+        const QImage after = w.document()->activeLayer().image;
+        QVERIFY(after != before);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->activeLayer().image, before);
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
