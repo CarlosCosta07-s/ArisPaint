@@ -2684,7 +2684,7 @@ void Canvas::tabletEvent(QTabletEvent *e)
     const qreal tiltAngle = qFuzzyIsNull(xTilt) && qFuzzyIsNull(yTilt)
         ? qreal(0.0) : qRadiansToDegrees(std::atan2(yTilt, xTilt));
     const qreal stylusRotation = e->rotation();
-    constexpr qreal MaximumTiltMagnitude = 84.8528137423857; // hypot(60, 60)
+    constexpr qreal MaximumTiltMagnitude = 60.0; // limite angular por eixo da caneta
     const qreal tiltMagnitude = qBound(
         qreal(0.0), std::hypot(xTilt, yTilt) / MaximumTiltMagnitude, qreal(1.0));
     switch (e->type()) {
