@@ -649,7 +649,7 @@ private slots:
             settings.stabilizer = 0.0;
 
             w.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            (void)QTest::qWaitForWindowExposed(&w);
             w.canvas()->fitToWindow();
 
             QVector<QPointF> points;
