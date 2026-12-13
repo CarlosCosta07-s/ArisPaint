@@ -38,7 +38,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 5. Cor, paletas e preenchimento
 
-**Já existe:** seletor de cor, cores principal/secundária, cores recentes, paletas nomeadas persistentes com coleções iniciais e personalizadas, degradês, balde com tolerância e opção de considerar todas as camadas.
+**Já existe:** seletor de cor, cores principal/secundária com botões visíveis para trocar e restaurar preto/branco, cores recentes, paletas nomeadas persistentes com coleções iniciais e personalizadas, degradês, balde com tolerância e opção de considerar todas as camadas.
 
 **Já existe:** conta-gotas com amostragem média configurável (1×1, 3×3, 5×5, 9×9 e 15×15), considerando a composição visível e ignorando pixels transparentes.
 
