@@ -31,6 +31,9 @@ struct BrushSettings {
     qreal scatterAmount = 0.0; // dispersão radial máxima, em % do tamanho
     qreal sizeVariation = 0.0; // variação determinística do diâmetro de cada carimbo, em %
     qreal rotationVariation = 0.0; // variação determinística do ângulo de cada carimbo, em graus
+    qreal hueVariation = 0.0; // variação aleatória da matiz por carimbo, em graus
+    qreal saturationVariation = 0.0; // variação aleatória da saturação por carimbo, em %
+    qreal valueVariation = 0.0; // variação aleatória do brilho por carimbo, em %
     qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
     qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
     qreal stabilizer = 0.2; // suavização do movimento, entre 0 e 0.95

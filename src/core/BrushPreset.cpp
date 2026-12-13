@@ -76,6 +76,12 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
     result.rotationVariation = std::isfinite(source.rotationVariation)
         ? qBound(qreal(0.0), source.rotationVariation, qreal(180.0)) : qreal(0.0);
+    result.hueVariation = std::isfinite(source.hueVariation)
+        ? qBound(qreal(0.0), source.hueVariation, qreal(180.0)) : qreal(0.0);
+    result.saturationVariation = std::isfinite(source.saturationVariation)
+        ? qBound(qreal(0.0), source.saturationVariation, qreal(100.0)) : qreal(0.0);
+    result.valueVariation = std::isfinite(source.valueVariation)
+        ? qBound(qreal(0.0), source.valueVariation, qreal(100.0)) : qreal(0.0);
     result.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     result.fadeEnd = std::isfinite(source.fadeEnd)
@@ -141,6 +147,9 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("scatterAmount"), settings.scatterAmount},
         {QStringLiteral("sizeVariation"), settings.sizeVariation},
         {QStringLiteral("rotationVariation"), settings.rotationVariation},
+        {QStringLiteral("hueVariation"), settings.hueVariation},
+        {QStringLiteral("saturationVariation"), settings.saturationVariation},
+        {QStringLiteral("valueVariation"), settings.valueVariation},
         {QStringLiteral("fadeStart"), settings.fadeStart},
         {QStringLiteral("fadeEnd"), settings.fadeEnd},
         {QStringLiteral("stabilizer"), settings.stabilizer},
@@ -173,6 +182,9 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.scatterAmount = map.value(QStringLiteral("scatterAmount"), 0.0).toDouble();
     settings.sizeVariation = map.value(QStringLiteral("sizeVariation"), 0.0).toDouble();
     settings.rotationVariation = map.value(QStringLiteral("rotationVariation"), 0.0).toDouble();
+    settings.hueVariation = map.value(QStringLiteral("hueVariation"), 0.0).toDouble();
+    settings.saturationVariation = map.value(QStringLiteral("saturationVariation"), 0.0).toDouble();
+    settings.valueVariation = map.value(QStringLiteral("valueVariation"), 0.0).toDouble();
     settings.fadeStart = map.value(QStringLiteral("fadeStart"), 0.0).toDouble();
     settings.fadeEnd = map.value(QStringLiteral("fadeEnd"), 0.0).toDouble();
     settings.stabilizer = map.value(QStringLiteral("stabilizer"), 0.2).toDouble();

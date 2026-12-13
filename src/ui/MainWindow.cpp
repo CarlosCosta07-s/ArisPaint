@@ -1438,6 +1438,27 @@ void MainWindow::buildPanels()
     m_rotationVariation->setObjectName(QStringLiteral("brushRotationVariationSlider"));
     m_rotationVariation->setToolTip(
         tr("Aplica uma rotação aleatória e determinística a cada carimbo. Zero desativa."));
+    m_hueVariation = slider(tr("Variação de matiz"), 0, 180,
+                            qRound(initial.hueVariation),
+                            [this](int v) { m_canvas->settings().hueVariation = v; });
+    m_hueVariation->setObjectName(QStringLiteral("brushHueVariationSlider"));
+    m_hueVariation->setToolTip(
+        tr("Varia o tom de cada carimbo em até ±180 graus. Zero mantém a cor escolhida."));
+    m_saturationVariation = slider(tr("Variação de saturação"), 0, 100,
+                                   qRound(initial.saturationVariation),
+                                   [this](int v) {
+                                       m_canvas->settings().saturationVariation = v;
+                                   });
+    m_saturationVariation->setObjectName(
+        QStringLiteral("brushSaturationVariationSlider"));
+    m_saturationVariation->setToolTip(
+        tr("Varia a saturação de cada carimbo em até ±100 pontos percentuais."));
+    m_valueVariation = slider(tr("Variação de brilho"), 0, 100,
+                              qRound(initial.valueVariation),
+                              [this](int v) { m_canvas->settings().valueVariation = v; });
+    m_valueVariation->setObjectName(QStringLiteral("brushValueVariationSlider"));
+    m_valueVariation->setToolTip(
+        tr("Varia o brilho de cada carimbo em até ±100 pontos percentuais."));
     m_fadeStart = slider(tr("Afilamento inicial"), 0, 500, qRound(initial.fadeStart),
                          [this](int v) { m_canvas->settings().fadeStart = v; });
     m_fadeStart->setObjectName(QStringLiteral("brushFadeStartSlider"));
@@ -1983,6 +2004,15 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.rotationVariation = qBound(
         qreal(0.0), std::isfinite(requested.rotationVariation)
             ? requested.rotationVariation : qreal(0.0), qreal(180.0));
+    safe.hueVariation = qBound(
+        qreal(0.0), std::isfinite(requested.hueVariation)
+            ? requested.hueVariation : qreal(0.0), qreal(180.0));
+    safe.saturationVariation = qBound(
+        qreal(0.0), std::isfinite(requested.saturationVariation)
+            ? requested.saturationVariation : qreal(0.0), qreal(100.0));
+    safe.valueVariation = qBound(
+        qreal(0.0), std::isfinite(requested.valueVariation)
+            ? requested.valueVariation : qreal(0.0), qreal(100.0));
     safe.fadeStart = qBound(qreal(0.0),
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
@@ -2030,6 +2060,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_scatterCount->setValue(safe.scatterCount);
     m_sizeVariation->setValue(qRound(safe.sizeVariation));
     m_rotationVariation->setValue(qRound(safe.rotationVariation));
+    m_hueVariation->setValue(qRound(safe.hueVariation));
+    m_saturationVariation->setValue(qRound(safe.saturationVariation));
+    m_valueVariation->setValue(qRound(safe.valueVariation));
     m_fadeStart->setValue(qRound(safe.fadeStart));
     m_fadeEnd->setValue(qRound(safe.fadeEnd));
     m_stabilizer->setValue(qRound(safe.stabilizer * 100.0));

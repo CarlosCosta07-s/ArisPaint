@@ -342,11 +342,41 @@ private slots:
         QCOMPARE(pressureCurve, PressureCurve::Linear);
         QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
+        QCOMPARE(store.presets().last().settings.hueVariation, qreal(0));
+        QCOMPARE(store.presets().last().settings.saturationVariation, qreal(0));
+        QCOMPARE(store.presets().last().settings.valueVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeStart, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeEnd, qreal(0));
         QCOMPARE(store.presets().last().settings.stabilizer, qreal(0.2));
         QVERIFY(!store.presets().last().settings.rotationFollowsStylus);
         QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
+    }
+
+    void brushPresetPersistsColorVariationSettings()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath(QStringLiteral("color-variation.ini")),
+                           QSettings::IniFormat);
+        BrushPresetStore store(settings);
+        BrushSettings brush;
+        brush.hueVariation = 73.0;
+        brush.saturationVariation = 41.0;
+        brush.valueVariation = 29.0;
+        QVERIFY(store.save(QStringLiteral("Pincel colorido"), brush,
+                           QStringLiteral("Texturas")));
+
+        bool found = false;
+        for (const BrushPreset &preset : store.presets()) {
+            if (preset.name != QStringLiteral("Pincel colorido"))
+                continue;
+            found = true;
+            QCOMPARE(preset.settings.hueVariation, qreal(73));
+            QCOMPARE(preset.settings.saturationVariation, qreal(41));
+            QCOMPARE(preset.settings.valueVariation, qreal(29));
+            QCOMPARE(preset.category, QStringLiteral("Texturas"));
+        }
+        QVERIFY(found);
     }
 
     void customTextureImageConvertsLuminanceAndAlphaToMask()
@@ -599,6 +629,60 @@ private slots:
         Stroke disabled(QSize(64, 64), varied, Qt::black);
         disabled.addPoint(QPointF(32, 32), 1.0);
         QCOMPARE(disabled.buffer(), baseline.buffer());
+    }
+
+    void brushColorVariationIsDeterministicAndZeroPreservesBaseColor()
+    {
+        BrushSettings uniform;
+        uniform.size = 10;
+        uniform.spacing = 100;
+        uniform.hardness = 1.0;
+        uniform.pressureSize = false;
+        uniform.antialias = false;
+
+        BrushSettings varied = uniform;
+        varied.hueVariation = 180.0;
+        varied.saturationVariation = 100.0;
+        varied.valueVariation = 35.0;
+        const QColor baseColor(220, 80, 40);
+
+        Stroke baseline(QSize(112, 48), uniform, baseColor);
+        Stroke first(QSize(112, 48), varied, baseColor);
+        Stroke second(QSize(112, 48), varied, baseColor);
+        for (Stroke *stroke : {&baseline, &first, &second}) {
+            stroke->addPoint(QPointF(10, 24), 1.0);
+            stroke->addPoint(QPointF(90, 24), 1.0);
+        }
+
+        QCOMPARE(first.buffer(), second.buffer());
+        QVERIFY(first.buffer() != baseline.buffer());
+        const QColor firstStampColor = first.buffer().pixelColor(10, 24);
+        bool foundDifferentStampColor = false;
+        for (int x = 20; x <= 90; x += 10) {
+            const QColor stampColor = first.buffer().pixelColor(x, 24);
+            if (stampColor != firstStampColor)
+                foundDifferentStampColor = true;
+        }
+        QVERIFY(foundDifferentStampColor);
+
+        BrushSettings disabled = varied;
+        disabled.hueVariation = 0.0;
+        disabled.saturationVariation = 0.0;
+        disabled.valueVariation = 0.0;
+        Stroke unchanged(QSize(112, 48), disabled, baseColor);
+        unchanged.addPoint(QPointF(10, 24), 1.0);
+        unchanged.addPoint(QPointF(90, 24), 1.0);
+        QCOMPARE(unchanged.buffer(), baseline.buffer());
+
+        BrushSettings customTip = varied;
+        customTip.spacing = 100.0;
+        customTip.customTip = QImage(8, 4, QImage::Format_ARGB32_Premultiplied);
+        customTip.customTip.fill(Qt::white);
+        Stroke customStroke(QSize(48, 48), customTip, baseColor);
+        customStroke.addPoint(QPointF(24, 24), 1.0);
+        const QColor customColor = customStroke.buffer().pixelColor(24, 24);
+        QVERIFY(customColor.alpha() > 0);
+        QVERIFY(customColor != baseColor);
     }
 
     void brushStartAndEndFadeTaperStrokeDeterministically()

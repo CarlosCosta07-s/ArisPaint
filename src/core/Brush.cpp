@@ -60,6 +60,12 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
     settings.rotationVariation = std::isfinite(source.rotationVariation)
         ? qBound(qreal(0.0), source.rotationVariation, qreal(180.0)) : qreal(0.0);
+    settings.hueVariation = std::isfinite(source.hueVariation)
+        ? qBound(qreal(0.0), source.hueVariation, qreal(180.0)) : qreal(0.0);
+    settings.saturationVariation = std::isfinite(source.saturationVariation)
+        ? qBound(qreal(0.0), source.saturationVariation, qreal(100.0)) : qreal(0.0);
+    settings.valueVariation = std::isfinite(source.valueVariation)
+        ? qBound(qreal(0.0), source.valueVariation, qreal(100.0)) : qreal(0.0);
     settings.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     settings.fadeEnd = std::isfinite(source.fadeEnd)
@@ -444,17 +450,19 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         + randomRotation;
     const qreal stampOpacity = m_settings.pressureOpacity ? response : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
+    QColor stampColor = m_color;
+    QImage stampCustomTip = m_customTip;
 
     QPainter painter(&m_buffer);
     painter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
     painter.setPen(Qt::NoPen);
 
-    auto stampBounds = [&](const QPointF &center) {
-        if (!m_customTip.isNull()) {
+    auto stampBounds = [&](const QPointF &center, const QImage &tipImage) {
+        if (!tipImage.isNull()) {
             const qreal scaleToSize = (radius * 2.0)
-                / qMax(m_customTip.width(), m_customTip.height());
-            const qreal halfWidth = m_customTip.width() * scaleToSize / 2.0;
-            const qreal halfHeight = m_customTip.height() * scaleToSize / 2.0;
+                / qMax(tipImage.width(), tipImage.height());
+            const qreal halfWidth = tipImage.width() * scaleToSize / 2.0;
+            const qreal halfHeight = tipImage.height() * scaleToSize / 2.0;
             const qreal radians = qDegreesToRadians(stampRotation);
             const qreal extentX = qAbs(qCos(radians)) * halfWidth
                 + qAbs(qSin(radians)) * halfHeight;
@@ -469,14 +477,15 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
             .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
     };
 
-    auto renderStamp = [&](QPainter &target, const QPointF &center) {
+    auto renderStamp = [&](QPainter &target, const QPointF &center,
+                           const QColor &color, const QImage &tipImage) {
         target.save();
         target.setOpacity(target.opacity() * stampOpacity);
-        if (!m_customTip.isNull()) {
+        if (!tipImage.isNull()) {
             const qreal scaleToSize = (radius * 2.0)
-                / qMax(m_customTip.width(), m_customTip.height());
-            const qreal width = m_customTip.width() * scaleToSize;
-            const qreal height = m_customTip.height() * scaleToSize;
+                / qMax(tipImage.width(), tipImage.height());
+            const qreal width = tipImage.width() * scaleToSize;
+            const qreal height = tipImage.height() * scaleToSize;
             const qreal halfWidth = width / 2.0;
             const qreal halfHeight = height / 2.0;
             const qreal radians = qDegreesToRadians(stampRotation);
@@ -485,7 +494,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
             target.translate(center);
             target.rotate(stampRotation);
             target.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
-            target.drawImage(QRectF(-halfWidth, -halfHeight, width, height), m_customTip);
+            target.drawImage(QRectF(-halfWidth, -halfHeight, width, height), tipImage);
             target.restore();
 
             const qreal extentX = qAbs(qCos(radians)) * halfWidth
@@ -506,13 +515,13 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         path = transform.map(path);
 
         if (!m_settings.antialias || m_settings.hardness >= 0.99) {
-            target.fillPath(path, m_color);
+            target.fillPath(path, color);
         } else {
             QRadialGradient gradient(center, extent);
-            QColor transparent = m_color;
+            QColor transparent = color;
             transparent.setAlpha(0);
-            gradient.setColorAt(0.0, m_color);
-            gradient.setColorAt(m_settings.hardness, m_color);
+            gradient.setColorAt(0.0, color);
+            gradient.setColorAt(m_settings.hardness, color);
             gradient.setColorAt(1.0, transparent);
             target.fillPath(path, gradient);
         }
@@ -524,11 +533,12 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         return bounds;
     };
 
-    auto paintAt = [&](const QPointF &center) {
+    auto paintAt = [&](const QPointF &center, const QColor &color,
+                       const QImage &tipImage) {
         if (!textureEnabled)
-            return renderStamp(painter, center);
+            return renderStamp(painter, center, color, tipImage);
 
-        const QRect area = stampBounds(center);
+        const QRect area = stampBounds(center, tipImage);
         if (area.isEmpty())
             return QRect();
 
@@ -550,7 +560,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
             stampPainter.setRenderHint(QPainter::Antialiasing, m_settings.antialias);
             stampPainter.setPen(Qt::NoPen);
             const QPointF localCenter = center - QPointF(area.topLeft());
-            renderStamp(stampPainter, localCenter);
+            renderStamp(stampPainter, localCenter, color, tipImage);
         }
 
         const int maskWidth = m_textureAlphaMask.width();
@@ -596,8 +606,42 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                               std::sin(angle) * distance);
         }
 
+        stampColor = m_color;
+        const bool varyColor = m_settings.hueVariation > 0.0
+            || m_settings.saturationVariation > 0.0
+            || m_settings.valueVariation > 0.0;
+        if (varyColor) {
+            int hue = m_color.hsvHue();
+            int saturation = m_color.hsvSaturation();
+            int value = m_color.value();
+            const int alpha = m_color.alpha();
+            if (hue < 0)
+                hue = 0;
+            auto randomSigned = [this] {
+                return (nextRandom() / qreal(4294967295.0)) * 2.0 - 1.0;
+            };
+            if (m_settings.hueVariation > 0.0) {
+                hue = (hue + qRound(randomSigned() * m_settings.hueVariation)) % 360;
+                if (hue < 0)
+                    hue += 360;
+            }
+            if (m_settings.saturationVariation > 0.0) {
+                saturation = qBound(0, saturation + qRound(
+                    randomSigned() * m_settings.saturationVariation * 255.0 / 100.0), 255);
+            }
+            if (m_settings.valueVariation > 0.0) {
+                value = qBound(0, value + qRound(
+                    randomSigned() * m_settings.valueVariation * 255.0 / 100.0), 255);
+            }
+            stampColor = QColor::fromHsv(hue, saturation, value, alpha);
+        }
+
+        stampCustomTip = m_customTip;
+        if (!stampCustomTip.isNull() && stampColor != m_color)
+            stampCustomTip = tintBrushTipImage(m_settings.customTip, stampColor);
+
         for (const QPointF &copy : symmetryPoints(center, m_buffer.size(), m_settings))
-            dirty |= paintAt(copy);
+            dirty |= paintAt(copy, stampColor, stampCustomTip);
     }
     return dirty;
 }

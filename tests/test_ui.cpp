@@ -496,6 +496,43 @@ private slots:
         QCOMPARE(end->value(), 0);
     }
 
+    void brushColorVariationControlsUpdateAndResetWithPresets()
+    {
+        MainWindow w;
+        auto *hue = w.findChild<QSlider *>(
+            QStringLiteral("brushHueVariationSlider"));
+        auto *saturation = w.findChild<QSlider *>(
+            QStringLiteral("brushSaturationVariationSlider"));
+        auto *value = w.findChild<QSlider *>(
+            QStringLiteral("brushValueVariationSlider"));
+        auto *presets = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(hue);
+        QVERIFY(saturation);
+        QVERIFY(value);
+        QVERIFY(presets);
+        QCOMPARE(hue->value(), 0);
+        QCOMPARE(saturation->value(), 0);
+        QCOMPARE(value->value(), 0);
+
+        hue->setValue(120);
+        saturation->setValue(45);
+        value->setValue(30);
+        QCOMPARE(w.canvas()->settings().hueVariation, qreal(120));
+        QCOMPARE(w.canvas()->settings().saturationVariation, qreal(45));
+        QCOMPARE(w.canvas()->settings().valueVariation, qreal(30));
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(hue->value(), 0);
+        QCOMPARE(saturation->value(), 0);
+        QCOMPARE(value->value(), 0);
+        QCOMPARE(w.canvas()->settings().hueVariation, qreal(0));
+        QCOMPARE(w.canvas()->settings().saturationVariation, qreal(0));
+        QCOMPARE(w.canvas()->settings().valueVariation, qreal(0));
+    }
+
     void brushStabilizerIsPerBrushAndPresetCompatible()
     {
         MainWindow w;

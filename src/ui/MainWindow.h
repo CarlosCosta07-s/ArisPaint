@@ -119,6 +119,9 @@ private:
     QSlider *m_scatterCount = nullptr;
     QSlider *m_sizeVariation = nullptr;
     QSlider *m_rotationVariation = nullptr;
+    QSlider *m_hueVariation = nullptr;
+    QSlider *m_saturationVariation = nullptr;
+    QSlider *m_valueVariation = nullptr;
     QSlider *m_fadeStart = nullptr;
     QSlider *m_fadeEnd = nullptr;
     QSlider *m_stabilizer = nullptr;
