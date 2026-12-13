@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPainterPathStroker>
 #include <QTabletEvent>
+#include <QShortcut>
 #include <QStringList>
 #include <QtMath>
 #include <cmath>
@@ -26,6 +27,27 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(320, 240);
     setCursor(Qt::CrossCursor);
+
+    // Atalhos locais: a confirmação continua disponível mesmo quando o foco
+    // está em um controle filho da área de desenho.
+    auto *finishPolygonReturn = new QShortcut(QKeySequence(Qt::Key_Return), this);
+    finishPolygonReturn->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(finishPolygonReturn, &QShortcut::activated, this, [this] {
+        if (m_tool == Tool::SelectPolygon)
+            finishPolygonSelection();
+    });
+    auto *finishPolygonEnter = new QShortcut(QKeySequence(Qt::Key_Enter), this);
+    finishPolygonEnter->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(finishPolygonEnter, &QShortcut::activated, this, [this] {
+        if (m_tool == Tool::SelectPolygon)
+            finishPolygonSelection();
+    });
+    auto *cancelPolygonEscape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    cancelPolygonEscape->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(cancelPolygonEscape, &QShortcut::activated, this, [this] {
+        if (m_tool == Tool::SelectPolygon)
+            cancelPolygonSelection();
+    });
     m_eraser.size = 30;
     m_eraser.hardness = 0.9;
     m_vanishingPoint = QPointF(doc->size().width() / 2.0, doc->size().height() / 2.0);
