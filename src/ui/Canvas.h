@@ -58,6 +58,7 @@ public:
     bool beginTransform();
     bool enableMeshTransform();
     bool meshTransformEnabled() const { return m_meshTransformEnabled; }
+    QVector<QPointF> meshControlPoints() const { return m_meshPoints; }
     void commitTransform();
     void cancelTransform();
     void flipTransform(bool horizontal);
