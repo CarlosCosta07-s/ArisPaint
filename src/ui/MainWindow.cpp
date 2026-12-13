@@ -2569,6 +2569,35 @@ void MainWindow::buildPanels()
             });
     form->addRow(tr("Resposta da pressão"), m_pressureCurve);
 
+    m_pressureSizeMinimum = slider(
+        tr("Tamanho mínimo sob pressão"), 0, 100,
+        qRound(initial.pressureSizeMinimum),
+        [this](int value) {
+            m_canvas->settings().pressureSizeMinimum = value;
+        });
+    m_pressureSizeMinimum->setObjectName(
+        QStringLiteral("brushPressureSizeMinimumSlider"));
+    m_pressureSizeMinimum->setToolTip(
+        tr("Define o menor diâmetro, em porcentagem do tamanho atual, quando a pressão é baixa."));
+    m_pressureSizeMinimum->setEnabled(initial.pressureSize);
+
+    m_pressureOpacityMinimum = slider(
+        tr("Opacidade mínima sob pressão"), 0, 100,
+        qRound(initial.pressureOpacityMinimum),
+        [this](int value) {
+            m_canvas->settings().pressureOpacityMinimum = value;
+        });
+    m_pressureOpacityMinimum->setObjectName(
+        QStringLiteral("brushPressureOpacityMinimumSlider"));
+    m_pressureOpacityMinimum->setToolTip(
+        tr("Define a opacidade mínima do traço quando a pressão é baixa."));
+    m_pressureOpacityMinimum->setEnabled(initial.pressureOpacity);
+
+    connect(m_pressureSize, &QCheckBox::toggled,
+            m_pressureSizeMinimum, &QWidget::setEnabled);
+    connect(m_pressureOpacity, &QCheckBox::toggled,
+            m_pressureOpacityMinimum, &QWidget::setEnabled);
+
     m_rotationFollowsDirection = new QCheckBox(tr("Rotacionar ponta conforme o traço"));
     m_rotationFollowsDirection->setObjectName(QStringLiteral("brushFollowDirectionCheck"));
     m_rotationFollowsDirection->setChecked(initial.rotationFollowsDirection);
@@ -3033,6 +3062,12 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.wetMix = qBound(
         qreal(0.0), std::isfinite(requested.wetMix)
             ? requested.wetMix : qreal(0.0), qreal(100.0));
+    safe.pressureSizeMinimum = qBound(
+        qreal(0.0), std::isfinite(requested.pressureSizeMinimum)
+            ? requested.pressureSizeMinimum : qreal(5.0), qreal(100.0));
+    safe.pressureOpacityMinimum = qBound(
+        qreal(0.0), std::isfinite(requested.pressureOpacityMinimum)
+            ? requested.pressureOpacityMinimum : qreal(0.0), qreal(100.0));
     safe.fadeStart = qBound(qreal(0.0),
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
@@ -3119,6 +3154,10 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         : tr("Nenhuma"));
     m_pressureSize->setChecked(safe.pressureSize);
     m_pressureOpacity->setChecked(safe.pressureOpacity);
+    m_pressureSizeMinimum->setValue(qRound(safe.pressureSizeMinimum));
+    m_pressureOpacityMinimum->setValue(qRound(safe.pressureOpacityMinimum));
+    m_pressureSizeMinimum->setEnabled(safe.pressureSize);
+    m_pressureOpacityMinimum->setEnabled(safe.pressureOpacity);
     m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(safe.pressureCurve)));
     m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
     m_rotationFollowsStylus->setChecked(safe.rotationFollowsStylus);
