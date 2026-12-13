@@ -391,15 +391,29 @@ private slots:
             QStringLiteral("brushPressureOpacityCheck"));
         auto *followDirection = w.findChild<QCheckBox *>(
             QStringLiteral("brushFollowDirectionCheck"));
+        auto *pressureCurve = w.findChild<QComboBox *>(
+            QStringLiteral("brushPressureCurveCombo"));
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
         QVERIFY(pressureOpacity);
         QVERIFY(followDirection);
+        QVERIFY(pressureCurve);
+        QVERIFY(presets);
         QVERIFY(!pressureOpacity->isChecked());
         QVERIFY(!followDirection->isChecked());
 
         pressureOpacity->setChecked(true);
         followDirection->setChecked(true);
+        pressureCurve->setCurrentIndex(
+            pressureCurve->findData(int(PressureCurve::Firm)));
         QVERIFY(w.canvas()->settings().pressureOpacity);
         QVERIFY(w.canvas()->settings().rotationFollowsDirection);
+        QCOMPARE(w.canvas()->settings().pressureCurve, PressureCurve::Firm);
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(w.canvas()->settings().pressureCurve, PressureCurve::Linear);
+        QCOMPARE(pressureCurve->currentData().toInt(), int(PressureCurve::Linear));
     }
 
     void customBrushTipControlsAreAvailable()

@@ -89,6 +89,11 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         || shape > static_cast<int>(BrushTipShape::Diamond)) {
         result.tipShape = BrushTipShape::Round;
     }
+    const int pressureCurve = static_cast<int>(source.pressureCurve);
+    if (pressureCurve < static_cast<int>(PressureCurve::Linear)
+        || pressureCurve > static_cast<int>(PressureCurve::S)) {
+        result.pressureCurve = PressureCurve::Linear;
+    }
     if (!source.customTip.isNull()
         && source.customTip.width() <= 256 && source.customTip.height() <= 256
         && source.customTip.width() * source.customTip.height() <= 65536) {
@@ -134,6 +139,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("customTexturePng"), customTextureData},
         {QStringLiteral("pressureSize"), settings.pressureSize},
         {QStringLiteral("pressureOpacity"), settings.pressureOpacity},
+        {QStringLiteral("pressureCurve"), static_cast<int>(settings.pressureCurve)},
         {QStringLiteral("rotationFollowsDirection"), settings.rotationFollowsDirection},
         {QStringLiteral("antialias"), settings.antialias},
         {QStringLiteral("mirror"), settings.mirror}
@@ -182,6 +188,11 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     }
     settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();
     settings.pressureOpacity = map.value(QStringLiteral("pressureOpacity"), false).toBool();
+    const int pressureCurve = map.value(QStringLiteral("pressureCurve"),
+                                       int(PressureCurve::Linear)).toInt();
+    settings.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
+        && pressureCurve <= int(PressureCurve::S)
+        ? static_cast<PressureCurve>(pressureCurve) : PressureCurve::Linear;
     settings.rotationFollowsDirection =
         map.value(QStringLiteral("rotationFollowsDirection"), false).toBool();
     settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();

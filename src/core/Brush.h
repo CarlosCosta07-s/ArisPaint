@@ -9,6 +9,7 @@
 
 enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
 enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dots = 4 };
+enum class PressureCurve { Linear = 0, Sensitive = 1, Firm = 2, S = 3 };
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
@@ -38,6 +39,7 @@ struct BrushSettings {
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente
     bool pressureSize = true; // pressão da caneta altera o tamanho
     bool pressureOpacity = false; // pressão da caneta altera a opacidade
+    PressureCurve pressureCurve = PressureCurve::Linear; // resposta aplicada ao tamanho e à opacidade
     bool rotationFollowsDirection = false; // gira a ponta conforme a direção do traço
     bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal

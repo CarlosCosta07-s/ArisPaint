@@ -328,15 +328,18 @@ private slots:
         BrushPresetStore store(settings);
         bool found = false;
         qreal textureScale = 0.0;
+        PressureCurve pressureCurve = PressureCurve::S;
         for (const BrushPreset &preset : store.presets()) {
             if (preset.name == QStringLiteral("Pincel antigo")) {
                 found = true;
                 textureScale = preset.settings.textureScale;
+                pressureCurve = preset.settings.pressureCurve;
                 break;
             }
         }
         QVERIFY(found);
         QCOMPARE(textureScale, qreal(100));
+        QCOMPARE(pressureCurve, PressureCurve::Linear);
     }
 
     void customTextureImageConvertsLuminanceAndAlphaToMask()
@@ -495,6 +498,44 @@ private slots:
         QVERIFY(firmAlpha <= 210);
     }
 
+    void brushPressureCurvesShapeTheResponse()
+    {
+        BrushSettings settings;
+        settings.size = 32;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.pressureOpacity = true;
+        settings.antialias = false;
+
+        auto alphaAtPressure = [&](PressureCurve curve) {
+            settings.pressureCurve = curve;
+            Stroke stroke(QSize(64, 64), settings, Qt::black);
+            stroke.addPoint(QPointF(32, 32), 0.25);
+            return stroke.buffer().pixelColor(32, 32).alpha();
+        };
+        const int sensitiveAlpha = alphaAtPressure(PressureCurve::Sensitive);
+        const int linearAlpha = alphaAtPressure(PressureCurve::Linear);
+        const int sCurveAlpha = alphaAtPressure(PressureCurve::S);
+        const int firmAlpha = alphaAtPressure(PressureCurve::Firm);
+        QVERIFY(sensitiveAlpha > linearAlpha);
+        QVERIFY(linearAlpha > sCurveAlpha);
+        QVERIFY(sCurveAlpha > firmAlpha);
+
+        settings.pressureOpacity = false;
+        settings.pressureSize = true;
+        auto widthAtPressure = [&](PressureCurve curve) {
+            settings.pressureCurve = curve;
+            Stroke stroke(QSize(64, 64), settings, Qt::black);
+            stroke.addPoint(QPointF(32, 32), 0.25);
+            return stroke.bounds().width();
+        };
+        const int sensitiveWidth = widthAtPressure(PressureCurve::Sensitive);
+        const int linearWidth = widthAtPressure(PressureCurve::Linear);
+        const int firmWidth = widthAtPressure(PressureCurve::Firm);
+        QVERIFY(sensitiveWidth > linearWidth);
+        QVERIFY(linearWidth > firmWidth);
+    }
+
     void brushTipCanFollowStrokeDirection()
     {
         BrushSettings fixed;
@@ -554,6 +595,7 @@ private slots:
             custom.hardness = 0.15;
             custom.pressureSize = false;
             custom.pressureOpacity = true;
+            custom.pressureCurve = PressureCurve::Sensitive;
             custom.rotationFollowsDirection = true;
             custom.antialias = false;
             custom.mirror = true;
@@ -624,6 +666,7 @@ private slots:
             QCOMPARE(presets.last().settings.customTip.pixelColor(0, 0).alpha(), 0);
             QVERIFY(!presets.last().settings.pressureSize);
             QVERIFY(presets.last().settings.pressureOpacity);
+            QCOMPARE(presets.last().settings.pressureCurve, PressureCurve::Sensitive);
             QVERIFY(presets.last().settings.rotationFollowsDirection);
             QVERIFY(!presets.last().settings.antialias);
             QVERIFY(presets.last().settings.mirror);

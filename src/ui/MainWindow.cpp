@@ -1545,6 +1545,23 @@ void MainWindow::buildPanels()
     });
     form->addRow(m_pressureOpacity);
 
+    m_pressureCurve = new QComboBox;
+    m_pressureCurve->setObjectName(QStringLiteral("brushPressureCurveCombo"));
+    m_pressureCurve->addItem(tr("Linear"), int(PressureCurve::Linear));
+    m_pressureCurve->addItem(tr("Mais sensível"), int(PressureCurve::Sensitive));
+    m_pressureCurve->addItem(tr("Mais firme"), int(PressureCurve::Firm));
+    m_pressureCurve->addItem(tr("Curva S"), int(PressureCurve::S));
+    m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(initial.pressureCurve)));
+    m_pressureCurve->setToolTip(
+        tr("Ajusta como a pressão da caneta afeta o tamanho e a opacidade do pincel."));
+    connect(m_pressureCurve, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (index >= 0)
+                    m_canvas->settings().pressureCurve = static_cast<PressureCurve>(
+                        m_pressureCurve->itemData(index).toInt());
+            });
+    form->addRow(tr("Resposta da pressão"), m_pressureCurve);
+
     m_rotationFollowsDirection = new QCheckBox(tr("Rotacionar ponta conforme o traço"));
     m_rotationFollowsDirection->setObjectName(QStringLiteral("brushFollowDirectionCheck"));
     m_rotationFollowsDirection->setChecked(initial.rotationFollowsDirection);
@@ -1924,6 +1941,10 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     const int tipShape = static_cast<int>(requested.tipShape);
     safe.tipShape = tipShape >= 0 && tipShape <= 2
         ? requested.tipShape : BrushTipShape::Round;
+    const int pressureCurve = static_cast<int>(requested.pressureCurve);
+    safe.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
+        && pressureCurve <= int(PressureCurve::S)
+        ? requested.pressureCurve : PressureCurve::Linear;
     if (!requested.customTip.isNull()
         && requested.customTip.width() <= 256 && requested.customTip.height() <= 256
         && static_cast<qint64>(requested.customTip.width()) * requested.customTip.height() <= 65536) {
@@ -1963,6 +1984,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         : tr("Nenhuma"));
     m_pressureSize->setChecked(safe.pressureSize);
     m_pressureOpacity->setChecked(safe.pressureOpacity);
+    m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(safe.pressureCurve)));
     m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);

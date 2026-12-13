@@ -12,6 +12,22 @@
 #include <cmath>
 
 namespace {
+qreal pressureResponse(qreal pressure, PressureCurve curve)
+{
+    const qreal value = qBound(qreal(0.0), pressure, qreal(1.0));
+    switch (curve) {
+    case PressureCurve::Sensitive:
+        return qSqrt(value);
+    case PressureCurve::Firm:
+        return value * value;
+    case PressureCurve::S:
+        return value * value * (3.0 - 2.0 * value);
+    case PressureCurve::Linear:
+    default:
+        return value;
+    }
+}
+
 BrushSettings normalizedBrushSettings(const BrushSettings &source)
 {
     BrushSettings settings = source;
@@ -49,6 +65,11 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
     if (shape < static_cast<int>(BrushTipShape::Round)
         || shape > static_cast<int>(BrushTipShape::Diamond)) {
         settings.tipShape = BrushTipShape::Round;
+    }
+    const int pressureCurve = static_cast<int>(source.pressureCurve);
+    if (pressureCurve < static_cast<int>(PressureCurve::Linear)
+        || pressureCurve > static_cast<int>(PressureCurve::S)) {
+        settings.pressureCurve = PressureCurve::Linear;
     }
     return settings;
 }
@@ -302,14 +323,14 @@ quint32 Stroke::nextRandom()
 
 QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees)
 {
-    const qreal scale = m_settings.pressureSize ? qMax(0.05, pressure) : 1.0;
+    const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
+    const qreal scale = m_settings.pressureSize ? qMax(0.05, response) : 1.0;
     const qreal radius = qMax(0.5, m_settings.size * scale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
     const qreal stampRotation = m_settings.tipRotation
         + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0);
-    const qreal stampOpacity = m_settings.pressureOpacity
-        ? qBound(qreal(0.0), pressure, qreal(1.0)) : qreal(1.0);
+    const qreal stampOpacity = m_settings.pressureOpacity ? response : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
 
     QPainter painter(&m_buffer);
