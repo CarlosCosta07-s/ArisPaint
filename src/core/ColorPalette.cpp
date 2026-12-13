@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 const QString PalettesKey = QStringLiteral("color/palettes");
