@@ -1495,6 +1495,32 @@ private slots:
         QVERIFY(Filters::apply(image, Filters::Type::Blur, 1).pixelColor(1, 0).alpha() > 0);
     }
 
+    void colorBalanceAdjustsTonalRangesAndKeepsAlpha()
+    {
+        QImage source = Document::blankImage(QSize(4, 1));
+        source.setPixelColor(0, 0, QColor(20, 30, 40, 255));
+        source.setPixelColor(1, 0, QColor(120, 130, 140, 210));
+        source.setPixelColor(2, 0, QColor(235, 225, 215, 180));
+        source.setPixelColor(3, 0, QColor(10, 20, 30, 0));
+
+        Filters::ColorBalanceSettings settings;
+        QCOMPARE(Filters::applyColorBalance(source, settings), source);
+
+        settings.shadowsCyanRed = 80;
+        settings.midtonesMagentaGreen = 80;
+        settings.highlightsYellowBlue = -80;
+        settings.preserveLuminosity = false;
+        const QImage adjusted = Filters::applyColorBalance(source, settings);
+
+        QVERIFY(adjusted.pixelColor(0, 0).red() > source.pixelColor(0, 0).red());
+        QVERIFY(adjusted.pixelColor(1, 0).green() > source.pixelColor(1, 0).green());
+        QVERIFY(adjusted.pixelColor(2, 0).blue() < source.pixelColor(2, 0).blue());
+        QCOMPARE(adjusted.pixelColor(0, 0).alpha(), 255);
+        QCOMPARE(adjusted.pixelColor(1, 0).alpha(), 210);
+        QCOMPARE(adjusted.pixelColor(2, 0).alpha(), 180);
+        QCOMPARE(adjusted.pixelColor(3, 0).alpha(), 0);
+    }
+
     void smudgeDragsPaint()
     {
         QImage image = Document::blankImage(QSize(100, 40));
