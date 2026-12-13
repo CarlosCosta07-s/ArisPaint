@@ -1141,6 +1141,28 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             emit textRequested(textPosition);
         return;
     }
+    if (m_tool == Tool::SelectMagnetic) {
+        if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
+            return;
+        const QImage composite = m_doc->composite();
+        m_magneticSelectionLuma = composite.convertToFormat(QImage::Format_Grayscale8);
+        if (m_magneticSelectionLuma.isNull()) {
+            emit message(tr("Não foi possível preparar a imagem para o laço magnético."));
+            return;
+        }
+        m_selectionPath = QPainterPath();
+        m_selection = QRect();
+        m_hasSelection = false;
+        m_selectionImage = QImage();
+        m_lassoPoints.clear();
+        emit selectionChanged(false);
+        const QPointF snapped = magneticSelectionPoint(at);
+        m_start = m_end = snapped;
+        m_lassoPoints.append(snapped);
+        m_action = Action::SelectingFree;
+        update();
+        return;
+    }
     if (m_tool == Tool::SelectPolygon) {
         if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
             return;
@@ -1314,11 +1336,16 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_end = at;
         update();
         break;
-    case Action::SelectingFree:
-        if (m_lassoPoints.isEmpty() || QLineF(m_lassoPoints.last(), at).length() >= 2.0)
-            m_lassoPoints.append(at);
+    case Action::SelectingFree: {
+        const QPointF sample = m_tool == Tool::SelectMagnetic
+            ? magneticSelectionPoint(at) : at;
+        if (m_lassoPoints.isEmpty()
+            || QLineF(m_lassoPoints.constLast(), sample).length() >= 2.0)
+            m_lassoPoints.append(sample);
+        m_end = sample;
         update();
         break;
+    }
     case Action::Painting: {
         // A correção rápida usa velocidade medida na superfície da tela, não no documento.
         const qint64 nowMs = m_stabilizerClock.isValid()
@@ -1500,6 +1527,7 @@ void Canvas::release()
             ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
         m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
         m_lassoPoints.clear();
+        m_magneticSelectionLuma = QImage();
         m_selectionImage = QImage();
         m_action = Action::None;
         emit selectionChanged(m_hasSelection);
@@ -1543,6 +1571,51 @@ void Canvas::finishInteraction()
     release();
     commitTransform();
     finishPolygonSelection();
+}
+
+QPointF Canvas::magneticSelectionPoint(const QPointF &imagePos) const
+{
+    const QImage &source = m_magneticSelectionLuma;
+    if (source.isNull() || source.width() < 3 || source.height() < 3)
+        return imagePos;
+
+    const int centerX = qBound(1, qRound(imagePos.x()), source.width() - 2);
+    const int centerY = qBound(1, qRound(imagePos.y()), source.height() - 2);
+    const int radius = qBound(4, qRound(12.0 / qMax(qreal(0.25), m_zoom)), 24);
+    const int left = qMax(1, centerX - radius);
+    const int right = qMin(source.width() - 2, centerX + radius);
+    const int topY = qMax(1, centerY - radius);
+    const int bottomY = qMin(source.height() - 2, centerY + radius);
+
+    QPoint best(centerX, centerY);
+    qreal bestScore = -1.0;
+    qreal bestMagnitude = 0.0;
+    for (int y = topY; y <= bottomY; ++y) {
+        const uchar *top = source.constScanLine(y - 1);
+        const uchar *middle = source.constScanLine(y);
+        const uchar *bottom = source.constScanLine(y + 1);
+        for (int x = left; x <= right; ++x) {
+            const int gx = -int(top[x - 1]) + int(top[x + 1])
+                - 2 * int(middle[x - 1]) + 2 * int(middle[x + 1])
+                - int(bottom[x - 1]) + int(bottom[x + 1]);
+            const int gy = -int(top[x - 1]) - 2 * int(top[x]) - int(top[x + 1])
+                + int(bottom[x - 1]) + 2 * int(bottom[x]) + int(bottom[x + 1]);
+            const qreal magnitude = std::hypot(qreal(gx), qreal(gy));
+            const qreal distance = QLineF(imagePos, QPointF(x, y)).length();
+            const qreal score = magnitude - distance * 18.0;
+            if (score > bestScore) {
+                bestScore = score;
+                bestMagnitude = magnitude;
+                best = QPoint(x, y);
+            }
+        }
+    }
+
+    // Em áreas sem contorno claro, mantém o ponteiro livre em vez de saltar
+    // para ruído de textura ou pequenas variações de cor.
+    if (bestMagnitude < 60.0)
+        return imagePos;
+    return QPointF(best);
 }
 
 void Canvas::finishPolygonSelection()
@@ -1946,6 +2019,14 @@ void Canvas::keyPressEvent(QKeyEvent *e)
         e->accept();
     } else if (m_polygonSelectionActive && e->key() == Qt::Key_Escape) {
         cancelPolygonSelection();
+        e->accept();
+    } else if (m_action == Action::SelectingFree
+               && (m_tool == Tool::SelectFree || m_tool == Tool::SelectMagnetic)
+               && e->key() == Qt::Key_Escape) {
+        m_action = Action::None;
+        m_lassoPoints.clear();
+        m_magneticSelectionLuma = QImage();
+        update();
         e->accept();
     } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
         m_space = true;
