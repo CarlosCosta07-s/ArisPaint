@@ -989,6 +989,15 @@ void MainWindow::buildPanels()
     };
 
     auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(300, 400));
+    auto *colorPanelScroll = new QScrollArea;
+    colorPanelScroll->setObjectName(QStringLiteral("colorPanelScroll"));
+    colorPanelScroll->setWidgetResizable(true);
+    colorPanelScroll->setFrameShape(QFrame::NoFrame);
+    auto *colorContent = new QWidget;
+    auto *colorContentLayout = new QVBoxLayout(colorContent);
+    colorContentLayout->setContentsMargins(0, 0, 0, 0);
+    colorPanelScroll->setWidget(colorContent);
+    colorContentLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
     m_swatch = new QPushButton;
     m_swatch->setFocusPolicy(Qt::NoFocus);
@@ -1001,9 +1010,9 @@ void MainWindow::buildPanels()
     swatchRow->setSpacing(6);
     swatchRow->addWidget(m_swatch, 1);
     swatchRow->addWidget(m_secondarySwatch, 1);
-    colorLayout->addWidget(m_picker, 1);
-    colorLayout->addLayout(swatchRow);
-    colorLayout->addWidget(new QLabel(tr("Paletas de cores")));
+    colorContentLayout->addWidget(m_picker, 1);
+    colorContentLayout->addLayout(swatchRow);
+    colorContentLayout->addWidget(new QLabel(tr("Paletas de cores")));
     auto *paletteControls = new QHBoxLayout;
     m_colorPaletteCombo = new QComboBox;
     m_colorPaletteCombo->setObjectName(QStringLiteral("colorPaletteCombo"));
@@ -1025,20 +1034,14 @@ void MainWindow::buildPanels()
     m_deletePaletteButton->setObjectName(QStringLiteral("deleteColorPaletteButton"));
     m_deletePaletteButton->setToolTip(tr("Excluir a paleta personalizada selecionada"));
     paletteControls->addWidget(m_deletePaletteButton);
-    colorLayout->addLayout(paletteControls);
+    colorContentLayout->addLayout(paletteControls);
 
-    auto *paletteScroll = new QScrollArea;
-    paletteScroll->setObjectName(QStringLiteral("paletteSwatchesScroll"));
-    paletteScroll->setWidgetResizable(true);
-    paletteScroll->setFrameShape(QFrame::NoFrame);
-    paletteScroll->setMaximumHeight(102);
     m_paletteSwatchWidget = new QWidget;
     m_paletteSwatchWidget->setObjectName(QStringLiteral("paletteSwatchesWidget"));
     m_paletteSwatchesLayout = new QGridLayout(m_paletteSwatchWidget);
     m_paletteSwatchesLayout->setContentsMargins(2, 2, 2, 2);
     m_paletteSwatchesLayout->setSpacing(4);
-    paletteScroll->setWidget(m_paletteSwatchWidget);
-    colorLayout->addWidget(paletteScroll);
+    colorContentLayout->addWidget(m_paletteSwatchWidget);
 
     connect(m_colorPaletteCombo, &QComboBox::currentTextChanged,
             this, [this] { refreshColorPalette(); });
@@ -1052,11 +1055,11 @@ void MainWindow::buildPanels()
             this, &MainWindow::deleteColorPalette);
     reloadColorPalettes();
 
-    colorLayout->addWidget(new QLabel(tr("Usadas recentemente")));
+    colorContentLayout->addWidget(new QLabel(tr("Usadas recentemente")));
     m_recentLayout = new QHBoxLayout;
     m_recentLayout->setSpacing(4);
     m_recentLayout->addStretch();
-    colorLayout->addLayout(m_recentLayout);
+    colorContentLayout->addLayout(m_recentLayout);
     connect(m_picker, &ColorPicker::colorChanged, this, [this](const QColor &c) {
         m_canvas->setColor(c);
         setColor(c);
