@@ -705,17 +705,22 @@ void Canvas::deleteSelection()
     if (!m_hasSelection || !m_doc->isLayerShown(m_doc->activeIndex()))
         return;
 
-    const QRect area = m_selection & m_doc->rect();
+    const QRect area = editable() & m_doc->rect();
     if (area.isEmpty())
         return;
 
     if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
-        QImage mask = m_doc->activeLayer().mask.copy(area);
-        QPainter painter(&mask);
-        painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
-        painter.setCompositionMode(QPainter::CompositionMode_Source);
-        painter.fillRect(mask.rect(), Qt::black);
-        painter.end();
+        const QImage originalMask = m_doc->activeLayer().mask.copy(area);
+        QImage mask = originalMask.copy();
+        if (m_selectionMask.isNull()) {
+            QPainter painter(&mask);
+            painter.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            painter.fillRect(mask.rect(), Qt::black);
+        } else {
+            mask.fill(Qt::black);
+            applySelectionCoverage(mask, originalMask, area);
+        }
         m_doc->replaceMaskPixels(m_doc->activeIndex(), area, mask,
                                  tr("Ocultar seleção na máscara"));
         return;
@@ -723,15 +728,20 @@ void Canvas::deleteSelection()
     if (m_doc->activeLayer().alphaLock)
         return;
 
-    QImage pixels = m_doc->activeLayer().image.copy(area);
+    const QImage original = m_doc->activeLayer().image.copy(area);
+    QImage pixels = original.copy();
     if (pixels.isNull())
         return;
-    const QPainterPath localPath = m_selectionPath.translated(-area.x(), -area.y());
-    QPainter painter(&pixels);
-    painter.setClipPath(localPath);
-    painter.setCompositionMode(QPainter::CompositionMode_Clear);
-    painter.fillPath(localPath, Qt::transparent);
-    painter.end();
+    if (m_selectionMask.isNull()) {
+        const QPainterPath localPath = m_selectionPath.translated(-area.x(), -area.y());
+        QPainter painter(&pixels);
+        painter.setClipPath(localPath);
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.fillPath(localPath, Qt::transparent);
+    } else {
+        pixels.fill(Qt::transparent);
+        applySelectionCoverage(pixels, original, area);
+    }
     m_doc->replacePixels(m_doc->activeIndex(), area, pixels, tr("Apagar seleção"));
     update();
 }
@@ -2126,12 +2136,13 @@ void Canvas::previewLayer(const QImage &filtered)
     m_layer = m_doc->activeIndex();
     m_preview = layer.image.copy();
     QPainter p(&m_preview);
-    if (m_hasSelection)
+    if (m_hasSelection && m_selectionMask.isNull())
         p.setClipPath(m_selectionPath);
     p.setCompositionMode(layer.alphaLock ? QPainter::CompositionMode_SourceAtop
                                          : QPainter::CompositionMode_Source);
     p.drawImage(0, 0, filtered);
     p.end();
+    applySelectionCoverage(m_preview, layer.image, m_doc->rect());
     update();
 }
 
@@ -2172,7 +2183,7 @@ void Canvas::fill(const QPointF &imagePos)
     const QImage reference = m_fillAllLayers ? m_doc->composite() : target;
     QColor color = m_color;
     color.setAlphaF(m_settings.opacity);
-    if (m_hasSelection && !m_selectionPath.contains(imagePos))
+    if (m_hasSelection && selectionCoverageAt(point.x(), point.y()) == 0)
         return;
     const FillResult result = floodFill(target, reference, point, color, m_tolerance,
                                         m_fillGapClosure);
@@ -2180,12 +2191,13 @@ void Canvas::fill(const QPointF &imagePos)
         return;
     QImage pixels = target.copy(result.area);
     QPainter painter(&pixels);
-    if (m_hasSelection)
+    if (m_hasSelection && m_selectionMask.isNull())
         painter.setClipPath(m_selectionPath.translated(-result.area.x(), -result.area.y()));
     painter.setCompositionMode(m_doc->activeLayer().alphaLock ? QPainter::CompositionMode_SourceAtop
                                                               : QPainter::CompositionMode_Source);
     painter.drawImage(QPoint(0, 0), result.pixels);
     painter.end();
+    applySelectionCoverage(pixels, target.copy(result.area), result.area);
     emit colorUsed(m_color);
     m_doc->replacePixels(m_layer, result.area, pixels, tr("Preencher"));
 }
