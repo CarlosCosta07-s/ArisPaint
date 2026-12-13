@@ -953,7 +953,7 @@ private slots:
         const QColor inside = pixel(w, 40, 40);
         const QColor edge = pixel(w, 28, 40);
         const QColor outside = pixel(w, 17, 40);
-        QVERIFY(inside.green() > edge.green());
+        QVERIFY(inside.alpha() > edge.alpha());
         QVERIFY(edge.alpha() > 0);
         QCOMPARE(outside.alpha(), 0);
 
