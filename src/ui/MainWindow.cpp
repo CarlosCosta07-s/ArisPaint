@@ -2629,6 +2629,35 @@ void MainWindow::buildPanels()
     m_pressureHardnessMinimum->setEnabled(
         initial.pressureHardness && initial.customTip.isNull());
 
+    m_tiltAffectsShape = new QCheckBox(tr("Inclinação afina a ponta"));
+    m_tiltAffectsShape->setObjectName(QStringLiteral("brushTiltAffectsShapeCheck"));
+    m_tiltAffectsShape->setChecked(initial.tiltAffectsShape);
+    m_tiltAffectsShape->setEnabled(initial.customTip.isNull());
+    m_tiltAffectsShape->setFocusPolicy(Qt::NoFocus);
+    m_tiltAffectsShape->setToolTip(
+        tr("Usa a intensidade e a direção da inclinação para achatar a ponta geométrica. "
+           "Pontas PNG mantêm sua própria máscara."));
+    connect(m_tiltAffectsShape, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().tiltAffectsShape = on;
+        m_tiltShapeMinimum->setEnabled(
+            on && m_canvas->settings().customTip.isNull());
+        m_canvas->update();
+    });
+    form->addRow(m_tiltAffectsShape);
+
+    m_tiltShapeMinimum = slider(
+        tr("Espessura mínima pela inclinação"), 10, 100,
+        qRound(initial.tiltShapeMinimum),
+        [this](int value) {
+            m_canvas->settings().tiltShapeMinimum = value;
+            m_canvas->update();
+        });
+    m_tiltShapeMinimum->setObjectName(QStringLiteral("brushTiltShapeMinimumSlider"));
+    m_tiltShapeMinimum->setToolTip(
+        tr("Espessura relativa da ponta quando a caneta atinge a inclinação máxima."));
+    m_tiltShapeMinimum->setEnabled(
+        initial.tiltAffectsShape && initial.customTip.isNull());
+
     m_rotationFollowsDirection = new QCheckBox(tr("Rotacionar ponta conforme o traço"));
     m_rotationFollowsDirection->setObjectName(QStringLiteral("brushFollowDirectionCheck"));
     m_rotationFollowsDirection->setChecked(initial.rotationFollowsDirection);
@@ -3102,6 +3131,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.pressureHardnessMinimum = qBound(
         qreal(0.0), std::isfinite(requested.pressureHardnessMinimum)
             ? requested.pressureHardnessMinimum : qreal(0.0), qreal(100.0));
+    safe.tiltShapeMinimum = qBound(
+        qreal(10.0), std::isfinite(requested.tiltShapeMinimum)
+            ? requested.tiltShapeMinimum : qreal(35.0), qreal(100.0));
     safe.fadeStart = qBound(qreal(0.0),
         std::isfinite(requested.fadeStart) ? requested.fadeStart : qreal(0.0), qreal(500.0));
     safe.fadeEnd = qBound(qreal(0.0),
@@ -3197,6 +3229,11 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_pressureHardnessMinimum->setValue(qRound(safe.pressureHardnessMinimum));
     m_pressureHardnessMinimum->setEnabled(
         safe.pressureHardness && safe.customTip.isNull());
+    m_tiltAffectsShape->setChecked(safe.tiltAffectsShape);
+    m_tiltAffectsShape->setEnabled(safe.customTip.isNull());
+    m_tiltShapeMinimum->setValue(qRound(safe.tiltShapeMinimum));
+    m_tiltShapeMinimum->setEnabled(
+        safe.tiltAffectsShape && safe.customTip.isNull());
     m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(safe.pressureCurve)));
     m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
     m_rotationFollowsStylus->setChecked(safe.rotationFollowsStylus);

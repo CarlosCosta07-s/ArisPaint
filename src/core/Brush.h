@@ -64,6 +64,8 @@ struct BrushSettings {
     qreal pressureSizeMinimum = 5.0; // diâmetro mínimo sob pressão baixa, em % do tamanho
     qreal pressureOpacityMinimum = 0.0; // opacidade mínima sob pressão baixa, em %
     qreal pressureHardnessMinimum = 0.0; // dureza mínima sob pressão baixa, em %
+    bool tiltAffectsShape = false; // inclinação afina pontas geométricas
+    qreal tiltShapeMinimum = 35.0; // espessura mínima em % na inclinação máxima
     PressureCurve pressureCurve = PressureCurve::Linear; // resposta aplicada ao tamanho e à opacidade
     bool rotationFollowsStylus = false; // rotação do corpo da caneta, quando disponível
     bool rotationFollowsTilt = false; // direção da inclinação da caneta
@@ -83,7 +85,7 @@ public:
 
     // Acrescenta um ponto e devolve a área alterada.
     QRect addPoint(const QPointF &pos, qreal pressure, qreal stylusRotation = 0.0,
-                   qreal tiltAngle = 0.0);
+                   qreal tiltAngle = 0.0, qreal tiltMagnitude = 0.0);
     // Finaliza o traço e aplica o afilamento final, se configurado.
     QRect finish();
 
@@ -97,11 +99,13 @@ private:
         qreal directionDegrees = 0.0;
         qreal stylusRotation = 0.0;
         qreal tiltAngle = 0.0;
+        qreal tiltMagnitude = 0.0;
         qreal distance = 0.0;
     };
 
     QRect dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
-              qreal stylusRotation, qreal tiltAngle, qreal taperScale);
+              qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude,
+              qreal taperScale);
     quint32 nextRandom();
 
     BrushSettings m_settings;
@@ -118,6 +122,7 @@ private:
     qreal m_lastPressure = 1;
     qreal m_lastStylusRotation = 0;
     qreal m_lastTiltAngle = 0;
+    qreal m_lastTiltMagnitude = 0;
     qreal m_carry = 0;
     qreal m_strokeLength = 0.0;
     qreal m_lastDirectionDegrees = 0.0;

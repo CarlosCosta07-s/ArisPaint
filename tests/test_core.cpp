@@ -438,6 +438,8 @@ private slots:
         QCOMPARE(store.presets().last().settings.pressureOpacityMinimum, qreal(0));
         QVERIFY(!store.presets().last().settings.pressureHardness);
         QCOMPARE(store.presets().last().settings.pressureHardnessMinimum, qreal(0));
+        QVERIFY(!store.presets().last().settings.tiltAffectsShape);
+        QCOMPARE(store.presets().last().settings.tiltShapeMinimum, qreal(35));
         QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.rotationVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.hueVariation, qreal(0));
@@ -502,6 +504,8 @@ private slots:
         BrushSettings brush;
         brush.pressureHardness = true;
         brush.pressureHardnessMinimum = 27.0;
+        brush.tiltAffectsShape = true;
+        brush.tiltShapeMinimum = 42.0;
         QVERIFY(store.save(QStringLiteral("Dureza por pressão"), brush));
 
         bool found = false;
@@ -511,6 +515,8 @@ private slots:
             found = true;
             QVERIFY(preset.settings.pressureHardness);
             QCOMPARE(preset.settings.pressureHardnessMinimum, qreal(27));
+            QVERIFY(preset.settings.tiltAffectsShape);
+            QCOMPARE(preset.settings.tiltShapeMinimum, qreal(42));
         }
         QVERIFY(found);
     }
@@ -779,6 +785,62 @@ private slots:
         QVERIFY(halfPressure.pixelColor(54, 40).alpha()
                 < fullPressure.pixelColor(54, 40).alpha());
         QCOMPARE(fullPressure, fixedHardness);
+    }
+
+    void brushTiltFlattensGeometricTipByMagnitudeAndDirection()
+    {
+        BrushSettings settings;
+        settings.size = 32;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.tiltAffectsShape = true;
+        settings.tiltShapeMinimum = 25.0;
+
+        auto render = [&](qreal angle, qreal magnitude, bool enabled = true) {
+            BrushSettings current = settings;
+            current.tiltAffectsShape = enabled;
+            Stroke stroke(QSize(96, 96), current, Qt::black);
+            stroke.addPoint(QPointF(48, 48), 1.0, 0.0, angle, magnitude);
+            return stroke.buffer();
+        };
+        auto opaqueWidthAtCenter = [](const QImage &image) {
+            int left = 48;
+            int right = 48;
+            while (left > 0 && image.pixelColor(left - 1, 48).alpha() > 0)
+                --left;
+            while (right + 1 < image.width()
+                   && image.pixelColor(right + 1, 48).alpha() > 0)
+                ++right;
+            return right - left + 1;
+        };
+        auto opaqueHeightAtCenter = [](const QImage &image) {
+            int top = 48;
+            int bottom = 48;
+            while (top > 0 && image.pixelColor(48, top - 1).alpha() > 0)
+                --top;
+            while (bottom + 1 < image.height()
+                   && image.pixelColor(48, bottom + 1).alpha() > 0)
+                ++bottom;
+            return bottom - top + 1;
+        };
+
+        const QImage noTilt = render(0.0, 0.0);
+        const QImage halfTilt = render(0.0, 0.5);
+        const QImage fullTilt = render(0.0, 1.0);
+        const QImage perpendicularTilt = render(90.0, 1.0);
+        const QImage disabledTilt = render(0.0, 1.0, false);
+
+        const int regularWidth = opaqueWidthAtCenter(noTilt);
+        const int halfWidth = opaqueWidthAtCenter(halfTilt);
+        const int flattenedWidth = opaqueWidthAtCenter(fullTilt);
+        QVERIFY(halfWidth < regularWidth);
+        QVERIFY(halfWidth > flattenedWidth);
+        QVERIFY(flattenedWidth < regularWidth);
+        QVERIFY(opaqueHeightAtCenter(fullTilt) > flattenedWidth);
+        QVERIFY(opaqueWidthAtCenter(perpendicularTilt)
+                > opaqueWidthAtCenter(fullTilt));
+        QCOMPARE(disabledTilt, noTilt);
     }
 
     void brushSizeVariationIsDeterministicAndChangesStampWidths()

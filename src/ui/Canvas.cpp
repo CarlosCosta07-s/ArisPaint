@@ -1414,7 +1414,7 @@ void Canvas::drawOverlays(QPainter &p) const
 }
 
 void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
-                   qreal stylusRotation, qreal tiltAngle)
+                   qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude)
 {
     if (m_action != Action::None)
         return;
@@ -1572,6 +1572,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     m_endPressure = pressure;
     m_endStylusRotation = stylusRotation;
     m_endTiltAngle = tiltAngle;
+    m_endTiltMagnitude = tiltMagnitude;
 
     switch (m_tool) {
     case Tool::Brush:
@@ -1611,7 +1612,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_action = Action::Painting;
         if (!m_erasing)
             emit colorUsed(m_color);
-        updateImage(m_stroke->addPoint(at, pressure, stylusRotation, tiltAngle));
+        updateImage(m_stroke->addPoint(
+            at, pressure, stylusRotation, tiltAngle, tiltMagnitude));
         break;
     }
     case Tool::Smudge:
@@ -1655,10 +1657,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
 }
 
 void Canvas::move(const QPointF &pos, qreal pressure,
-                  qreal stylusRotation, qreal tiltAngle)
+                  qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude)
 {
     m_endStylusRotation = stylusRotation;
     m_endTiltAngle = tiltAngle;
+    m_endTiltMagnitude = tiltMagnitude;
     const QRect oldCursor = QRectF(m_cursor, QSizeF()).adjusted(-1, -1, 1, 1).toAlignedRect();
     const int radius = qCeil(settings().size * m_zoom / 2) + 3;
     update(oldCursor.adjusted(-radius, -radius, radius, radius));
@@ -1735,11 +1738,13 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             const QPointF target = m_ruler.constrain(m_start, m_smoothed);
             QRect changed;
             for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target))
-                changed |= m_stroke->addPoint(point, pressure, stylusRotation, tiltAngle);
+                changed |= m_stroke->addPoint(
+                    point, pressure, stylusRotation, tiltAngle, tiltMagnitude);
             m_rulerLast = target;
             updateImage(changed);
         } else {
-            updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
+            updateImage(m_stroke->addPoint(
+                m_smoothed, pressure, stylusRotation, tiltAngle, tiltMagnitude));
         }
         break;
     }
@@ -1805,9 +1810,11 @@ void Canvas::release()
             if (m_ruler.active()) {
                 for (const QPointF &point : m_ruler.path(m_start, m_rulerLast,
                                                          m_ruler.constrain(m_start, m_end)))
-                    m_stroke->addPoint(point, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+                    m_stroke->addPoint(point, m_endPressure, m_endStylusRotation,
+                                       m_endTiltAngle, m_endTiltMagnitude);
             } else {
-                m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+                m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation,
+                                   m_endTiltAngle, m_endTiltMagnitude);
             }
             if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
                 && !m_erasing && !m_editingMask) {
@@ -2677,17 +2684,21 @@ void Canvas::tabletEvent(QTabletEvent *e)
     const qreal tiltAngle = qFuzzyIsNull(xTilt) && qFuzzyIsNull(yTilt)
         ? qreal(0.0) : qRadiansToDegrees(std::atan2(yTilt, xTilt));
     const qreal stylusRotation = e->rotation();
+    constexpr qreal MaximumTiltMagnitude = 84.8528137423857; // hypot(60, 60)
+    const qreal tiltMagnitude = qBound(
+        qreal(0.0), std::hypot(xTilt, yTilt) / MaximumTiltMagnitude, qreal(1.0));
     switch (e->type()) {
     case QEvent::TabletPress:
         press(e->position(), e->pressure(), e->button(), eraser,
-              stylusRotation, tiltAngle);
+              stylusRotation, tiltAngle, tiltMagnitude);
         break;
     case QEvent::TabletMove:
-        move(e->position(), e->pressure(), stylusRotation, tiltAngle);
+        move(e->position(), e->pressure(), stylusRotation, tiltAngle, tiltMagnitude);
         break;
     case QEvent::TabletRelease:
         m_endStylusRotation = stylusRotation;
         m_endTiltAngle = tiltAngle;
+        m_endTiltMagnitude = tiltMagnitude;
         release();
         break;
     default:

@@ -167,6 +167,8 @@ private:
     QSlider *m_pressureOpacityMinimum = nullptr;
     QCheckBox *m_pressureHardness = nullptr;
     QSlider *m_pressureHardnessMinimum = nullptr;
+    QCheckBox *m_tiltAffectsShape = nullptr;
+    QSlider *m_tiltShapeMinimum = nullptr;
     QComboBox *m_pressureCurve = nullptr;
     QCheckBox *m_rotationFollowsDirection = nullptr;
     QCheckBox *m_rotationFollowsStylus = nullptr;
