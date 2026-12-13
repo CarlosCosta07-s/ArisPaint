@@ -11,6 +11,10 @@ enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
 enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dots = 4 };
 enum class PressureCurve { Linear = 0, Sensitive = 1, Firm = 2, S = 3 };
 
+// Combina a suavização legada com correções constantes e dependentes da velocidade.
+qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
+                            qreal fastCorrection, qreal speedPixelsPerMs);
+
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
 // Returns a deterministic 32x32 grayscale tile, or a null image for None.
@@ -38,7 +42,9 @@ struct BrushSettings {
     qreal wetMix = 0.0; // mistura da cor coletada com o carimbo anterior, em %
     qreal fadeStart = 0.0; // comprimento do afilamento inicial, em % do diâmetro
     qreal fadeEnd = 0.0; // comprimento do afilamento final, em % do diâmetro
-    qreal stabilizer = 0.2; // suavização do movimento, entre 0 e 0.95
+    qreal stabilizer = 0.2; // suavização básica legada, entre 0 e 0.95
+    qreal constantStabilizer = 0.0; // correção adicional uniforme, de 0 a 100
+    qreal fastStabilizer = 0.0; // correção adicional proporcional à velocidade, de 0 a 100
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima

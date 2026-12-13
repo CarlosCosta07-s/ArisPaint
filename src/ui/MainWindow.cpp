@@ -1582,13 +1582,31 @@ void MainWindow::buildPanels()
         statusBar()->showMessage(tr("Textura personalizada removida."), 3000);
     });
 
-    m_stabilizer = slider(tr("Estabilizar"), 0, 95,
+    m_stabilizer = slider(tr("Suavização básica"), 0, 95,
                           qRound(initial.stabilizer * 100.0), [this](int v) {
                               m_canvas->settings().stabilizer = v / 100.0;
                           });
     m_stabilizer->setObjectName(QStringLiteral("brushStabilizerSlider"));
     m_stabilizer->setToolTip(
-        tr("Suavização independente por pincel; valores maiores atrasam mais o traço."));
+        tr("Suavização básica por pincel, preservada para compatibilidade."));
+
+    m_constantStabilizer = slider(tr("Correção constante"), 0, 100,
+                                  qRound(initial.constantStabilizer),
+                                  [this](int v) {
+                                      m_canvas->settings().constantStabilizer = v;
+                                  });
+    m_constantStabilizer->setObjectName(
+        QStringLiteral("brushConstantStabilizerSlider"));
+    m_constantStabilizer->setToolTip(
+        tr("Aplica a mesma força de correção durante todo o movimento, "
+           "independentemente da velocidade da caneta."));
+
+    m_fastStabilizer = slider(tr("Correção em traços rápidos"), 0, 100,
+                              qRound(initial.fastStabilizer),
+                              [this](int v) { m_canvas->settings().fastStabilizer = v; });
+    m_fastStabilizer->setObjectName(QStringLiteral("brushFastStabilizerSlider"));
+    m_fastStabilizer->setToolTip(
+        tr("Aumenta a correção conforme a velocidade da caneta aumenta."));
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
     m_pressureSize->setChecked(initial.pressureSize);
     m_pressureSize->setFocusPolicy(Qt::NoFocus);
@@ -2051,6 +2069,12 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         std::isfinite(requested.fadeEnd) ? requested.fadeEnd : qreal(0.0), qreal(500.0));
     safe.stabilizer = qBound(qreal(0.0),
         std::isfinite(requested.stabilizer) ? requested.stabilizer : qreal(0.2), qreal(0.95));
+    safe.constantStabilizer = qBound(qreal(0.0),
+        std::isfinite(requested.constantStabilizer) ? requested.constantStabilizer : qreal(0.0),
+        qreal(100.0));
+    safe.fastStabilizer = qBound(qreal(0.0),
+        std::isfinite(requested.fastStabilizer) ? requested.fastStabilizer : qreal(0.0),
+        qreal(100.0));
     safe.textureIntensity = qBound(
         qreal(0.0), std::isfinite(requested.textureIntensity)
             ? requested.textureIntensity : qreal(0.0), qreal(100.0));
@@ -2100,6 +2124,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_fadeStart->setValue(qRound(safe.fadeStart));
     m_fadeEnd->setValue(qRound(safe.fadeEnd));
     m_stabilizer->setValue(qRound(safe.stabilizer * 100.0));
+    m_constantStabilizer->setValue(qRound(safe.constantStabilizer));
+    m_fastStabilizer->setValue(qRound(safe.fastStabilizer));
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));

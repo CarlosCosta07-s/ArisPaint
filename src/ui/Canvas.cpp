@@ -1147,6 +1147,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
+        m_activeConstantStabilizer = brush.constantStabilizer;
+        m_activeFastStabilizer = brush.fastStabilizer;
+        m_stabilizerClock.start();
+        m_lastStabilizerWidgetPosition = pos;
+        m_lastStabilizerTimeMs = 0;
         m_activeStrokeSettings = brush;
         m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
@@ -1240,9 +1245,20 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             m_lassoPoints.append(at);
         update();
         break;
-    case Action::Painting:
-        // Estabilizador: o traço persegue o cursor com um leve atraso.
-        m_smoothed += (at - m_smoothed) * (1.0 - m_activeStabilizer);
+    case Action::Painting: {
+        // A correção rápida usa velocidade medida na superfície da tela, não no documento.
+        const qint64 nowMs = m_stabilizerClock.isValid()
+            ? m_stabilizerClock.elapsed() : 0;
+        const qint64 elapsedMs = qMax(qint64(1), nowMs - m_lastStabilizerTimeMs);
+        const qreal screenDistance =
+            QLineF(m_lastStabilizerWidgetPosition, pos).length();
+        const qreal speedPixelsPerMs = screenDistance / elapsedMs;
+        m_lastStabilizerWidgetPosition = pos;
+        m_lastStabilizerTimeMs = nowMs;
+        const qreal smoothing = strokeStabilizerAlpha(
+            m_activeStabilizer, m_activeConstantStabilizer,
+            m_activeFastStabilizer, speedPixelsPerMs);
+        m_smoothed += (at - m_smoothed) * smoothing;
         m_end = at;
         m_endPressure = pressure;
         if (m_smartShapesEnabled && m_tool == Tool::Brush
@@ -1254,6 +1270,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         }
         updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
         break;
+    }
     case Action::Shape: {
         const QRect before = shapeBounds();
         m_end = at;

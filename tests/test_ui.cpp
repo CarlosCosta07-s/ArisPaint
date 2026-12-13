@@ -628,6 +628,35 @@ private slots:
         QVERIFY(freehand != corrected);
     }
 
+    void brushStabilizerCorrectionSlidersUpdateAndResetWithPresets()
+    {
+        MainWindow w;
+        auto *constant = w.findChild<QSlider *>(
+            QStringLiteral("brushConstantStabilizerSlider"));
+        auto *fast = w.findChild<QSlider *>(
+            QStringLiteral("brushFastStabilizerSlider"));
+        auto *presets = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(constant);
+        QVERIFY(fast);
+        QVERIFY(presets);
+        QCOMPARE(constant->value(), 0);
+        QCOMPARE(fast->value(), 0);
+
+        constant->setValue(55);
+        fast->setValue(80);
+        QCOMPARE(w.canvas()->brushSettings().constantStabilizer, qreal(55));
+        QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(80));
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QCOMPARE(constant->value(), 0);
+        QCOMPARE(fast->value(), 0);
+        QCOMPARE(w.canvas()->brushSettings().constantStabilizer, qreal(0));
+        QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
+    }
+
     void brushStabilizerIsPerBrushAndPresetCompatible()
     {
         MainWindow w;

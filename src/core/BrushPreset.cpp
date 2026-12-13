@@ -92,6 +92,10 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.fadeEnd, qreal(500.0)) : qreal(0.0);
     result.stabilizer = std::isfinite(source.stabilizer)
         ? qBound(qreal(0.0), source.stabilizer, qreal(0.95)) : qreal(0.2);
+    result.constantStabilizer = std::isfinite(source.constantStabilizer)
+        ? qBound(qreal(0.0), source.constantStabilizer, qreal(100.0)) : qreal(0.0);
+    result.fastStabilizer = std::isfinite(source.fastStabilizer)
+        ? qBound(qreal(0.0), source.fastStabilizer, qreal(100.0)) : qreal(0.0);
     result.scatterCount = qBound(1, source.scatterCount, 16);
     result.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -159,6 +163,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("fadeStart"), settings.fadeStart},
         {QStringLiteral("fadeEnd"), settings.fadeEnd},
         {QStringLiteral("stabilizer"), settings.stabilizer},
+        {QStringLiteral("constantStabilizer"), settings.constantStabilizer},
+        {QStringLiteral("fastStabilizer"), settings.fastStabilizer},
         {QStringLiteral("scatterCount"), settings.scatterCount},
         {QStringLiteral("texturePattern"), static_cast<int>(settings.texturePattern)},
         {QStringLiteral("textureIntensity"), settings.textureIntensity},
@@ -196,6 +202,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.fadeStart = map.value(QStringLiteral("fadeStart"), 0.0).toDouble();
     settings.fadeEnd = map.value(QStringLiteral("fadeEnd"), 0.0).toDouble();
     settings.stabilizer = map.value(QStringLiteral("stabilizer"), 0.2).toDouble();
+    settings.constantStabilizer = map.value(QStringLiteral("constantStabilizer"), 0.0).toDouble();
+    settings.fastStabilizer = map.value(QStringLiteral("fastStabilizer"), 0.0).toDouble();
     settings.scatterCount = map.value(QStringLiteral("scatterCount"), 1).toInt();
     const int texturePattern = map.value(QStringLiteral("texturePattern"), 0).toInt();
     settings.texturePattern = texturePattern >= 0 && texturePattern <= 4

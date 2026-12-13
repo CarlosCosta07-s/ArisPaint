@@ -4,9 +4,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 1. Motor de desenho e pincéis
 
-**Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, afilamento ajustável no início e no fim, estabilização individual por pincel, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.
+**Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização básica e individual por pincel, correção constante e reforço de correção conforme a velocidade do traço, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, afilamento ajustável no início e no fim, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.
 
-**Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis.
+**Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis; correção constante e correção adicional proporcional à velocidade.
 
 **Já existe:** coleta ajustável de cor da camada atual e mistura progressiva entre carimbos do mesmo traço, persistidas nos presets e compatíveis com afilamento.
 

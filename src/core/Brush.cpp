@@ -85,6 +85,10 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.fadeEnd, qreal(500.0)) : qreal(0.0);
     settings.stabilizer = std::isfinite(source.stabilizer)
         ? qBound(qreal(0.0), source.stabilizer, qreal(0.95)) : qreal(0.2);
+    settings.constantStabilizer = std::isfinite(source.constantStabilizer)
+        ? qBound(qreal(0.0), source.constantStabilizer, qreal(100.0)) : qreal(0.0);
+    settings.fastStabilizer = std::isfinite(source.fastStabilizer)
+        ? qBound(qreal(0.0), source.fastStabilizer, qreal(100.0)) : qreal(0.0);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -119,6 +123,25 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
 }
 
 } // namespace
+
+qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
+                            qreal fastCorrection, qreal speedPixelsPerMs)
+{
+    const qreal legacy = std::isfinite(legacyAmount)
+        ? qBound(qreal(0.0), legacyAmount, qreal(0.95)) : qreal(0.2);
+    const qreal constant = std::isfinite(constantCorrection)
+        ? qBound(qreal(0.0), constantCorrection, qreal(100.0)) / 100.0 : qreal(0.0);
+    const qreal fast = std::isfinite(fastCorrection)
+        ? qBound(qreal(0.0), fastCorrection, qreal(100.0)) / 100.0 : qreal(0.0);
+    const qreal speed = std::isfinite(speedPixelsPerMs)
+        ? qMax(qreal(0.0), speedPixelsPerMs) : qreal(0.0);
+    // A correção rápida cresce suavemente entre 0,2 e 1,5 px/ms.
+    const qreal speedFactor = qBound(qreal(0.0), (speed - 0.2) / 1.3, qreal(1.0));
+    const qreal constantStrength = constant * 0.78;
+    const qreal fastStrength = fast * speedFactor * 0.78;
+    const qreal combined = 1.0 - (1.0 - constantStrength) * (1.0 - fastStrength);
+    return qBound(qreal(0.02), (1.0 - legacy) * (1.0 - combined), qreal(1.0));
+}
 
 QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const BrushSettings &settings)
 {

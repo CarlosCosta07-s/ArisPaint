@@ -3,8 +3,7 @@
 #include "core/Brush.h"
 #include "core/Smudge.h"
 
-#include <QVector>
-
+#include <QElapsedTimer>
 #include <QFont>
 #include <QPainterPath>
 #include <QTransform>
@@ -202,6 +201,11 @@ private:
     qreal m_referenceScale = 1.0;
     bool m_referenceVisible = false;
     qreal m_activeStabilizer = 0.2;
+    qreal m_activeConstantStabilizer = 0.0;
+    qreal m_activeFastStabilizer = 0.0;
+    QElapsedTimer m_stabilizerClock;
+    QPointF m_lastStabilizerWidgetPosition;
+    qint64 m_lastStabilizerTimeMs = 0;
     int m_tolerance = 24;
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;

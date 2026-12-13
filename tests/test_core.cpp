@@ -349,6 +349,8 @@ private slots:
         QCOMPARE(store.presets().last().settings.valueVariation, qreal(0));
         QCOMPARE(store.presets().last().settings.colorPickup, qreal(0));
         QCOMPARE(store.presets().last().settings.wetMix, qreal(0));
+        QCOMPARE(store.presets().last().settings.constantStabilizer, qreal(0));
+        QCOMPARE(store.presets().last().settings.fastStabilizer, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeStart, qreal(0));
         QCOMPARE(store.presets().last().settings.fadeEnd, qreal(0));
         QCOMPARE(store.presets().last().settings.stabilizer, qreal(0.2));
@@ -369,6 +371,8 @@ private slots:
         brush.valueVariation = 29.0;
         brush.colorPickup = 65.0;
         brush.wetMix = 42.0;
+        brush.constantStabilizer = 37.0;
+        brush.fastStabilizer = 68.0;
         QVERIFY(store.save(QStringLiteral("Pincel colorido"), brush,
                            QStringLiteral("Texturas")));
 
@@ -382,6 +386,8 @@ private slots:
             QCOMPARE(preset.settings.valueVariation, qreal(29));
             QCOMPARE(preset.settings.colorPickup, qreal(65));
             QCOMPARE(preset.settings.wetMix, qreal(42));
+            QCOMPARE(preset.settings.constantStabilizer, qreal(37));
+            QCOMPARE(preset.settings.fastStabilizer, qreal(68));
             QCOMPARE(preset.category, QStringLiteral("Texturas"));
         }
         QVERIFY(found);
@@ -691,6 +697,26 @@ private slots:
         const QColor customColor = customStroke.buffer().pixelColor(24, 24);
         QVERIFY(customColor.alpha() > 0);
         QVERIFY(customColor != baseColor);
+    }
+
+    void brushStabilizerCombinesLegacyConstantAndFastCorrections()
+    {
+        const qreal legacy = strokeStabilizerAlpha(0.2, 0.0, 0.0, 0.0);
+        const qreal constantSlow = strokeStabilizerAlpha(0.2, 55.0, 0.0, 0.1);
+        const qreal constantFast = strokeStabilizerAlpha(0.2, 55.0, 0.0, 2.0);
+        const qreal fastSlow = strokeStabilizerAlpha(0.2, 0.0, 80.0, 0.1);
+        const qreal fastQuick = strokeStabilizerAlpha(0.2, 0.0, 80.0, 2.0);
+        const qreal combined = strokeStabilizerAlpha(0.2, 55.0, 80.0, 2.0);
+
+        QVERIFY(qAbs(legacy - 0.8) < 0.0001);
+        QVERIFY(constantSlow < legacy);
+        QVERIFY(qAbs(constantSlow - constantFast) < 0.0001);
+        QVERIFY(qAbs(fastSlow - legacy) < 0.0001);
+        QVERIFY(fastQuick < fastSlow);
+        QVERIFY(combined < constantSlow);
+        QVERIFY(strokeStabilizerAlpha(
+                    0.2, std::numeric_limits<qreal>::quiet_NaN(), 0.0, 0.0)
+                <= legacy);
     }
 
     void smartShapeDetectorRecognizesLinesRectanglesAndEllipses()
