@@ -64,7 +64,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 7. Materiais e referências
 
-**Já existe:** imagem de referência flutuante, importação de pontas/texturas próprias para pincéis e biblioteca local de materiais (retículas, padrões, linhas de velocidade e foco, e padrões importados) com preenchimento da seleção.
+**Já existe:** edição de pontas PNG com corte de margens transparentes, inversão alfa, espelhamento horizontal/vertical e rotação em 90 graus; inversão das máscaras de textura próprias, com os resultados integrados aos parâmetros do pincel e salvos nas predefinições. Imagem de referência flutuante, importação de pontas/texturas próprias para pincéis e biblioteca local de materiais (retículas, padrões, linhas de velocidade e foco, e padrões importados) com preenchimento da seleção.
 
 **Planejado:** organização dos materiais em categorias, guias de estudo, importação organizada de materiais e figuras de referência 3D articuláveis.
 
