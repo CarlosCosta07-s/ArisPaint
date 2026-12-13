@@ -46,6 +46,7 @@ private:
     QToolButton *m_addMaskButton = nullptr;
     QToolButton *m_removeMaskButton = nullptr;
     QToolButton *m_invertMaskButton = nullptr;
+    QToolButton *m_soloButton = nullptr;
     QSet<quint32> m_collapsedGroups;
     quint32 m_selectedGroupId = 0;
     bool m_refreshing = false;

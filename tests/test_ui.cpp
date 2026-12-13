@@ -657,6 +657,24 @@ private slots:
         QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
     }
 
+    void soloLayerButtonTogglesTemporaryIsolation()
+    {
+        MainWindow w;
+        auto *solo = w.findChild<QToolButton *>(
+            QStringLiteral("soloLayerButton"));
+        QVERIFY(solo);
+        QVERIFY(!solo->isChecked());
+        QVERIFY(!w.document()->soloMode());
+
+        solo->click();
+        QVERIFY(solo->isChecked());
+        QVERIFY(w.document()->soloMode());
+
+        solo->click();
+        QVERIFY(!solo->isChecked());
+        QVERIFY(!w.document()->soloMode());
+    }
+
     void brushStabilizerIsPerBrushAndPresetCompatible()
     {
         MainWindow w;

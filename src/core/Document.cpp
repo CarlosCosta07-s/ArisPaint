@@ -165,7 +165,7 @@ int clippingBase(const QVector<Layer> &layers, int i)
 
 void composeLayers(QPainter &p, const QVector<Layer> &layers,
                    const QVector<LayerGroup> &groups, const QRect &area,
-                   int replaced, const QImage *replacement)
+                   int replaced, const QImage *replacement, int soloLayer)
 {
     auto pixels = [&](int i) {
         const Layer &sourceLayer = layers.at(i);
@@ -195,15 +195,20 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                                      [id](const LayerGroup &group) { return group.id == id; });
         return it == groups.cend() ? nullptr : &(*it);
     };
-    auto groupIsVisible = [&findGroup](quint32 id) {
+    const quint32 soloGroupId = soloLayer >= 0 && soloLayer < layers.size()
+        ? layers.at(soloLayer).groupId : 0;
+    auto groupIsVisible = [&findGroup, soloGroupId](quint32 id) {
         const LayerGroup *group = findGroup(id);
-        return !group || group->visible;
+        return !group || group->visible || (soloGroupId != 0 && id == soloGroupId);
     };
     auto drawLayer = [&](QPainter &target, int index) {
+        if (soloLayer >= 0 && index != soloLayer)
+            return;
         const Layer &layer = layers.at(index);
         const int base = clippingBase(layers, index);
-        if (!layer.visible || !groupIsVisible(layer.groupId)
-            || (base >= 0
+        const bool soloTarget = soloLayer == index;
+        if ((!soloTarget && !layer.visible) || !groupIsVisible(layer.groupId)
+            || (base >= 0 && !soloTarget
                 && (!layers.at(base).visible || !groupIsVisible(layers.at(base).groupId))))
             return;
 
@@ -238,7 +243,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         while (last + 1 < layers.size() && layers.at(last + 1).groupId == groupId)
             ++last;
         const LayerGroup *group = findGroup(groupId);
-        if (group && group->visible) {
+        if (group && (group->visible || groupId == soloGroupId)) {
             QImage groupImage = Document::blankImage(area.size());
             if (!groupImage.isNull()) {
                 QPainter groupPainter(&groupImage);
@@ -333,6 +338,7 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
     m_undo.clear();
     m_size = size;
     m_layers = layers;
+    m_soloMode = false;
     m_groups = groups;
     m_nextGroupId = 1;
     for (const LayerGroup &group : m_groups) {
@@ -376,6 +382,18 @@ void Document::setActiveIndex(int i)
         return;
     m_active = i;
     emit layersChanged();
+    if (m_soloMode)
+        emit pixelsChanged(rect());
+}
+
+void Document::setSoloMode(bool enabled)
+{
+    const bool active = enabled && !m_layers.isEmpty();
+    if (m_soloMode == active)
+        return;
+    m_soloMode = active;
+    emit pixelsChanged(rect());
+    emit layersChanged();
 }
 
 void Document::changeLayers(const QVector<Layer> &layers, int active, const QString &text,
@@ -396,7 +414,11 @@ const LayerGroup *Document::group(quint32 id) const
 
 bool Document::isLayerShown(int i) const
 {
-    if (i < 0 || i >= m_layers.size() || !m_layers.at(i).visible)
+    if (i < 0 || i >= m_layers.size())
+        return false;
+    if (m_soloMode)
+        return i == m_active;
+    if (!m_layers.at(i).visible)
         return false;
     const LayerGroup *folder = group(m_layers.at(i).groupId);
     return !folder || folder->visible;
@@ -486,6 +508,9 @@ void Document::setGroupVisible(quint32 id, bool visible)
     if (it == groups.end() || it->visible == visible)
         return;
     it->visible = visible;
+    if (m_soloMode && !visible && m_active >= 0 && m_active < m_layers.size()
+        && m_layers.at(m_active).groupId == id)
+        m_soloMode = false;
     changeLayers(m_layers, m_active,
                  visible ? tr("Mostrar pasta") : tr("Ocultar pasta"), -1, &groups);
 }
@@ -523,6 +548,12 @@ bool Document::setItemsVisible(const QVector<int> &layerIndices,
 
     if (!changed)
         return false;
+    if (m_soloMode && !visible) {
+        const quint32 activeGroup = m_layers.at(m_active).groupId;
+        if (seenLayers.contains(m_active)
+            || (activeGroup != 0 && seenGroups.contains(activeGroup)))
+            m_soloMode = false;
+    }
 
     changeLayers(nextLayers, m_active,
                  visible ? tr("Mostrar itens selecionados")
@@ -1279,6 +1310,8 @@ void Document::setLayerVisible(int i, bool visible)
         return;
     QVector<Layer> next = m_layers;
     next[i].visible = visible;
+    if (m_soloMode && i == m_active && !visible)
+        m_soloMode = false;
     changeLayers(next, m_active, visible ? tr("Mostrar camada") : tr("Ocultar camada"));
 }
 
@@ -1325,7 +1358,8 @@ QImage Document::composite() const
 {
     QImage result = blankImage(m_size);
     QPainter p(&result);
-    composeLayers(p, m_layers, m_groups, rect());
+    composeLayers(p, m_layers, m_groups, rect(), -1, nullptr,
+                  m_soloMode ? m_active : -1);
     p.end();
     return result;
 }

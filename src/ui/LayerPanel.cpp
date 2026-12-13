@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QToolButton>
 #include <QSlider>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -229,6 +230,22 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
               QStringLiteral("mergeLayerButton"), [doc] { doc->mergeDown(); });
     addButton(Icons::Id::Delete, tr("Excluir camada ativa"),
               QStringLiteral("deleteLayerButton"), [doc] { doc->removeLayer(); });
+
+    m_soloButton = new QToolButton;
+    m_soloButton->setObjectName(QStringLiteral("soloLayerButton"));
+    m_soloButton->setIcon(Icons::icon(Icons::Id::Eye));
+    m_soloButton->setIconSize(QSize(20, 20));
+    m_soloButton->setText(tr("Solo"));
+    m_soloButton->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    m_soloButton->setCheckable(true);
+    m_soloButton->setFocusPolicy(Qt::NoFocus);
+    m_soloButton->setToolTip(
+        tr("Isola temporariamente a camada ativa sem alterar as visibilidades do projeto."));
+    buttons->addWidget(m_soloButton);
+    connect(m_soloButton, &QToolButton::toggled, this, [this](bool enabled) {
+        m_canvas->finishInteraction();
+        m_doc->setSoloMode(enabled);
+    });
     buttons->addStretch();
     target = batch;
     addButton(Icons::Id::Folder, tr("Criar pasta com as camadas selecionadas"),
@@ -919,6 +936,10 @@ void LayerPanel::refresh()
         m_list->setCurrentRow(activeRow);
 
     refreshProperties();
+    {
+        const QSignalBlocker blocker(m_soloButton);
+        m_soloButton->setChecked(m_doc->soloMode());
+    }
     m_refreshing = false;
 }
 

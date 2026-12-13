@@ -35,7 +35,8 @@ int clippingBase(const QVector<Layer> &layers, int i);
 // "replacement", se não for nulo, substitui os pixels da camada "replaced" (prévia).
 void composeLayers(QPainter &p, const QVector<Layer> &layers,
                    const QVector<LayerGroup> &groups, const QRect &area,
-                   int replaced = -1, const QImage *replacement = nullptr);
+                   int replaced = -1, const QImage *replacement = nullptr,
+                   int soloLayer = -1);
 
 // Imagem em edição: pilha de camadas (índice 0 = fundo) e histórico.
 // Toda alteração passa pelo histórico, então pode ser desfeita.
@@ -63,6 +64,8 @@ public:
     const QVector<LayerGroup> &groups() const { return m_groups; }
     const LayerGroup *group(quint32 id) const;
     int activeIndex() const { return m_active; }
+    bool soloMode() const { return m_soloMode; }
+    void setSoloMode(bool enabled);
     // Visível de fato: a própria camada e a pasta que a contém.
     bool isLayerShown(int i) const;
     const Layer &activeLayer() const { return m_layers.at(m_active); }
@@ -132,5 +135,6 @@ private:
     QVector<LayerGroup> m_groups;
     quint32 m_nextGroupId = 1;
     int m_active = 0;
+    bool m_soloMode = false; // visualização temporária; nunca altera visibilidade/histórico
     QUndoStack m_undo;
 };

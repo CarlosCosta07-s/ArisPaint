@@ -54,6 +54,55 @@ private slots:
         QVERIFY(doc.undoStack()->isClean());
     }
 
+    void soloModeIsTemporaryAndFollowsTheActiveLayer()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::transparent);
+
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        QImage blue(8, 8, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::blue);
+        doc.replacePixels(0, doc.rect(), red, QStringLiteral("Camada vermelha"));
+        doc.replacePixels(1, doc.rect(), blue, QStringLiteral("Camada azul"));
+        doc.setActiveIndex(0);
+
+        const QImage normalComposite = doc.composite();
+        QCOMPARE(normalComposite.pixelColor(3, 3), QColor(Qt::blue));
+        const int undoCount = doc.undoStack()->count();
+        const bool firstVisibility = doc.layer(0).visible;
+        const bool secondVisibility = doc.layer(1).visible;
+
+        doc.setSoloMode(true);
+        QVERIFY(doc.soloMode());
+        QVERIFY(doc.isLayerShown(0));
+        QVERIFY(!doc.isLayerShown(1));
+        QCOMPARE(doc.composite().pixelColor(3, 3), QColor(Qt::red));
+        QCOMPARE(doc.layer(0).visible, firstVisibility);
+        QCOMPARE(doc.layer(1).visible, secondVisibility);
+        QCOMPARE(doc.undoStack()->count(), undoCount);
+
+        doc.setActiveIndex(1);
+        QCOMPARE(doc.composite().pixelColor(3, 3), QColor(Qt::blue));
+        QVERIFY(doc.soloMode());
+        QCOMPARE(doc.undoStack()->count(), undoCount);
+
+        doc.setSoloMode(false);
+        QVERIFY(!doc.soloMode());
+        QCOMPARE(doc.composite(), normalComposite);
+        QCOMPARE(doc.layer(0).visible, firstVisibility);
+        QCOMPARE(doc.layer(1).visible, secondVisibility);
+        QCOMPARE(doc.undoStack()->count(), undoCount);
+
+        doc.setSoloMode(true);
+        doc.reset(QSize(4, 4), Qt::white);
+        QVERIFY(!doc.soloMode());
+
+        doc.setSoloMode(true);
+        doc.setLayerVisible(doc.activeIndex(), false);
+        QVERIFY(!doc.soloMode());
+    }
+
     void layerOperationsAreUndoable()
     {
         Document doc;
