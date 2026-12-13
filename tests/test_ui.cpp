@@ -986,7 +986,10 @@ private slots:
         source.fill(Qt::transparent);
         {
             QPainter painter(&source);
-            painter.fillRect(QRect(20, 20, 60, 60), Qt::red);
+            painter.fillRect(QRect(20, 20, 30, 60), Qt::red);
+            painter.fillRect(QRect(50, 20, 30, 60), Qt::blue);
+            painter.fillRect(QRect(20, 45, 60, 12), Qt::green);
+            painter.fillRect(QRect(45, 20, 10, 60), Qt::yellow);
         }
         w.document()->replacePixels(1, w.document()->rect(), source,
                                     QStringLiteral("Base da malha"));
