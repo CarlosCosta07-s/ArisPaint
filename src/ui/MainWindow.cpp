@@ -31,6 +31,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QPushButton>
 #include <QSlider>
 #include <QSignalBlocker>
