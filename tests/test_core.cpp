@@ -729,6 +729,43 @@ private slots:
         }
     }
 
+    void colorPaletteStoreImportsAndExportsGplFiles()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString sourceSettingsPath = dir.filePath(QStringLiteral("source.ini"));
+        const QString importedSettingsPath = dir.filePath(QStringLiteral("imported.ini"));
+        const QString palettePath = dir.filePath(QStringLiteral("palette.gpl"));
+
+        QSettings sourceSettings(sourceSettingsPath, QSettings::IniFormat);
+        ColorPaletteStore source(sourceSettings);
+        QVERIFY(source.create(QStringLiteral("Cores de estudo")));
+        QVERIFY(source.addColor(QStringLiteral("Cores de estudo"), QColor("#ff0000")));
+        QVERIFY(source.addColor(QStringLiteral("Cores de estudo"), QColor("#00aa55")));
+        QVERIFY(source.exportGpl(QStringLiteral("Cores de estudo"), palettePath));
+
+        QSettings importedSettings(importedSettingsPath, QSettings::IniFormat);
+        ColorPaletteStore imported(importedSettings);
+        QString importedName;
+        QVERIFY(imported.importGpl(palettePath, &importedName));
+        QCOMPARE(importedName, QStringLiteral("Cores de estudo"));
+        const auto palettes = imported.palettes();
+        const auto found = std::find_if(palettes.cbegin(), palettes.cend(),
+            [&importedName](const ColorPalette &palette) { return palette.name == importedName; });
+        QVERIFY(found != palettes.cend());
+        QCOMPARE(found->colors.size(), 2);
+        QCOMPARE(found->colors.at(0), QColor("#ff0000"));
+        QCOMPARE(found->colors.at(1), QColor("#00aa55"));
+        QVERIFY(!imported.importGpl(palettePath));
+
+        const QString invalidPath = dir.filePath(QStringLiteral("invalid.gpl"));
+        QFile invalid(invalidPath);
+        QVERIFY(invalid.open(QIODevice::WriteOnly | QIODevice::Text));
+        invalid.write("This is not a palette\n");
+        invalid.close();
+        QVERIFY(!imported.importGpl(invalidPath));
+    }
+
     void filtersKeepTransparency()
     {
         QImage image = Document::blankImage(QSize(4, 1));

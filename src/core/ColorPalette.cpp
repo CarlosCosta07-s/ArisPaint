@@ -1,6 +1,11 @@
 #include "core/ColorPalette.h"
 
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
+#include <QTextStream>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -176,6 +181,110 @@ bool ColorPaletteStore::removeColor(const QString &paletteName, int index)
         return writeStoredPalettes(m_settings, stored);
     }
     return false;
+}
+
+
+bool ColorPaletteStore::importGpl(const QString &path, QString *importedName)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+
+    QTextStream input(&file);
+    QString firstLine = input.readLine();
+    if (!firstLine.isEmpty() && firstLine.front() == QChar::ByteOrderMark)
+        firstLine.remove(0, 1);
+    if (firstLine.trimmed() != QStringLiteral("GIMP Palette"))
+        return false;
+
+    QString name;
+    QList<QColor> colors;
+    QSet<QRgb> seenColors;
+    while (!input.atEnd()) {
+        const QString line = input.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        if (line.startsWith(QStringLiteral("Name:"), Qt::CaseInsensitive)) {
+            name = line.mid(5).trimmed();
+            continue;
+        }
+        if (line.startsWith(QStringLiteral("Columns:"), Qt::CaseInsensitive))
+            continue;
+
+        const QStringList values = line.split(QRegularExpression(QStringLiteral("\\s+")),
+                                               Qt::SkipEmptyParts);
+        if (values.size() < 3)
+            return false;
+        bool redOk = false, greenOk = false, blueOk = false;
+        const int red = values.at(0).toInt(&redOk);
+        const int green = values.at(1).toInt(&greenOk);
+        const int blue = values.at(2).toInt(&blueOk);
+        if (!redOk || !greenOk || !blueOk
+            || red < 0 || red > 255 || green < 0 || green > 255
+            || blue < 0 || blue > 255)
+            return false;
+        const QColor color(red, green, blue);
+        if (seenColors.contains(color.rgba()))
+            continue;
+        seenColors.insert(color.rgba());
+        colors.append(color);
+        if (colors.size() > MaxColorsPerPalette)
+            return false;
+    }
+    file.close();
+
+    if (colors.isEmpty())
+        return false;
+    if (name.isEmpty())
+        name = QFileInfo(path).completeBaseName();
+    name = normalizedName(name);
+    if (name.isEmpty() || isBuiltInName(name))
+        return false;
+    for (const ColorPalette &existing : palettes()) {
+        if (sameName(existing.name, name))
+            return false;
+    }
+
+    QStringList serializedColors;
+    for (const QColor &color : colors)
+        serializedColors.append(color.name(QColor::HexArgb));
+    QVariantList stored = readStoredPalettes(m_settings);
+    stored.append(paletteMap(name, serializedColors));
+    if (!writeStoredPalettes(m_settings, stored))
+        return false;
+    if (importedName)
+        *importedName = name;
+    return true;
+}
+
+bool ColorPaletteStore::exportGpl(const QString &paletteName, const QString &path) const
+{
+    const QString name = normalizedName(paletteName);
+    const QList<ColorPalette> all = palettes();
+    const auto found = std::find_if(all.cbegin(), all.cend(),
+        [&name](const ColorPalette &palette) { return sameName(palette.name, name); });
+    if (found == all.cend() || found->colors.isEmpty() || path.isEmpty())
+        return false;
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return false;
+    QTextStream output(&file);
+    QString safeName = found->name;
+    safeName.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    safeName.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    output << "GIMP Palette\nName: " << safeName << "\nColumns: 8\n#\n";
+    for (int i = 0; i < found->colors.size(); ++i) {
+        const QColor color = found->colors.at(i);
+        output << color.red() << ' ' << color.green() << ' ' << color.blue()
+               << " Color " << (i + 1) << '\n';
+    }
+    output.flush();
+    if (output.status() != QTextStream::Ok) {
+        file.cancelWriting();
+        return false;
+    }
+    return file.commit();
 }
 
 bool ColorPaletteStore::remove(const QString &paletteName)
