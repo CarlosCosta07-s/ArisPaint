@@ -1197,6 +1197,17 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         update();
         return;
     }
+    if (m_tool == Tool::SelectColor) {
+        const QPoint point(qFloor(at.x()), qFloor(at.y()));
+        if (m_doc->rect().contains(point)) {
+            const QImage reference = m_fillAllLayers ? m_doc->composite() : m_doc->activeLayer().image;
+            const QPainterPath path = colorRangeOutline(reference, point, m_tolerance);
+            if (path.isEmpty())
+                emit message(tr("A seleção por cor ficou complexa demais para ser representada com segurança."));
+            setSelectionPath(path);
+        }
+        return;
+    }
     if (m_tool == Tool::Wand) {
         const QPoint point(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(point)) {
