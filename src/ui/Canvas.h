@@ -234,7 +234,7 @@ private:
     QRect m_selection;
     QPainterPath m_selectionPath;
     QVector<QPointF> m_lassoPoints;
-    QImage m_magneticSelectionLuma;
+    QImage m_magneticSelectionSource;
     QVector<QPointF> m_polygonSelectionPoints;
     QPointF m_polygonSelectionCursor;
     bool m_polygonSelectionActive = false;
