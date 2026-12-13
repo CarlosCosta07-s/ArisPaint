@@ -19,6 +19,43 @@
 #include <QtMath>
 #include <cmath>
 
+static bool triangleTransform(const QPolygonF &source, const QPolygonF &destination,
+                              QTransform *transform)
+{
+    if (!transform || source.size() != 3 || destination.size() != 3)
+        return false;
+
+    const QPointF a = source.at(0);
+    const QPointF b = source.at(1);
+    const QPointF c = source.at(2);
+    const QPointF A = destination.at(0);
+    const QPointF B = destination.at(1);
+    const QPointF C = destination.at(2);
+
+    const qreal bx = b.x() - a.x();
+    const qreal by = b.y() - a.y();
+    const qreal cx = c.x() - a.x();
+    const qreal cy = c.y() - a.y();
+    const qreal determinant = bx * cy - cx * by;
+    if (qAbs(determinant) < 1e-8)
+        return false;
+
+    const qreal Bx = B.x() - A.x();
+    const qreal By = B.y() - A.y();
+    const qreal Cx = C.x() - A.x();
+    const qreal Cy = C.y() - A.y();
+
+    const qreal m11 = (Bx * cy - Cx * by) / determinant;
+    const qreal m21 = (Cx * bx - Bx * cx) / determinant;
+    const qreal m12 = (By * cy - Cy * by) / determinant;
+    const qreal m22 = (Cy * bx - By * cx) / determinant;
+    const qreal dx = A.x() - m11 * a.x() - m21 * a.y();
+    const qreal dy = A.y() - m12 * a.x() - m22 * a.y();
+
+    *transform = QTransform(m11, m12, 0.0, m21, m22, 0.0, dx, dy, 1.0);
+    return true;
+}
+
 Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
 {
     setMouseTracking(true);
@@ -525,8 +562,57 @@ QImage Canvas::activePreview(const QRect &area) const
         QPainter p(&result);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.translate(-area.topLeft());
-        p.setTransform(transformMatrix(), true);
-        p.drawImage(0, 0, m_floating);
+
+        if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+            const qreal width = m_floating.width();
+            const qreal height = m_floating.height();
+            const int triangleIndices[2][3] = {{0, 1, 2}, {0, 2, 3}};
+            for (int row = 0; row < 2; ++row) {
+                for (int column = 0; column < 2; ++column) {
+                    const qreal left = width * column / 2.0;
+                    const qreal right = width * (column + 1) / 2.0;
+                    const qreal top = height * row / 2.0;
+                    const qreal bottom = height * (row + 1) / 2.0;
+                    const QPointF sourcePoints[4] = {
+                        QPointF(left, top), QPointF(right, top),
+                        QPointF(right, bottom), QPointF(left, bottom)
+                    };
+                    const int base = row * 3 + column;
+                    const int pointIndices[4] = {
+                        base, base + 1, base + 4, base + 3
+                    };
+                    const QPointF destinationPoints[4] = {
+                        m_meshPoints.at(pointIndices[0]), m_meshPoints.at(pointIndices[1]),
+                        m_meshPoints.at(pointIndices[2]), m_meshPoints.at(pointIndices[3])
+                    };
+
+                    for (const auto &indices : triangleIndices) {
+                        QPolygonF sourceTriangle;
+                        QPolygonF destinationTriangle;
+                        for (int vertex = 0; vertex < 3; ++vertex) {
+                            sourceTriangle << sourcePoints[indices[vertex]];
+                            destinationTriangle << destinationPoints[indices[vertex]];
+                        }
+
+                        QTransform mapping;
+                        if (!triangleTransform(sourceTriangle, destinationTriangle, &mapping))
+                            continue;
+
+                        QPainterPath clip;
+                        clip.addPolygon(destinationTriangle);
+                        clip.closeSubpath();
+                        p.save();
+                        p.setClipPath(clip, Qt::IntersectClip);
+                        p.setTransform(mapping, true);
+                        p.drawImage(QPointF(0, 0), m_floating);
+                        p.restore();
+                    }
+                }
+            }
+        } else {
+            p.setTransform(transformMatrix(), true);
+            p.drawImage(0, 0, m_floating);
+        }
         return result;
     }
     if (m_action == Action::Smudging) {
@@ -1183,16 +1269,37 @@ void Canvas::drawOverlays(QPainter &p) const
     }
 
     if (m_transforming) {
-        const QPolygonF box = view.map(transformMatrix().map(QPolygonF(QRectF(m_floating.rect()))));
-        QPainterPath outline;
-        outline.addPolygon(box);
-        outline.closeSubpath();
-        dashed(outline);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(QColor(30, 30, 33), 1.5));
-        p.setBrush(Qt::white);
-        for (int i = 0; i < 4 && i < box.size(); ++i)
-            p.drawEllipse(box[i], 6, 6);
+        if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+            QPainterPath grid;
+            for (int row = 0; row < 3; ++row) {
+                grid.moveTo(m_meshPoints.at(row * 3));
+                grid.lineTo(m_meshPoints.at(row * 3 + 1));
+                grid.lineTo(m_meshPoints.at(row * 3 + 2));
+            }
+            for (int column = 0; column < 3; ++column) {
+                grid.moveTo(m_meshPoints.at(column));
+                grid.lineTo(m_meshPoints.at(column + 3));
+                grid.lineTo(m_meshPoints.at(column + 6));
+            }
+            dashed(view.map(grid));
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(QColor(25, 45, 60), 1.5));
+            p.setBrush(Qt::white);
+            for (const QPointF &point : m_meshPoints)
+                p.drawEllipse(view.map(point), 6, 6);
+        } else {
+            const QPolygonF box = view.map(transformMatrix().map(
+                QPolygonF(QRectF(m_floating.rect()))));
+            QPainterPath outline;
+            outline.addPolygon(box);
+            outline.closeSubpath();
+            dashed(outline);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(QColor(30, 30, 33), 1.5));
+            p.setBrush(Qt::white);
+            for (int i = 0; i < 4 && i < box.size(); ++i)
+                p.drawEllipse(box[i], 6, 6);
+        }
         return;
     }
 
@@ -2165,6 +2272,10 @@ bool Canvas::beginTransform()
     m_center = QRectF(source).center();
     m_scaleX = m_scaleY = 1;
     m_angle = 0;
+    m_meshTransformEnabled = false;
+    m_meshPoints.clear();
+    m_meshDragPoints.clear();
+    m_meshDragIndex = -1;
     m_transforming = true;
     emit transformingChanged(true);
     update();
@@ -2181,23 +2292,109 @@ QTransform Canvas::transformMatrix() const
     return t;
 }
 
+bool Canvas::enableMeshTransform()
+{
+    if (!m_transforming || m_floating.isNull())
+        return false;
+    if (m_meshTransformEnabled)
+        return true;
+
+    m_meshPoints.clear();
+    const qreal width = m_floating.width();
+    const qreal height = m_floating.height();
+    const QTransform current = transformMatrix();
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            const QPointF local(width * column / 2.0, height * row / 2.0);
+            m_meshPoints.append(current.map(local));
+        }
+    }
+    m_meshTransformEnabled = true;
+    m_meshDragPoints.clear();
+    m_meshDragIndex = -1;
+    emit message(tr("Arraste os nove pontos da malha para deformar a imagem."));
+    update();
+    return true;
+}
+
+QPointF Canvas::mapMeshPoint(const QPointF &local) const
+{
+    if (m_meshPoints.size() != 9 || m_floating.isNull())
+        return local + m_source.topLeft();
+
+    const qreal halfWidth = qMax(qreal(0.001), m_floating.width() / 2.0);
+    const qreal halfHeight = qMax(qreal(0.001), m_floating.height() / 2.0);
+    const qreal x = qBound(qreal(0.0), local.x(), halfWidth * 2.0);
+    const qreal y = qBound(qreal(0.0), local.y(), halfHeight * 2.0);
+    const int column = x >= halfWidth ? 1 : 0;
+    const int row = y >= halfHeight ? 1 : 0;
+    const qreal s = qBound(qreal(0.0), (x - column * halfWidth) / halfWidth, qreal(1.0));
+    const qreal t = qBound(qreal(0.0), (y - row * halfHeight) / halfHeight, qreal(1.0));
+
+    const int topLeft = row * 3 + column;
+    const QPointF &a = m_meshPoints.at(topLeft);
+    const QPointF &b = m_meshPoints.at(topLeft + 1);
+    const QPointF &c = m_meshPoints.at(topLeft + 4);
+    const QPointF &d = m_meshPoints.at(topLeft + 3);
+
+    if (t <= s)
+        return a * (1.0 - s) + b * (s - t) + c * t;
+    return a * (1.0 - t) + c * s + d * (t - s);
+}
+
+QPainterPath Canvas::meshTransformedSelectionPath() const
+{
+    QPainterPath transformed;
+    transformed.setFillRule(m_selectionPath.fillRule());
+    const QList<QPolygonF> polygons = m_selectionPath.toSubpathPolygons();
+    for (const QPolygonF &polygon : polygons) {
+        if (polygon.size() < 3)
+            continue;
+        QPolygonF mapped;
+        mapped.reserve(polygon.size());
+        for (const QPointF &point : polygon)
+            mapped << mapMeshPoint(point - m_source.topLeft());
+        transformed.addPolygon(mapped);
+        transformed.closeSubpath();
+    }
+    return transformed;
+}
+
 void Canvas::commitTransform()
 {
     if (!m_transforming)
         return;
     if (m_action == Action::Dragging)
         m_action = Action::None;
-    const bool changed = m_center != QRectF(m_source).center() || m_angle != 0
-                         || m_scaleX != 1 || m_scaleY != 1;
-    const QRect target = transformMatrix().mapRect(QRectF(m_floating.rect())).toAlignedRect();
+    bool changed = m_center != QRectF(m_source).center() || m_angle != 0
+                   || m_scaleX != 1 || m_scaleY != 1;
+    QRect target;
+    QPainterPath moved;
+    if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+        const qreal width = m_floating.width();
+        const qreal height = m_floating.height();
+        const QTransform current = transformMatrix();
+        int index = 0;
+        for (int row = 0; row < 3; ++row) {
+            for (int column = 0; column < 3; ++column, ++index) {
+                const QPointF local(width * column / 2.0, height * row / 2.0);
+                if (QLineF(current.map(local), m_meshPoints.at(index)).length() > 0.01)
+                    changed = true;
+            }
+        }
+        target = QPolygonF(m_meshPoints).boundingRect().toAlignedRect();
+        if (changed && m_transformsSelection)
+            moved = meshTransformedSelectionPath();
+    } else {
+        target = transformMatrix().mapRect(QRectF(m_floating.rect())).toAlignedRect();
+        if (changed && m_transformsSelection) {
+            QTransform toSource; // coordenadas da imagem -> coordenadas do recorte
+            toSource.translate(-m_source.x(), -m_source.y());
+            moved = transformMatrix().map(toSource.map(m_selectionPath));
+        }
+    }
     const QRect area = (m_source | target) & m_doc->rect();
     const QImage pixels = changed ? activePreview(area) : QImage();
-    QPainterPath moved;
-    if (changed && m_transformsSelection) {
-        QTransform toSource; // coordenadas da imagem -> coordenadas do recorte
-        toSource.translate(-m_source.x(), -m_source.y());
-        moved = transformMatrix().map(toSource.map(m_selectionPath));
-    }
     const int featherRadius = m_selectionFeatherRadius;
     m_transforming = false;
     if (changed) {
@@ -2209,6 +2406,10 @@ void Canvas::commitTransform()
         }
     }
     m_floating = m_remaining = QImage();
+    m_meshTransformEnabled = false;
+    m_meshPoints.clear();
+    m_meshDragPoints.clear();
+    m_meshDragIndex = -1;
     emit transformingChanged(false);
     update();
 }
@@ -2221,6 +2422,10 @@ void Canvas::cancelTransform()
         m_action = Action::None;
     m_transforming = false;
     m_floating = m_remaining = QImage();
+    m_meshTransformEnabled = false;
+    m_meshPoints.clear();
+    m_meshDragPoints.clear();
+    m_meshDragIndex = -1;
     emit transformingChanged(false);
     update();
 }
@@ -2229,7 +2434,16 @@ void Canvas::flipTransform(bool horizontal)
 {
     if (!m_transforming)
         return;
-    (horizontal ? m_scaleX : m_scaleY) *= -1;
+    if (m_meshTransformEnabled) {
+        for (QPointF &point : m_meshPoints) {
+            if (horizontal)
+                point.setX(2.0 * m_center.x() - point.x());
+            else
+                point.setY(2.0 * m_center.y() - point.y());
+        }
+    } else {
+        (horizontal ? m_scaleX : m_scaleY) *= -1;
+    }
     update();
 }
 
@@ -2237,12 +2451,49 @@ void Canvas::turnTransform(qreal degrees)
 {
     if (!m_transforming)
         return;
-    m_angle += degrees;
+    if (m_meshTransformEnabled) {
+        QTransform rotation;
+        rotation.translate(m_center.x(), m_center.y());
+        rotation.rotate(degrees);
+        rotation.translate(-m_center.x(), -m_center.y());
+        for (QPointF &point : m_meshPoints)
+            point = rotation.map(point);
+    } else {
+        m_angle += degrees;
+    }
     update();
 }
 
 void Canvas::startDrag(const QPointF &pos)
 {
+    if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+        const QPointF at = toImage(pos);
+        m_meshDragIndex = -1;
+        qreal nearest = 13.0;
+        for (int i = 0; i < m_meshPoints.size(); ++i) {
+            const qreal distance = QLineF(toWidget(m_meshPoints.at(i)), pos).length();
+            if (distance < nearest) {
+                nearest = distance;
+                m_meshDragIndex = i;
+            }
+        }
+        QPolygonF boundary;
+        boundary << m_meshPoints.at(0) << m_meshPoints.at(2)
+                 << m_meshPoints.at(8) << m_meshPoints.at(6);
+        if (m_meshDragIndex >= 0) {
+            m_handle = Handle::Mesh;
+        } else if (boundary.containsPoint(at, Qt::OddEvenFill)) {
+            m_handle = Handle::Move;
+        } else {
+            m_meshDragIndex = -1;
+            return;
+        }
+        m_meshDragPoints = m_meshPoints;
+        m_start = at;
+        m_action = Action::Dragging;
+        return;
+    }
+
     const QTransform t = transformMatrix();
     const QRectF local(m_floating.rect());
     const QPointF at = toImage(pos);
@@ -2261,6 +2512,23 @@ void Canvas::startDrag(const QPointF &pos)
 
 void Canvas::drag(const QPointF &at)
 {
+    if (m_meshTransformEnabled && m_meshPoints.size() == 9) {
+        if (m_handle == Handle::Mesh && m_meshDragIndex >= 0
+            && m_meshDragIndex < m_meshPoints.size()) {
+            const qreal maxX = m_doc->size().width();
+            const qreal maxY = m_doc->size().height();
+            m_meshPoints[m_meshDragIndex] = QPointF(
+                qBound(-maxX, at.x(), maxX * 2.0),
+                qBound(-maxY, at.y(), maxY * 2.0));
+        } else if (m_handle == Handle::Move && m_meshDragPoints.size() == 9) {
+            const QPointF delta = at - m_start;
+            for (int i = 0; i < m_meshPoints.size(); ++i)
+                m_meshPoints[i] = m_meshDragPoints.at(i) + delta;
+        }
+        update();
+        return;
+    }
+
     if (m_handle == Handle::Move) {
         const QPointF d = at - m_start;
         m_center = m_dragCenter + QPointF(qRound(d.x()), qRound(d.y())); // inteiro: sem borrar
