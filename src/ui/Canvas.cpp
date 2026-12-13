@@ -812,10 +812,11 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
     if (pixels.isNull())
         return;
 
-    QPainter painter(&pixels);
-    if (feathered) {
+    if (feathered)
         applySelectionCutout(pixels, area);
-    } else {
+
+    QPainter painter(&pixels);
+    if (!feathered) {
         const QPainterPath originalLocal = m_selectionPath.translated(-area.x(), -area.y());
         painter.setClipPath(originalLocal);
         painter.setCompositionMode(QPainter::CompositionMode_Clear);
