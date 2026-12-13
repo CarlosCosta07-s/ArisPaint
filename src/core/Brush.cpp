@@ -270,6 +270,84 @@ QImage normalizeBrushTextureImage(const QImage &source)
     return mask;
 }
 
+QImage invertBrushTextureMask(const QImage &source)
+{
+    QImage mask = normalizeBrushTextureImage(source);
+    if (mask.isNull())
+        return {};
+
+    for (int y = 0; y < mask.height(); ++y) {
+        uchar *row = mask.scanLine(y);
+        for (int x = 0; x < mask.width(); ++x)
+            row[x] = static_cast<uchar>(255 - row[x]);
+    }
+    return mask;
+}
+
+QImage cropBrushTipTransparentMargins(const QImage &source)
+{
+    if (source.isNull() || source.width() > 2048 || source.height() > 2048
+        || static_cast<qint64>(source.width()) * source.height() > 4194304) {
+        return {};
+    }
+
+    const QImage argb = source.convertToFormat(QImage::Format_ARGB32);
+    if (argb.isNull())
+        return {};
+
+    int left = argb.width();
+    int top = argb.height();
+    int right = -1;
+    int bottom = -1;
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        for (int x = 0; x < argb.width(); ++x) {
+            if (qAlpha(row[x]) == 0)
+                continue;
+            left = qMin(left, x);
+            top = qMin(top, y);
+            right = qMax(right, x);
+            bottom = qMax(bottom, y);
+        }
+    }
+
+    if (right < left || bottom < top)
+        return {};
+
+    QImage cropped = source.copy(QRect(QPoint(left, top), QPoint(right, bottom)));
+    if (cropped.isNull())
+        return {};
+    if (cropped.width() > 256 || cropped.height() > 256) {
+        cropped = cropped.scaled(QSize(256, 256), Qt::KeepAspectRatio,
+                                 Qt::SmoothTransformation);
+    }
+    return cropped.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+QImage invertBrushTipAlphaMask(const QImage &source)
+{
+    if (source.isNull() || source.width() > 256 || source.height() > 256
+        || static_cast<qint64>(source.width()) * source.height() > 65536) {
+        return {};
+    }
+
+    const QImage argb = source.convertToFormat(QImage::Format_ARGB32);
+    QImage inverted(argb.size(), QImage::Format_ARGB32_Premultiplied);
+    if (argb.isNull() || inverted.isNull())
+        return {};
+
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *src = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        QRgb *dst = reinterpret_cast<QRgb *>(inverted.scanLine(y));
+        for (int x = 0; x < argb.width(); ++x) {
+            const QRgb pixel = src[x];
+            dst[x] = qPremultiply(qRgba(qRed(pixel), qGreen(pixel), qBlue(pixel),
+                                         255 - qAlpha(pixel)));
+        }
+    }
+    return inverted;
+}
+
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter)
 {
     const qreal radius = qMax(0.5, diameter / 2.0);
