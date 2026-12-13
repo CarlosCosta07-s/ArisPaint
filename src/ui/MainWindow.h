@@ -163,6 +163,8 @@ private:
     QPushButton *m_clearCustomTipButton = nullptr;
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_pressureOpacity = nullptr;
+    QSlider *m_pressureSizeMinimum = nullptr;
+    QSlider *m_pressureOpacityMinimum = nullptr;
     QComboBox *m_pressureCurve = nullptr;
     QCheckBox *m_rotationFollowsDirection = nullptr;
     QCheckBox *m_rotationFollowsStylus = nullptr;
