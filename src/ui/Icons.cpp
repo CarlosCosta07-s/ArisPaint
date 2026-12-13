@@ -73,6 +73,25 @@ void draw(QPainter &p, Icons::Id id)
     case Id::Line:
         line(5, 19, 19, 5);
         break;
+    case Id::Bezier: {
+        QPainterPath curve(QPointF(3, 18));
+        curve.cubicTo(5, 2, 19, 2, 21, 18);
+        p.drawPath(curve);
+        QPen controls = p.pen();
+        controls.setStyle(Qt::DashLine);
+        controls.setWidthF(1.0);
+        p.setPen(controls);
+        line(3, 18, 5, 7);
+        line(21, 18, 19, 7);
+        p.setPen(QPen(Qt::white, 1.5));
+        p.setBrush(Qt::white);
+        p.drawEllipse(QPointF(3, 18), 2.2, 2.2);
+        p.drawEllipse(QPointF(21, 18), 2.2, 2.2);
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(5, 7), 1.8, 1.8);
+        p.drawEllipse(QPointF(19, 7), 1.8, 1.8);
+        break;
+    }
     case Id::Gradient:
         line(4, 18, 20, 6);
         p.drawEllipse(QRectF(2, 16, 4, 4));

@@ -1491,6 +1491,9 @@ private slots:
 
         addNode(QPointF(20, 80), QPointF(30, -40));
         addNode(QPointF(150, 80), QPointF(10, 40));
+        // Um nó e sua alça devem continuar editáveis antes da aplicação.
+        drag(w.canvas(), QPointF(20, 80), QPointF(28, 72));
+        drag(w.canvas(), QPointF(58, 32), QPointF(48, 22));
         QCOMPARE(w.document()->composite(), before); // prévia não altera os pixels
         QVERIFY(w.canvas()->busy());
 

@@ -1815,15 +1815,66 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             m_bezierHandles.clear();
             m_bezierPressures.clear();
             emit colorUsed(m_color);
-            emit message(tr("Curva Bézier: clique para criar nós e arraste para ajustar as alças. Enter ou clique direito conclui; Esc cancela."));
+            emit message(tr("Curva Bézier: clique para criar nós; arraste nós ou alças para editar. Enter ou clique direito conclui; Esc cancela."));
         }
-        if (!m_bezierAnchors.isEmpty()
-            && QLineF(m_bezierAnchors.constLast(), at).length() < 1.0)
+        // Reposiciona nós e alças existentes sem reiniciar a curva.
+        // A tolerância em pixels de tela se mantém estável em qualquer zoom.
+        constexpr qreal EditRadius = 12.0;
+        qreal nearestDistance = EditRadius;
+        int nearestIndex = -1;
+        bool editHandle = false;
+        qreal handleDirection = 1.0;
+        const QPointF widgetAt = viewTransform().map(at);
+        for (int i = 0; i < m_bezierAnchors.size(); ++i) {
+            const QPointF anchor = m_bezierAnchors.at(i);
+            const qreal anchorDistance = QLineF(widgetAt, viewTransform().map(anchor)).length();
+            if (anchorDistance <= nearestDistance) {
+                nearestDistance = anchorDistance;
+                nearestIndex = i;
+                editHandle = false;
+                handleDirection = 1.0;
+            }
+
+            const QPointF handle = m_bezierHandles.value(i);
+            if (QLineF(QPointF(), handle).length() > 0.5) {
+                const qreal positiveDistance = QLineF(
+                    widgetAt, viewTransform().map(anchor + handle)).length();
+                if (positiveDistance <= nearestDistance) {
+                    nearestDistance = positiveDistance;
+                    nearestIndex = i;
+                    editHandle = true;
+                    handleDirection = 1.0;
+                }
+                const qreal negativeDistance = QLineF(
+                    widgetAt, viewTransform().map(anchor - handle)).length();
+                if (negativeDistance <= nearestDistance) {
+                    nearestDistance = negativeDistance;
+                    nearestIndex = i;
+                    editHandle = true;
+                    handleDirection = -1.0;
+                }
+            }
+        }
+
+        m_bezierCursor = at;
+        if (nearestIndex >= 0) {
+            m_bezierEditIndex = nearestIndex;
+            m_bezierEditingAnchor = !editHandle;
+            m_bezierHandleDirection = handleDirection;
+            m_bezierDragOffset = m_bezierEditingAnchor
+                ? at - m_bezierAnchors.at(nearestIndex) : QPointF();
+            m_bezierDraggingHandle = true;
+            update();
             return;
+        }
+
         m_bezierAnchors.append(at);
         m_bezierHandles.append(QPointF());
         m_bezierPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
-        m_bezierCursor = at;
+        m_bezierEditIndex = m_bezierAnchors.size() - 1;
+        m_bezierEditingAnchor = false;
+        m_bezierHandleDirection = 1.0;
+        m_bezierDragOffset = QPointF();
         m_bezierDraggingHandle = true;
         update();
         return;
@@ -1958,14 +2009,23 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     }
     if (m_tool == Tool::Bezier && m_bezierActive && m_action == Action::None) {
         m_bezierCursor = at;
-        if (m_bezierDraggingHandle && !m_bezierHandles.isEmpty()) {
-            QPointF handle = at - m_bezierAnchors.constLast();
-            const qreal maximumHandle = std::hypot(
-                qreal(m_doc->size().width()), qreal(m_doc->size().height()));
-            const qreal handleLength = QLineF(QPointF(), handle).length();
-            if (handleLength > maximumHandle && handleLength > 0.0)
-                handle *= maximumHandle / handleLength;
-            m_bezierHandles.last() = handle;
+        if (m_bezierDraggingHandle && m_bezierEditIndex >= 0
+            && m_bezierEditIndex < m_bezierAnchors.size()) {
+            if (m_bezierEditingAnchor) {
+                const QPointF moved = at - m_bezierDragOffset;
+                m_bezierAnchors[m_bezierEditIndex] = QPointF(
+                    qBound(qreal(0.0), moved.x(), qreal(m_doc->size().width() - 1)),
+                    qBound(qreal(0.0), moved.y(), qreal(m_doc->size().height() - 1)));
+            } else {
+                QPointF handle = (at - m_bezierAnchors.at(m_bezierEditIndex))
+                    * m_bezierHandleDirection;
+                const qreal maximumHandle = std::hypot(
+                    qreal(m_doc->size().width()), qreal(m_doc->size().height()));
+                const qreal handleLength = QLineF(QPointF(), handle).length();
+                if (handleLength > maximumHandle && handleLength > 0.0)
+                    handle *= maximumHandle / handleLength;
+                m_bezierHandles[m_bezierEditIndex] = handle;
+            }
         }
         update();
     }
@@ -2104,6 +2164,8 @@ void Canvas::release()
     if (m_tool == Tool::Bezier && m_bezierActive
         && m_bezierDraggingHandle && m_action == Action::None) {
         m_bezierDraggingHandle = false;
+        m_bezierEditIndex = -1;
+        m_bezierEditingAnchor = false;
         update();
         return;
     }
@@ -2334,6 +2396,9 @@ void Canvas::finishBezierCurve()
     const QVector<QPointF> handles = m_bezierHandles;
     const QVector<qreal> pressures = m_bezierPressures;
     m_bezierActive = false;
+    m_bezierDraggingHandle = false;
+    m_bezierEditIndex = -1;
+    m_bezierEditingAnchor = false;
     m_bezierAnchors.clear();
     m_bezierHandles.clear();
     m_bezierPressures.clear();
@@ -2400,6 +2465,9 @@ void Canvas::cancelBezierCurve()
         return;
     m_bezierActive = false;
     m_bezierDraggingHandle = false;
+    m_bezierEditingAnchor = false;
+    m_bezierEditIndex = -1;
+    m_bezierDragOffset = QPointF();
     m_bezierAnchors.clear();
     m_bezierHandles.clear();
     m_bezierPressures.clear();

@@ -252,7 +252,7 @@ const ToolInfo toolInfos[] = {
     {T::Text, QT_TRANSLATE_NOOP("MainWindow", "Texto"), Icons::Id::Text, "T"},
     {T::Balloon, QT_TRANSLATE_NOOP("MainWindow", "Balão"), Icons::Id::Balloon, "Shift+B"},
     {T::Line, QT_TRANSLATE_NOOP("MainWindow", "Linha"), Icons::Id::Line, "L"},
-    {T::Bezier, QT_TRANSLATE_NOOP("MainWindow", "Curva Bézier"), Icons::Id::Line, "C"},
+    {T::Bezier, QT_TRANSLATE_NOOP("MainWindow", "Curva Bézier"), Icons::Id::Bezier, "C"},
     {T::Rectangle, QT_TRANSLATE_NOOP("MainWindow", "Retângulo"), Icons::Id::Rectangle, "R"},
     {T::Ellipse, QT_TRANSLATE_NOOP("MainWindow", "Elipse"), Icons::Id::Ellipse, "O"},
     {T::Polygon, QT_TRANSLATE_NOOP("MainWindow", "Polígono"), Icons::Id::Polygon, "N"},

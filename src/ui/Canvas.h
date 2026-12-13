@@ -298,6 +298,10 @@ private:
     bool m_polygonSelectionActive = false;
     bool m_bezierActive = false;
     bool m_bezierDraggingHandle = false;
+    bool m_bezierEditingAnchor = false;
+    int m_bezierEditIndex = -1;
+    qreal m_bezierHandleDirection = 1.0;
+    QPointF m_bezierDragOffset;
     QVector<QPointF> m_bezierAnchors;
     QVector<QPointF> m_bezierHandles;
     QVector<qreal> m_bezierPressures;
