@@ -750,6 +750,43 @@ private slots:
         QCOMPARE(w.document()->layer(1).image.pixelColor(27, 50).alpha(), 0);
     }
 
+    void polygonSelectionUsesClickVerticesAndClipsPainting()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        auto *polygonSelect = w.findChild<QAction *>(
+            QStringLiteral("polygonSelectionToolAction"));
+        QVERIFY(polygonSelect);
+        polygonSelect->trigger();
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::SelectPolygon);
+
+        for (const QPointF &point : {QPointF(20, 20), QPointF(80, 20), QPointF(50, 80)})
+            QTest::mouseClick(w.canvas(), Qt::LeftButton, {},
+                              w.canvas()->toWidget(point).toPoint());
+        QVERIFY(!w.canvas()->hasSelection());
+        QTest::keyClick(w.canvas(), Qt::Key_Return);
+        QVERIFY(w.canvas()->hasSelection());
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 2.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        drag(w.canvas(), QPointF(50, 30), QPointF(50, 30));
+        drag(w.canvas(), QPointF(25, 70), QPointF(25, 70));
+        QVERIFY(w.document()->activeLayer().image.pixelColor(50, 30).alpha() > 0);
+        QCOMPARE(w.document()->activeLayer().image.pixelColor(25, 70).alpha(), 0);
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
