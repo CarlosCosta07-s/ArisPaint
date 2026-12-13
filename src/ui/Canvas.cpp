@@ -1742,7 +1742,7 @@ void Canvas::drawOverlays(QPainter &p) const
     }
 
     // Guias de simetria: origem móvel e eixos de espelho rotacionáveis.
-    const BrushSettings &symmetry = settings();
+    const BrushSettings &symmetry = m_tool == Tool::Eraser ? m_eraser : m_settings;
     const qreal w = m_doc->size().width(), h = m_doc->size().height();
     const QPointF center = symmetryCenter();
     const qreal angle = qDegreesToRadians(m_symmetryAngle);
