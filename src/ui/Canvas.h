@@ -129,6 +129,7 @@ public:
     void clearSelection();
     void deleteSelection();
     bool cropToSelection();
+    bool trimCanvas(const QRect &area, qreal angleDegrees = 0.0);
     bool insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font,
                       int boxWidth = 0,
                       Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignTop);

@@ -84,6 +84,7 @@ private:
     void setRulerType(DrawingRuler::Type type);
     void frameDialog();
     void materialDialog();
+    void trimDialog();
     void balloonDialog(const QRect &area);
     void setRecording(bool on);
     void captureFrame();

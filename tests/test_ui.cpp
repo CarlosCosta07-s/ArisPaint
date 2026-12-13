@@ -11,6 +11,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -1585,6 +1586,50 @@ private slots:
         w.document()->undoStack()->redo();
         QCOMPARE(w.document()->size(), expectedArea.size());
         QCOMPARE(pixel(w, 40 - expectedArea.x(), 40 - expectedArea.y()), QColor(Qt::red));
+    }
+
+    void trimCanvasDialogAppliesNumericPositionAndDimensions()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(10, 8), Qt::transparent);
+        QImage pixels = Document::blankImage(QSize(10, 8));
+        pixels.setPixelColor(3, 3, Qt::blue);
+        w.document()->replacePixels(1, w.document()->rect(), pixels,
+                                    QStringLiteral("Pixel para corte"));
+
+        QAction *trim = w.findChild<QAction *>(QStringLiteral("trimCanvasAction"));
+        QVERIFY(trim);
+
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *x = dialog->findChild<QSpinBox *>(QStringLiteral("trimPositionXSpinBox"));
+            auto *y = dialog->findChild<QSpinBox *>(QStringLiteral("trimPositionYSpinBox"));
+            auto *width = dialog->findChild<QSpinBox *>(QStringLiteral("trimWidthSpinBox"));
+            auto *height = dialog->findChild<QSpinBox *>(QStringLiteral("trimHeightSpinBox"));
+            auto *angle = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("trimAngleSpinBox"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(x);
+            QVERIFY(y);
+            QVERIFY(width);
+            QVERIFY(height);
+            QVERIFY(angle);
+            QVERIFY(buttons);
+            x->setValue(-2);
+            y->setValue(-1);
+            width->setValue(14);
+            height->setValue(10);
+            angle->setValue(0.0);
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+
+        trim->trigger();
+        QCOMPARE(w.document()->size(), QSize(14, 10));
+        QCOMPARE(pixel(w, 5, 4), QColor(Qt::blue));
+        QCOMPARE(pixel(w, 0, 0).alpha(), 0);
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->size(), QSize(10, 8));
+        QCOMPARE(pixel(w, 3, 3), QColor(Qt::blue));
     }
 
     void freehandLassoMovePreservesPixelsOutsidePolygon()

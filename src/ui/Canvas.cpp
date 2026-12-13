@@ -875,6 +875,17 @@ bool Canvas::cropToSelection()
     return true;
 }
 
+bool Canvas::trimCanvas(const QRect &area, qreal angleDegrees)
+{
+    finishInteraction();
+    if (!m_doc->trimCanvas(area, angleDegrees))
+        return false;
+
+    clearSelection();
+    fitToWindow();
+    return true;
+}
+
 void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizontal,
                                      bool flipVertical, const QString &undoText)
 {

@@ -23,6 +23,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontComboBox>
@@ -335,6 +336,82 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1280, 820);
 }
 
+void MainWindow::trimDialog()
+{
+    m_canvas->finishInteraction();
+
+    const QSize currentSize = m_doc.size();
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("trimCanvasDialog"));
+    dialog.setWindowTitle(tr("Cortar e ajustar tela"));
+    dialog.setModal(true);
+    dialog.setMinimumWidth(360);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+
+    auto makePosition = [&dialog](const QString &name, int value) {
+        auto *spin = new QSpinBox(&dialog);
+        spin->setObjectName(name);
+        spin->setRange(-Document::MaxSide, Document::MaxSide);
+        spin->setValue(value);
+        spin->setSuffix(QStringLiteral(" px"));
+        return spin;
+    };
+    auto makeDimension = [&dialog](const QString &name, int value) {
+        auto *spin = new QSpinBox(&dialog);
+        spin->setObjectName(name);
+        spin->setRange(1, Document::MaxSide);
+        spin->setValue(qBound(1, value, Document::MaxSide));
+        spin->setSuffix(QStringLiteral(" px"));
+        return spin;
+    };
+
+    auto *x = makePosition(QStringLiteral("trimPositionXSpinBox"), 0);
+    auto *y = makePosition(QStringLiteral("trimPositionYSpinBox"), 0);
+    auto *width = makeDimension(QStringLiteral("trimWidthSpinBox"), currentSize.width());
+    auto *height = makeDimension(QStringLiteral("trimHeightSpinBox"), currentSize.height());
+    auto *angle = new QDoubleSpinBox(&dialog);
+    angle->setObjectName(QStringLiteral("trimAngleSpinBox"));
+    angle->setRange(-180.0, 180.0);
+    angle->setDecimals(1);
+    angle->setSingleStep(0.1);
+    angle->setSuffix(QStringLiteral("°"));
+
+    form->addRow(tr("Posição X"), x);
+    form->addRow(tr("Posição Y"), y);
+    form->addRow(tr("Largura"), width);
+    form->addRow(tr("Altura"), height);
+    form->addRow(tr("Ângulo"), angle);
+    layout->addLayout(form);
+
+    auto *hint = new QLabel(
+        tr("A área pode ultrapassar a tela atual. As partes sem desenho ficam transparentes."),
+        &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QRect area(x->value(), y->value(), width->value(), height->value());
+    if (!m_canvas->trimCanvas(area, angle->value())) {
+        QMessageBox::warning(
+            this, tr("Não foi possível ajustar a tela"),
+            tr("Verifique as dimensões e o espaço de memória disponível. "
+               "A tela atual não foi alterada."));
+        return;
+    }
+    statusBar()->showMessage(tr("Tela ajustada. Use Desfazer para restaurar o tamanho anterior."), 4000);
+}
+
 void MainWindow::textDialog(const QPoint &position)
 {
     QDialog dialog(this);
@@ -537,6 +614,9 @@ QMenu *MainWindow::buildMenus()
         if (!m_canvas->cropToSelection())
             statusBar()->showMessage(tr("Faça uma seleção menor que a tela para recortar."), 3000);
     });
+    QAction *trimCanvas = add(edit, tr("Cortar e ajustar tela…"), QKeySequence(),
+                              [this] { trimDialog(); });
+    trimCanvas->setObjectName(QStringLiteral("trimCanvasAction"));
 
     QMenu *filters = root->addMenu(tr("Filtros"));
     const std::pair<Filters::Type, QString> types[] = {

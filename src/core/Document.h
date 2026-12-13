@@ -55,6 +55,8 @@ public:
     void load(const QSize &size, const QVector<Layer> &layers,
               const QVector<LayerGroup> &groups = {});
     bool cropToRect(const QRect &area);
+    // Ajusta a tela a uma área numérica que pode ultrapassar os limites atuais.
+    bool trimCanvas(const QRect &area, qreal angleDegrees = 0.0);
 
     QSize size() const { return m_size; }
     QRect rect() const { return QRect(QPoint(0, 0), m_size); }

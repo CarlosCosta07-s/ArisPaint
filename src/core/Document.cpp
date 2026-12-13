@@ -7,6 +7,7 @@
 #include <limits>
 #include <QSet>
 #include <QHash>
+#include <QTransform>
 
 namespace {
 
@@ -126,8 +127,9 @@ private:
 // possa ser desfeito e refeito sem perder os dados que ficaram fora da área.
 class CropCommand : public QUndoCommand {
 public:
-    CropCommand(Document *doc, const QSize &afterSize, const QVector<Layer> &afterLayers)
-        : QUndoCommand(QObject::tr("Recortar tela")), m_doc(doc),
+    CropCommand(Document *doc, const QSize &afterSize, const QVector<Layer> &afterLayers,
+                const QString &text = QObject::tr("Recortar tela"))
+        : QUndoCommand(text), m_doc(doc),
           m_beforeSize(doc->m_size), m_afterSize(afterSize),
           m_beforeLayers(doc->m_layers), m_afterLayers(afterLayers),
           m_active(doc->m_active) {}
@@ -375,6 +377,64 @@ bool Document::cropToRect(const QRect &area)
     }
 
     m_undo.push(new CropCommand(this, area.size(), croppedLayers));
+    return true;
+}
+
+bool Document::trimCanvas(const QRect &area, qreal angleDegrees)
+{
+    if (area.isEmpty() || !validDocumentSize(area.size())
+        || !std::isfinite(angleDegrees)
+        || !fitsMemoryBudget(area.size(), m_layers.size(), countLayerMasks(m_layers))) {
+        return false;
+    }
+
+    const qreal normalizedAngle = std::remainder(angleDegrees, qreal(360.0));
+    if (area == rect() && qFuzzyIsNull(normalizedAngle))
+        return false;
+
+    auto transformRaster = [&](const QImage &source) -> QImage {
+        QImage result(area.size(), QImage::Format_ARGB32_Premultiplied);
+        if (result.isNull())
+            return {};
+        result.fill(Qt::transparent);
+
+        QPainter painter(&result);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        if (qFuzzyIsNull(normalizedAngle)) {
+            // O caminho sem rotação copia pixels sem interpolação ou perda de nitidez.
+            painter.drawImage(-area.x(), -area.y(), source);
+        } else {
+            QTransform sourceToDestination;
+            sourceToDestination.translate(area.width() / 2.0, area.height() / 2.0);
+            sourceToDestination.rotate(-normalizedAngle);
+            sourceToDestination.translate(-area.x() - area.width() / 2.0,
+                                          -area.y() - area.height() / 2.0);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            painter.setTransform(sourceToDestination);
+            painter.drawImage(QPoint(0, 0), source);
+        }
+        painter.end();
+        return result;
+    };
+
+    QVector<Layer> trimmedLayers = m_layers;
+    for (int i = 0; i < trimmedLayers.size(); ++i) {
+        QImage image = transformRaster(m_layers.at(i).image);
+        if (image.isNull() || image.size() != area.size())
+            return false;
+        trimmedLayers[i].image = image;
+
+        if (!m_layers.at(i).mask.isNull()) {
+            QImage mask = transformRaster(m_layers.at(i).mask);
+            if (mask.isNull() || mask.size() != area.size())
+                return false;
+            trimmedLayers[i].mask = mask;
+        }
+    }
+
+    m_undo.push(new CropCommand(this, area.size(), trimmedLayers,
+                                tr("Cortar e ajustar tela")));
     return true;
 }
 

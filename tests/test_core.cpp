@@ -163,6 +163,84 @@ private slots:
         QCOMPARE(doc.layer(2).image.pixelColor(2, 2), QColor(Qt::red));
     }
 
+    void trimCanvasExpandsOutsideOriginalBoundsAndUndoRestoresMasks()
+    {
+        Document doc;
+        const QSize originalSize(6, 4);
+        Layer background;
+        background.name = QStringLiteral("Fundo");
+        background.image = Document::blankImage(originalSize);
+        background.image.fill(Qt::transparent);
+
+        Layer foreground;
+        foreground.name = QStringLiteral("Arte");
+        foreground.image = Document::blankImage(originalSize);
+        foreground.image.setPixelColor(2, 1, Qt::red);
+        foreground.mask = Document::blankImage(originalSize);
+        foreground.mask.fill(Qt::white);
+        foreground.mask.setPixelColor(2, 1, QColor(128, 128, 128, 255));
+        doc.load(originalSize, {background, foreground});
+
+        const QImage originalImage = doc.layer(1).image;
+        const QImage originalMask = doc.layer(1).mask;
+        QVERIFY(doc.trimCanvas(QRect(-2, -1, 10, 7), 0.0));
+        QCOMPARE(doc.size(), QSize(10, 7));
+        QCOMPARE(doc.layer(1).image.pixelColor(4, 2), QColor(Qt::red));
+        QCOMPARE(doc.layer(1).image.pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(doc.layer(1).mask.pixelColor(4, 2), QColor(128, 128, 128, 255));
+        QCOMPARE(doc.layer(1).mask.pixelColor(0, 0).alpha(), 0);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.size(), originalSize);
+        QCOMPARE(doc.layer(1).image, originalImage);
+        QCOMPARE(doc.layer(1).mask, originalMask);
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.size(), QSize(10, 7));
+        QCOMPARE(doc.layer(1).image.pixelColor(4, 2), QColor(Qt::red));
+    }
+
+    void trimCanvasRotatesEveryLayerAndMask()
+    {
+        Document doc;
+        const QSize size(5, 5);
+        Layer background;
+        background.name = QStringLiteral("Fundo");
+        background.image = Document::blankImage(size);
+        Layer foreground;
+        foreground.name = QStringLiteral("Arte");
+        foreground.image = Document::blankImage(size);
+        foreground.image.setPixelColor(1, 1, Qt::red);
+        foreground.image.setPixelColor(3, 2, Qt::green);
+        foreground.mask = Document::blankImage(size);
+        foreground.mask.fill(Qt::white);
+        foreground.mask.setPixelColor(1, 1, Qt::black);
+        doc.load(size, {background, foreground});
+
+        QVERIFY(doc.trimCanvas(QRect(0, 0, 5, 5), 90.0));
+        QCOMPARE(doc.size(), size);
+        QCOMPARE(doc.layer(1).image.pixelColor(1, 3), QColor(Qt::red));
+        QCOMPARE(doc.layer(1).image.pixelColor(2, 1), QColor(Qt::green));
+        QCOMPARE(doc.layer(1).mask.pixelColor(1, 3), QColor(Qt::black));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).image.pixelColor(1, 1), QColor(Qt::red));
+        QCOMPARE(doc.layer(1).mask.pixelColor(1, 1), QColor(Qt::black));
+    }
+
+    void invalidTrimDoesNotChangeDocument()
+    {
+        Document doc;
+        doc.reset(QSize(10, 8), Qt::white);
+        const int steps = doc.undoStack()->count();
+        QVERIFY(!doc.trimCanvas(QRect(0, 0, 0, 8), 0.0));
+        QVERIFY(!doc.trimCanvas(QRect(0, 0, 10, 8),
+                                std::numeric_limits<qreal>::quiet_NaN()));
+        QVERIFY(!doc.trimCanvas(QRect(0, 0, Document::MaxSide + 1, 8), 0.0));
+        QCOMPARE(doc.size(), QSize(10, 8));
+        QCOMPARE(doc.undoStack()->count(), steps);
+    }
+
     void invalidCropDoesNotChangeDocument()
     {
         Document doc;
