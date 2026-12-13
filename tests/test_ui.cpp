@@ -1085,13 +1085,13 @@ private slots:
             const quint32 data = item->data(Qt::UserRole + 1).toUInt();
             if (kind == 1 && data == groupId)
                 reorderedGroupRow = row;
-            if (kind == 0 && data == 3)
+            if (kind == 0 && data == 1)
                 movedLayerRow = row;
         }
         QVERIFY(reorderedGroupRow >= 0);
         QVERIFY(movedLayerRow > reorderedGroupRow + 2);
-        QCOMPARE(w.document()->layer(1).groupId, groupId);
         QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
 
         // O cabeçalho move a pasta como um bloco para outra posição.
         panel->reorderItems(reorderedGroupRow, list->count() - 1, false);
