@@ -102,6 +102,7 @@ private:
     void setColor(const QColor &color);
     void setSecondaryColor(const QColor &color);
     void swapColors();
+    void resetColors();
     void reloadBrushPresetCategories();
     void reloadBrushPresets(const QString &preferredName = QString());
     void activateBrushPreset(int index);
