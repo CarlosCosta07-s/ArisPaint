@@ -991,7 +991,6 @@ private slots:
         doc.reset(QSize(8, 8), Qt::white);
         doc.addLayer();
         doc.addLayer();
-        doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
         const quint32 groupId = doc.layer(1).groupId;
         const int originalUndoCount = doc.undoStack()->count();
