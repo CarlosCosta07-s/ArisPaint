@@ -1096,7 +1096,6 @@ private slots:
         w.document()->reset(QSize(20, 12), Qt::white);
         w.document()->addLayer();
         w.document()->addLayer();
-        w.document()->addLayer();
         QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para excluir")));
         const quint32 groupId = w.document()->layer(1).groupId;
 

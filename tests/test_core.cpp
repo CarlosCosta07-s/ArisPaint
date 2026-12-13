@@ -996,14 +996,18 @@ private slots:
         const quint32 groupId = doc.layer(1).groupId;
         const int originalUndoCount = doc.undoStack()->count();
 
+        // Não se pode remover um membro isolado nem apagar o documento inteiro.
+        QVERIFY(!doc.removeItems({1}, {}));
+        QVERIFY(!doc.removeItems({0, 1, 2, 3}, {groupId}));
+        QCOMPARE(doc.undoStack()->count(), originalUndoCount);
+
         // Exclui a pasta completa e uma camada solta, preservando o fundo.
         QVERIFY(doc.removeItems({3}, {groupId}));
         QCOMPARE(doc.undoStack()->count(), originalUndoCount + 1);
-        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.layerCount(), 1);
         QCOMPARE(doc.groups().size(), 0);
         QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
-        QCOMPARE(doc.layer(1).name, QStringLiteral("Camada 1"));
-        QCOMPARE(doc.activeIndex(), 1);
+        QCOMPARE(doc.activeIndex(), 0);
 
         doc.undoStack()->undo();
         QCOMPARE(doc.layerCount(), 4);
@@ -1013,13 +1017,12 @@ private slots:
         QCOMPARE(doc.layer(3).name, QStringLiteral("Camada 3"));
 
         doc.undoStack()->redo();
-        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.layerCount(), 1);
         QCOMPARE(doc.groups().size(), 0);
 
-        // A remoção não pode apagar a última camada nem separar um membro de pasta.
+        // A última camada nunca pode ser removida.
         const int afterDeleteUndoCount = doc.undoStack()->count();
         QVERIFY(!doc.removeItems({0}, {}));
-        QVERIFY(!doc.removeItems({1}, {groupId})); // IDs de pasta inexistentes
         QCOMPARE(doc.undoStack()->count(), afterDeleteUndoCount);
     }
 
