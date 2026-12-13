@@ -1666,6 +1666,20 @@ void MainWindow::buildPanels()
     });
     form->addRow(m_antialias);
 
+    auto *smartShapes = new QCheckBox(tr("Formas inteligentes"));
+    smartShapes->setObjectName(QStringLiteral("smartShapeEnableCheck"));
+    smartShapes->setChecked(
+        m_settings.value(QStringLiteral("brush/smartShapesEnabled"), false).toBool());
+    smartShapes->setToolTip(
+        tr("Ao terminar um traço livre, corrige linhas, retângulos alinhados e elipses. "
+           "Desative para manter todos os traços exatamente como foram desenhados."));
+    m_canvas->setSmartShapesEnabled(smartShapes->isChecked());
+    connect(smartShapes, &QCheckBox::toggled, this, [this](bool enabled) {
+        m_canvas->setSmartShapesEnabled(enabled);
+        m_settings.setValue(QStringLiteral("brush/smartShapesEnabled"), enabled);
+    });
+    form->addRow(smartShapes);
+
     scroll->setWidget(brush);
 
     m_brushPresetSearch = new QLineEdit;

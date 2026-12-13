@@ -4,6 +4,7 @@
 #include "core/ColorSampling.h"
 #include "core/FloodFill.h"
 #include "core/Smudge.h"
+#include "core/SmartShape.h"
 
 #include <QFontMetricsF>
 #include <QKeyEvent>
@@ -45,6 +46,14 @@ static QCursor toolCursor(Canvas::Tool tool)
         || tool == Canvas::Tool::Reference)
         return Qt::SizeAllCursor;
     return Qt::CrossCursor;
+}
+
+void Canvas::setSmartShapesEnabled(bool enabled)
+{
+    if (m_smartShapesEnabled == enabled)
+        return;
+    finishInteraction();
+    m_smartShapesEnabled = enabled;
 }
 
 void Canvas::setTool(Tool tool)
@@ -1138,10 +1147,20 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
+        m_activeStrokeSettings = brush;
+        m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
-        const QImage pickupSource = !m_erasing && !m_editingMask && brush.colorPickup > 0.0
+        m_activePickupSource = !m_erasing && !m_editingMask && brush.colorPickup > 0.0
             ? m_doc->activeLayer().image : QImage();
-        m_stroke = std::make_unique<Stroke>(m_doc->size(), brush, m_color, pickupSource);
+        m_smartShapePoints.clear();
+        m_smartShapePressures.clear();
+        if (m_smartShapesEnabled && m_tool == Tool::Brush
+            && !m_erasing && !m_editingMask) {
+            m_smartShapePoints.append(at);
+            m_smartShapePressures.append(pressure);
+        }
+        m_stroke = std::make_unique<Stroke>(
+            m_doc->size(), brush, m_color, m_activePickupSource);
         m_action = Action::Painting;
         if (!m_erasing)
             emit colorUsed(m_color);
@@ -1226,6 +1245,13 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_smoothed += (at - m_smoothed) * (1.0 - m_activeStabilizer);
         m_end = at;
         m_endPressure = pressure;
+        if (m_smartShapesEnabled && m_tool == Tool::Brush
+            && !m_erasing && !m_editingMask
+            && (m_smartShapePoints.isEmpty()
+                || QLineF(m_smartShapePoints.constLast(), m_smoothed).length() >= 1.25)) {
+            m_smartShapePoints.append(m_smoothed);
+            m_smartShapePressures.append(pressure);
+        }
         updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
         break;
     case Action::Shape: {
@@ -1286,10 +1312,63 @@ void Canvas::release()
         return;
 
     if (action == Action::Painting) {
-        if (m_activeStabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
+        if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
             m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
+            if (m_smartShapesEnabled && m_tool == Tool::Brush
+                && !m_erasing && !m_editingMask) {
+                m_smartShapePoints.append(m_end);
+                m_smartShapePressures.append(m_endPressure);
+            }
+        }
         m_stroke->finish();
-        const QRect area = m_stroke->bounds();
+        QRect area = m_stroke->bounds();
+        if (m_smartShapesEnabled && m_tool == Tool::Brush
+            && !m_erasing && !m_editingMask && m_smartShapePoints.size() >= 3) {
+            const SmartShapeResult detected = detectSmartShape(m_smartShapePoints);
+            if (detected.type != SmartShapeType::None && !detected.path.isEmpty()) {
+                qreal pressure = 0.0;
+                for (qreal value : m_smartShapePressures)
+                    pressure += value;
+                if (!m_smartShapePressures.isEmpty())
+                    pressure /= m_smartShapePressures.size();
+                pressure = qBound(qreal(0.0), pressure, qreal(1.0));
+
+                auto corrected = std::make_unique<Stroke>(
+                    m_doc->size(), m_activeStrokeSettings,
+                    m_activeStrokeColor, m_activePickupSource);
+                const qreal pathLength = detected.path.length();
+                const qreal stampSpacing = m_activeStrokeSettings.size
+                    * m_activeStrokeSettings.spacing / 100.0;
+                const qreal sampleSpacing = qMax(qreal(1.0), stampSpacing * 0.5);
+                const int sampleCount = qBound(2, qCeil(pathLength / sampleSpacing), 4096);
+                for (int i = 0; i <= sampleCount; ++i) {
+                    const qreal progress = i / qreal(sampleCount);
+                    corrected->addPoint(detected.path.pointAtPercent(progress), pressure);
+                }
+                corrected->finish();
+                const QRect originalArea = area;
+                m_stroke = std::move(corrected);
+                area = m_stroke->bounds();
+                updateImage(originalArea | area);
+
+                switch (detected.type) {
+                case SmartShapeType::Line:
+                    emit message(tr("Forma inteligente: linha reta."));
+                    break;
+                case SmartShapeType::Rectangle:
+                    emit message(tr("Forma inteligente: retângulo."));
+                    break;
+                case SmartShapeType::Ellipse:
+                    emit message(tr("Forma inteligente: elipse."));
+                    break;
+                case SmartShapeType::None:
+                    break;
+                }
+            }
+        }
+        m_smartShapePoints.clear();
+        m_smartShapePressures.clear();
+        m_activePickupSource = QImage();
         const bool editingMask = m_editingMask && !m_doc->layer(m_layer).mask.isNull();
         const QImage pixels = area.isEmpty() ? QImage()
             : (editingMask ? activeMaskPreview(area) : activePreview(area));

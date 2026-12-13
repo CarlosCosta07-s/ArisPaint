@@ -9,9 +9,11 @@
 #include "core/FileIO.h"
 #include "core/Filters.h"
 #include "core/Smudge.h"
+#include "core/SmartShape.h"
 #include "core/FloodFill.h"
 
 #include <algorithm>
+#include <cmath>
 #include <QBuffer>
 #include <QDataStream>
 #include <QFile>
@@ -689,6 +691,54 @@ private slots:
         const QColor customColor = customStroke.buffer().pixelColor(24, 24);
         QVERIFY(customColor.alpha() > 0);
         QVERIFY(customColor != baseColor);
+    }
+
+    void smartShapeDetectorRecognizesLinesRectanglesAndEllipses()
+    {
+        QVector<QPointF> linePoints;
+        for (int i = 0; i <= 30; ++i) {
+            const qreal x = i * 4.0;
+            const qreal y = 22.0 + std::sin(i * 0.35) * 1.1;
+            linePoints.append(QPointF(x, y));
+        }
+        const SmartShapeResult line = detectSmartShape(linePoints);
+        QCOMPARE(line.type, SmartShapeType::Line);
+        QVERIFY(line.path.elementCount() >= 2);
+
+        QVector<QPointF> rectanglePoints;
+        auto appendEdge = [&rectanglePoints](const QPointF &from, const QPointF &to) {
+            for (int i = 0; i <= 24; ++i)
+                rectanglePoints.append(from + (to - from) * (i / 24.0));
+        };
+        const QPointF topLeft(20, 18);
+        const QPointF topRight(120, 18);
+        const QPointF bottomRight(120, 88);
+        const QPointF bottomLeft(20, 88);
+        appendEdge(topLeft, topRight);
+        appendEdge(topRight, bottomRight);
+        appendEdge(bottomRight, bottomLeft);
+        appendEdge(bottomLeft, topLeft);
+        const SmartShapeResult rectangle = detectSmartShape(rectanglePoints);
+        QCOMPARE(rectangle.type, SmartShapeType::Rectangle);
+        QVERIFY(rectangle.path.boundingRect().width() > 95.0);
+        QVERIFY(rectangle.path.boundingRect().height() > 65.0);
+
+        QVector<QPointF> ellipsePoints;
+        constexpr qreal TwoPi = 6.28318530717958647692;
+        for (int i = 0; i <= 64; ++i) {
+            const qreal angle = TwoPi * i / 64.0;
+            ellipsePoints.append(QPointF(70.0 + 50.0 * std::cos(angle),
+                                         54.0 + 30.0 * std::sin(angle)));
+        }
+        const SmartShapeResult ellipse = detectSmartShape(ellipsePoints);
+        QCOMPARE(ellipse.type, SmartShapeType::Ellipse);
+        QVERIFY(ellipse.path.boundingRect().width() > 95.0);
+        QVERIFY(ellipse.path.boundingRect().height() > 55.0);
+
+        QVector<QPointF> openZigzag;
+        for (int i = 0; i <= 20; ++i)
+            openZigzag.append(QPointF(i * 5.0, (i % 2) ? 18.0 : 42.0));
+        QCOMPARE(detectSmartShape(openZigzag).type, SmartShapeType::None);
     }
 
     void brushColorPickupAndWetMixAreDeterministic()

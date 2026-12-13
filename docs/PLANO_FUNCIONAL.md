@@ -14,9 +14,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 2. Ferramentas de desenho e precisão
 
-**Já existe:** linha, retângulo, elipse, formas preenchidas, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
+**Já existe:** linha, retângulo, elipse, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
-**Planejado:** curvas Bézier, polígonos e estrelas, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua elíptica, paralela, curva e guias com ajuste magnético do traço.
+**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes, retângulos rotacionados, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua elíptica, paralela, curva e guias com ajuste magnético do traço.
 
 ## 3. Seleção e transformação
 

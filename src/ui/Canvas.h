@@ -3,6 +3,8 @@
 #include "core/Brush.h"
 #include "core/Smudge.h"
 
+#include <QVector>
+
 #include <QFont>
 #include <QPainterPath>
 #include <QTransform>
@@ -28,6 +30,8 @@ public:
     BrushSettings &brushSettings() { return m_settings; }
     void setSymmetry(bool horizontal, bool vertical, int radial);
     void setFillShapes(bool fill) { m_fillShapes = fill; }
+    void setSmartShapesEnabled(bool enabled);
+    bool smartShapesEnabled() const { return m_smartShapesEnabled; }
     int fillTolerance() const { return m_tolerance; }
     void setFillGapClosure(int radius) { m_fillGapClosure = qBound(0, radius, 3); }
     int fillGapClosure() const { return m_fillGapClosure; }
@@ -202,10 +206,16 @@ private:
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;
     bool m_editingMask = false;
+    bool m_smartShapesEnabled = false;
     bool m_fillAllLayers = false;
 
     Action m_action = Action::None;
     std::unique_ptr<Stroke> m_stroke;
+    BrushSettings m_activeStrokeSettings;
+    QColor m_activeStrokeColor;
+    QImage m_activePickupSource;
+    QVector<QPointF> m_smartShapePoints;
+    QVector<qreal> m_smartShapePressures;
     bool m_erasing = false;
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem

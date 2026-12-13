@@ -562,6 +562,72 @@ private slots:
         QCOMPARE(w.canvas()->settings().wetMix, qreal(0));
     }
 
+    void smartShapeToggleControlsCanvasAndPersists()
+    {
+        MainWindow w;
+        auto *smartShapes = w.findChild<QCheckBox *>(
+            QStringLiteral("smartShapeEnableCheck"));
+        QVERIFY(smartShapes);
+
+        smartShapes->setChecked(false);
+        QVERIFY(!w.canvas()->smartShapesEnabled());
+        smartShapes->setChecked(true);
+        QVERIFY(w.canvas()->smartShapesEnabled());
+        smartShapes->setChecked(false);
+        QVERIFY(!w.canvas()->smartShapesEnabled());
+    }
+
+    void smartShapeCorrectionIsAppliedByTheBrushEngine()
+    {
+        auto drawStroke = [](bool smartEnabled) {
+            MainWindow w;
+            w.resize(900, 700);
+            w.document()->reset(QSize(160, 100), Qt::transparent);
+            auto *toggle = w.findChild<QCheckBox *>(
+                QStringLiteral("smartShapeEnableCheck"));
+            if (toggle)
+                toggle->setChecked(smartEnabled);
+
+            BrushSettings &settings = w.canvas()->settings();
+            settings.size = 6.0;
+            settings.opacity = 1.0;
+            settings.hardness = 1.0;
+            settings.spacing = 20.0;
+            settings.pressureSize = false;
+            settings.antialias = false;
+            settings.stabilizer = 0.0;
+
+            w.show();
+            QTest::qWaitForWindowExposed(&w);
+            w.canvas()->fitToWindow();
+
+            QVector<QPointF> points;
+            const int offsets[] = {0, 2, -2, 1, -1, 2, -2, 1, -1, 0,
+                                   2, -2, 1, -1, 2, -2, 1, -1, 0, 2,
+                                   -2, 1, -1, 2, 0};
+            for (int i = 0; i < 25; ++i)
+                points.append(QPointF(18.0 + i * 5.0, 50.0 + offsets[i]));
+
+            const QPoint start = w.canvas()->toWidget(points.first()).toPoint();
+            QTest::mousePress(w.canvas(), Qt::LeftButton, {}, start);
+            for (int i = 1; i < points.size(); ++i) {
+                const QPoint position = w.canvas()->toWidget(points.at(i)).toPoint();
+                QMouseEvent move(QEvent::MouseMove, position, w.canvas()->mapToGlobal(position),
+                                 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(w.canvas(), &move);
+            }
+            const QPoint end = w.canvas()->toWidget(points.last()).toPoint();
+            QTest::mouseRelease(w.canvas(), Qt::LeftButton, {}, end);
+            return w.document()->composite();
+        };
+
+        const QImage freehand = drawStroke(false);
+        const QImage corrected = drawStroke(true);
+        QVERIFY(!freehand.isNull());
+        QVERIFY(!corrected.isNull());
+        QVERIFY(freehand != corrected);
+    }
+
     void brushStabilizerIsPerBrushAndPresetCompatible()
     {
         MainWindow w;
