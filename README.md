@@ -11,7 +11,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Máscara de recorte, bloqueio de transparência, copiar e colar como camada
 - Simetria horizontal, vertical e radial (até 16 repetições)
 - Girar e espelhar a visão sem alterar o desenho
-- Filtros: brilho e contraste, matiz e saturação, níveis com pontos preto/branco e gama, curvas por canal, desfoque, nitidez, pintura a óleo com raio e níveis de cor ajustáveis, pixelizar, posterizar, tons de cinza, sépia e inverter cores
+- Filtros: brilho e contraste, matiz e saturação, balanço de cores por sombras/tons médios/realces com preservação opcional da luminosidade, níveis com pontos preto/branco e gama, curvas por canal, desfoque, nitidez, pintura a óleo com raio e níveis de cor ajustáveis, pixelizar, posterizar, tons de cinza, sépia e inverter cores
 - Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
 - Grade de desenho sobreposta à tela, com espaçamento configurável e sem afetar a imagem exportada
 - Réguas graduadas em pixels, guias horizontais/verticais configuráveis e guias de perspectiva com um ponto de fuga, todos independentes da arte
