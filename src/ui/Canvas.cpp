@@ -356,7 +356,100 @@ void Canvas::resizeEvent(QResizeEvent *)
 
 QRect Canvas::editable() const
 {
-    return m_hasSelection ? m_selection & m_doc->rect() : m_doc->rect();
+    return m_hasSelection ? selectionCoverageRect() : m_doc->rect();
+}
+
+QRect Canvas::selectionCoverageRect() const
+{
+    if (m_selectionMask.isNull())
+        return m_selection & m_doc->rect();
+    return QRect(m_selectionMaskOrigin, m_selectionMask.size()) & m_doc->rect();
+}
+
+int Canvas::selectionCoverageAt(int x, int y) const
+{
+    if (m_selectionMask.isNull())
+        return m_selectionPath.contains(QPointF(x + 0.5, y + 0.5)) ? 255 : 0;
+    const int localX = x - m_selectionMaskOrigin.x();
+    const int localY = y - m_selectionMaskOrigin.y();
+    if (!m_selectionMask.rect().contains(localX, localY))
+        return 0;
+    return m_selectionMask.constScanLine(localY)[localX];
+}
+
+void Canvas::applySelectionCoverage(QImage &pixels, const QImage &original,
+                                    const QRect &area) const
+{
+    if (m_selectionMask.isNull() || pixels.isNull() || original.isNull()
+        || pixels.size() != original.size()
+        || pixels.format() != QImage::Format_ARGB32_Premultiplied
+        || original.format() != QImage::Format_ARGB32_Premultiplied)
+        return;
+
+    const QRect overlap = area.intersected(selectionCoverageRect()).intersected(m_doc->rect());
+    for (int y = overlap.top(); y <= overlap.bottom(); ++y) {
+        QRgb *destination = reinterpret_cast<QRgb *>(pixels.scanLine(y - area.y()));
+        const QRgb *before = reinterpret_cast<const QRgb *>(original.constScanLine(y - area.y()));
+        const uchar *coverage = m_selectionMask.constScanLine(y - m_selectionMaskOrigin.y());
+        for (int x = overlap.left(); x <= overlap.right(); ++x) {
+            const int alpha = coverage[x - m_selectionMaskOrigin.x()];
+            if (alpha == 0 || alpha == 255)
+                continue;
+            const int index = x - area.x();
+            const QRgb oldPixel = before[index];
+            const QRgb newPixel = destination[index];
+            const int inverse = 255 - alpha;
+            destination[index] = qRgba(
+                (qRed(oldPixel) * inverse + qRed(newPixel) * alpha + 127) / 255,
+                (qGreen(oldPixel) * inverse + qGreen(newPixel) * alpha + 127) / 255,
+                (qBlue(oldPixel) * inverse + qBlue(newPixel) * alpha + 127) / 255,
+                (qAlpha(oldPixel) * inverse + qAlpha(newPixel) * alpha + 127) / 255);
+        }
+    }
+}
+
+void Canvas::applySelectionAsAlpha(QImage &pixels, const QRect &area) const
+{
+    if (m_selectionMask.isNull() || pixels.isNull()
+        || pixels.format() != QImage::Format_ARGB32_Premultiplied)
+        return;
+    const QRect overlap = area.intersected(selectionCoverageRect()).intersected(m_doc->rect());
+    for (int y = overlap.top(); y <= overlap.bottom(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(pixels.scanLine(y - area.y()));
+        const uchar *coverage = m_selectionMask.constScanLine(y - m_selectionMaskOrigin.y());
+        for (int x = overlap.left(); x <= overlap.right(); ++x) {
+            const int alpha = coverage[x - m_selectionMaskOrigin.x()];
+            const int index = x - area.x();
+            const QRgb pixel = line[index];
+            line[index] = qRgba(
+                (qRed(pixel) * alpha + 127) / 255,
+                (qGreen(pixel) * alpha + 127) / 255,
+                (qBlue(pixel) * alpha + 127) / 255,
+                (qAlpha(pixel) * alpha + 127) / 255);
+        }
+    }
+}
+
+void Canvas::applySelectionCutout(QImage &pixels, const QRect &area) const
+{
+    if (m_selectionMask.isNull() || pixels.isNull()
+        || pixels.format() != QImage::Format_ARGB32_Premultiplied)
+        return;
+    const QRect overlap = area.intersected(selectionCoverageRect()).intersected(m_doc->rect());
+    for (int y = overlap.top(); y <= overlap.bottom(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(pixels.scanLine(y - area.y()));
+        const uchar *coverage = m_selectionMask.constScanLine(y - m_selectionMaskOrigin.y());
+        for (int x = overlap.left(); x <= overlap.right(); ++x) {
+            const int inverse = 255 - coverage[x - m_selectionMaskOrigin.x()];
+            const int index = x - area.x();
+            const QRgb pixel = line[index];
+            line[index] = qRgba(
+                (qRed(pixel) * inverse + 127) / 255,
+                (qGreen(pixel) * inverse + 127) / 255,
+                (qBlue(pixel) * inverse + 127) / 255,
+                (qAlpha(pixel) * inverse + 127) / 255);
+        }
+    }
 }
 
 // Camada ativa como ficará quando o gesto terminar, recortada em "area".
@@ -376,7 +469,8 @@ QImage Canvas::activeMaskPreview(const QRect &area) const
         QRgb *maskLine = reinterpret_cast<QRgb *>(result.scanLine(y - area.y()));
         const QRgb *strokeLine = reinterpret_cast<const QRgb *>(stroke.constScanLine(y));
         for (int x = affected.left(); x <= affected.right(); ++x) {
-            if (m_hasSelection && !m_selectionPath.contains(QPointF(x + 0.5, y + 0.5)))
+            if (m_hasSelection && m_selectionMask.isNull()
+                && !m_selectionPath.contains(QPointF(x + 0.5, y + 0.5)))
                 continue;
             const int coverage = qRound(qAlpha(strokeLine[x]) * m_strokeOpacity);
             if (coverage <= 0)
@@ -407,7 +501,7 @@ QImage Canvas::activePreview(const QRect &area) const
     if (m_action == Action::Smudging) {
         QImage result = source.copy(area);
         QPainter p(&result);
-        if (m_hasSelection)
+        if (m_hasSelection && m_selectionMask.isNull())
             p.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
         p.setCompositionMode(layer.alphaLock ? QPainter::CompositionMode_SourceAtop
                                              : QPainter::CompositionMode_Source);
@@ -441,7 +535,7 @@ QImage Canvas::activePreview(const QRect &area) const
     QImage result = source.copy(area);
     QPainter p(&result);
     if (m_action == Action::Painting) {
-        if (m_hasSelection)
+        if (m_hasSelection && m_selectionMask.isNull())
             p.setClipPath(m_selectionPath.translated(-area.x(), -area.y()));
         p.setOpacity(m_strokeOpacity);
         if (layer.alphaLock)
@@ -451,14 +545,14 @@ QImage Canvas::activePreview(const QRect &area) const
         p.drawImage(QPoint(0, 0), m_stroke->buffer(), area);
     } else if (m_action == Action::Shape) {
         p.translate(-area.topLeft());
-        if (m_hasSelection)
+        if (m_hasSelection && m_selectionMask.isNull())
             p.setClipPath(m_selectionPath);
         if (layer.alphaLock)
             p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
         drawShape(p);
     } else if (m_action == Action::Gradient) {
         p.translate(-area.topLeft());
-        if (m_hasSelection)
+        if (m_hasSelection && m_selectionMask.isNull())
             p.setClipPath(m_selectionPath);
         if (layer.alphaLock)
             p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
@@ -585,6 +679,10 @@ void Canvas::clearSelection()
     finishInteraction();
     m_selection = QRect();
     m_selectionPath = QPainterPath();
+    m_selectionMask = QImage();
+    m_selectionMaskOrigin = QPoint();
+    m_selectionFeatherRadius = 0;
+    m_selectionImageOrigin = QPoint();
     m_lassoPoints.clear();
     m_selectionImage = QImage();
     m_hasSelection = false;
@@ -1533,6 +1631,9 @@ void Canvas::release()
         QPainterPath documentPath;
         documentPath.addRect(QRectF(m_doc->rect()));
         m_selectionPath = selectedPath.intersected(documentPath);
+        m_selectionMask = QImage();
+        m_selectionMaskOrigin = QPoint();
+        m_selectionFeatherRadius = 0;
         m_selection = m_selectionPath.isEmpty()
             ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
         m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
@@ -1668,11 +1769,115 @@ void Canvas::setSelectionPath(const QPainterPath &path)
     QPainterPath document;
     document.addRect(QRectF(m_doc->rect()));
     m_selectionPath = path.isEmpty() ? path : path.intersected(document);
+    m_selectionMask = QImage();
+    m_selectionMaskOrigin = QPoint();
+    m_selectionFeatherRadius = 0;
     m_selection = m_selectionPath.isEmpty()
         ? QRect() : m_selectionPath.boundingRect().toAlignedRect() & m_doc->rect();
     m_hasSelection = !m_selection.isEmpty() && !m_selectionPath.isEmpty();
     emit selectionChanged(m_hasSelection);
     update();
+}
+
+bool Canvas::featherSelection(int radius)
+{
+    finishInteraction();
+    if (!m_hasSelection)
+        return false;
+
+    const int feather = qBound(0, radius, 32);
+    if (feather == 0) {
+        m_selectionMask = QImage();
+        m_selectionMaskOrigin = QPoint();
+        m_selectionFeatherRadius = 0;
+        update();
+        return true;
+    }
+
+    const int margin = feather * 3;
+    const QRect maskRect = m_selection.adjusted(-margin, -margin, margin, margin)
+                               .intersected(m_doc->rect());
+    const qsizetype pixelCount = qsizetype(maskRect.width()) * maskRect.height();
+    if (maskRect.isEmpty() || pixelCount > 16777216) {
+        emit message(tr("A seleção é grande demais para gerar essa suavização com segurança."));
+        return false;
+    }
+
+    QImage raster(maskRect.size(), QImage::Format_ARGB32_Premultiplied);
+    if (raster.isNull()) {
+        emit message(tr("Não foi possível reservar memória para suavizar a seleção."));
+        return false;
+    }
+    raster.fill(Qt::transparent);
+    {
+        QPainter painter(&raster);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.translate(-maskRect.topLeft());
+        painter.fillPath(m_selectionPath, Qt::white);
+    }
+
+    QImage mask(maskRect.size(), QImage::Format_Alpha8);
+    QImage work(maskRect.size(), QImage::Format_Alpha8);
+    if (mask.isNull() || work.isNull()) {
+        emit message(tr("Não foi possível criar a máscara de suavização."));
+        return false;
+    }
+    for (int y = 0; y < mask.height(); ++y) {
+        const QRgb *source = reinterpret_cast<const QRgb *>(raster.constScanLine(y));
+        uchar *destination = mask.scanLine(y);
+        for (int x = 0; x < mask.width(); ++x)
+            destination[x] = qAlpha(source[x]);
+    }
+    raster = QImage();
+
+    auto horizontalBlur = [feather](const QImage &source, QImage &destination) {
+        const int width = source.width();
+        const int window = feather * 2 + 1;
+        for (int y = 0; y < source.height(); ++y) {
+            const uchar *input = source.constScanLine(y);
+            uchar *output = destination.scanLine(y);
+            int sum = 0;
+            for (int x = 0; x <= feather && x < width; ++x)
+                sum += input[x];
+            for (int x = 0; x < width; ++x) {
+                output[x] = uchar((sum + window / 2) / window);
+                const int remove = x - feather;
+                const int add = x + feather + 1;
+                if (remove >= 0)
+                    sum -= input[remove];
+                if (add < width)
+                    sum += input[add];
+            }
+        }
+    };
+    auto verticalBlur = [feather](const QImage &source, QImage &destination) {
+        const int height = source.height();
+        const int window = feather * 2 + 1;
+        for (int x = 0; x < source.width(); ++x) {
+            int sum = 0;
+            for (int y = 0; y <= feather && y < height; ++y)
+                sum += source.constScanLine(y)[x];
+            for (int y = 0; y < height; ++y) {
+                destination.scanLine(y)[x] = uchar((sum + window / 2) / window);
+                const int remove = y - feather;
+                const int add = y + feather + 1;
+                if (remove >= 0)
+                    sum -= source.constScanLine(remove)[x];
+                if (add < height)
+                    sum += source.constScanLine(add)[x];
+            }
+        }
+    };
+    for (int pass = 0; pass < 3; ++pass) {
+        horizontalBlur(mask, work);
+        verticalBlur(work, mask);
+    }
+
+    m_selectionMask = mask;
+    m_selectionMaskOrigin = maskRect.topLeft();
+    m_selectionFeatherRadius = feather;
+    update();
+    return true;
 }
 
 void Canvas::selectAll()
