@@ -5,6 +5,16 @@
 #include <QSettings>
 #include <QString>
 
+enum class ColorHarmony {
+    Complementary,
+    Analogous,
+    Triadic,
+    Tetradic,
+    Monochromatic
+};
+
+QList<QColor> generateColorHarmony(const QColor &base, ColorHarmony harmony);
+
 struct ColorPalette {
     QString name;
     QList<QColor> colors;
@@ -18,6 +28,7 @@ public:
     QList<ColorPalette> palettes() const;
     bool create(const QString &name);
     bool addColor(const QString &paletteName, const QColor &color);
+    bool addColors(const QString &paletteName, const QList<QColor> &colors);
     bool removeColor(const QString &paletteName, int index);
     bool remove(const QString &paletteName);
     bool importGpl(const QString &path, QString *importedName = nullptr);

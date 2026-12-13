@@ -1047,6 +1047,22 @@ void MainWindow::buildPanels()
     paletteFileControls->addWidget(m_exportPaletteButton);
     colorContentLayout->addLayout(paletteFileControls);
 
+    auto *harmonyControls = new QHBoxLayout;
+    m_colorHarmonyCombo = new QComboBox;
+    m_colorHarmonyCombo->setObjectName(QStringLiteral("colorHarmonyCombo"));
+    m_colorHarmonyCombo->addItem(tr("Complementar"), int(ColorHarmony::Complementary));
+    m_colorHarmonyCombo->addItem(tr("Análoga"), int(ColorHarmony::Analogous));
+    m_colorHarmonyCombo->addItem(tr("Tríade"), int(ColorHarmony::Triadic));
+    m_colorHarmonyCombo->addItem(tr("Tétrade"), int(ColorHarmony::Tetradic));
+    m_colorHarmonyCombo->addItem(tr("Monocromática"), int(ColorHarmony::Monochromatic));
+    harmonyControls->addWidget(m_colorHarmonyCombo, 1);
+    m_generateHarmonyButton = new QPushButton(tr("Gerar harmonia"));
+    m_generateHarmonyButton->setObjectName(QStringLiteral("generateColorHarmonyButton"));
+    harmonyControls->addWidget(m_generateHarmonyButton);
+    colorContentLayout->addLayout(harmonyControls);
+    connect(m_generateHarmonyButton, &QPushButton::clicked,
+            this, &MainWindow::generatePaletteHarmony);
+
     connect(m_importPaletteButton, &QPushButton::clicked,
             this, &MainWindow::importColorPalette);
     connect(m_exportPaletteButton, &QPushButton::clicked,
@@ -1993,6 +2009,22 @@ void MainWindow::exportColorPalette()
         return;
     }
     statusBar()->showMessage(tr("Paleta exportada."), 3000);
+}
+
+void MainWindow::generatePaletteHarmony()
+{
+    const QString paletteName = m_colorPaletteCombo->currentText();
+    const ColorHarmony harmony =
+        static_cast<ColorHarmony>(m_colorHarmonyCombo->currentData().toInt());
+    const QList<QColor> colors = generateColorHarmony(m_canvas->color(), harmony);
+    if (!m_colorPaletteStore.addColors(paletteName, colors)) {
+        statusBar()->showMessage(
+            tr("Selecione uma paleta personalizada com espaço disponível."),
+            3000);
+        return;
+    }
+    refreshColorPalette();
+    statusBar()->showMessage(tr("Harmonia adicionada à paleta."), 3000);
 }
 
 void MainWindow::deleteColorPalette()

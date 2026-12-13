@@ -729,6 +729,43 @@ private slots:
         }
     }
 
+    void colorHarmonyGeneratorProducesExpectedColorSets()
+    {
+        const QColor base("#ff0000");
+        const auto complementary = generateColorHarmony(base, ColorHarmony::Complementary);
+        QCOMPARE(complementary.size(), 2);
+        QCOMPARE(complementary.first(), base);
+        QVERIFY(qAbs(complementary.at(1).hsvHueF() - 0.5) < 0.01);
+
+        const auto triadic = generateColorHarmony(base, ColorHarmony::Triadic);
+        QCOMPARE(triadic.size(), 3);
+        QVERIFY(qAbs(triadic.at(1).hsvHueF() - 1.0 / 3.0) < 0.01);
+        QVERIFY(qAbs(triadic.at(2).hsvHueF() - 2.0 / 3.0) < 0.01);
+        QCOMPARE(generateColorHarmony(base, ColorHarmony::Analogous).size(), 5);
+        QCOMPARE(generateColorHarmony(base, ColorHarmony::Tetradic).size(), 4);
+        QCOMPARE(generateColorHarmony(base, ColorHarmony::Monochromatic).size(), 5);
+        QVERIFY(generateColorHarmony(QColor(), ColorHarmony::Triadic).isEmpty());
+    }
+
+    void colorPaletteStoreAddsGeneratedColorsAtomically()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath(QStringLiteral("harmonies.ini")), QSettings::IniFormat);
+        ColorPaletteStore store(settings);
+        QVERIFY(store.create(QStringLiteral("Harmonia")));
+        const QList<QColor> colors =
+            generateColorHarmony(QColor("#00ff00"), ColorHarmony::Triadic);
+        QVERIFY(store.addColors(QStringLiteral("Harmonia"), colors));
+        QVERIFY(!store.addColors(QStringLiteral("Harmonia"), colors));
+        const auto palettes = store.palettes();
+        const auto found = std::find_if(palettes.cbegin(), palettes.cend(),
+            [](const ColorPalette &palette) { return palette.name == QStringLiteral("Harmonia"); });
+        QVERIFY(found != palettes.cend());
+        QCOMPARE(found->colors.size(), 3);
+        QVERIFY(!store.addColors(QStringLiteral("Básica"), colors));
+    }
+
     void colorPaletteStoreImportsAndExportsGplFiles()
     {
         QTemporaryDir dir;

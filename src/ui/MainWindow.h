@@ -63,6 +63,7 @@ private:
     void addColorToPalette();
     void removeLastPaletteColor();
     void deleteColorPalette();
+    void generatePaletteHarmony();
     void importColorPalette();
     void exportColorPalette();
     void copy();
@@ -130,6 +131,8 @@ private:
     QPushButton *m_deletePaletteButton = nullptr;
     QPushButton *m_importPaletteButton = nullptr;
     QPushButton *m_exportPaletteButton = nullptr;
+    QComboBox *m_colorHarmonyCombo = nullptr;
+    QPushButton *m_generateHarmonyButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris
     QSettings m_settings;

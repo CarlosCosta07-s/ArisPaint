@@ -1599,6 +1599,43 @@ private slots:
         QVERIFY(!exportButton->isEnabled() || paletteCombo->count() > 0);
     }
 
+    void colorHarmonyCanBeGeneratedIntoSelectedPalette()
+    {
+        MainWindow w;
+        auto *paletteCombo = w.findChild<QComboBox *>(QStringLiteral("colorPaletteCombo"));
+        auto *create = w.findChild<QPushButton *>(QStringLiteral("createColorPaletteButton"));
+        auto *harmonyCombo = w.findChild<QComboBox *>(QStringLiteral("colorHarmonyCombo"));
+        auto *generate = w.findChild<QPushButton *>(QStringLiteral("generateColorHarmonyButton"));
+        QVERIFY(paletteCombo);
+        QVERIFY(create);
+        QVERIFY(harmonyCombo);
+        QVERIFY(generate);
+
+        const QString name = QStringLiteral("Harmonia-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [name] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Nova paleta"))
+                    continue;
+                dialog->setTextValue(name);
+                dialog->accept();
+                return;
+            }
+        });
+        create->click();
+        QCOMPARE(paletteCombo->currentText(), name);
+
+        w.canvas()->setColor(QColor("#ff0000"));
+        harmonyCombo->setCurrentIndex(harmonyCombo->findData(int(ColorHarmony::Triadic)));
+        generate->click();
+        const auto swatches = w.findChildren<QToolButton *>(
+            QStringLiteral("paletteSwatchButton"));
+        QCOMPARE(swatches.size(), 3);
+        QCOMPARE(swatches.at(0)->property("colorHex").toString(),
+                 QColor("#ff0000").name(QColor::HexArgb));
+    }
+
     void levelsFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;

@@ -56,6 +56,66 @@ QColor parseColor(const QVariant &value)
 }
 }
 
+QList<QColor> generateColorHarmony(const QColor &base, ColorHarmony harmony)
+{
+    if (!base.isValid())
+        return {};
+
+    qreal hue = base.hsvHueF();
+    if (hue < 0.0)
+        hue = 0.0;
+    const qreal saturation = base.hsvSaturationF();
+    const qreal value = base.valueF();
+    const qreal alpha = base.alphaF();
+    const qreal vividSaturation = qMax(saturation, qreal(0.45));
+
+    QList<QColor> result;
+    auto append = [&result](const QColor &color) {
+        if (!color.isValid())
+            return;
+        for (const QColor &existing : result) {
+            if (existing.rgba() == color.rgba())
+                return;
+        }
+        result.append(color);
+    };
+    auto hueColor = [&](qreal offset) {
+        qreal adjustedHue = std::fmod(hue + offset, 1.0);
+        if (adjustedHue < 0.0)
+            adjustedHue += 1.0;
+        return QColor::fromHsvF(adjustedHue, vividSaturation, value, alpha);
+    };
+
+    append(base);
+    switch (harmony) {
+    case ColorHarmony::Complementary:
+        append(hueColor(0.5));
+        break;
+    case ColorHarmony::Analogous:
+        append(hueColor(-1.0 / 6.0));
+        append(hueColor(-1.0 / 12.0));
+        append(hueColor(1.0 / 12.0));
+        append(hueColor(1.0 / 6.0));
+        break;
+    case ColorHarmony::Triadic:
+        append(hueColor(1.0 / 3.0));
+        append(hueColor(2.0 / 3.0));
+        break;
+    case ColorHarmony::Tetradic:
+        append(hueColor(0.25));
+        append(hueColor(0.5));
+        append(hueColor(0.75));
+        break;
+    case ColorHarmony::Monochromatic:
+        append(QColor::fromHsvF(hue, saturation * 0.45, qMin(1.0, value * 1.25), alpha));
+        append(QColor::fromHsvF(hue, saturation * 0.7, qMin(1.0, value * 1.1), alpha));
+        append(QColor::fromHsvF(hue, qMin(1.0, saturation * 1.15), value * 0.78, alpha));
+        append(QColor::fromHsvF(hue, saturation, value * 0.55, alpha));
+        break;
+    }
+    return result;
+}
+
 ColorPaletteStore::ColorPaletteStore(QSettings &settings)
     : m_settings(settings)
 {
@@ -129,7 +189,12 @@ bool ColorPaletteStore::create(const QString &requestedName)
 
 bool ColorPaletteStore::addColor(const QString &paletteName, const QColor &color)
 {
-    if (!color.isValid())
+    return addColors(paletteName, {color});
+}
+
+bool ColorPaletteStore::addColors(const QString &paletteName, const QList<QColor> &colors)
+{
+    if (colors.isEmpty())
         return false;
     const QString name = normalizedName(paletteName);
     const QList<ColorPalette> all = palettes();
@@ -138,19 +203,32 @@ bool ColorPaletteStore::addColor(const QString &paletteName, const QColor &color
     if (paletteIt == all.cend() || paletteIt->builtIn
         || paletteIt->colors.size() >= MaxColorsPerPalette)
         return false;
-    for (const QColor &existing : paletteIt->colors) {
-        if (existing.rgba() == color.rgba())
-            return false;
-    }
 
     QVariantList stored = readStoredPalettes(m_settings);
     for (QVariant &entry : stored) {
         QVariantMap map = entry.toMap();
         if (!sameName(normalizedName(map.value(QStringLiteral("name")).toString()), name))
             continue;
-        QStringList colors = map.value(QStringLiteral("colors")).toStringList();
-        colors.append(color.name(QColor::HexArgb));
-        map.insert(QStringLiteral("colors"), colors);
+
+        QStringList serialized = map.value(QStringLiteral("colors")).toStringList();
+        QSet<QRgb> seen;
+        for (const QString &value : serialized) {
+            const QColor existing(value);
+            if (existing.isValid())
+                seen.insert(existing.rgba());
+        }
+        bool changed = false;
+        for (const QColor &color : colors) {
+            if (!color.isValid() || seen.contains(color.rgba())
+                || serialized.size() >= MaxColorsPerPalette)
+                continue;
+            seen.insert(color.rgba());
+            serialized.append(color.name(QColor::HexArgb));
+            changed = true;
+        }
+        if (!changed)
+            return false;
+        map.insert(QStringLiteral("colors"), serialized);
         entry = map;
         return writeStoredPalettes(m_settings, stored);
     }

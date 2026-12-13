@@ -34,7 +34,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** importação e exportação de paletas no formato `.gpl`.
 
-**Planejado:** harmonias cromáticas, conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
+**Já existe:** geração de harmonias complementares, análogas, tríades, tétrades e monocromáticas dentro de paletas personalizadas.
+
+**Planejado:** conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
 
 ## 6. Filtros e correção de imagem
 
