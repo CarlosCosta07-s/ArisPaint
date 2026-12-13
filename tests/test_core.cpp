@@ -9,6 +9,7 @@
 #include <QBuffer>
 #include <QDataStream>
 #include <QFile>
+#include <limits>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
