@@ -448,6 +448,54 @@ private slots:
         QVERIFY(stroke.buffer().pixelColor(26, 20).alpha() > 0);
     }
 
+    void brushPressureCanControlOpacityWithoutChangingTipSize()
+    {
+        BrushSettings settings;
+        settings.size = 18;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.pressureOpacity = true;
+        settings.antialias = false;
+
+        Stroke light(QSize(48, 48), settings, Qt::black);
+        Stroke firm(QSize(48, 48), settings, Qt::black);
+        light.addPoint(QPointF(24, 24), 0.2);
+        firm.addPoint(QPointF(24, 24), 0.8);
+
+        const int lightAlpha = light.buffer().pixelColor(24, 24).alpha();
+        const int firmAlpha = firm.buffer().pixelColor(24, 24).alpha();
+        QVERIFY(lightAlpha > 0);
+        QVERIFY(firmAlpha > lightAlpha);
+        QVERIFY(firmAlpha >= 190);
+        QVERIFY(firmAlpha <= 210);
+    }
+
+    void brushTipCanFollowStrokeDirection()
+    {
+        BrushSettings fixed;
+        fixed.size = 20;
+        fixed.hardness = 1.0;
+        fixed.spacing = 100;
+        fixed.pressureSize = false;
+        fixed.antialias = false;
+        fixed.customTip = QImage(16, 8, QImage::Format_ARGB32_Premultiplied);
+        fixed.customTip.fill(Qt::white);
+
+        BrushSettings rotating = fixed;
+        rotating.rotationFollowsDirection = true;
+
+        Stroke fixedStroke(QSize(64, 64), fixed, Qt::black);
+        Stroke rotatingStroke(QSize(64, 64), rotating, Qt::black);
+        for (Stroke *stroke : {&fixedStroke, &rotatingStroke}) {
+            stroke->addPoint(QPointF(20, 16), 1.0);
+            stroke->addPoint(QPointF(20, 36), 1.0);
+        }
+
+        QVERIFY(rotatingStroke.buffer() != fixedStroke.buffer());
+        QVERIFY(rotatingStroke.buffer().pixelColor(28, 36).alpha()
+                < fixedStroke.buffer().pixelColor(28, 36).alpha());
+    }
+
     void brushPresetsPersistAndCanBeReplacedOrRemoved()
     {
         QTemporaryDir dir;
@@ -480,6 +528,8 @@ private slots:
             custom.opacity = 0.42;
             custom.hardness = 0.15;
             custom.pressureSize = false;
+            custom.pressureOpacity = true;
+            custom.rotationFollowsDirection = true;
             custom.antialias = false;
             custom.mirror = true;
             custom.spacing = 135;
@@ -548,6 +598,8 @@ private slots:
             QVERIFY(presets.last().settings.customTip.pixelColor(1, 1).alpha() > 0);
             QCOMPARE(presets.last().settings.customTip.pixelColor(0, 0).alpha(), 0);
             QVERIFY(!presets.last().settings.pressureSize);
+            QVERIFY(presets.last().settings.pressureOpacity);
+            QVERIFY(presets.last().settings.rotationFollowsDirection);
             QVERIFY(!presets.last().settings.antialias);
             QVERIFY(presets.last().settings.mirror);
 

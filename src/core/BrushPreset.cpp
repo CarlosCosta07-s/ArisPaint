@@ -133,6 +133,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("customTipPng"), customTipData},
         {QStringLiteral("customTexturePng"), customTextureData},
         {QStringLiteral("pressureSize"), settings.pressureSize},
+        {QStringLiteral("pressureOpacity"), settings.pressureOpacity},
+        {QStringLiteral("rotationFollowsDirection"), settings.rotationFollowsDirection},
         {QStringLiteral("antialias"), settings.antialias},
         {QStringLiteral("mirror"), settings.mirror}
     };
@@ -179,6 +181,9 @@ BrushPreset fromVariantMap(const QVariantMap &map)
         }
     }
     settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();
+    settings.pressureOpacity = map.value(QStringLiteral("pressureOpacity"), false).toBool();
+    settings.rotationFollowsDirection =
+        map.value(QStringLiteral("rotationFollowsDirection"), false).toBool();
     settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();
     settings.mirror = map.value(QStringLiteral("mirror"), false).toBool();
     return {map.value(QStringLiteral("name")).toString(),

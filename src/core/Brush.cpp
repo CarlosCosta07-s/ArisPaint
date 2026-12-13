@@ -268,16 +268,20 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
             ^ (sizeSeed * 0xc2b2ae35U) ^ 0x9e3779b9U;
         if (m_randomState == 0)
             m_randomState = 0x9e3779b9U;
-        dirty = dab(pos, pressure);
+        dirty = dab(pos, pressure, 0.0);
     } else {
         // Carimbos a distância regular, mesmo entre eventos distantes.
         const qreal spacing = qMax(0.5, m_settings.size * m_settings.spacing / 100.0);
+        const QPointF delta = pos - m_last;
         const qreal length = QLineF(m_last, pos).length();
+        const qreal directionDegrees = length > 0.0001
+            ? qRadiansToDegrees(std::atan2(delta.y(), delta.x())) : 0.0;
         qreal at = spacing - m_carry;
         for (; at <= length; at += spacing) {
             const qreal t = at / length;
-            dirty |= dab(m_last + (pos - m_last) * t,
-                         m_lastPressure + (pressure - m_lastPressure) * t);
+            dirty |= dab(m_last + delta * t,
+                         m_lastPressure + (pressure - m_lastPressure) * t,
+                         directionDegrees);
         }
         m_carry = length - (at - spacing);
     }
@@ -296,12 +300,16 @@ quint32 Stroke::nextRandom()
     return m_randomState;
 }
 
-QRect Stroke::dab(const QPointF &pos, qreal pressure)
+QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees)
 {
     const qreal scale = m_settings.pressureSize ? qMax(0.05, pressure) : 1.0;
     const qreal radius = qMax(0.5, m_settings.size * scale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
+    const qreal stampRotation = m_settings.tipRotation
+        + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0);
+    const qreal stampOpacity = m_settings.pressureOpacity
+        ? qBound(qreal(0.0), pressure, qreal(1.0)) : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
 
     QPainter painter(&m_buffer);
@@ -314,7 +322,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
                 / qMax(m_customTip.width(), m_customTip.height());
             const qreal halfWidth = m_customTip.width() * scaleToSize / 2.0;
             const qreal halfHeight = m_customTip.height() * scaleToSize / 2.0;
-            const qreal radians = qDegreesToRadians(m_settings.tipRotation);
+            const qreal radians = qDegreesToRadians(stampRotation);
             const qreal extentX = qAbs(qCos(radians)) * halfWidth
                 + qAbs(qSin(radians)) * halfHeight;
             const qreal extentY = qAbs(qSin(radians)) * halfWidth
@@ -329,6 +337,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
     };
 
     auto renderStamp = [&](QPainter &target, const QPointF &center) {
+        target.save();
+        target.setOpacity(target.opacity() * stampOpacity);
         if (!m_customTip.isNull()) {
             const qreal scaleToSize = (radius * 2.0)
                 / qMax(m_customTip.width(), m_customTip.height());
@@ -336,11 +346,11 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
             const qreal height = m_customTip.height() * scaleToSize;
             const qreal halfWidth = width / 2.0;
             const qreal halfHeight = height / 2.0;
-            const qreal radians = qDegreesToRadians(m_settings.tipRotation);
+            const qreal radians = qDegreesToRadians(stampRotation);
 
             target.save();
             target.translate(center);
-            target.rotate(m_settings.tipRotation);
+            target.rotate(stampRotation);
             target.setRenderHint(QPainter::SmoothPixmapTransform, m_settings.antialias);
             target.drawImage(QRectF(-halfWidth, -halfHeight, width, height), m_customTip);
             target.restore();
@@ -349,15 +359,17 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
                 + qAbs(qSin(radians)) * halfHeight;
             const qreal extentY = qAbs(qSin(radians)) * halfWidth
                 + qAbs(qCos(radians)) * halfHeight;
-            return QRectF(center.x() - extentX, center.y() - extentY,
-                          extentX * 2.0, extentY * 2.0)
+            const QRect bounds = QRectF(center.x() - extentX, center.y() - extentY,
+                                         extentX * 2.0, extentY * 2.0)
                 .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+            target.restore();
+            return bounds;
         }
 
         QPainterPath path = brushTipPath(m_settings.tipShape, radius * 2.0);
         QTransform transform;
         transform.translate(center.x(), center.y());
-        transform.rotate(m_settings.tipRotation);
+        transform.rotate(stampRotation);
         path = transform.map(path);
 
         if (!m_settings.antialias || m_settings.hardness >= 0.99) {
@@ -372,9 +384,11 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure)
             target.fillPath(path, gradient);
         }
 
-        return QRectF(center.x() - extent, center.y() - extent,
-                      extent * 2, extent * 2)
+        const QRect bounds = QRectF(center.x() - extent, center.y() - extent,
+                                    extent * 2, extent * 2)
             .toAlignedRect().adjusted(-1, -1, 1, 1) & m_buffer.rect();
+        target.restore();
+        return bounds;
     };
 
     auto paintAt = [&](const QPointF &center) {

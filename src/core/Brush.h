@@ -37,6 +37,8 @@ struct BrushSettings {
     BrushTipShape tipShape = BrushTipShape::Round;
     QImage customTip;          // máscara alfa importada de PNG, fundo transparente
     bool pressureSize = true; // pressão da caneta altera o tamanho
+    bool pressureOpacity = false; // pressão da caneta altera a opacidade
+    bool rotationFollowsDirection = false; // gira a ponta conforme a direção do traço
     bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal
     bool mirrorVertical = false;
@@ -56,7 +58,7 @@ public:
     QRect bounds() const { return m_bounds; }
 
 private:
-    QRect dab(const QPointF &pos, qreal pressure);
+    QRect dab(const QPointF &pos, qreal pressure, qreal directionDegrees);
     quint32 nextRandom();
 
     BrushSettings m_settings;
