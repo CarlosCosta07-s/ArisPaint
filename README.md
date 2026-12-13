@@ -45,6 +45,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Miniaturas sobre quadriculado, com recuo de pastas, marca de recorte, visualização das máscaras e etiquetas de cor configuráveis pelo menu de contexto; duplo clique renomeia a camada
 - Gravação do processo do desenho, com exportação em vídeo AVI (até 1280 px; a gravação não é salva no projeto)
 - Cópia de recuperação automática do desenho não salvo, oferecida ao reabrir após um fechamento inesperado
+- Simetria de desenho com origem arrastável, eixos de espelho rotacionáveis e até 32 repetições radiais
 - Réguas de desenho que conduzem o traço (paralela, radial, círculo/elipse, perspectiva e curva cúbica ajustável por quatro alças)
 - Quadros de página para quadrinhos: linhas, colunas, margem, espaço e contorno, criados como uma camada sobre a arte
 - Balões de fala: arraste para definir o tamanho e escolha oval, arredondado, pensamento, grito ou caixa de narração, com rabicho e texto que se ajusta sozinho (não são editáveis depois de criados)

@@ -30,7 +30,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** retângulo rotacionado definido por três pontos, com prévia, opção de preenchimento, encaixe às guias e aplicação em uma única operação de histórico.
 
-**Planejado:** ferramentas de simetria avançada.
+**Já existe:** simetria com origem reposicionável por arraste, rotação dos eixos de espelho, reinício rápido ao centro da página e repetição radial configurável de 1 a 32.
+
+**Planejado:** ampliar a simetria com controles específicos por ferramenta.
 
 ## 3. Seleção e transformação
 

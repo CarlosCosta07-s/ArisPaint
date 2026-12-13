@@ -30,6 +30,10 @@ public:
     BrushSettings &settings() { return m_tool == Tool::Eraser ? m_eraser : m_settings; }
     BrushSettings &brushSettings() { return m_settings; }
     void setSymmetry(bool horizontal, bool vertical, int radial);
+    void setSymmetryCenter(const QPointF &imagePoint);
+    QPointF symmetryCenter() const;
+    void setSymmetryAngle(qreal degrees);
+    qreal symmetryAngle() const { return m_symmetryAngle; }
     void setFillShapes(bool fill) { m_fillShapes = fill; }
     void setShapeSides(int sides) { m_shapeSides = qBound(3, sides, 12); }
     int shapeSides() const { return m_shapeSides; }
@@ -186,7 +190,7 @@ protected:
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
-                        MovingRuler, DrawingBalloon };
+                        MovingRuler, MovingSymmetry, DrawingBalloon };
     enum class Handle { Move, Scale, Rotate, Mesh };
 
     struct TransformState {
@@ -254,6 +258,8 @@ private:
     bool m_guidesVisible = true;
     bool m_guideSnappingEnabled = false;
     bool m_perspectiveGuidesVisible = false;
+    QPointF m_symmetryCenterNormalized = QPointF(0.5, 0.5);
+    qreal m_symmetryAngle = 0.0;
     DrawingRuler m_ruler;
     int m_rulerAxis = -1; // eixo de perspectiva travado no traço atual
     int m_rulerHandle = 0; // ponto de fuga que está sendo arrastado

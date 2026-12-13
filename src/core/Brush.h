@@ -71,9 +71,11 @@ struct BrushSettings {
     bool rotationFollowsTilt = false; // direção da inclinação da caneta
     bool rotationFollowsDirection = false; // gira a ponta conforme a direção do traço
     bool antialias = true;    // false = bordas sem suavização
-    bool mirror = false;      // simetria horizontal
-    bool mirrorVertical = false;
+    bool mirror = false;      // espelho em torno do eixo vertical, orientável
+    bool mirrorVertical = false; // espelho no eixo perpendicular
     int radial = 1;           // repetições em torno do centro (1 = desligado)
+    QPointF symmetryCenter = QPointF(0.5, 0.5); // origem normalizada da simetria
+    qreal symmetryAngle = 0.0; // rotação dos eixos de espelho, em graus
 };
 
 // Um traço é pintado em um buffer separado e só depois aplicado à camada,

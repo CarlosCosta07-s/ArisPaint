@@ -158,16 +158,32 @@ QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const
                 return;
         points.append(p);
     };
+
+    const qreal centerX = std::isfinite(settings.symmetryCenter.x())
+        ? qBound(qreal(0.0), settings.symmetryCenter.x(), qreal(1.0)) : qreal(0.5);
+    const qreal centerY = std::isfinite(settings.symmetryCenter.y())
+        ? qBound(qreal(0.0), settings.symmetryCenter.y(), qreal(1.0)) : qreal(0.5);
+    const QPointF center(canvas.width() * centerX, canvas.height() * centerY);
+    const qreal axisAngle = std::isfinite(settings.symmetryAngle)
+        ? settings.symmetryAngle : qreal(0.0);
+
+    auto reflectAcross = [&center](const QPointF &value, qreal degrees) {
+        const qreal radians = qDegreesToRadians(degrees);
+        const QPointF axis(std::cos(radians), std::sin(radians));
+        const QPointF delta = value - center;
+        return center + axis * (2.0 * QPointF::dotProduct(delta, axis)) - delta;
+    };
+
     if (settings.mirror)
-        add(QPointF(canvas.width() - point.x(), point.y()));
+        add(reflectAcross(point, axisAngle + 90.0));
     if (settings.mirrorVertical) {
         const QVector<QPointF> current = points;
         for (const QPointF &p : current)
-            add(QPointF(p.x(), canvas.height() - p.y()));
+            add(reflectAcross(p, axisAngle));
     }
-    const int radial = qBound(1, settings.radial, 16);
+
+    const int radial = qBound(1, settings.radial, 32);
     if (radial > 1) {
-        const QPointF center(canvas.width() / 2.0, canvas.height() / 2.0);
         const QVector<QPointF> current = points;
         for (int i = 1; i < radial; ++i) {
             QTransform turn;

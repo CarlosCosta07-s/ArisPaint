@@ -2397,11 +2397,12 @@ void MainWindow::buildPanels()
     m_optionsBar->hide();
 
     // Simetria
-    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(250, 170));
+    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(270, 225));
     m_mirror = new QCheckBox(tr("Espelho horizontal"));
     auto *vertical = new QCheckBox(tr("Espelho vertical"));
     auto *radial = new QSpinBox;
-    radial->setRange(1, 16);
+    radial->setObjectName(QStringLiteral("radialSymmetrySpinBox"));
+    radial->setRange(1, 32);
     radial->setSpecialValueText(tr("desligado"));
     auto updateSymmetry = [this, vertical, radial] {
         m_canvas->setSymmetry(m_mirror->isChecked(), vertical->isChecked(), radial->value());
@@ -2415,6 +2416,31 @@ void MainWindow::buildPanels()
     radialRow->addWidget(new QLabel(tr("Repetições radiais")));
     radialRow->addWidget(radial);
     symmetryLayout->addLayout(radialRow);
+
+    auto *angleRow = new QHBoxLayout;
+    angleRow->addWidget(new QLabel(tr("Ângulo dos eixos")));
+    auto *symmetryAngle = new QSlider(Qt::Horizontal);
+    symmetryAngle->setObjectName(QStringLiteral("symmetryAngleSlider"));
+    symmetryAngle->setRange(0, 180);
+    symmetryAngle->setValue(0);
+    auto *angleValue = new QLabel(QStringLiteral("0°"));
+    angleValue->setMinimumWidth(34);
+    angleRow->addWidget(symmetryAngle, 1);
+    angleRow->addWidget(angleValue);
+    symmetryLayout->addLayout(angleRow);
+    connect(symmetryAngle, &QSlider::valueChanged, this, [this, angleValue](int value) {
+        m_canvas->setSymmetryAngle(value);
+        angleValue->setText(QStringLiteral("%1°").arg(value));
+    });
+
+    auto *resetSymmetryCenter = new QPushButton(tr("Centralizar origem"));
+    resetSymmetryCenter->setObjectName(QStringLiteral("resetSymmetryCenterButton"));
+    resetSymmetryCenter->setToolTip(tr("Também é possível arrastar o marcador azul na tela."));
+    connect(resetSymmetryCenter, &QPushButton::clicked, this, [this] {
+        m_canvas->setSymmetryCenter(QPointF(m_doc.size().width() / 2.0,
+                                             m_doc.size().height() / 2.0));
+    });
+    symmetryLayout->addWidget(resetSymmetryCenter);
 
     // Pincéis: biblioteca e ajustes em abas
     auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(470, 580));

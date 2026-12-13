@@ -228,8 +228,31 @@ void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
     for (BrushSettings *s : {&m_settings, &m_eraser}) {
         s->mirror = horizontal;
         s->mirrorVertical = vertical;
-        s->radial = qBound(1, radial, 16);
+        s->radial = qBound(1, radial, 32);
     }
+    update();
+}
+
+QPointF Canvas::symmetryCenter() const
+{
+    return QPointF(m_doc->size().width() * m_symmetryCenterNormalized.x(),
+                   m_doc->size().height() * m_symmetryCenterNormalized.y());
+}
+
+void Canvas::setSymmetryCenter(const QPointF &imagePoint)
+{
+    const qreal width = qMax(1, m_doc->size().width());
+    const qreal height = qMax(1, m_doc->size().height());
+    m_symmetryCenterNormalized = QPointF(
+        qBound(qreal(0.0), imagePoint.x() / width, qreal(1.0)),
+        qBound(qreal(0.0), imagePoint.y() / height, qreal(1.0)));
+    update();
+}
+
+void Canvas::setSymmetryAngle(qreal degrees)
+{
+    m_symmetryAngle = std::isfinite(degrees)
+        ? qBound(qreal(0.0), degrees, qreal(180.0)) : qreal(0.0);
     update();
 }
 
@@ -1709,26 +1732,49 @@ void Canvas::drawOverlays(QPainter &p) const
         if (m_tool == Tool::Smudge) {
             drawTipCursor(m_cursor);
         } else {
-            for (const QPointF &point : symmetryPoints(view.inverted().map(m_cursor), m_doc->size(), s))
+            BrushSettings previewSymmetry = s;
+            previewSymmetry.symmetryCenter = m_symmetryCenterNormalized;
+            previewSymmetry.symmetryAngle = m_symmetryAngle;
+            for (const QPointF &point : symmetryPoints(
+                     view.inverted().map(m_cursor), m_doc->size(), previewSymmetry))
                 drawTipCursor(view.map(point));
         }
     }
 
-    // Guias de simetria.
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(QColor(0, 150, 255), 1, Qt::DashLine));
+    // Guias de simetria: origem móvel e eixos de espelho rotacionáveis.
+    const BrushSettings &symmetry = settings();
     const qreal w = m_doc->size().width(), h = m_doc->size().height();
-    if (m_settings.mirror)
-        p.drawLine(view.map(QLineF(w / 2, 0, w / 2, h)));
-    if (m_settings.mirrorVertical)
-        p.drawLine(view.map(QLineF(0, h / 2, w, h / 2)));
-    if (m_settings.radial > 1) {
-        const qreal reach = qMin(w, h) / 2;
-        for (int i = 0; i < m_settings.radial; ++i) {
-            const qreal angle = 2 * M_PI * i / m_settings.radial - M_PI / 2;
-            p.drawLine(view.map(QLineF(w / 2, h / 2, w / 2 + std::cos(angle) * reach,
-                                       h / 2 + std::sin(angle) * reach)));
+    const QPointF center = symmetryCenter();
+    const qreal angle = qDegreesToRadians(m_symmetryAngle);
+    const qreal reach = std::hypot(w, h) + 16.0;
+    const bool symmetryActive = symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1;
+    if (symmetryActive) {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        QPen guidePen(QColor(0, 150, 255, 210), 1, Qt::DashLine);
+        guidePen.setCosmetic(true);
+        p.setPen(guidePen);
+        p.setBrush(Qt::NoBrush);
+        auto drawAxis = [&](qreal radians) {
+            const QPointF direction(std::cos(radians), std::sin(radians));
+            p.drawLine(view.map(QLineF(center - direction * reach,
+                                       center + direction * reach)));
+        };
+        if (symmetry.mirror)
+            drawAxis(angle + M_PI / 2.0);
+        if (symmetry.mirrorVertical)
+            drawAxis(angle);
+        if (symmetry.radial > 1) {
+            for (int i = 0; i < symmetry.radial; ++i) {
+                const qreal radians = angle + 2.0 * M_PI * i / symmetry.radial - M_PI / 2.0;
+                const QPointF direction(std::cos(radians), std::sin(radians));
+                p.drawLine(view.map(QLineF(center, center + direction * reach)));
+            }
         }
+        p.setPen(QPen(Qt::white, 2));
+        p.setBrush(QColor(0, 150, 255));
+        p.drawEllipse(view.map(center), 6, 6);
+        p.restore();
     }
 }
 
@@ -1766,6 +1812,14 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         return;
     }
     const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
+    const BrushSettings &activeSymmetry = settings();
+    const bool symmetryActive = activeSymmetry.mirror || activeSymmetry.mirrorVertical
+        || activeSymmetry.radial > 1;
+    if (button == Qt::LeftButton && rulerTool && symmetryActive
+        && QLineF(viewTransform().map(symmetryCenter()), pos).length() <= 12.0) {
+        m_action = Action::MovingSymmetry;
+        return;
+    }
     // A alça central reposiciona a régua sem pintar.
     if (button == Qt::LeftButton && rulerTool && m_ruler.active()
         && m_ruler.type != DrawingRuler::Type::Parallel) {
@@ -2047,6 +2101,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             return;
         }
         BrushSettings brush = m_erasing ? m_eraser : m_settings;
+        brush.symmetryCenter = m_symmetryCenterNormalized;
+        brush.symmetryAngle = m_symmetryAngle;
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
@@ -2189,6 +2245,9 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_panLast = pos;
         m_autoFit = false;
         update();
+        break;
+    case Action::MovingSymmetry:
+        setSymmetryCenter(at);
         break;
     case Action::MovingRuler:
         if (m_ruler.isPerspective()) {

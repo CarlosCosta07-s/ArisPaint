@@ -300,6 +300,29 @@ private slots:
         QVERIFY(stroke.buffer().pixelColor(80, 20).alpha() > 0);
     }
 
+    void symmetrySupportsCustomOriginRotatedAxesAnd32Repeats()
+    {
+        BrushSettings mirror;
+        mirror.size = 4;
+        mirror.pressureSize = false;
+        mirror.mirror = true;
+        mirror.symmetryCenter = QPointF(0.25, 0.25);
+        mirror.symmetryAngle = 90.0;
+        Stroke rotated(QSize(200, 200), mirror, Qt::black);
+        rotated.addPoint(QPointF(80, 90), 1.0);
+        QVERIFY(rotated.buffer().pixelColor(80, 10).alpha() > 0);
+        QCOMPARE(rotated.buffer().pixelColor(20, 90).alpha(), 0);
+
+        BrushSettings radial;
+        radial.radial = 32;
+        const QVector<QPointF> copies = symmetryPoints(
+            QPointF(200, 150), QSize(300, 300), radial);
+        QCOMPARE(copies.size(), 32);
+        const QPointF center(150, 150);
+        for (const QPointF &copy : copies)
+            QVERIFY(qAbs(QLineF(center, copy).length() - 50.0) < 0.01);
+    }
+
     void brushTipPathUsesTheSelectedGeometry()
     {
         const QPainterPath round = brushTipPath(BrushTipShape::Round, 12);

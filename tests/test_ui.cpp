@@ -2210,6 +2210,44 @@ private slots:
         QVERIFY(pixel(w, 45, 100).lightness() < 100);
     }
 
+    void symmetryOriginCanBeDraggedAndMirrorAxesRotated()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(200, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->setSymmetry(true, false, 1);
+        c->setStabilizer(0);
+
+        const QPointF movedCenter(130, 100);
+        QTest::mousePress(c, Qt::LeftButton, Qt::NoModifier,
+                          c->toWidget(c->symmetryCenter()).toPoint());
+        QTest::mouseMove(c, c->toWidget(movedCenter).toPoint(), 20);
+        QTest::mouseRelease(c, Qt::LeftButton, Qt::NoModifier,
+                            c->toWidget(movedCenter).toPoint());
+        QVERIFY(QLineF(c->symmetryCenter(), movedCenter).length() < 1.0);
+
+        auto *angle = w.findChild<QSlider *>(QStringLiteral("symmetryAngleSlider"));
+        QVERIFY(angle);
+        angle->setValue(90);
+        QCOMPARE(c->symmetryAngle(), 90.0);
+
+        c->setSymmetryCenter(QPointF(50, 50));
+        drag(c, QPointF(80, 90), QPointF(80, 90));
+        const QImage art = w.document()->composite();
+        QVERIFY(art.pixelColor(80, 90) != QColor(Qt::white));
+        QVERIFY(art.pixelColor(80, 10) != QColor(Qt::white));
+        QCOMPARE(art.pixelColor(20, 90), QColor(Qt::white));
+
+        auto *reset = w.findChild<QPushButton *>(QStringLiteral("resetSymmetryCenterButton"));
+        QVERIFY(reset);
+        reset->click();
+        QVERIFY(QLineF(c->symmetryCenter(), QPointF(100, 100)).length() < 1.0);
+    }
+
     void onlyOnePanelAndDrawingClosesIt()
     {
         MainWindow w;
