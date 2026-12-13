@@ -154,10 +154,12 @@ private:
     QSlider *m_textureIntensity = nullptr;
     QSlider *m_textureScale = nullptr;
     QPushButton *m_loadCustomTextureButton = nullptr;
+    QPushButton *m_invertCustomTextureButton = nullptr;
     QPushButton *m_clearCustomTextureButton = nullptr;
     QLabel *m_customTextureInfo = nullptr;
     QComboBox *m_tipShape = nullptr;
     QLabel *m_customTipInfo = nullptr;
+    QToolButton *m_editCustomTipButton = nullptr;
     QPushButton *m_clearCustomTipButton = nullptr;
     QCheckBox *m_pressureSize = nullptr;
     QCheckBox *m_pressureOpacity = nullptr;
