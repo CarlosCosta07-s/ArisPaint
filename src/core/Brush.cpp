@@ -79,6 +79,10 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.colorPickup, qreal(100.0)) : qreal(0.0);
     settings.wetMix = std::isfinite(source.wetMix)
         ? qBound(qreal(0.0), source.wetMix, qreal(100.0)) : qreal(0.0);
+    settings.pressureSizeMinimum = std::isfinite(source.pressureSizeMinimum)
+        ? qBound(qreal(0.0), source.pressureSizeMinimum, qreal(100.0)) : qreal(5.0);
+    settings.pressureOpacityMinimum = std::isfinite(source.pressureOpacityMinimum)
+        ? qBound(qreal(0.0), source.pressureOpacityMinimum, qreal(100.0)) : qreal(0.0);
     settings.fadeStart = std::isfinite(source.fadeStart)
         ? qBound(qreal(0.0), source.fadeStart, qreal(500.0)) : qreal(0.0);
     settings.fadeEnd = std::isfinite(source.fadeEnd)
@@ -547,7 +551,9 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                   qreal stylusRotation, qreal tiltAngle, qreal taperScale)
 {
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
-    const qreal scale = m_settings.pressureSize ? qMax(0.05, response) : 1.0;
+    const qreal minimumSizeScale = m_settings.pressureSizeMinimum / 100.0;
+    const qreal scale = m_settings.pressureSize
+        ? qMax(minimumSizeScale, response) : 1.0;
     qreal randomSizeScale = 1.0;
     if (m_settings.sizeVariation > 0.0) {
         const qreal random = nextRandom() / qreal(4294967295.0);
@@ -568,7 +574,9 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         + (m_settings.rotationFollowsStylus ? stylusRotation : 0.0)
         + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0)
         + randomRotation;
-    const qreal stampOpacity = m_settings.pressureOpacity ? response : qreal(1.0);
+    const qreal minimumOpacity = m_settings.pressureOpacityMinimum / 100.0;
+    const qreal stampOpacity = m_settings.pressureOpacity
+        ? qMax(minimumOpacity, response) : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
     QColor stampColor = m_color;
     QImage stampCustomTip = m_customTip;
