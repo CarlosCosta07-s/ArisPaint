@@ -1976,8 +1976,11 @@ void MainWindow::exportColorPalette()
     if (name.isEmpty())
         return;
     QString suggested = name;
-    suggested.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\\"<>|]")),
-                      QStringLiteral("_"));
+    const QString forbidden = QStringLiteral("\\\\/:*?\"<>|");
+    for (QChar &character : suggested) {
+        if (forbidden.contains(character))
+            character = QLatin1Char('_');
+    }
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Exportar paleta"), suggested + QStringLiteral(".gpl"),
         tr("Paletas (*.gpl)"));
