@@ -21,6 +21,7 @@ add_library(arispaint_lib STATIC
     src/core/FileIO.cpp
     src/ui/Canvas.cpp
     src/ui/ColorPicker.cpp
+    src/ui/CurveEditor.cpp
     src/ui/Icons.cpp
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp

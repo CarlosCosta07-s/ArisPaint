@@ -1,5 +1,7 @@
 #include "core/FileIO.h"
+#include "core/Filters.h"
 #include "ui/MainWindow.h"
+#include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 
 #include <QApplication>
@@ -1842,6 +1844,50 @@ private slots:
         QVERIFY(after.pixelColor(1, 0).red() > before.pixelColor(1, 0).red());
         QCOMPARE(after.pixelColor(3, 0), QColor(255, 255, 255, 255));
 
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).image, before);
+    }
+
+    void curvesFilterPreviewsAndAppliesWithUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(4, 1), Qt::white);
+        QImage source(4, 1, QImage::Format_ARGB32_Premultiplied);
+        source.setPixelColor(0, 0, QColor(0, 30, 60));
+        source.setPixelColor(1, 0, QColor(128, 40, 70));
+        source.setPixelColor(2, 0, QColor(210, 80, 90));
+        source.setPixelColor(3, 0, QColor(255, 255, 255, 0));
+        w.document()->replacePixels(1, w.document()->rect(), source,
+                                    QStringLiteral("Base de curvas"));
+
+        QAction *curves = w.findChild<QAction *>(QStringLiteral("curvesFilterAction"));
+        QVERIFY(curves);
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Curvas"))
+                    continue;
+                auto *editor = dialog->findChild<CurveEditor *>(
+                    QStringLiteral("curveEditor"));
+                auto *channel = dialog->findChild<QComboBox *>(
+                    QStringLiteral("curveChannelCombo"));
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (editor && channel && buttons) {
+                    channel->setCurrentIndex(channel->findData(int(Filters::CurveChannel::Red)));
+                    editor->setPoints({{0.0, 0.0}, {128.0, 220.0}, {255.0, 255.0}});
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+
+        const QImage before = w.document()->layer(1).image;
+        curves->trigger();
+        const QImage after = w.document()->layer(1).image;
+        QVERIFY(after.pixelColor(1, 0).red() > before.pixelColor(1, 0).red());
+        QCOMPARE(after.pixelColor(1, 0).green(), before.pixelColor(1, 0).green());
+        QCOMPARE(after.pixelColor(1, 0).blue(), before.pixelColor(1, 0).blue());
+        QCOMPARE(after.pixelColor(3, 0).alpha(), 0);
         w.document()->undoStack()->undo();
         QCOMPARE(w.document()->layer(1).image, before);
     }

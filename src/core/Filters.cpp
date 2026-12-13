@@ -5,6 +5,8 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cmath>
 
 namespace {
@@ -50,6 +52,10 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
     QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (image.isNull())
         return image;
+
+    if (type == Type::Curves)
+        return applyCurves(source, CurveChannel::RGB,
+                           {{0.0, 0.0}, {128.0, 128.0}, {255.0, 255.0}});
 
     if (type == Type::Blur) {
         const int radius = qBound(0, a, 100);
@@ -173,12 +179,155 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
                 blue = snap(blue);
                 break;
             }
+            case Type::Curves:
             case Type::Blur:
             case Type::Sharpen:
             case Type::Pixelate:
                 break;
             }
             line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));
+        }
+    }
+    return image;
+}
+
+
+namespace {
+
+QVector<QPointF> normalizeCurvePoints(QVector<QPointF> points)
+{
+    points.erase(std::remove_if(points.begin(), points.end(), [](const QPointF &point) {
+        return !std::isfinite(point.x()) || !std::isfinite(point.y());
+    }), points.end());
+    for (QPointF &point : points) {
+        point.setX(qBound(0.0, point.x(), 255.0));
+        point.setY(qBound(0.0, point.y(), 255.0));
+    }
+    std::sort(points.begin(), points.end(), [](const QPointF &left, const QPointF &right) {
+        return left.x() < right.x();
+    });
+
+    QVector<QPointF> unique;
+    for (const QPointF &point : points) {
+        if (!unique.isEmpty() && point.x() - unique.last().x() < 1.0)
+            unique.last().setY(point.y());
+        else
+            unique.append(point);
+    }
+    if (unique.isEmpty() || unique.first().x() > 0.0)
+        unique.prepend(QPointF(0.0, 0.0));
+    else
+        unique.first().setX(0.0);
+    if (unique.last().x() < 255.0)
+        unique.append(QPointF(255.0, 255.0));
+    else
+        unique.last().setX(255.0);
+    return unique;
+}
+
+std::array<quint8, 256> buildCurveLut(const QVector<QPointF> &input)
+{
+    const QVector<QPointF> points = normalizeCurvePoints(input);
+    const int count = points.size();
+    QVector<qreal> intervals(count - 1);
+    QVector<qreal> slopes(count - 1);
+    QVector<qreal> tangents(count);
+    for (int i = 0; i < count - 1; ++i) {
+        intervals[i] = points.at(i + 1).x() - points.at(i).x();
+        slopes[i] = (points.at(i + 1).y() - points.at(i).y()) / intervals.at(i);
+    }
+    tangents[0] = slopes.first();
+    tangents[count - 1] = slopes.last();
+    for (int i = 1; i < count - 1; ++i) {
+        const qreal previous = slopes.at(i - 1);
+        const qreal next = slopes.at(i);
+        if (previous * next <= 0.0) {
+            tangents[i] = 0.0;
+        } else {
+            const qreal hPrevious = intervals.at(i - 1);
+            const qreal hNext = intervals.at(i);
+            const qreal w1 = 2.0 * hNext + hPrevious;
+            const qreal w2 = hNext + 2.0 * hPrevious;
+            tangents[i] = (w1 + w2) / (w1 / previous + w2 / next);
+        }
+    }
+    // Limita as tangentes para impedir oscilações artificiais entre os pontos.
+    for (int i = 0; i < count - 1; ++i) {
+        const qreal slope = slopes.at(i);
+        if (qFuzzyIsNull(slope)) {
+            tangents[i] = 0.0;
+            tangents[i + 1] = 0.0;
+            continue;
+        }
+        const qreal alpha = tangents.at(i) / slope;
+        const qreal beta = tangents.at(i + 1) / slope;
+        const qreal magnitude = alpha * alpha + beta * beta;
+        if (magnitude > 9.0) {
+            const qreal scale = 3.0 / std::sqrt(magnitude);
+            tangents[i] = scale * alpha * slope;
+            tangents[i + 1] = scale * beta * slope;
+        }
+    }
+
+    std::array<quint8, 256> lut{};
+    int segment = 0;
+    for (int value = 0; value <= 255; ++value) {
+        while (segment < count - 2 && value > points.at(segment + 1).x())
+            ++segment;
+        const qreal x0 = points.at(segment).x();
+        const qreal x1 = points.at(segment + 1).x();
+        const qreal h = x1 - x0;
+        const qreal t = qBound(0.0, (value - x0) / h, 1.0);
+        const qreal t2 = t * t;
+        const qreal t3 = t2 * t;
+        const qreal y0 = points.at(segment).y();
+        const qreal y1 = points.at(segment + 1).y();
+        const qreal result = (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+            + (t3 - 2.0 * t2 + t) * h * tangents.at(segment)
+            + (-2.0 * t3 + 3.0 * t2) * y1
+            + (t3 - t2) * h * tangents.at(segment + 1);
+        lut[static_cast<std::size_t>(value)] = quint8(qBound(0, qRound(result), 255));
+    }
+    return lut;
+}
+
+} // namespace
+
+QImage applyCurves(const QImage &source, CurveChannel channel,
+                   const QVector<QPointF> &controlPoints)
+{
+    QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull())
+        return image;
+    const std::array<quint8, 256> lut = buildCurveLut(controlPoints);
+
+    for (int y = 0; y < image.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const int alpha = qAlpha(line[x]);
+            if (alpha == 0)
+                continue;
+            const QRgb color = qUnpremultiply(line[x]);
+            int red = qRed(color);
+            int green = qGreen(color);
+            int blue = qBlue(color);
+            switch (channel) {
+            case CurveChannel::RGB:
+                red = lut[static_cast<std::size_t>(red)];
+                green = lut[static_cast<std::size_t>(green)];
+                blue = lut[static_cast<std::size_t>(blue)];
+                break;
+            case CurveChannel::Red:
+                red = lut[size_t(red)];
+                break;
+            case CurveChannel::Green:
+                green = lut[size_t(green)];
+                break;
+            case CurveChannel::Blue:
+                blue = lut[size_t(blue)];
+                break;
+            }
+            line[x] = qPremultiply(qRgba(red, green, blue, alpha));
         }
     }
     return image;

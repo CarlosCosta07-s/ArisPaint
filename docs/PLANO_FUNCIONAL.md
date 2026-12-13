@@ -46,7 +46,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** brilho/contraste, matiz/saturação, níveis, desfoque, nitidez, pixelização, posterização, tons de cinza, sépia e inversão.
 
-**Planejado:** curvas, balanço de cores, mapa de degradê, ruído, detecção de bordas, aberração cromática e filtros não destrutivos.
+**Já existe:** curvas de tons com editor interativo, pontos de controle, canais RGB individuais e prévia antes da aplicação.
+
+**Planejado:** balanço de cores, mapa de degradê, ruído, detecção de bordas, aberração cromática e filtros não destrutivos.
 
 ## 7. Materiais e referências
 

@@ -2,6 +2,7 @@
 
 #include "core/FileIO.h"
 #include "ui/ColorPicker.h"
+#include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 
 #include <algorithm>
@@ -360,6 +361,7 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::BrightnessContrast, tr("Brilho e contraste…")},
         {Filters::Type::HueSaturation, tr("Matiz e saturação…")},
         {Filters::Type::Levels, tr("Níveis…")},
+        {Filters::Type::Curves, tr("Curvas…")},
         {Filters::Type::Blur, tr("Desfoque…")},
         {Filters::Type::Sharpen, tr("Nitidez…")},
         {Filters::Type::Pixelate, tr("Pixelizar…")},
@@ -375,6 +377,8 @@ QMenu *MainWindow::buildMenus()
             [this, id, title] { runFilter(id, title); });
         if (id == Filters::Type::Levels)
             filterAction->setObjectName(QStringLiteral("levelsFilterAction"));
+        else if (id == Filters::Type::Curves)
+            filterAction->setObjectName(QStringLiteral("curvesFilterAction"));
     }
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
@@ -937,6 +941,49 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         || type == Filters::Type::Sepia) {
         m_canvas->previewLayer(Filters::apply(source, type));
         m_canvas->applyPreview(name);
+        return;
+    }
+
+    if (type == Filters::Type::Curves) {
+        QDialog dialog(this);
+        dialog.setWindowTitle(name);
+        dialog.setMinimumWidth(390);
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *form = new QFormLayout;
+        auto *channel = new QComboBox;
+        channel->setObjectName(QStringLiteral("curveChannelCombo"));
+        channel->addItem(tr("RGB — todos os canais"), int(Filters::CurveChannel::RGB));
+        channel->addItem(tr("Vermelho"), int(Filters::CurveChannel::Red));
+        channel->addItem(tr("Verde"), int(Filters::CurveChannel::Green));
+        channel->addItem(tr("Azul"), int(Filters::CurveChannel::Blue));
+        auto *editor = new CurveEditor;
+        editor->setObjectName(QStringLiteral("curveEditor"));
+        form->addRow(tr("Canal"), channel);
+        layout->addLayout(form);
+        layout->addWidget(editor, 1);
+        auto *hint = new QLabel(
+            tr("Clique para adicionar pontos. Arraste para ajustar; clique com o botão direito para remover."));
+        hint->setWordWrap(true);
+        layout->addWidget(hint);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        auto preview = [&] {
+            const auto selected = static_cast<Filters::CurveChannel>(channel->currentData().toInt());
+            m_canvas->previewLayer(Filters::applyCurves(source, selected, editor->points()));
+        };
+        connect(editor, &CurveEditor::curveChanged, &dialog,
+                [preview](const QVector<QPointF> &) { preview(); });
+        connect(channel, qOverload<int>(&QComboBox::currentIndexChanged), &dialog,
+                [preview](int) { preview(); });
+        preview();
+        if (dialog.exec() == QDialog::Accepted) {
+            preview();
+            m_canvas->applyPreview(name);
+        } else {
+            m_canvas->discardPreview();
+        }
         return;
     }
 

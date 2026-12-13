@@ -738,6 +738,32 @@ private slots:
         QCOMPARE(adjusted.pixelColor(3, 0).red(), 0);
     }
 
+    void curvesAdjustRgbAndIndividualChannelsPreservingAlpha()
+    {
+        QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);
+        image.setPixelColor(0, 0, QColor(0, 40, 80, 255));
+        image.setPixelColor(1, 0, QColor(128, 64, 32, 255));
+        image.setPixelColor(2, 0, QColor(200, 120, 80, 128));
+        image.setPixelColor(3, 0, QColor(255, 255, 255, 0));
+        const QVector<QPointF> curve{{255.0, 255.0}, {128.0, 220.0}, {0.0, 0.0}};
+
+        const QImage redOnly = Filters::applyCurves(image, Filters::CurveChannel::Red, curve);
+        QVERIFY(redOnly.pixelColor(1, 0).red() > image.pixelColor(1, 0).red());
+        QCOMPARE(redOnly.pixelColor(1, 0).green(), image.pixelColor(1, 0).green());
+        QCOMPARE(redOnly.pixelColor(1, 0).blue(), image.pixelColor(1, 0).blue());
+        QCOMPARE(redOnly.pixelColor(2, 0).alpha(), 128);
+        QCOMPARE(redOnly.pixelColor(3, 0).alpha(), 0);
+
+        const QImage allChannels = Filters::applyCurves(image, Filters::CurveChannel::RGB, curve);
+        QVERIFY(allChannels.pixelColor(1, 0).red() > image.pixelColor(1, 0).red());
+        QVERIFY(allChannels.pixelColor(1, 0).green() > image.pixelColor(1, 0).green());
+        QVERIFY(allChannels.pixelColor(1, 0).blue() > image.pixelColor(1, 0).blue());
+
+        const QVector<QPointF> identity{{0.0, 0.0}, {128.0, 128.0}, {255.0, 255.0}};
+        const QImage unchanged = Filters::applyCurves(image, Filters::CurveChannel::RGB, identity);
+        QCOMPARE(unchanged, image);
+    }
+
     void colorPaletteStorePersistsNamedPalettesAndProtectsBuiltIns()
     {
         QTemporaryDir dir;
