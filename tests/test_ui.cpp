@@ -497,6 +497,37 @@ private slots:
         QCOMPARE(end->value(), 0);
     }
 
+    void colorPanelExposesSwapAndResetControls()
+    {
+        MainWindow w;
+        auto *primary = w.findChild<QPushButton *>(
+            QStringLiteral("primaryColorButton"));
+        auto *secondary = w.findChild<QPushButton *>(
+            QStringLiteral("secondaryColorButton"));
+        auto *swap = w.findChild<QToolButton *>(
+            QStringLiteral("swapColorsButton"));
+        auto *reset = w.findChild<QToolButton *>(
+            QStringLiteral("resetColorsButton"));
+        QVERIFY(primary);
+        QVERIFY(secondary);
+        QVERIFY(swap);
+        QVERIFY(reset);
+        QVERIFY(!swap->toolTip().isEmpty());
+        QVERIFY(!reset->toolTip().isEmpty());
+
+        w.canvas()->setColor(QColor("#d02040"));
+        w.canvas()->setSecondaryColor(QColor("#2050d0"));
+        swap->click();
+        QCOMPARE(w.canvas()->color(), QColor("#2050d0"));
+        QCOMPARE(w.canvas()->secondaryColor(), QColor("#d02040"));
+
+        w.canvas()->setColor(QColor("#30a060"));
+        w.canvas()->setSecondaryColor(QColor("#f0c020"));
+        reset->click();
+        QCOMPARE(w.canvas()->color(), QColor(Qt::black));
+        QCOMPARE(w.canvas()->secondaryColor(), QColor(Qt::white));
+    }
+
     void brushColorVariationControlsUpdateAndResetWithPresets()
     {
         MainWindow w;
