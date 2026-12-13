@@ -862,6 +862,7 @@ QFrame *MainWindow::buildActionBar(bool transform)
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         layout->addWidget(button);
         connect(button, &QToolButton::clicked, this, action);
+        return button;
     };
     if (transform) {
         add(Icons::Id::Close, tr("Cancelar"), [this] {
@@ -871,6 +872,10 @@ QFrame *MainWindow::buildActionBar(bool transform)
         add(Icons::Id::FlipH, tr("Inverter ↔"), [this] { m_canvas->flipTransform(true); });
         add(Icons::Id::FlipV, tr("Inverter ↕"), [this] { m_canvas->flipTransform(false); });
         add(Icons::Id::Rotate, tr("Girar 90°"), [this] { m_canvas->turnTransform(90); });
+        QToolButton *mesh = add(Icons::Id::Transform, tr("Malha 3×3"),
+                                [this] { m_canvas->enableMeshTransform(); });
+        mesh->setObjectName(QStringLiteral("meshTransformButton"));
+        mesh->setToolTip(tr("Ative a malha e arraste os nove pontos para deformar a imagem."));
         add(Icons::Id::Check, tr("Aplicar"), [this] { m_canvas->setTool(Canvas::Tool::Brush); });
     } else {
         add(Icons::Id::Duplicate, tr("Copiar"), [this] { copy(); });
