@@ -162,8 +162,20 @@ private slots:
         auto *preview = w.findChild<QWidget *>(QStringLiteral("brushPreviewWidget"));
         auto *texture = w.findChild<QSlider *>(
             QStringLiteral("brushTextureIntensitySlider"));
+        auto *pressureHardness = w.findChild<QCheckBox *>(
+            QStringLiteral("brushPressureHardnessCheck"));
+        auto *pressureHardnessMinimum = w.findChild<QSlider *>(
+            QStringLiteral("brushPressureHardnessMinimumSlider"));
+        auto *tiltAffectsShape = w.findChild<QCheckBox *>(
+            QStringLiteral("brushTiltAffectsShapeCheck"));
+        auto *tiltShapeMinimum = w.findChild<QSlider *>(
+            QStringLiteral("brushTiltShapeMinimumSlider"));
         QVERIFY(preview);
         QVERIFY(texture);
+        QVERIFY(pressureHardness);
+        QVERIFY(pressureHardnessMinimum);
+        QVERIFY(tiltAffectsShape);
+        QVERIFY(tiltShapeMinimum);
         QCOMPARE(preview->property("previewColor").toString(),
                  QColor(Qt::black).name());
         QCOMPARE(preview->property("previewBrushSize").toDouble(),
@@ -172,6 +184,16 @@ private slots:
         texture->setValue(73);
         QCOMPARE(w.canvas()->settings().textureIntensity, qreal(73));
         QCOMPARE(preview->property("previewTextureIntensity").toDouble(), 73.0);
+
+        pressureHardness->setChecked(true);
+        pressureHardnessMinimum->setValue(24);
+        tiltAffectsShape->setChecked(true);
+        tiltShapeMinimum->setValue(46);
+        QVERIFY(preview->property("previewPressureHardnessEnabled").toBool());
+        QCOMPARE(preview->property("previewPressureHardnessMinimum").toDouble(), 24.0);
+        QVERIFY(preview->property("previewTiltAffectsShape").toBool());
+        QCOMPARE(preview->property("previewTiltShapeMinimum").toDouble(), 46.0);
+        QVERIFY(preview->property("previewSimulatesTilt").toBool());
 
         const QColor selectedColor(QStringLiteral("#c04080"));
         Q_EMIT w.canvas()->colorPicked(selectedColor);

@@ -69,7 +69,8 @@ public:
         setMaximumHeight(100);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setToolTip(QStringLiteral(
-            "Prévia gerada pelo motor de pincel. A coleta de cor usa uma superfície de demonstração."));
+            "Prévia gerada pelo motor de pincel. Pressão e inclinação são simuladas para demonstrar "
+            "as dinâmicas configuradas; a coleta de cor usa uma superfície de demonstração."));
     }
 
     void setPreview(const BrushSettings &settings, const QColor &color)
@@ -80,6 +81,12 @@ public:
         setProperty("previewBrushSize", m_settings.size);
         setProperty("previewTextureIntensity", m_settings.textureIntensity);
         setProperty("previewTipShape", int(m_settings.tipShape));
+        setProperty("previewPressureHardnessEnabled", m_settings.pressureHardness);
+        setProperty("previewPressureHardnessMinimum", m_settings.pressureHardnessMinimum);
+        setProperty("previewTiltAffectsShape", m_settings.tiltAffectsShape);
+        setProperty("previewTiltShapeMinimum", m_settings.tiltShapeMinimum);
+        setProperty("previewSimulatesTilt",
+                    m_settings.tiltAffectsShape && m_settings.customTip.isNull());
         update();
     }
 
@@ -157,7 +164,12 @@ protected:
             const qreal y = canvasSize.height() * 0.5
                 + std::sin(t * 6.283185307179586) * canvasSize.height() * 0.16;
             const qreal pressure = 0.32 + 0.68 * std::sin(t * 3.141592653589793);
-            stroke.addPoint(QPointF(x, y), pressure);
+            const qreal tiltAngle = preview.tiltAffectsShape ? -28.0 : 0.0;
+            const qreal tiltMagnitude = preview.tiltAffectsShape
+                    && preview.customTip.isNull()
+                ? 0.9 * std::sin(t * 3.141592653589793) : 0.0;
+            stroke.addPoint(QPointF(x, y), pressure, 0.0,
+                            tiltAngle, tiltMagnitude);
         }
         stroke.finish();
         painter.drawImage(sample.topLeft(), stroke.buffer());
@@ -2611,6 +2623,7 @@ void MainWindow::buildPanels()
         m_pressureHardnessMinimum->setEnabled(
             on && m_canvas->settings().customTip.isNull());
         m_canvas->update();
+        refreshBrushPreview();
     });
     form->addRow(m_pressureHardness);
 
@@ -2642,6 +2655,7 @@ void MainWindow::buildPanels()
         m_tiltShapeMinimum->setEnabled(
             on && m_canvas->settings().customTip.isNull());
         m_canvas->update();
+        refreshBrushPreview();
     });
     form->addRow(m_tiltAffectsShape);
 
