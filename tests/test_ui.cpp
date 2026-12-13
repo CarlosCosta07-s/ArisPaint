@@ -1,3 +1,4 @@
+#include "core/FileIO.h"
 #include "ui/MainWindow.h"
 #include "ui/LayerPanel.h"
 
@@ -938,6 +939,23 @@ private slots:
 
         w.document()->undoStack()->undo();
         QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
+    }
+
+    void openingProjectWithFoldersKeepsLayersAndFolders()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("pastas.aris"));
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        QVERIFY(source.createGroup({0, 1}, QStringLiteral("Pasta")));
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, path, &error), qPrintable(error));
+
+        MainWindow w;
+        w.openPath(path);
+        QCOMPARE(w.document()->size(), QSize(40, 30));
+        QCOMPARE(w.document()->groups().size(), 1);
+        QCOMPARE(w.document()->layer(0).groupId, w.document()->groups().first().id);
     }
 
     void processRecordingCapturesStrokesOnlyWhileActive()

@@ -2225,7 +2225,7 @@ void MainWindow::openPath(const QString &path)
     if (!confirmDiscard())
         return;
 
-    m_doc.load(candidate.size(), candidate.layers());
+    m_doc.load(candidate.size(), candidate.layers(), candidate.groups());
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
