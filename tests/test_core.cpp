@@ -699,6 +699,17 @@ private slots:
         QCOMPARE(doc.layer(2).groupId, groupId);
         QCOMPARE(doc.group(groupId)->name, QStringLiteral("Personagem"));
 
+        doc.setGroupOpacity(groupId, 0.5);
+        QCOMPARE(qRound(doc.groups().first().opacity * 100), 50);
+        const QColor translucentBlue = doc.composite().pixelColor(3, 3);
+        QVERIFY(translucentBlue.red() > 100 && translucentBlue.green() > 100
+                && translucentBlue.blue() > 240);
+        QCOMPARE(doc.layer(1).opacity, qreal(1.0));
+        QCOMPARE(doc.layer(2).opacity, qreal(1.0));
+        doc.undoStack()->undo();
+        QCOMPARE(doc.groups().first().opacity, qreal(1.0));
+        QCOMPARE(doc.composite(), before);
+
         doc.setGroupVisible(groupId, false);
         QCOMPARE(doc.composite().pixelColor(3, 3), QColor(Qt::white));
         doc.undoStack()->undo();
@@ -751,6 +762,29 @@ private slots:
         QVERIFY(doc.composite() != before);
     }
 
+    void mergingAWholeGroupPreservesItsOpacity()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        QImage blue(8, 8, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::blue);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Vermelho"));
+        doc.replacePixels(2, doc.rect(), blue, QStringLiteral("Azul"));
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Grupo")));
+        doc.setGroupOpacity(doc.layer(1).groupId, 0.5);
+        const QImage before = doc.composite();
+
+        doc.mergeDown();
+        QCOMPARE(int(doc.groups().size()), 0);
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.layer(1).opacity, qreal(0.5));
+        QCOMPARE(doc.composite(), before);
+    }
+
     void groupedLayerBlockMovesTogetherAndUndoRestoresOrder()
     {
         Document doc;
@@ -782,6 +816,7 @@ private slots:
         doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Rascunhos")));
         doc.setGroupVisible(doc.layer(1).groupId, false);
+        doc.setGroupOpacity(doc.layer(1).groupId, 0.35);
 
         QString error;
         QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
@@ -790,6 +825,7 @@ private slots:
         QCOMPARE(int(loaded.groups().size()), 1);
         QCOMPARE(loaded.groups().first().name, QStringLiteral("Rascunhos"));
         QVERIFY(!loaded.groups().first().visible);
+        QCOMPARE(qRound(loaded.groups().first().opacity * 100), 35);
         QCOMPARE(loaded.layer(1).groupId, loaded.layer(2).groupId);
         QCOMPARE(loaded.composite(), doc.composite());
 
@@ -819,6 +855,32 @@ private slots:
         QCOMPARE(legacyLoaded.layer(0).name, QStringLiteral("Camada legada"));
         QCOMPARE(int(legacyLoaded.groups().size()), 0);
         QCOMPARE(legacyLoaded.layer(0).groupId, quint32(0));
+
+        // Projetos V3 já possuem pastas, mas ainda não armazenam sua opacidade.
+        const QString versionThreePath = dir.filePath(QStringLiteral("pastas-v3.aris"));
+        QFile versionThreeFile(versionThreePath);
+        QVERIFY(versionThreeFile.open(QIODevice::WriteOnly));
+        QDataStream versionThreeOut(&versionThreeFile);
+        versionThreeOut.setVersion(QDataStream::Qt_6_4);
+        versionThreeOut << quint32(0x41524953) << quint32(3) << QSize(3, 2) << qint32(3);
+        for (int i = 0; i < 3; ++i) {
+            const quint32 groupId = i == 0 ? quint32(0) : quint32(11);
+            versionThreeOut << QStringLiteral("Camada %1").arg(i) << true << double(1.0)
+                            << qint32(QPainter::CompositionMode_SourceOver)
+                            << png << false << false << groupId;
+        }
+        versionThreeOut << qint32(1) << quint32(11)
+                        << QStringLiteral("Pasta V3") << true;
+        versionThreeFile.close();
+
+        Document versionThreeLoaded;
+        QVERIFY2(FileIO::loadProject(versionThreeLoaded, versionThreePath, &error),
+                 qPrintable(error));
+        QCOMPARE(int(versionThreeLoaded.groups().size()), 1);
+        QCOMPARE(versionThreeLoaded.groups().first().name, QStringLiteral("Pasta V3"));
+        QCOMPARE(versionThreeLoaded.groups().first().opacity, qreal(1.0));
+        QCOMPARE(versionThreeLoaded.layer(1).groupId, quint32(11));
+        QCOMPARE(versionThreeLoaded.layer(2).groupId, quint32(11));
     }
 
     void corruptedProjectIsRejected()

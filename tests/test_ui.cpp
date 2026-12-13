@@ -1028,6 +1028,13 @@ private slots:
         QCOMPARE(list->count(), 4);
         list->item(0)->setCheckState(Qt::Checked);
         QTRY_VERIFY(w.document()->group(groupId)->visible);
+
+        list->setCurrentItem(list->item(0));
+        auto *opacity = w.findChild<QSlider *>(QStringLiteral("groupOpacitySlider"));
+        QVERIFY(opacity);
+        opacity->setValue(35);
+        QCOMPARE(qRound(w.document()->group(groupId)->opacity * 100), 35);
+        QCOMPARE(w.document()->layer(1).opacity, qreal(1.0));
     }
 
     void referenceImageIsMovableWithoutChangingTheArtwork()

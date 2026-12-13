@@ -115,6 +115,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     for (const auto &mode : modes)
         m_blend->addItem(mode.first, int(mode.second));
     m_opacity = new QSlider(Qt::Horizontal);
+    m_opacity->setObjectName(QStringLiteral("groupOpacitySlider"));
     m_opacity->setRange(0, 100);
     form->addRow(tr("Modo"), m_blend);
     form->addRow(tr("Opacidade"), m_opacity);
@@ -137,7 +138,15 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (m_refreshing || row < 0)
             return;
         QListWidgetItem *item = m_list->item(row);
-        if (!item || item->data(ItemKindRole).toInt() != LayerItem)
+        if (!item)
+            return;
+        if (item->data(ItemKindRole).toInt() == GroupItem) {
+            m_selectedGroupId = item->data(ItemDataRole).toUInt();
+            refreshProperties();
+            return;
+        }
+        m_selectedGroupId = 0;
+        if (item->data(ItemKindRole).toInt() != LayerItem)
             return;
         m_canvas->finishInteraction();
         m_doc->setActiveIndex(item->data(ItemDataRole).toInt());
@@ -175,7 +184,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(m_opacity, &QSlider::valueChanged, this, [this](int value) {
         if (!m_refreshing) {
             m_canvas->finishInteraction();
-            m_doc->setLayerOpacity(m_doc->activeIndex(), value / 100.0);
+            if (m_selectedGroupId != 0)
+                m_doc->setGroupOpacity(m_selectedGroupId, value / 100.0);
+            else
+                m_doc->setLayerOpacity(m_doc->activeIndex(), value / 100.0);
         }
     });
     connect(m_blend, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -208,6 +220,8 @@ void LayerPanel::toggleGroupCollapsed(quint32 id)
 
 quint32 LayerPanel::selectedGroupId() const
 {
+    if (m_selectedGroupId != 0 && m_doc->group(m_selectedGroupId))
+        return m_selectedGroupId;
     QListWidgetItem *current = m_list->currentItem();
     if (current) {
         const int kind = current->data(ItemKindRole).toInt();
@@ -316,25 +330,53 @@ void LayerPanel::refresh()
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
     }
 
+    if (m_selectedGroupId != 0 && !m_doc->group(m_selectedGroupId))
+        m_selectedGroupId = 0;
+
     int activeRow = -1;
     for (int row = 0; row < m_list->count(); ++row) {
         QListWidgetItem *item = m_list->item(row);
-        if (item->data(ItemKindRole).toInt() == LayerItem
+        if (m_selectedGroupId != 0
+            && item->data(ItemKindRole).toInt() == GroupItem
+            && item->data(ItemDataRole).toUInt() == m_selectedGroupId) {
+            activeRow = row;
+            break;
+        }
+        if (m_selectedGroupId == 0
+            && item->data(ItemKindRole).toInt() == LayerItem
             && item->data(ItemDataRole).toInt() == m_doc->activeIndex()) {
             activeRow = row;
             break;
         }
-        if (item->data(ItemKindRole).toInt() == GroupItem
-            && item->data(ItemDataRole).toUInt() == m_doc->activeLayer().groupId)
-            activeRow = row;
     }
     if (activeRow >= 0)
         m_list->setCurrentRow(activeRow);
 
+    refreshProperties();
+    m_refreshing = false;
+}
+
+void LayerPanel::refreshProperties()
+{
+    const bool previousRefreshing = m_refreshing;
+    m_refreshing = true;
+    if (m_selectedGroupId != 0) {
+        const LayerGroup *group = m_doc->group(m_selectedGroupId);
+        if (group) {
+            m_opacity->setValue(qRound(group->opacity * 100));
+            m_blend->setEnabled(false);
+            m_clipping->setEnabled(false);
+            m_alphaLock->setEnabled(false);
+            m_refreshing = previousRefreshing;
+            return;
+        }
+        m_selectedGroupId = 0;
+    }
     m_opacity->setValue(qRound(m_doc->activeLayer().opacity * 100));
+    m_blend->setEnabled(true);
     m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(m_doc->activeLayer().blend))));
     m_clipping->setChecked(m_doc->activeLayer().clipping);
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
     m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
-    m_refreshing = false;
+    m_refreshing = previousRefreshing;
 }

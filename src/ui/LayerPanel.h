@@ -19,6 +19,7 @@ public:
 
 private:
     void refresh();
+    void refreshProperties();
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
     quint32 selectedGroupId() const;
@@ -31,5 +32,6 @@ private:
     QCheckBox *m_clipping;
     QCheckBox *m_alphaLock;
     QSet<quint32> m_collapsedGroups;
+    quint32 m_selectedGroupId = 0;
     bool m_refreshing = false;
 };

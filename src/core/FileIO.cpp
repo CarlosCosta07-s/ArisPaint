@@ -10,11 +10,12 @@
 #include <QImageWriter>
 #include <QSaveFile>
 #include <QSet>
+#include <cmath>
 
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 3; // 3: pastas de camadas
+constexpr quint32 Version = 4; // 4: opacidade de pastas
 
 bool fail(QString *error, const QString &message)
 {
@@ -60,7 +61,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
-        out << group.id << group.name << group.visible;
+        out << group.id << group.name << group.visible << double(group.opacity);
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -138,10 +139,15 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         for (int i = 0; i < groupCount; ++i) {
             LayerGroup group;
             in >> group.id >> group.name >> group.visible;
+            double opacity = 1.0;
+            if (version >= 4)
+                in >> opacity;
             if (in.status() != QDataStream::Ok || group.id == 0
-                || group.name.trimmed().isEmpty() || ids.contains(group.id))
+                || group.name.trimmed().isEmpty() || !std::isfinite(opacity)
+                || opacity < 0.0 || opacity > 1.0 || ids.contains(group.id))
                 return fail(error, invalid);
             ids.insert(group.id);
+            group.opacity = opacity;
             groups.append(group);
         }
 

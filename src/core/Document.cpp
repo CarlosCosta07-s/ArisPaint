@@ -3,6 +3,7 @@
 #include <QUndoCommand>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <QSet>
 
@@ -154,30 +155,70 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
     auto pixels = [&](int i) {
         return (i == replaced && replacement) ? *replacement : layers[i].image.copy(area);
     };
-    auto groupIsVisible = [&groups](quint32 id) {
+    auto findGroup = [&groups](quint32 id) -> const LayerGroup * {
         if (id == 0)
-            return true;
+            return nullptr;
         const auto it = std::find_if(groups.cbegin(), groups.cend(),
                                      [id](const LayerGroup &group) { return group.id == id; });
-        return it != groups.cend() && it->visible;
+        return it == groups.cend() ? nullptr : &(*it);
     };
-    for (int i = 0; i < layers.size(); ++i) {
-        const Layer &l = layers[i];
-        const int base = clippingBase(layers, i);
-        if (!l.visible || !groupIsVisible(l.groupId)
-            || (base >= 0 && (!layers[base].visible || !groupIsVisible(layers[base].groupId))))
-            continue;
-        QImage image = pixels(i);
-        qreal opacity = l.opacity;
+    auto groupIsVisible = [&findGroup](quint32 id) {
+        const LayerGroup *group = findGroup(id);
+        return !group || group->visible;
+    };
+    auto drawLayer = [&](QPainter &target, int index) {
+        const Layer &layer = layers.at(index);
+        const int base = clippingBase(layers, index);
+        if (!layer.visible || !groupIsVisible(layer.groupId)
+            || (base >= 0
+                && (!layers.at(base).visible || !groupIsVisible(layers.at(base).groupId))))
+            return;
+
+        QImage image = pixels(index);
+        qreal opacity = layer.opacity;
         if (base >= 0) {
             QPainter mask(&image);
             mask.setCompositionMode(QPainter::CompositionMode_DestinationIn);
             mask.drawImage(0, 0, pixels(base));
-            opacity *= layers[base].opacity;
+            opacity *= layers.at(base).opacity;
+            // Máscaras de outra pasta também respeitam a opacidade dessa pasta.
+            if (layers.at(base).groupId != layer.groupId) {
+                const LayerGroup *baseGroup = findGroup(layers.at(base).groupId);
+                if (baseGroup)
+                    opacity *= baseGroup->opacity;
+            }
         }
-        p.setOpacity(opacity);
-        p.setCompositionMode(l.blend);
-        p.drawImage(0, 0, image);
+        target.setOpacity(opacity);
+        target.setCompositionMode(layer.blend);
+        target.drawImage(0, 0, image);
+    };
+
+    for (int i = 0; i < layers.size();) {
+        const quint32 groupId = layers.at(i).groupId;
+        if (groupId == 0) {
+            drawLayer(p, i);
+            ++i;
+            continue;
+        }
+
+        int last = i;
+        while (last + 1 < layers.size() && layers.at(last + 1).groupId == groupId)
+            ++last;
+        const LayerGroup *group = findGroup(groupId);
+        if (group && group->visible) {
+            QImage groupImage = Document::blankImage(area.size());
+            if (!groupImage.isNull()) {
+                QPainter groupPainter(&groupImage);
+                for (int member = i; member <= last; ++member)
+                    drawLayer(groupPainter, member);
+                groupPainter.end();
+
+                p.setOpacity(group->opacity);
+                p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                p.drawImage(0, 0, groupImage);
+            }
+        }
+        i = last + 1;
     }
     p.setOpacity(1);
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -227,7 +268,9 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
 
     QSet<quint32> groupIds;
     for (const LayerGroup &group : groups) {
-        if (group.id == 0 || group.name.trimmed().isEmpty() || groupIds.contains(group.id))
+        if (group.id == 0 || group.name.trimmed().isEmpty()
+            || !std::isfinite(group.opacity) || group.opacity < 0.0 || group.opacity > 1.0
+            || groupIds.contains(group.id))
             return;
         groupIds.insert(group.id);
     }
@@ -354,11 +397,13 @@ bool Document::ungroup(quint32 id)
     if (!existing)
         return false;
     const bool groupVisible = existing->visible;
+    const qreal groupOpacity = existing->opacity;
     QVector<Layer> next = m_layers;
     for (Layer &layer : next) {
         if (layer.groupId == id) {
             layer.groupId = 0;
             layer.visible = layer.visible && groupVisible;
+            layer.opacity *= groupOpacity;
         }
     }
     QVector<LayerGroup> groups = m_groups;
@@ -394,6 +439,21 @@ void Document::setGroupVisible(quint32 id, bool visible)
     it->visible = visible;
     changeLayers(m_layers, m_active,
                  visible ? tr("Mostrar pasta") : tr("Ocultar pasta"), -1, &groups);
+}
+
+void Document::setGroupOpacity(quint32 id, qreal opacity)
+{
+    if (!std::isfinite(opacity))
+        return;
+    opacity = qBound(qreal(0.0), opacity, qreal(1.0));
+    QVector<LayerGroup> groups = m_groups;
+    auto it = std::find_if(groups.begin(), groups.end(),
+                           [id](const LayerGroup &group) { return group.id == id; });
+    if (it == groups.end() || qFuzzyCompare(it->opacity, opacity))
+        return;
+    it->opacity = opacity;
+    const int mergeKey = 200000000 + int(id % 100000000U);
+    changeLayers(m_layers, m_active, tr("Opacidade da pasta"), mergeKey, &groups);
 }
 
 void Document::addLayer()
@@ -442,6 +502,8 @@ void Document::removeLayer()
                 const LayerGroup *removed = group(removedGroup);
                 next[remaining].visible = next[remaining].visible
                     && (!removed || removed->visible);
+                if (removed)
+                    next[remaining].opacity *= removed->opacity;
                 next[remaining].groupId = 0;
             }
             const auto it = std::find_if(groups.begin(), groups.end(),
@@ -570,6 +632,8 @@ void Document::mergeDown()
             for (Layer &layer : next) {
                 if (layer.groupId == mergedGroup) {
                     layer.visible = layer.visible && (!removed || removed->visible);
+                    if (removed)
+                        layer.opacity *= removed->opacity;
                     layer.groupId = 0;
                 }
             }

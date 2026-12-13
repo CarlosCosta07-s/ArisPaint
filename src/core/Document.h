@@ -23,6 +23,7 @@ struct LayerGroup {
     quint32 id = 0;
     QString name;
     bool visible = true;
+    qreal opacity = 1.0;
 };
 
 // Índice da camada que serve de máscara para "i", ou -1 se "i" não é recortada.
@@ -79,6 +80,7 @@ public:
     bool ungroup(quint32 id);
     void renameGroup(quint32 id, const QString &name);
     void setGroupVisible(quint32 id, bool visible);
+    void setGroupOpacity(quint32 id, qreal opacity);
     // Cria uma camada com "image" na posição "topLeft" (usado ao colar).
     void addImageLayer(const QImage &image, const QPoint &topLeft);
 
