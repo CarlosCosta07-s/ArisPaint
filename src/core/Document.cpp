@@ -568,7 +568,6 @@ void Document::moveLayer(int delta)
         while (adjacentGroup != 0 && adjacentFirst > 0
                && m_layers.at(adjacentFirst - 1).groupId == adjacentGroup)
             --adjacentFirst;
-        const int adjacentCount = first - adjacentFirst;
         QVector<Layer> next = m_layers;
         const QVector<Layer> moving = next.mid(first, last - first + 1);
         next.remove(first, last - first + 1);
