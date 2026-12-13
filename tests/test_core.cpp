@@ -644,6 +644,32 @@ private slots:
         QVERIFY(floodFill(image, image, QPoint(50, 50), Qt::red, 0).area.isEmpty());
     }
 
+    void fillGapClosureSealsSmallOpenContours()
+    {
+        QImage image = Document::blankImage(QSize(11, 11));
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.fillRect(2, 2, 3, 1, Qt::black);
+        painter.fillRect(6, 2, 3, 1, Qt::black); // abertura de um pixel no topo
+        painter.fillRect(2, 3, 1, 6, Qt::black);
+        painter.fillRect(8, 3, 1, 6, Qt::black);
+        painter.fillRect(2, 8, 7, 1, Qt::black);
+        painter.end();
+
+        const FillResult leaked = floodFill(image, image, QPoint(5, 5), Qt::red, 0);
+        QVERIFY(leaked.area.contains(QPoint(0, 0)));
+        const FillResult sealed = floodFill(image, image, QPoint(5, 5), Qt::red, 0, 1);
+        QVERIFY(!sealed.area.isEmpty());
+        QVERIFY(!sealed.area.contains(QPoint(0, 0)));
+        QCOMPARE(sealed.pixels.pixelColor(QPoint(5 - sealed.area.x(), 5 - sealed.area.y())),
+                 QColor(Qt::red));
+        QCOMPARE(sealed.pixels.pixelColor(QPoint(0, 0)), QColor(Qt::white));
+
+        const QPainterPath outline = regionOutline(image, QPoint(5, 5), 0, 1);
+        QVERIFY(!outline.isEmpty());
+        QVERIFY(outline.contains(QPointF(5.5, 5.5)));
+    }
+
     void fillLeavesNoHaloOnSoftEdges()
     {
         QImage image = Document::blankImage(QSize(60, 60));

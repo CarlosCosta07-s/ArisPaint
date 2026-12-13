@@ -34,11 +34,13 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** conta-gotas com amostragem média configurável (1×1, 3×3, 5×5, 9×9 e 15×15), considerando a composição visível e ignorando pixels transparentes.
 
+**Já existe:** fechamento configurável de pequenas aberturas para o balde e a varinha mágica, com raio de 1 a 3 pixels e opção padrão desativada.
+
 **Já existe:** importação e exportação de paletas no formato `.gpl`.
 
 **Já existe:** geração de harmonias complementares, análogas, tríades, tétrades e monocromáticas dentro de paletas personalizadas.
 
-**Planejado:** correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
+**Planejado:** correspondência de cor por imagem e detecção de lacunas com controle mais avançado.
 
 ## 6. Filtros e correção de imagem
 

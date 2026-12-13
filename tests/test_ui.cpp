@@ -1599,6 +1599,18 @@ private slots:
         QVERIFY(!exportButton->isEnabled() || paletteCombo->count() > 0);
     }
 
+    void fillGapClosureSettingReachesCanvas()
+    {
+        MainWindow w;
+        auto *gapClosure = w.findChild<QComboBox *>(QStringLiteral("fillGapClosureCombo"));
+        QVERIFY(gapClosure);
+        QCOMPARE(w.canvas()->fillGapClosure(), 0);
+        const int medium = gapClosure->findData(2);
+        QVERIFY(medium >= 0);
+        gapClosure->setCurrentIndex(medium);
+        QCOMPARE(w.canvas()->fillGapClosure(), 2);
+    }
+
     void colorPickerCanSampleAnAverageArea()
     {
         MainWindow w;

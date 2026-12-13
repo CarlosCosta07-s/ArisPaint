@@ -6,8 +6,68 @@
 #include <algorithm>
 #include <cstdlib>
 
+namespace {
+
+void horizontalMorph(const QVector<quint8> &source, QVector<quint8> &destination,
+                     int width, int height, int radius, bool dilation)
+{
+    const int window = radius * 2 + 1;
+    for (int y = 0; y < height; ++y) {
+        const qsizetype row = qsizetype(y) * width;
+        int active = 0;
+        for (int x = 0; x <= radius && x < width; ++x)
+            active += source.at(row + x) != 0;
+        for (int x = 0; x < width; ++x) {
+            const int missing = qMax(0, radius - x) + qMax(0, x + radius - (width - 1));
+            const bool set = dilation ? active > 0 : active + missing == window;
+            destination[row + x] = set ? 255 : 0;
+            const int remove = x - radius;
+            const int add = x + radius + 1;
+            if (remove >= 0)
+                active -= source.at(row + remove) != 0;
+            if (add < width)
+                active += source.at(row + add) != 0;
+        }
+    }
+}
+
+void verticalMorph(const QVector<quint8> &source, QVector<quint8> &destination,
+                   int width, int height, int radius, bool dilation)
+{
+    const int window = radius * 2 + 1;
+    for (int x = 0; x < width; ++x) {
+        int active = 0;
+        for (int y = 0; y <= radius && y < height; ++y)
+            active += source.at(qsizetype(y) * width + x) != 0;
+        for (int y = 0; y < height; ++y) {
+            const int missing = qMax(0, radius - y) + qMax(0, y + radius - (height - 1));
+            const bool set = dilation ? active > 0 : active + missing == window;
+            destination[qsizetype(y) * width + x] = set ? 255 : 0;
+            const int remove = y - radius;
+            const int add = y + radius + 1;
+            if (remove >= 0)
+                active -= source.at(qsizetype(remove) * width + x) != 0;
+            if (add < height)
+                active += source.at(qsizetype(add) * width + x) != 0;
+        }
+    }
+}
+
+void closeBarrierGaps(QVector<quint8> &barrier, QVector<quint8> &work,
+                      int width, int height, int radius)
+{
+    // Fechamento morfológico: dilata e depois erode o contorno. O filtro é separável,
+    // portanto percorre a imagem em tempo linear, sem janelas quadradas por pixel.
+    horizontalMorph(barrier, work, width, height, radius, true);
+    verticalMorph(work, barrier, width, height, radius, true);
+    horizontalMorph(barrier, work, width, height, radius, false);
+    verticalMorph(work, barrier, width, height, radius, false);
+}
+
+} // namespace
+
 FillResult floodFill(const QImage &target, const QImage &reference, const QPoint &seed,
-                     const QColor &color, int tolerance)
+                     const QColor &color, int tolerance, int gapClosure)
 {
     if (!reference.rect().contains(seed) || target.size() != reference.size())
         return {};
@@ -20,10 +80,36 @@ FillResult floodFill(const QImage &target, const QImage &reference, const QPoint
     mask.fill(Qt::transparent);
     const QRgb paint = qPremultiply(color.rgba());
 
-    QVector<quint8> visited(qsizetype(w) * h, 0);
+    const qsizetype pixelCount = qsizetype(w) * h;
+    QVector<quint8> visited(pixelCount, 0);
+    const int closureRadius = qBound(0, gapClosure, 3);
+    QVector<quint8> barrier;
+    QVector<quint8> work;
+    if (closureRadius > 0) {
+        barrier.resize(pixelCount);
+        work.resize(pixelCount);
+        for (int y = 0; y < h; ++y) {
+            const QRgb *line = reinterpret_cast<const QRgb *>(reference.constScanLine(y));
+            const qsizetype row = qsizetype(y) * w;
+            for (int x = 0; x < w; ++x) {
+                const QRgb c = line[x];
+                const bool same = std::abs(qRed(c) - qRed(wanted)) <= tolerance
+                    && std::abs(qGreen(c) - qGreen(wanted)) <= tolerance
+                    && std::abs(qBlue(c) - qBlue(wanted)) <= tolerance
+                    && std::abs(qAlpha(c) - qAlpha(wanted)) <= tolerance;
+                barrier[row + x] = same ? 0 : 255;
+            }
+        }
+        closeBarrierGaps(barrier, work, w, h, closureRadius);
+        // Nunca permita que o fechamento morfológico elimine o ponto inicial.
+        barrier[qsizetype(seed.y()) * w + seed.x()] = 0;
+    }
     auto matches = [&](int x, int y) {
-        if (visited[qsizetype(y) * w + x])
+        const qsizetype index = qsizetype(y) * w + x;
+        if (visited[index])
             return false;
+        if (closureRadius > 0)
+            return barrier.at(index) == 0;
         const QRgb c = reinterpret_cast<const QRgb *>(reference.constScanLine(y))[x];
         return std::abs(qRed(c) - qRed(wanted)) <= tolerance
             && std::abs(qGreen(c) - qGreen(wanted)) <= tolerance
@@ -104,11 +190,12 @@ FillResult floodFill(const QImage &target, const QImage &reference, const QPoint
     return result;
 }
 
-QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tolerance)
+QPainterPath regionOutline(const QImage &reference, const QPoint &seed, int tolerance,
+                           int gapClosure)
 {
     QImage blank(reference.size(), QImage::Format_ARGB32_Premultiplied);
     blank.fill(Qt::transparent);
-    const FillResult region = floodFill(blank, reference, seed, Qt::black, tolerance);
+    const FillResult region = floodFill(blank, reference, seed, Qt::black, tolerance, gapClosure);
     QPainterPath path;
     if (region.area.isEmpty())
         return path;

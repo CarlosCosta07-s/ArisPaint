@@ -1025,7 +1025,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         const QPoint point(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(point)) {
             const QImage reference = m_fillAllLayers ? m_doc->composite() : m_doc->activeLayer().image;
-            setSelectionPath(regionOutline(reference, point, m_tolerance));
+            setSelectionPath(regionOutline(reference, point, m_tolerance, m_fillGapClosure));
         }
         return;
     }
@@ -1536,7 +1536,8 @@ void Canvas::fill(const QPointF &imagePos)
     color.setAlphaF(m_settings.opacity);
     if (m_hasSelection && !m_selectionPath.contains(imagePos))
         return;
-    const FillResult result = floodFill(target, reference, point, color, m_tolerance);
+    const FillResult result = floodFill(target, reference, point, color, m_tolerance,
+                                        m_fillGapClosure);
     if (result.area.isEmpty())
         return;
     QImage pixels = target.copy(result.area);

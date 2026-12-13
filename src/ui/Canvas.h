@@ -29,6 +29,8 @@ public:
     void setSymmetry(bool horizontal, bool vertical, int radial);
     void setFillShapes(bool fill) { m_fillShapes = fill; }
     int fillTolerance() const { return m_tolerance; }
+    void setFillGapClosure(int radius) { m_fillGapClosure = qBound(0, radius, 3); }
+    int fillGapClosure() const { return m_fillGapClosure; }
     void setColorSampleSize(int size);
     int colorSampleSize() const { return m_colorSampleSize; }
 
@@ -186,6 +188,7 @@ private:
     bool m_referenceVisible = false;
     qreal m_stabilizer = 0.2;
     int m_tolerance = 24;
+    int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;
     bool m_fillAllLayers = false;
 

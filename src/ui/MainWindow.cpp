@@ -1176,6 +1176,23 @@ void MainWindow::buildPanels()
     toleranceRow->addWidget(tolerance);
     toolsLayout->addLayout(toleranceRow);
 
+    auto *gapClosureRow = new QHBoxLayout;
+    gapClosureRow->addWidget(new QLabel(tr("Fechar lacunas")));
+    auto *gapClosure = new QComboBox;
+    gapClosure->setObjectName(QStringLiteral("fillGapClosureCombo"));
+    gapClosure->addItem(tr("Desativado"), 0);
+    gapClosure->addItem(tr("Pequenas — 1 px"), 1);
+    gapClosure->addItem(tr("Médias — 2 px"), 2);
+    gapClosure->addItem(tr("Maiores — 3 px"), 3);
+    gapClosure->setToolTip(tr("Fecha aberturas estreitas no contorno antes de preencher."));
+    gapClosureRow->addWidget(gapClosure, 1);
+    toolsLayout->addLayout(gapClosureRow);
+    connect(gapClosure, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this, gapClosure](int index) {
+                if (index >= 0)
+                    m_canvas->setFillGapClosure(gapClosure->itemData(index).toInt());
+            });
+
     // Simetria
     auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(250, 170));
     m_mirror = new QCheckBox(tr("Espelho horizontal"));
