@@ -795,7 +795,7 @@ private slots:
         w.document()->reset(QSize(100, 100), Qt::transparent);
 
         QImage art(100, 100, QImage::Format_ARGB32_Premultiplied);
-        art.fill(Qt::white);
+        art.fill(Qt::transparent);
         for (int y = 25; y < 75; ++y) {
             for (int x = 25; x < 75; ++x)
                 art.setPixelColor(x, y, Qt::black);
@@ -835,7 +835,7 @@ private slots:
         drag(w.canvas(), QPointF(10, 10), QPointF(10, 10));
 
         QVERIFY(pixel(w, 50, 50).red() > 200);
-        QCOMPARE(pixel(w, 10, 10), QColor(Qt::white));
+        QCOMPARE(pixel(w, 10, 10), QColor(Qt::transparent));
     }
 
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
