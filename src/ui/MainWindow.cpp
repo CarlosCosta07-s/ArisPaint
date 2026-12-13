@@ -997,7 +997,7 @@ void MainWindow::buildPanels()
     auto *colorContentLayout = new QVBoxLayout(colorContent);
     colorContentLayout->setContentsMargins(0, 0, 0, 0);
     colorPanelScroll->setWidget(colorContent);
-    colorContentLayout->addWidget(colorPanelScroll, 1);
+    colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
     m_swatch = new QPushButton;
     m_swatch->setFocusPolicy(Qt::NoFocus);
