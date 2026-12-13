@@ -1321,6 +1321,25 @@ void MainWindow::buildPanels()
     });
     form->addRow(m_pressureSize);
 
+    m_pressureOpacity = new QCheckBox(tr("Pressão altera a opacidade"));
+    m_pressureOpacity->setObjectName(QStringLiteral("brushPressureOpacityCheck"));
+    m_pressureOpacity->setChecked(initial.pressureOpacity);
+    m_pressureOpacity->setFocusPolicy(Qt::NoFocus);
+    connect(m_pressureOpacity, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().pressureOpacity = on;
+    });
+    form->addRow(m_pressureOpacity);
+
+    m_rotationFollowsDirection = new QCheckBox(tr("Rotacionar ponta conforme o traço"));
+    m_rotationFollowsDirection->setObjectName(QStringLiteral("brushFollowDirectionCheck"));
+    m_rotationFollowsDirection->setChecked(initial.rotationFollowsDirection);
+    m_rotationFollowsDirection->setFocusPolicy(Qt::NoFocus);
+    connect(m_rotationFollowsDirection, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().rotationFollowsDirection = on;
+        m_canvas->update();
+    });
+    form->addRow(m_rotationFollowsDirection);
+
     m_antialias = new QCheckBox(tr("Suavização de borda"));
     m_antialias->setChecked(initial.antialias);
     m_antialias->setFocusPolicy(Qt::NoFocus);
@@ -1728,6 +1747,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         ? tr("%1 × %2 px").arg(safe.customTip.width()).arg(safe.customTip.height())
         : tr("Nenhuma"));
     m_pressureSize->setChecked(safe.pressureSize);
+    m_pressureOpacity->setChecked(safe.pressureOpacity);
+    m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);
     m_canvas->settings() = safe;

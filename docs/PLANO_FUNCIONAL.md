@@ -1,0 +1,71 @@
+# Plano de evolução funcional
+
+Este documento organiza a expansão do ArisPaint por sistemas completos. Um recurso só será marcado como concluído quando tiver interface utilizável, integração com o documento, histórico consistente, persistência quando aplicável e testes automatizados.
+
+## 1. Motor de desenho e pincéis
+
+**Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.
+
+**Em evolução nesta etapa:** pressão controlando a opacidade e rotação automática da ponta pela direção do traço.
+
+**Próximos recursos:** curva de pressão configurável, inclinação da caneta, rotação pelo ângulo da caneta, início e fim afilados, variação controlada de tamanho/cor/ângulo, mistura de tinta úmida e coleta de cor da tela pelo pincel.
+
+## 2. Ferramentas de desenho e precisão
+
+**Já existe:** linha, retângulo, elipse, formas preenchidas, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
+
+**Planejado:** curvas Bézier, polígonos e estrelas, ferramentas de simetria avançada, réguas de dois e três pontos de fuga, régua elíptica, paralela, curva e guias com ajuste magnético do traço.
+
+## 3. Seleção e transformação
+
+**Já existe:** seleção retangular, laço livre, varinha por região, mover, recortar, inverter, girar e redimensionar.
+
+**Planejado:** seleção poligonal, laço magnético, seleção por cor global, expansão/contração e suavização de borda, transformação em malha, deformação livre e liquefação.
+
+## 4. Camadas e composição
+
+**Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar, pesquisar e operações em lote.
+
+**Planejado:** máscaras raster por camada, máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, cores de identificação, bloqueios independentes e visualizações de composição.
+
+## 5. Cor, paletas e preenchimento
+
+**Já existe:** seletor de cor, cores principal/secundária, cores recentes, degradês, balde com tolerância e opção de considerar todas as camadas.
+
+**Planejado:** paletas nomeadas e organizáveis, importação/exportação de paletas, harmonias cromáticas, conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
+
+## 6. Filtros e correção de imagem
+
+**Já existe:** brilho/contraste, matiz/saturação, desfoque, tons de cinza e inversão.
+
+**Planejado:** níveis, curvas, balanço de cores, mapa de degradê, posterização, sépia, nitidez, ruído, pixelização, detecção de bordas, aberração cromática e filtros não destrutivos.
+
+## 7. Materiais e referências
+
+**Já existe:** imagem de referência flutuante e importação de pontas/texturas próprias para pincéis.
+
+**Planejado:** biblioteca local de padrões, tramas e materiais reutilizáveis, preenchimento por padrão, guias de estudo, importação organizada de materiais e figuras de referência 3D articuláveis.
+
+## 8. Quadrinhos, páginas e lettering
+
+**Planejado:** quadros e molduras, balões, caixas de narração, fontes e estilos de texto, retículas, linhas de velocidade, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
+
+## 9. Animação e gravação
+
+**Planejado:** linha do tempo, quadros, duração por quadro, duplicação e agrupamento de quadros, sobreposição de quadros anteriores/posteriores, pré-visualização, áudio de referência, exportação GIF/vídeo e gravação do processo de desenho.
+
+## 10. Arquivos, cor e publicação
+
+**Já existe:** projeto nativo ArisPaint, abertura de imagens e exportação achatada em formatos comuns.
+
+**Planejado:** importação/exportação em camadas PSD, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
+
+## 11. Experiência de uso e confiabilidade
+
+**Já existe:** atalhos, painéis, tema, salvamento de projeto, limites de memória, desfazer/refazer e testes para núcleo e interface.
+
+**Planejado:** salvamento automático com recuperação, histórico navegável, restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
+
+## Critério de conclusão
+
+A cobertura será evoluída por etapas pequenas. Cada etapa deve compilar em Linux e Windows, passar nos testes existentes e novos, manter compatibilidade com documentos antigos e não introduzir nomes, marcas, recursos visuais ou textos de terceiros no código ou no produto.

@@ -87,6 +87,10 @@ No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visu
 | Botão direito | Pegar cor |
 | Shift ao desenhar forma | Ângulos de 45°, quadrado ou círculo |
 
+## Plano de evolução
+
+Consulte [`docs/PLANO_FUNCIONAL.md`](docs/PLANO_FUNCIONAL.md) para acompanhar os sistemas existentes, os recursos em evolução e as próximas etapas.
+
 ## Estrutura
 
 - `src/core` — documento, camadas, pincel, preenchimento e arquivos
