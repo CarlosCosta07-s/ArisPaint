@@ -21,6 +21,7 @@
 #include <QSlider>
 #include <QTextEdit>
 #include <QToolButton>
+#include <QTabWidget>
 #include <QTimer>
 #include <QUuid>
 #include <QtTest>
@@ -526,6 +527,48 @@ private slots:
         reset->click();
         QCOMPARE(w.canvas()->color(), QColor(Qt::black));
         QCOMPARE(w.canvas()->secondaryColor(), QColor(Qt::white));
+    }
+
+    void brushSettingsAreOrganizedIntoScrollableSections()
+    {
+        MainWindow w;
+        auto *sections = w.findChild<QTabWidget *>(
+            QStringLiteral("brushSettingsSections"));
+        auto *search = w.findChild<QLineEdit *>(
+            QStringLiteral("brushPresetSearch"));
+        auto *count = w.findChild<QLabel *>(
+            QStringLiteral("brushPresetCountLabel"));
+        auto *active = w.findChild<QLabel *>(
+            QStringLiteral("activeBrushPresetLabel"));
+        QVERIFY(sections);
+        QVERIFY(search);
+        QVERIFY(count);
+        QVERIFY(active);
+        QCOMPARE(sections->count(), 5);
+        QCOMPARE(sections->tabText(0), QStringLiteral("Ponta"));
+        QCOMPARE(sections->tabText(1), QStringLiteral("Dinâmica"));
+        QCOMPARE(sections->tabText(2), QStringLiteral("Fluxo e tinta"));
+        QCOMPARE(sections->tabText(3), QStringLiteral("Textura"));
+        QCOMPARE(sections->tabText(4), QStringLiteral("Pressão e estabilização"));
+        QVERIFY(search->isClearButtonEnabled());
+        QVERIFY(count->text().contains(QStringLiteral("predefinição")));
+        QVERIFY(active->text().contains(QStringLiteral("Pincel básico")));
+
+        auto *texture = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureIntensitySlider"));
+        auto *stabilizer = w.findChild<QSlider *>(
+            QStringLiteral("brushStabilizerSlider"));
+        QVERIFY(texture);
+        QVERIFY(stabilizer);
+        sections->setCurrentIndex(3);
+        QCOMPARE(texture->value(), qRound(w.canvas()->settings().textureIntensity));
+        sections->setCurrentIndex(4);
+        QCOMPARE(stabilizer->value(), qRound(w.canvas()->settings().stabilizer * 100.0));
+
+        search->setText(QStringLiteral("este pincel não existe"));
+        QCOMPARE(count->text(), QStringLiteral("Nenhum resultado"));
+        search->clear();
+        QVERIFY(count->text().contains(QStringLiteral("predefinição")));
     }
 
     void brushColorVariationControlsUpdateAndResetWithPresets()
