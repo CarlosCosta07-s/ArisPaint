@@ -83,8 +83,9 @@ void draw(QPainter &p, Icons::Id id)
         p.setPen(controls);
         line(3, 18, 5, 7);
         line(21, 18, 19, 7);
-        p.setPen(QPen(Qt::white, 1.5));
-        p.setBrush(Qt::white);
+        const QColor iconColor = p.pen().color();
+        p.setPen(QPen(iconColor, 1.5));
+        p.setBrush(iconColor);
         p.drawEllipse(QPointF(3, 18), 2.2, 2.2);
         p.drawEllipse(QPointF(21, 18), 2.2, 2.2);
         p.setBrush(Qt::NoBrush);

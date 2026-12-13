@@ -1500,7 +1500,7 @@ private slots:
         QTest::keyClick(w.canvas(), Qt::Key_Return);
         QVERIFY(!w.canvas()->busy());
         QCOMPARE(w.document()->undoStack()->count(), undoBefore + 1);
-        QVERIFY(w.document()->composite().pixelColor(92, 50).blue() > 100);
+        QVERIFY(w.document()->composite().pixelColor(92, 42).blue() > 100);
 
         w.document()->undoStack()->undo();
         QCOMPARE(w.document()->composite(), before);
