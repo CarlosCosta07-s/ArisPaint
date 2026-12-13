@@ -476,6 +476,10 @@ private slots:
             QStringLiteral("brushFollowDirectionCheck"));
         auto *pressureCurve = w.findChild<QComboBox *>(
             QStringLiteral("brushPressureCurveCombo"));
+        auto *minimumSize = w.findChild<QSlider *>(
+            QStringLiteral("brushPressureSizeMinimumSlider"));
+        auto *minimumOpacity = w.findChild<QSlider *>(
+            QStringLiteral("brushPressureOpacityMinimumSlider"));
         auto *rotateStylus = w.findChild<QCheckBox *>(
             QStringLiteral("brushRotateWithStylusCheck"));
         auto *rotateTilt = w.findChild<QCheckBox *>(
@@ -484,21 +488,32 @@ private slots:
         QVERIFY(pressureOpacity);
         QVERIFY(followDirection);
         QVERIFY(pressureCurve);
+        QVERIFY(minimumSize);
+        QVERIFY(minimumOpacity);
         QVERIFY(rotateStylus);
         QVERIFY(rotateTilt);
         QVERIFY(presets);
         QVERIFY(!pressureOpacity->isChecked());
+        QCOMPARE(minimumSize->value(), 5);
+        QCOMPARE(minimumOpacity->value(), 0);
+        QVERIFY(minimumSize->isEnabled());
+        QVERIFY(!minimumOpacity->isEnabled());
         QVERIFY(!followDirection->isChecked());
         QVERIFY(!rotateStylus->isChecked());
         QVERIFY(!rotateTilt->isChecked());
 
         pressureOpacity->setChecked(true);
+        minimumSize->setValue(61);
+        minimumOpacity->setValue(38);
         followDirection->setChecked(true);
         rotateStylus->setChecked(true);
         rotateTilt->setChecked(true);
         pressureCurve->setCurrentIndex(
             pressureCurve->findData(int(PressureCurve::Firm)));
         QVERIFY(w.canvas()->settings().pressureOpacity);
+        QCOMPARE(w.canvas()->settings().pressureSizeMinimum, qreal(61));
+        QCOMPARE(w.canvas()->settings().pressureOpacityMinimum, qreal(38));
+        QVERIFY(minimumOpacity->isEnabled());
         QVERIFY(w.canvas()->settings().rotationFollowsDirection);
         QVERIFY(w.canvas()->settings().rotationFollowsStylus);
         QVERIFY(w.canvas()->settings().rotationFollowsTilt);
@@ -508,6 +523,9 @@ private slots:
         QVERIFY(hardPreset >= 0);
         presets->setCurrentIndex(hardPreset);
         QCOMPARE(w.canvas()->settings().pressureCurve, PressureCurve::Linear);
+        QCOMPARE(minimumSize->value(), 5);
+        QCOMPARE(minimumOpacity->value(), 0);
+        QVERIFY(!minimumOpacity->isEnabled());
         QVERIFY(!w.canvas()->settings().rotationFollowsStylus);
         QVERIFY(!w.canvas()->settings().rotationFollowsTilt);
         QVERIFY(!rotateStylus->isChecked());
