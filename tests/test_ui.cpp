@@ -394,6 +394,49 @@ private slots:
         QCOMPARE(w.canvas()->settings().textureScale, qreal(225));
     }
 
+    void customBrushTipEditorActionsModifyTheActiveMask()
+    {
+        MainWindow w;
+        auto *editor = w.findChild<QToolButton *>(
+            QStringLiteral("editCustomBrushTipButton"));
+        QVERIFY(editor);
+        QVERIFY(!editor->isEnabled());
+
+        QImage padded(8, 6, QImage::Format_ARGB32);
+        padded.fill(Qt::transparent);
+        padded.setPixelColor(2, 1, QColor(Qt::white));
+        padded.setPixelColor(5, 4, QColor(255, 255, 255, 128));
+        w.canvas()->settings().customTip = padded;
+        editor->setEnabled(true);
+
+        QAction *crop = editor->menu()->findChild<QAction *>(
+            QStringLiteral("cropCustomBrushTipAction"));
+        QAction *invert = editor->menu()->findChild<QAction *>(
+            QStringLiteral("invertCustomBrushTipAction"));
+        QAction *flip = editor->menu()->findChild<QAction *>(
+            QStringLiteral("flipHorizontalCustomBrushTipAction"));
+        QAction *rotate = editor->menu()->findChild<QAction *>(
+            QStringLiteral("rotateCustomBrushTipAction"));
+        QVERIFY(crop);
+        QVERIFY(invert);
+        QVERIFY(flip);
+        QVERIFY(rotate);
+
+        crop->trigger();
+        QCOMPARE(w.canvas()->settings().customTip.size(), QSize(4, 4));
+        QCOMPARE(w.canvas()->settings().customTip.pixelColor(0, 0).alpha(), 255);
+
+        invert->trigger();
+        QCOMPARE(w.canvas()->settings().customTip.pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(w.canvas()->settings().customTip.pixelColor(3, 3).alpha(), 127);
+
+        const QSize beforeFlip = w.canvas()->settings().customTip.size();
+        flip->trigger();
+        QCOMPARE(w.canvas()->settings().customTip.size(), beforeFlip);
+        rotate->trigger();
+        QCOMPARE(w.canvas()->settings().customTip.size(), QSize(4, 4));
+    }
+
     void customBrushTextureControlsAreAvailable()
     {
         MainWindow w;
@@ -403,11 +446,24 @@ private slots:
             QStringLiteral("clearCustomBrushTextureButton"));
         auto *pattern = w.findChild<QComboBox *>(
             QStringLiteral("brushTexturePatternCombo"));
+        auto *invert = w.findChild<QPushButton *>(
+            QStringLiteral("invertCustomBrushTextureButton"));
         QVERIFY(load);
         QVERIFY(clear);
         QVERIFY(pattern);
+        QVERIFY(invert);
         QVERIFY(!clear->isEnabled());
+        QVERIFY(!invert->isEnabled());
         QVERIFY(pattern->isEnabled());
+
+        QImage texture(2, 1, QImage::Format_Grayscale8);
+        texture.scanLine(0)[0] = 0;
+        texture.scanLine(0)[1] = 255;
+        w.canvas()->settings().customTexture = texture;
+        invert->setEnabled(true);
+        invert->click();
+        QCOMPARE(int(w.canvas()->settings().customTexture.constScanLine(0)[0]), 255);
+        QCOMPARE(int(w.canvas()->settings().customTexture.constScanLine(0)[1]), 0);
     }
 
     void brushDynamicsControlsAreAvailable()
