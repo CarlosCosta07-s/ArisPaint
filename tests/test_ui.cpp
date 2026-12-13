@@ -556,6 +556,7 @@ private slots:
         settings.opacity = 1.0;
         settings.spacing = 50.0;
         settings.pressureSize = false;
+        settings.stabilizer = 0.0;
         settings.colorPickup = 100.0;
         settings.colorPickupVisibleLayers = false;
         w.canvas()->setColor(Qt::green);
