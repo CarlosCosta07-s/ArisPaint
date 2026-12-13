@@ -282,7 +282,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
     // À direita, ações da camada ativa; abaixo da lista, pastas e seleção múltipla.
     auto *buttons = new QVBoxLayout;
-    buttons->setSpacing(4);
+    buttons->setSpacing(2);
     auto *batch = new QHBoxLayout;
     batch->setSpacing(4);
     QBoxLayout *target = buttons;
@@ -319,9 +319,9 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_soloButton = new QToolButton;
     m_soloButton->setObjectName(QStringLiteral("soloLayerButton"));
     m_soloButton->setIcon(Icons::icon(Icons::Id::Eye));
-    m_soloButton->setIconSize(QSize(20, 20));
-    m_soloButton->setText(tr("Solo"));
-    m_soloButton->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    m_soloButton->setIconSize(QSize(19, 19));
+    m_soloButton->setMinimumSize(36, 36);
+    m_soloButton->setAccessibleName(tr("Solo"));
     m_soloButton->setCheckable(true);
     m_soloButton->setFocusPolicy(Qt::NoFocus);
     m_soloButton->setToolTip(
@@ -380,7 +380,15 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_doc->invertLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
     });
-    layout->addLayout(maskActions);
+    maskActions->addStretch();
+    for (auto [button, text] : {std::pair{m_addMaskButton, tr("Adicionar máscara")},
+                                std::pair{m_removeMaskButton, tr("Remover")},
+                                std::pair{m_invertMaskButton, tr("Inverter")}}) {
+        auto *tool = qobject_cast<QToolButton *>(button);
+        tool->setText(text);
+        tool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        tool->setMinimumSize(0, 30);
+    }
 
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
     m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
@@ -392,10 +400,17 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_editMask->setObjectName(QStringLiteral("editLayerMaskCheck"));
     m_editMask->setToolTip(tr("Pinte com preto para ocultar, branco para revelar e cinza para transparência parcial."));
     m_maskEnabled->setToolTip(tr("Ativa ou desativa o efeito da máscara sem apagar seus dados."));
-    layout->addWidget(m_clipping);
-    layout->addWidget(m_alphaLock);
-    layout->addWidget(m_maskEnabled);
-    layout->addWidget(m_editMask);
+    m_clipping->setText(tr("Recorte"));
+    m_alphaLock->setText(tr("Travar alfa"));
+    m_maskEnabled->setText(tr("Máscara ativa"));
+    m_editMask->setText(tr("Pintar máscara"));
+    auto *switches = new QGridLayout;
+    switches->addWidget(m_clipping, 0, 0);
+    switches->addWidget(m_alphaLock, 0, 1);
+    switches->addWidget(m_maskEnabled, 1, 0);
+    switches->addWidget(m_editMask, 1, 1);
+    layout->addLayout(switches);
+    layout->addLayout(maskActions);
 
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
@@ -1037,6 +1052,16 @@ void LayerPanel::refresh()
     m_refreshing = false;
 }
 
+void LayerPanel::showMaskControls(bool isLayer, bool hasMask)
+{
+    m_addMaskButton->setVisible(isLayer && !hasMask);
+    for (QWidget *widget : {static_cast<QWidget *>(m_removeMaskButton),
+                            static_cast<QWidget *>(m_invertMaskButton),
+                            static_cast<QWidget *>(m_maskEnabled),
+                            static_cast<QWidget *>(m_editMask)})
+        widget->setVisible(hasMask);
+}
+
 void LayerPanel::refreshProperties()
 {
     const bool previousRefreshing = m_refreshing;
@@ -1054,6 +1079,7 @@ void LayerPanel::refreshProperties()
             m_removeMaskButton->setEnabled(false);
             m_invertMaskButton->setEnabled(false);
             m_canvas->setEditingMask(false);
+            showMaskControls(false, false);
             m_refreshing = previousRefreshing;
             return;
         }
@@ -1073,6 +1099,7 @@ void LayerPanel::refreshProperties()
     m_addMaskButton->setEnabled(!hasMask);
     m_removeMaskButton->setEnabled(hasMask);
     m_invertMaskButton->setEnabled(hasMask);
+    showMaskControls(true, hasMask);
     m_editMask->setChecked(hasMask && m_canvas->editingMask());
     m_canvas->setEditingMask(hasMask && m_editMask->isChecked());
     m_refreshing = previousRefreshing;

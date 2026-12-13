@@ -65,6 +65,7 @@ private:
     QFrame *buildActionBar(bool transform);
     void placeOverlays();
     void updateOverlayBars();
+    void showSizePreview(bool visible);
     void showToolState(Canvas::Tool tool);
     void updateLayerCount();
     void updateTitle();
@@ -115,6 +116,9 @@ private:
     Document m_doc;
     QMenu *m_rulerMenu = nullptr;
     QFrame *m_rulerBar = nullptr;
+    QFrame *m_optionsBar = nullptr; // opções da ferramenta atual
+    QList<std::pair<QWidget *, QList<Canvas::Tool>>> m_toolOptions;
+    QLabel *m_sizePreview = nullptr;
     QSlider *m_rulerAngle = nullptr;
     QSlider *m_rulerRatio = nullptr;
     QLabel *m_rulerName = nullptr;

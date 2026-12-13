@@ -9,6 +9,7 @@ inline QString arisStyleSheet()
 QWidget { color: #e6e7ed; font-size: 13px; }
 QMainWindow, QDialog, #bar { background: #202126; }
 QToolTip { background: #30323a; color: #fff; border: 1px solid #50535e; padding: 5px 8px; }
+#panel QLabel#section { color: #8d93a3; font-size: 11px; font-weight: 600; padding-right: 6px; }
 QToolButton { background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 6px; }
 QToolButton:hover { background: #30333c; border-color: #414550; }
 QToolButton:pressed, QToolButton:checked { background: #315eaa; border-color: #477ccc; }

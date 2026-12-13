@@ -2254,6 +2254,29 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void toolOptionsFollowTheSelectedToolAndMaskControlsNeedAMask()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *sides = w.findChild<QSlider *>(QStringLiteral("shapeSidesSlider"));
+        auto *gradient = w.findChild<QComboBox *>(QStringLiteral("gradientModeCombo"));
+        QVERIFY(sides && gradient);
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        QVERIFY(!sides->isVisible() && !gradient->isVisible());
+        w.canvas()->setTool(Canvas::Tool::Star);
+        QVERIFY(sides->isVisible() && !gradient->isVisible());
+        w.canvas()->setTool(Canvas::Tool::Gradient);
+        QVERIFY(!sides->isVisible() && gradient->isVisible());
+
+        auto *enabled = w.findChild<QCheckBox *>(QStringLiteral("layerMaskEnabledCheck"));
+        auto *add = w.findChild<QToolButton *>(QStringLiteral("addLayerMaskButton"));
+        QVERIFY(enabled && add);
+        QVERIFY(enabled->isHidden() && !add->isHidden());
+        QVERIFY(w.document()->addLayerMask(w.document()->activeIndex()));
+        QVERIFY(!enabled->isHidden() && add->isHidden());
+    }
+
     void liquifyChangesOnlyTheSelectionAndCanBeUndone()
     {
         MainWindow w;

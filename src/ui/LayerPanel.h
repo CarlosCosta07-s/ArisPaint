@@ -25,6 +25,7 @@ public:
 private:
     void refresh();
     void refreshProperties();
+    void showMaskControls(bool isLayer, bool hasMask);
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
     void setSelectedVisibility(bool visible);

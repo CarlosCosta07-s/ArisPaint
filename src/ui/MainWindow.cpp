@@ -15,6 +15,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QSet>
 #include <QStandardPaths>
 #include <QListWidget>
 #include <QDir>
@@ -1027,8 +1028,12 @@ QWidget *MainWindow::buildSliders()
     m_size = add(tr("Tamanho"), 1, 500, qRound(initial.size), tr(" px"));
     layout->addSpacing(16);
     m_opacity = add(tr("Opacidade"), 0, 100, qRound(initial.opacity * 100), QStringLiteral("%"));
+    connect(m_size, &QSlider::sliderPressed, this, [this] { showSizePreview(true); });
+    connect(m_size, &QSlider::sliderReleased, this, [this] { showSizePreview(false); });
     connect(m_size, &QSlider::valueChanged, this, [this](int v) {
         m_canvas->settings().size = v;
+        if (m_size->isSliderDown())
+            showSizePreview(true);
         if (m_brushButton)
             m_brushButton->setText(QString::number(qRound(m_canvas->brushSettings().size)));
         m_canvas->update();
@@ -1121,10 +1126,53 @@ QFrame *MainWindow::buildActionBar(bool transform)
     return bar;
 }
 
+void MainWindow::showSizePreview(bool visible)
+{
+    if (!m_sizePreview) {
+        m_sizePreview = new QLabel(centralWidget());
+        m_sizePreview->setObjectName(QStringLiteral("brushSizePreview"));
+        m_sizePreview->setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+    if (!visible) {
+        m_sizePreview->hide();
+        return;
+    }
+    // Diâmetro que o pincel terá na tela, com o zoom atual.
+    const QPointF edge = m_canvas->toWidget(QPointF(m_size->value(), 0))
+        - m_canvas->toWidget(QPointF(0, 0));
+    const qreal diameter = qMax(2.0, std::hypot(edge.x(), edge.y()));
+    const int side = qCeil(qMin<qreal>(diameter, 1200)) + 4;
+    QPixmap pixmap(side, side);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF circle((side - diameter) / 2, (side - diameter) / 2, diameter, diameter);
+    p.setPen(QPen(QColor(0, 0, 0, 190), 3));
+    p.drawEllipse(circle);
+    p.setPen(QPen(Qt::white, 1.2));
+    p.drawEllipse(circle);
+    p.end();
+    m_sizePreview->setPixmap(pixmap);
+    const QRect area = m_canvas->geometry();
+    m_sizePreview->setGeometry(area.center().x() - side / 2, area.center().y() - side / 2,
+                               side, side);
+    m_sizePreview->show();
+    m_sizePreview->raise();
+}
+
 void MainWindow::updateOverlayBars()
 {
     m_transformBar->setVisible(m_canvas->transforming());
     m_selectionBar->setVisible(m_canvas->hasSelection() && !m_canvas->transforming());
+    if (m_optionsBar) {
+        bool any = false;
+        for (const auto &[holder, tools] : std::as_const(m_toolOptions)) {
+            const bool wanted = tools.contains(m_canvas->tool());
+            holder->setVisible(wanted);
+            any = any || wanted;
+        }
+        m_optionsBar->setVisible(any && !m_canvas->transforming());
+    }
     placeOverlays();
 }
 
@@ -1164,7 +1212,8 @@ void MainWindow::placeOverlays()
                               ? (m_canvas->tool() == Canvas::Tool::Eraser ? m_eraserButton : m_brushButton)
                               : m_panelButtons[i];
         const int middle = anchor->mapTo(central, anchor->rect().center()).x();
-        const int width = frame->property("panelSize").toSize().width();
+        const int width = qMax(frame->property("panelSize").toSize().width(),
+                               frame->minimumSizeHint().width());
         // Nunca menor que o conteúdo, para não cortar rótulos; nunca maior que a área.
         const int height = qMin(qMax(frame->property("panelSize").toSize().height(),
                                      frame->minimumSizeHint().height()),
@@ -1186,6 +1235,15 @@ void MainWindow::placeOverlays()
         m_rulerBar->adjustSize();
         m_rulerBar->move(area.center().x() - m_rulerBar->width() / 2, top);
         m_rulerBar->raise();
+    }
+    if (m_optionsBar && !m_optionsBar->isHidden()) {
+        int top = area.top();
+        for (QFrame *bar : {m_transformBar, m_selectionBar, m_rulerBar})
+            if (bar && !bar->isHidden())
+                top = qMax(top, bar->geometry().bottom() + 7);
+        m_optionsBar->adjustSize();
+        m_optionsBar->move(area.center().x() - m_optionsBar->width() / 2, top);
+        m_optionsBar->raise();
     }
     for (QFrame *frame : m_panels)
         if (frame && !frame->isHidden())
@@ -1949,7 +2007,7 @@ void MainWindow::buildPanels()
         return layout;
     };
 
-    auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(344, 600));
+    auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(360, 640));
     auto *colorPanelScroll = new QScrollArea;
     colorPanelScroll->setObjectName(QStringLiteral("colorPanelScroll"));
     colorPanelScroll->setWidgetResizable(true);
@@ -2076,7 +2134,8 @@ void MainWindow::buildPanels()
     m_colorHarmonyCombo->addItem(tr("Tétrade"), int(ColorHarmony::Tetradic));
     m_colorHarmonyCombo->addItem(tr("Monocromática"), int(ColorHarmony::Monochromatic));
     harmonyControls->addWidget(m_colorHarmonyCombo, 1);
-    m_generateHarmonyButton = new QPushButton(tr("Gerar harmonia"));
+    m_generateHarmonyButton = new QPushButton(tr("Gerar"));
+    m_generateHarmonyButton->setToolTip(tr("Gerar harmonia a partir da cor principal"));
     m_generateHarmonyButton->setObjectName(QStringLiteral("generateColorHarmonyButton"));
     harmonyControls->addWidget(m_generateHarmonyButton);
     colorContentLayout->addLayout(harmonyControls);
@@ -2127,24 +2186,75 @@ void MainWindow::buildPanels()
             setSecondaryColor(c);
     });
 
+    for (QPushButton *button : colorContent->findChildren<QPushButton *>())
+        button->setStyleSheet(button == m_swatch || button == m_secondarySwatch
+                                  ? QString() : QStringLiteral("padding: 7px 8px;"));
+    colorPanelScroll->setMinimumWidth(colorContent->minimumSizeHint().width() + 14);
+
     // Ferramentas
-    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(690, 370));
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(720, 290));
+    // Ferramentas agrupadas por finalidade; as opções ficam na barra sobre a tela.
+    using Tool = Canvas::Tool;
+    const std::pair<QString, QVector<Tool>> groups[] = {
+        {tr("Desenho"), {Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Smudge, Tool::Fill,
+                         Tool::Gradient, Tool::Picker}},
+        {tr("Seleção"), {Tool::SelectRect, Tool::SelectFree, Tool::SelectPolygon,
+                         Tool::SelectMagnetic, Tool::SelectColor, Tool::Wand}},
+        {tr("Formas"), {Tool::Line, Tool::Rectangle, Tool::Ellipse, Tool::Polygon, Tool::Star}},
+        {tr("Outros"), {Tool::Move, Tool::Transform, Tool::Text, Tool::Balloon,
+                        Tool::Reference, Tool::Hand}},
+    };
     auto *grid = new QGridLayout;
-    int n = 0;
-    for (QAction *action : m_toolActions->actions()) {
+    grid->setHorizontalSpacing(2);
+    grid->setVerticalSpacing(4);
+    QSet<QAction *> placed;
+    int row = 0;
+    auto place = [&](QAction *action, int column) {
         auto *button = new QToolButton;
         button->setDefaultAction(action);
-        button->setIconSize(QSize(26, 26));
+        button->setIconSize(QSize(24, 24));
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setFocusPolicy(Qt::NoFocus);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(button, &QToolButton::clicked, this, [this] { closePanels(); });
-        grid->addWidget(button, n / 6, n % 6);
-        ++n;
+        grid->addWidget(button, row, column);
+        placed.insert(action);
+    };
+    for (const auto &[title, tools] : groups) {
+        auto *caption = new QLabel(title);
+        caption->setObjectName(QStringLiteral("section"));
+        grid->addWidget(caption, row, 0);
+        int column = 1;
+        for (const Tool tool : tools)
+            for (QAction *action : m_toolActions->actions())
+                if (action->data().toInt() == int(tool))
+                    place(action, column++);
+        ++row;
     }
+    // Ferramentas novas sem grupo continuam acessíveis.
+    int column = 1;
+    for (QAction *action : m_toolActions->actions())
+        if (!placed.contains(action))
+            place(action, column++);
     toolsLayout->addLayout(grid);
+    toolsLayout->addStretch();
 
-    auto *gradientRow = new QHBoxLayout;
+    m_optionsBar = new QFrame(centralWidget());
+    m_optionsBar->setObjectName(QStringLiteral("panel"));
+    auto *options = new QHBoxLayout(m_optionsBar);
+    options->setContentsMargins(12, 6, 12, 6);
+    options->setSpacing(14);
+    auto addOption = [&](const QList<Tool> &tools) {
+        auto *holder = new QWidget;
+        auto *layout = new QHBoxLayout(holder);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(7);
+        options->addWidget(holder);
+        m_toolOptions.append({holder, tools});
+        return layout;
+    };
+
+    auto *gradientRow = addOption({Tool::Gradient});
     gradientRow->addWidget(new QLabel(tr("Tipo de degradê")));
     auto *gradientMode = new QComboBox;
     gradientMode->setObjectName(QStringLiteral("gradientModeCombo"));
@@ -2156,10 +2266,9 @@ void MainWindow::buildPanels()
                     m_canvas->setGradientType(
                         static_cast<Canvas::GradientType>(gradientMode->itemData(index).toInt()));
             });
-    gradientRow->addWidget(gradientMode, 1);
-    toolsLayout->addLayout(gradientRow);
+    gradientRow->addWidget(gradientMode);
 
-    auto *shapeSidesRow = new QHBoxLayout;
+    auto *shapeSidesRow = addOption({Tool::Polygon, Tool::Star});
     shapeSidesRow->addWidget(new QLabel(tr("Lados / pontas")));
     auto *shapeSides = new QSlider(Qt::Horizontal);
     shapeSides->setObjectName(QStringLiteral("shapeSidesSlider"));
@@ -2172,9 +2281,9 @@ void MainWindow::buildPanels()
     shapeSides->setFocusPolicy(Qt::NoFocus);
     auto *shapeSidesValue = new QLabel(QString::number(initialShapeSides));
     shapeSidesValue->setMinimumWidth(22);
-    shapeSidesRow->addWidget(shapeSides, 1);
+    shapeSides->setFixedWidth(130);
+    shapeSidesRow->addWidget(shapeSides);
     shapeSidesRow->addWidget(shapeSidesValue);
-    toolsLayout->addLayout(shapeSidesRow);
     m_canvas->setShapeSides(initialShapeSides);
     connect(shapeSides, &QSlider::valueChanged, this, [this, shapeSidesValue](int value) {
         m_canvas->setShapeSides(value);
@@ -2182,25 +2291,17 @@ void MainWindow::buildPanels()
         m_settings.setValue(QStringLiteral("shapes/sides"), value);
     });
 
-    auto *fillAllLayers = new QCheckBox(tr("Balde, varinha e seleção por cor consideram todas as camadas"));
-    auto *fillShapes = new QCheckBox(tr("Formas preenchidas"));
-    for (QCheckBox *box : {fillAllLayers, fillShapes}) {
-        box->setFocusPolicy(Qt::NoFocus);
-        toolsLayout->addWidget(box);
-    }
-    connect(fillAllLayers, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillAllLayers(on); });
-    connect(fillShapes, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillShapes(on); });
-    auto *toleranceRow = new QHBoxLayout;
+    auto *toleranceRow = addOption({Tool::Fill, Tool::Wand, Tool::SelectColor});
     toleranceRow->addWidget(new QLabel(tr("Tolerância")));
     auto *tolerance = new QSlider(Qt::Horizontal);
     tolerance->setRange(0, 255);
     tolerance->setValue(m_canvas->fillTolerance());
     tolerance->setFocusPolicy(Qt::NoFocus);
+    tolerance->setFixedWidth(130);
     connect(tolerance, &QSlider::valueChanged, this, [this](int v) { m_canvas->setFillTolerance(v); });
     toleranceRow->addWidget(tolerance);
-    toolsLayout->addLayout(toleranceRow);
 
-    auto *gapClosureRow = new QHBoxLayout;
+    auto *gapClosureRow = addOption({Tool::Fill, Tool::Wand});
     gapClosureRow->addWidget(new QLabel(tr("Fechar lacunas")));
     auto *gapClosure = new QComboBox;
     gapClosure->setObjectName(QStringLiteral("fillGapClosureCombo"));
@@ -2209,13 +2310,23 @@ void MainWindow::buildPanels()
     gapClosure->addItem(tr("Médias — 2 px"), 2);
     gapClosure->addItem(tr("Maiores — 3 px"), 3);
     gapClosure->setToolTip(tr("Fecha aberturas estreitas no contorno antes de preencher."));
-    gapClosureRow->addWidget(gapClosure, 1);
-    toolsLayout->addLayout(gapClosureRow);
+    gapClosureRow->addWidget(gapClosure);
     connect(gapClosure, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this, gapClosure](int index) {
                 if (index >= 0)
                     m_canvas->setFillGapClosure(gapClosure->itemData(index).toInt());
             });
+
+    auto *fillAllLayers = new QCheckBox(tr("Todas as camadas"));
+    fillAllLayers->setToolTip(tr("Considera o desenho de todas as camadas, não só da atual."));
+    auto *fillShapes = new QCheckBox(tr("Preenchida"));
+    for (QCheckBox *box : {fillAllLayers, fillShapes})
+        box->setFocusPolicy(Qt::NoFocus);
+    addOption({Tool::Fill, Tool::Wand, Tool::SelectColor})->addWidget(fillAllLayers);
+    addOption({Tool::Rectangle, Tool::Ellipse, Tool::Polygon, Tool::Star})->addWidget(fillShapes);
+    connect(fillAllLayers, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillAllLayers(on); });
+    connect(fillShapes, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillShapes(on); });
+    m_optionsBar->hide();
 
     // Simetria
     auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(250, 170));
@@ -3569,7 +3680,7 @@ void MainWindow::setColor(const QColor &color)
     m_canvas->setColor(color);
     if (m_picker->color().rgb() != color.rgb())
         m_picker->setColor(color);
-    m_swatch->setText(tr("Principal %1").arg(color.name().toUpper()));
+    m_swatch->setText(color.name().toUpper());
     m_swatch->setStyleSheet(
         QStringLiteral("background:%1; color:%2; padding:5px; "
                        "border:1px solid #55555f; border-radius:6px;")
@@ -3624,7 +3735,7 @@ void MainWindow::setSecondaryColor(const QColor &color)
         return;
     const QString foreground = color.lightness() > 127 ? QStringLiteral("#17171b")
                                                          : QStringLiteral("#ffffff");
-    m_secondarySwatch->setText(tr("Secundária %1").arg(color.name().toUpper()));
+    m_secondarySwatch->setText(color.name().toUpper());
     m_secondarySwatch->setStyleSheet(
         QStringLiteral("background:%1; color:%2; padding:5px; border:1px solid #55555f;")
             .arg(color.name(), foreground));
