@@ -95,6 +95,7 @@ const ToolInfo toolInfos[] = {
     {T::SelectFree, QT_TRANSLATE_NOOP("MainWindow", "Laço"), Icons::Id::Lasso, "F"},
     {T::SelectPolygon, QT_TRANSLATE_NOOP("MainWindow", "Laço poligonal"), Icons::Id::Lasso, "Shift+F"},
     {T::SelectMagnetic, QT_TRANSLATE_NOOP("MainWindow", "Laço magnético"), Icons::Id::Lasso, "Shift+M"},
+    {T::SelectColor, QT_TRANSLATE_NOOP("MainWindow", "Seleção por cor"), Icons::Id::Wand, "Shift+C"},
     {T::Wand, QT_TRANSLATE_NOOP("MainWindow", "Varinha"), Icons::Id::Wand, "W"},
     {T::Move, QT_TRANSLATE_NOOP("MainWindow", "Mover"), Icons::Id::Move, "V"},
     {T::Transform, QT_TRANSLATE_NOOP("MainWindow", "Transformar"), Icons::Id::Transform, "Ctrl+T"},
@@ -650,6 +651,8 @@ void MainWindow::buildTools()
             a->setObjectName(QStringLiteral("polygonSelectionToolAction"));
         else if (info.tool == Canvas::Tool::SelectMagnetic)
             a->setObjectName(QStringLiteral("magneticSelectionToolAction"));
+        else if (info.tool == Canvas::Tool::SelectColor)
+            a->setObjectName(QStringLiteral("colorSelectionToolAction"));
         else if (info.tool == Canvas::Tool::Star)
             a->setObjectName(QStringLiteral("starToolAction"));
         a->setChecked(info.tool == Canvas::Tool::Brush);
@@ -1290,7 +1293,7 @@ void MainWindow::buildPanels()
         m_settings.setValue(QStringLiteral("shapes/sides"), value);
     });
 
-    auto *fillAllLayers = new QCheckBox(tr("Balde e varinha consideram todas as camadas"));
+    auto *fillAllLayers = new QCheckBox(tr("Balde, varinha e seleção por cor consideram todas as camadas"));
     auto *fillShapes = new QCheckBox(tr("Formas preenchidas"));
     for (QCheckBox *box : {fillAllLayers, fillShapes}) {
         box->setFocusPolicy(Qt::NoFocus);
