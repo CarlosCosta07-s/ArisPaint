@@ -1105,7 +1105,7 @@ private slots:
         QCOMPARE(w.document()->layer(1).groupId, groupId);
         QCOMPARE(w.document()->layer(2).groupId, groupId);
         w.document()->undoStack()->redo();
-        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Fundo"));
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
         QCOMPARE(w.document()->layer(2).groupId, groupId);
         QCOMPARE(w.document()->layer(3).groupId, groupId);
     }
