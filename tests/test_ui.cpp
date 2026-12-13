@@ -14,6 +14,7 @@
 #include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QLabel>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QListWidget>
