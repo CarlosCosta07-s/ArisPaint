@@ -82,6 +82,9 @@ public:
     // Duplica camadas soltas e pastas completas em uma única operação.
     bool duplicateItems(const QVector<int> &layerIndices,
                         const QVector<quint32> &groupIds);
+    // Exclui camadas soltas e pastas completas em uma única operação.
+    bool removeItems(const QVector<int> &layerIndices,
+                     const QVector<quint32> &groupIds);
     void setLayerOpacity(int i, qreal opacity);
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);

@@ -641,6 +641,77 @@ void Document::duplicateLayer()
     changeLayers(next, m_active + 1, tr("Duplicar camada"));
 }
 
+
+bool Document::removeItems(const QVector<int> &layerIndices,
+                           const QVector<quint32> &groupIds)
+{
+    QSet<quint32> selectedGroups;
+    for (quint32 id : groupIds) {
+        if (id != 0 && group(id))
+            selectedGroups.insert(id);
+    }
+
+    QSet<int> selectedLayers;
+    for (int index : layerIndices) {
+        if (index < 0 || index >= m_layers.size())
+            continue;
+        const quint32 groupId = m_layers.at(index).groupId;
+        // Uma pasta só pode ser removida inteira pelo seu cabeçalho.
+        if (groupId != 0 && !selectedGroups.contains(groupId))
+            return false;
+        if (groupId == 0)
+            selectedLayers.insert(index);
+    }
+
+    QVector<bool> removeMask(m_layers.size(), false);
+    int removedCount = 0;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        const Layer &layer = m_layers.at(i);
+        const bool remove = selectedLayers.contains(i)
+            || (layer.groupId != 0 && selectedGroups.contains(layer.groupId));
+        removeMask[i] = remove;
+        if (remove)
+            ++removedCount;
+    }
+
+    // Nunca deixe um documento sem nenhuma camada.
+    if (removedCount == 0 || removedCount >= m_layers.size())
+        return false;
+
+    QVector<Layer> nextLayers;
+    nextLayers.reserve(m_layers.size() - removedCount);
+    QVector<int> oldToNew(m_layers.size(), -1);
+    for (int i = 0; i < m_layers.size(); ++i) {
+        if (removeMask.at(i))
+            continue;
+        oldToNew[i] = nextLayers.size();
+        nextLayers.append(m_layers.at(i));
+    }
+
+    QVector<LayerGroup> nextGroups;
+    nextGroups.reserve(m_groups.size() - selectedGroups.size());
+    for (const LayerGroup &existing : m_groups) {
+        if (!selectedGroups.contains(existing.id))
+            nextGroups.append(existing);
+    }
+
+    int newActive = oldToNew.at(m_active);
+    if (newActive < 0) {
+        for (int i = m_active - 1; i >= 0; --i) {
+            if (oldToNew.at(i) >= 0) {
+                newActive = oldToNew.at(i);
+                break;
+            }
+        }
+        if (newActive < 0)
+            newActive = 0;
+    }
+
+    changeLayers(nextLayers, newActive, tr("Excluir itens selecionados"),
+                 -1, &nextGroups);
+    return true;
+}
+
 void Document::removeLayer()
 {
     if (m_layers.size() <= 1)

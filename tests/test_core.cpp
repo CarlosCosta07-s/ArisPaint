@@ -985,6 +985,44 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), afterMoveUndoCount);
     }
 
+    void deletingSelectedLayersAndFoldersUsesOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        const int originalUndoCount = doc.undoStack()->count();
+
+        // Exclui a pasta completa e uma camada solta, preservando o fundo.
+        QVERIFY(doc.removeItems({3}, {groupId}));
+        QCOMPARE(doc.undoStack()->count(), originalUndoCount + 1);
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.groups().size(), 0);
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).name, QStringLiteral("Camada 1"));
+        QCOMPARE(doc.activeIndex(), 1);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 4);
+        QCOMPARE(doc.groups().size(), 1);
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, QStringLiteral("Camada 3"));
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.groups().size(), 0);
+
+        // A remoção não pode apagar a última camada nem separar um membro de pasta.
+        const int afterDeleteUndoCount = doc.undoStack()->count();
+        QVERIFY(!doc.removeItems({0}, {}));
+        QVERIFY(!doc.removeItems({1}, {groupId})); // IDs de pasta inexistentes
+        QCOMPARE(doc.undoStack()->count(), afterDeleteUndoCount);
+    }
+
     void groupedProjectRoundTripAndLegacyVersionTwoCompatibility()
     {
         QTemporaryDir dir;

@@ -179,8 +179,11 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
               QStringLiteral("moveLayerDownButton"), [this] { moveSelectedLayer(-1); });
     addButton(Icons::Id::Merge, tr("Mesclar para baixo"),
               QStringLiteral("mergeLayerButton"), [doc] { doc->mergeDown(); });
-    addButton(Icons::Id::Delete, tr("Excluir camada"),
+    addButton(Icons::Id::Delete, tr("Excluir camada ativa"),
               QStringLiteral("deleteLayerButton"), [doc] { doc->removeLayer(); });
+    addButton(Icons::Id::Delete, tr("Excluir camadas e pastas selecionadas"),
+              QStringLiteral("deleteSelectedItemsButton"),
+              [this] { removeSelectedItems(); });
     addButton(Icons::Id::Folder, tr("Criar pasta com as camadas selecionadas"),
               QStringLiteral("createLayerGroupButton"), [this] { createGroupFromSelection(); });
     addButton(Icons::Id::Layers, tr("Desagrupar pasta selecionada"),
@@ -561,6 +564,58 @@ void LayerPanel::duplicateSelectedItems()
         QToolTip::showText(
             QCursor::pos(),
             tr("Não foi possível duplicar: verifique os limites do documento e a seleção."),
+            m_list);
+    }
+}
+
+void LayerPanel::removeSelectedItems()
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId != 0) {
+            if (selectedGroups.contains(groupId))
+                continue;
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Para excluir uma pasta, selecione o cabeçalho dela."),
+                m_list);
+            return;
+        }
+        layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas primeiro."),
+            m_list);
+        return;
+    }
+
+    if (!m_doc->removeItems(layerIndices, groupIds)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Não é possível excluir todos os itens ou uma camada dentro de uma pasta isoladamente."),
             m_list);
     }
 }

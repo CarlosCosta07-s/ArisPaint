@@ -1090,6 +1090,55 @@ private slots:
         QCOMPARE(w.document()->layer(2).groupId, groupId);
     }
 
+    void layerPanelDeletesSelectedFoldersAndLayersInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para excluir")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *remove = w.findChild<QToolButton *>(
+            QStringLiteral("deleteSelectedItemsButton"));
+        QVERIFY(list);
+        QVERIFY(remove);
+
+        int looseRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int data = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 0 && data == 3)
+                looseRow = row;
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                groupRow = row;
+        }
+        QVERIFY(looseRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(looseRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        const int undoCount = w.document()->undoStack()->count();
+        remove->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 1);
+        QCOMPARE(w.document()->groups().size(), 0);
+        QCOMPARE(w.document()->layer(0).name, QStringLiteral("Fundo"));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->groups().size(), 1);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
     void layerPanelBulkVisibilityUsesOneUndoStep()
     {
         MainWindow w;
