@@ -27,6 +27,7 @@ class QHBoxLayout;
 class QGridLayout;
 class QPushButton;
 class QSlider;
+class BrushPreviewWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -107,6 +108,7 @@ private:
     void reloadBrushPresets(const QString &preferredName = QString());
     void activateBrushPreset(int index);
     void applyBrushSettings(const BrushSettings &settings);
+    void refreshBrushPreview();
 
     Document m_doc;
     QMenu *m_rulerMenu = nullptr;
@@ -124,6 +126,7 @@ private:
     QAction *m_recordAction = nullptr;
     bool m_recordingSaved = true;
     Canvas *m_canvas;
+    BrushPreviewWidget *m_brushPreview = nullptr;
     ColorPicker *m_picker = nullptr;
     QPushButton *m_swatch = nullptr;
     QPushButton *m_secondarySwatch = nullptr;
