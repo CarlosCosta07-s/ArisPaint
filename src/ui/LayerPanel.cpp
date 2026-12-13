@@ -416,6 +416,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         {tr("Escurecer"), QPainter::CompositionMode_Darken},
         {tr("Clarear"), QPainter::CompositionMode_Lighten},
         {tr("Adicionar"), QPainter::CompositionMode_Plus},
+        {tr("Clarear cor"), QPainter::CompositionMode_ColorDodge},
+        {tr("Queimar cor"), QPainter::CompositionMode_ColorBurn},
+        {tr("Luz direta"), QPainter::CompositionMode_HardLight},
+        {tr("Luz suave"), QPainter::CompositionMode_SoftLight},
+        {tr("Diferença"), QPainter::CompositionMode_Difference},
+        {tr("Exclusão"), QPainter::CompositionMode_Exclusion},
     };
     for (const auto &mode : modes)
         m_blend->addItem(mode.first, int(mode.second));

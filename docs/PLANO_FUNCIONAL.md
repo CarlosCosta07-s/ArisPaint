@@ -40,7 +40,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6.
 
-**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, mais modos de mesclagem, bloqueios independentes e visualizações de composição.
+**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, modos de mesclagem por matiz e saturação, bloqueios independentes e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 
@@ -62,7 +62,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** curvas de tons com editor interativo, pontos de controle, canais RGB individuais e prévia antes da aplicação.
 
-**Planejado:** mapa de degradê, ruído, detecção de bordas, aberração cromática e filtros não destrutivos.
+**Já existe:** contorno, brilho difuso, mapa de degradê, ruído e aberração cromática.
+
+**Planejado:** detecção de bordas e filtros não destrutivos.
 
 ## 7. Materiais e referências
 

@@ -2256,6 +2256,25 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void outlineFilterDrawsAroundTheArtAndCanBeUndone()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(100, 100), Qt::white);
+        QImage square(20, 20, QImage::Format_ARGB32_Premultiplied);
+        square.fill(Qt::white);
+        doc->addImageLayer(square, QPoint(40, 40));
+        const QImage before = doc->activeLayer().image;
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("outlineFilterAction"))->trigger();
+        QCOMPARE(doc->activeLayer().image.pixelColor(36, 50), QColor(Qt::black));
+        doc->undoStack()->undo();
+        QCOMPARE(doc->activeLayer().image, before);
+    }
+
     void dialogsShareButtonsAndSliderValues()
     {
         QDialog dialog;

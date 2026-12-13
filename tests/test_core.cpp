@@ -2287,6 +2287,38 @@ private slots:
         }
     }
 
+    void effectFiltersProduceTheExpectedPixels()
+    {
+        QImage source(60, 60, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        {
+            QPainter p(&source);
+            p.fillRect(20, 20, 20, 20, Qt::white);
+        }
+        const QImage ring = Filters::apply(source, Filters::Type::Outline, 4, 0, 1.0, Qt::red);
+        QCOMPARE(ring.pixelColor(30, 30), QColor(Qt::white));
+        QCOMPARE(ring.pixelColor(17, 30), QColor(Qt::red));
+        QCOMPARE(ring.pixelColor(10, 30).alpha(), 0);
+        QCOMPARE(ring.pixelColor(15, 15).alpha(), 0); // o canto é arredondado
+
+        const QImage mapped = Filters::apply(source, Filters::Type::GradientMap, 100, 0, 1.0,
+                                             Qt::red, Qt::blue);
+        QCOMPARE(mapped.pixelColor(30, 30), QColor(Qt::blue));
+        QCOMPARE(mapped.pixelColor(5, 5).alpha(), 0);
+
+        const QImage split = Filters::apply(source, Filters::Type::ChromaticAberration, 3);
+        QCOMPARE(split.pixelColor(18, 30), QColor(0, 0, 255));
+        QCOMPARE(split.pixelColor(41, 30), QColor(255, 0, 0));
+
+        const QImage grain = Filters::apply(source, Filters::Type::Noise, 50);
+        QVERIFY(grain != source);
+        QCOMPARE(grain, Filters::apply(source, Filters::Type::Noise, 50));
+        QCOMPARE(grain.pixelColor(5, 5).alpha(), 0);
+
+        const QImage glow = Filters::apply(source, Filters::Type::Glow, 6, 100);
+        QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
+    }
+
     void liquifyMovesPixelsAndCanRestoreThem()
     {
         QImage source(100, 100, QImage::Format_ARGB32_Premultiplied);

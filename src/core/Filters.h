@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QImage>
 #include <QPointF>
 #include <QVector>
@@ -7,7 +8,8 @@
 namespace Filters {
 
 enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, ColorBalance, Blur,
-                  Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint, Halftone };
+                  Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint, Halftone,
+                  GradientMap, Noise, ChromaticAberration, Outline, Glow };
 
 struct ColorBalanceSettings {
     int shadowsCyanRed = 0;
@@ -28,8 +30,13 @@ enum class CurveChannel { RGB, Red, Green, Blue };
 // pixelizar como lado do bloco. Retícula usa "a" como espaçamento dos pontos e
 // "b" como ângulo da trama, e devolve pontos pretos sobre transparência.
 // "a" e "b" dependem do filtro. Níveis usa ponto preto/branco e "c" como gama.
-// A transparência é preservada, exceto no desfoque.
-QImage apply(const QImage &source, Type type, int a = 0, int b = 0, qreal c = 1.0);
+// Mapa de degradê troca a luminosidade pelas cores "from" → "to", com "a" como
+// intensidade (%). Ruído usa "a" como força (%), aberração cromática como
+// deslocamento em px e contorno como espessura em px, na cor "from". Brilho
+// difuso usa "a" como raio e "b" como intensidade (%).
+// A transparência é preservada, exceto em desfoque, aberração, contorno e brilho.
+QImage apply(const QImage &source, Type type, int a = 0, int b = 0, qreal c = 1.0,
+             const QColor &from = Qt::black, const QColor &to = Qt::white);
 // Pontos de controle em coordenadas de 0 a 255, com extremos incluídos.
 QImage applyCurves(const QImage &source, CurveChannel channel,
                    const QVector<QPointF> &controlPoints);

@@ -3,6 +3,9 @@
 #include <QColor>
 #include <QVector>
 #include <QtMath>
+#include <vector>
+#include <random>
+#include <QPainter>
 
 #include <algorithm>
 #include <array>
@@ -124,12 +127,166 @@ QImage oilPaint(const QImage &source, int radius, int levels)
     return output;
 }
 
+// Quadrado da distância de cada ponto ao zero mais próximo, em uma dimensão.
+void distance1d(const std::vector<float> &f, std::vector<float> &out, int n)
+{
+    std::vector<int> v(n);
+    std::vector<float> z(n + 1);
+    int k = 0;
+    v[0] = 0;
+    z[0] = -1e20f;
+    z[1] = 1e20f;
+    for (int q = 1; q < n; ++q) {
+        auto cross = [&](int p) {
+            return ((f[q] + float(q) * q) - (f[p] + float(p) * p)) / (2.0f * (q - p));
+        };
+        float s = cross(v[k]);
+        while (s <= z[k])
+            s = cross(v[--k]);
+        v[++k] = q;
+        z[k] = s;
+        z[k + 1] = 1e20f;
+    }
+    k = 0;
+    for (int q = 0; q < n; ++q) {
+        while (z[k + 1] < q)
+            ++k;
+        out[q] = float(q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+}
+
+// Desenha um contorno atrás dos pixels opacos.
+QImage outline(const QImage &source, int thickness, const QColor &color)
+{
+    const int width = source.width();
+    const int height = source.height();
+    constexpr float Far = 1e12f;
+    std::vector<float> grid(size_t(width) * height, Far);
+    for (int y = 0; y < height; ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        for (int x = 0; x < width; ++x)
+            if (qAlpha(line[x]) >= 128)
+                grid[size_t(y) * width + x] = 0;
+    }
+    auto pass = [&](int count, int length, size_t step, size_t stride) {
+        std::vector<float> f(length), out(length);
+        for (int i = 0; i < count; ++i) {
+            const size_t start = size_t(i) * stride;
+            for (int j = 0; j < length; ++j)
+                f[j] = grid[start + j * step];
+            distance1d(f, out, length);
+            for (int j = 0; j < length; ++j)
+                grid[start + j * step] = out[j];
+        }
+    };
+    pass(width, height, size_t(width), 1);
+    pass(height, width, 1, size_t(width));
+
+    QImage result(source.size(), QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < height; ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(result.scanLine(y));
+        for (int x = 0; x < width; ++x) {
+            const float distance = std::sqrt(grid[size_t(y) * width + x]);
+            const float cover = qBound(0.0f, thickness + 0.5f - distance, 1.0f);
+            line[x] = qPremultiply(qRgba(color.red(), color.green(), color.blue(),
+                                         qRound(cover * color.alpha())));
+        }
+    }
+    QPainter p(&result);
+    p.drawImage(0, 0, source);
+    return result;
+}
+
+QImage gradientMap(const QImage &source, int strength, const QColor &from, const QColor &to)
+{
+    QImage result = source.copy();
+    const qreal amount = qBound(0, strength, 100) / 100.0;
+    for (int y = 0; y < result.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(result.scanLine(y));
+        for (int x = 0; x < result.width(); ++x) {
+            if (qAlpha(line[x]) == 0)
+                continue;
+            const QRgb pixel = qUnpremultiply(line[x]);
+            const qreal t = qGray(pixel) / 255.0;
+            auto mix = [&](int old, int a, int b) {
+                return qRound(old + (a + (b - a) * t - old) * amount);
+            };
+            line[x] = qPremultiply(qRgba(mix(qRed(pixel), from.red(), to.red()),
+                                         mix(qGreen(pixel), from.green(), to.green()),
+                                         mix(qBlue(pixel), from.blue(), to.blue()),
+                                         qAlpha(pixel)));
+        }
+    }
+    return result;
+}
+
+QImage noise(const QImage &source, int strength)
+{
+    QImage result = source.copy();
+    const int range = qBound(0, strength, 100) * 128 / 100;
+    std::mt19937 random(2718); // a prévia e a aplicação precisam ser iguais
+    for (int y = 0; y < result.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(result.scanLine(y));
+        for (int x = 0; x < result.width(); ++x) {
+            const int delta = int(random() % (2 * range + 1)) - range;
+            if (qAlpha(line[x]) == 0)
+                continue;
+            const QRgb pixel = qUnpremultiply(line[x]);
+            line[x] = qPremultiply(qRgba(qBound(0, qRed(pixel) + delta, 255),
+                                         qBound(0, qGreen(pixel) + delta, 255),
+                                         qBound(0, qBlue(pixel) + delta, 255),
+                                         qAlpha(pixel)));
+        }
+    }
+    return result;
+}
+
+// Separa os canais: vermelho para um lado, azul para o outro.
+QImage chromaticAberration(const QImage &source, int offset)
+{
+    QImage result(source.size(), QImage::Format_ARGB32_Premultiplied);
+    const int width = source.width();
+    for (int y = 0; y < source.height(); ++y) {
+        const QRgb *in = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        QRgb *out = reinterpret_cast<QRgb *>(result.scanLine(y));
+        for (int x = 0; x < width; ++x) {
+            const QRgb red = in[qBound(0, x - offset, width - 1)];
+            const QRgb green = in[x];
+            const QRgb blue = in[qBound(0, x + offset, width - 1)];
+            out[x] = qRgba(qRed(red), qGreen(green), qBlue(blue),
+                           std::max({qAlpha(red), qAlpha(green), qAlpha(blue)}));
+        }
+    }
+    return result;
+}
+
 }
 
 namespace Filters {
 
-QImage apply(const QImage &source, Type type, int a, int b, qreal c)
+QImage apply(const QImage &source, Type type, int a, int b, qreal c,
+             const QColor &from, const QColor &to)
 {
+    if (source.isNull())
+        return source;
+    if (type == Type::GradientMap || type == Type::Noise || type == Type::ChromaticAberration
+        || type == Type::Outline || type == Type::Glow) {
+        const QImage input = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (type == Type::GradientMap)
+            return gradientMap(input, a, from, to);
+        if (type == Type::Noise)
+            return noise(input, a);
+        if (type == Type::ChromaticAberration)
+            return chromaticAberration(input, qBound(0, a, 200));
+        if (type == Type::Outline)
+            return outline(input, qBound(1, a, 200), from);
+        QImage result = input.copy();
+        QPainter p(&result);
+        p.setCompositionMode(QPainter::CompositionMode_Plus);
+        p.setOpacity(qBound(0, b, 100) / 100.0);
+        p.drawImage(0, 0, apply(input, Type::Blur, a));
+        return result;
+    }
     QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (image.isNull())
         return image;
@@ -294,6 +451,11 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c)
             case Type::Blur:
             case Type::Sharpen:
             case Type::Halftone:
+            case Type::GradientMap:
+            case Type::Noise:
+            case Type::ChromaticAberration:
+            case Type::Outline:
+            case Type::Glow:
             case Type::Pixelate:
             case Type::OilPaint:
             case Type::ColorBalance:

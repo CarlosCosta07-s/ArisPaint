@@ -634,6 +634,11 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::OilPaint, tr("Pintura a óleo…")},
         {Filters::Type::Posterize, tr("Posterizar…")},
         {Filters::Type::Halftone, tr("Retícula…")},
+        {Filters::Type::GradientMap, tr("Mapa de degradê…")},
+        {Filters::Type::Noise, tr("Ruído…")},
+        {Filters::Type::ChromaticAberration, tr("Aberração cromática…")},
+        {Filters::Type::Outline, tr("Contorno…")},
+        {Filters::Type::Glow, tr("Brilho difuso…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
         {Filters::Type::Sepia, tr("Sépia")},
         {Filters::Type::Invert, tr("Inverter cores")},
@@ -649,6 +654,8 @@ QMenu *MainWindow::buildMenus()
             filterAction->setObjectName(QStringLiteral("levelsFilterAction"));
         else if (id == Filters::Type::Curves)
             filterAction->setObjectName(QStringLiteral("curvesFilterAction"));
+        else if (id == Filters::Type::Outline)
+            filterAction->setObjectName(QStringLiteral("outlineFilterAction"));
         else if (id == Filters::Type::OilPaint)
             filterAction->setObjectName(QStringLiteral("oilPaintFilterAction"));
     }
@@ -1937,6 +1944,28 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         first = add(tr("Espaçamento dos pontos"), 4, 40, 10);
         second = add(tr("Ângulo da trama"), 0, 90, 45);
         second->setProperty("suffix", QStringLiteral("°"));
+    } else if (type == Filters::Type::GradientMap) {
+        first = add(tr("Intensidade"), 1, 100, 100);
+        first->setProperty("suffix", QStringLiteral("%"));
+        auto *hint = new QLabel(tr("Escuros recebem a cor principal; claros, a secundária."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
+    } else if (type == Filters::Type::Noise) {
+        first = add(tr("Força"), 1, 100, 25);
+        first->setProperty("suffix", QStringLiteral("%"));
+    } else if (type == Filters::Type::ChromaticAberration) {
+        first = add(tr("Deslocamento"), 1, 40, 6);
+        first->setProperty("suffix", tr(" px"));
+    } else if (type == Filters::Type::Outline) {
+        first = add(tr("Espessura"), 1, 40, 6);
+        first->setProperty("suffix", tr(" px"));
+        auto *hint = new QLabel(tr("Usa a cor principal, em volta do desenho da camada."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
+    } else if (type == Filters::Type::Glow) {
+        first = add(tr("Raio"), 1, 50, 12);
+        second = add(tr("Intensidade"), 1, 100, 70);
+        second->setProperty("suffix", QStringLiteral("%"));
     } else if (type == Filters::Type::Sharpen) {
         first = add(tr("Intensidade"), 1, 100, 40);
     } else if (type == Filters::Type::Pixelate) {
@@ -1953,7 +1982,8 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         const qreal gamma = type == Filters::Type::Levels && third
             ? third->value() / 100.0 : 1.0;
         m_canvas->previewLayer(Filters::apply(source, type, first->value(),
-                                               second ? second->value() : 0, gamma));
+                                               second ? second->value() : 0, gamma,
+                                               m_canvas->color(), m_secondary));
     };
     connect(first, &QSlider::sliderReleased, &dialog, preview);
     if (second)
