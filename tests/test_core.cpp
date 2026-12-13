@@ -7,6 +7,7 @@
 #include "core/Smudge.h"
 #include "core/FloodFill.h"
 
+#include <algorithm>
 #include <QBuffer>
 #include <QDataStream>
 #include <QFile>
