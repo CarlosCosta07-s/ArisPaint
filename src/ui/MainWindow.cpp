@@ -3,6 +3,7 @@
 #include "core/Balloon.h"
 #include "core/Comic.h"
 #include "core/Materials.h"
+#include "core/Brush.h"
 #include "core/FileIO.h"
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
@@ -36,6 +37,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QLinearGradient>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -55,6 +57,119 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+
+class BrushPreviewWidget final : public QWidget
+{
+public:
+    explicit BrushPreviewWidget(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("brushPreviewWidget"));
+        setMinimumHeight(94);
+        setMaximumHeight(100);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setToolTip(QStringLiteral(
+            "Prévia gerada pelo motor de pincel. A coleta de cor usa uma superfície de demonstração."));
+    }
+
+    void setPreview(const BrushSettings &settings, const QColor &color)
+    {
+        m_settings = settings;
+        m_color = color.isValid() ? color : QColor(Qt::black);
+        setProperty("previewColor", m_color.name());
+        setProperty("previewBrushSize", m_settings.size);
+        setProperty("previewTextureIntensity", m_settings.textureIntensity);
+        setProperty("previewTipShape", int(m_settings.tipShape));
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.setPen(QPen(QColor("#50515d"), 1));
+        painter.setBrush(QColor("#24252d"));
+        painter.drawRoundedRect(frame, 8, 8);
+
+        QFont heading = painter.font();
+        heading.setBold(true);
+        painter.setFont(heading);
+        painter.setPen(QColor("#e5e5ec"));
+        painter.drawText(QRectF(10, 5, width() - 20, 21),
+                         Qt::AlignVCenter | Qt::AlignLeft,
+                         QStringLiteral("Prévia do traço"));
+
+        QFont detail = painter.font();
+        detail.setBold(false);
+        detail.setPointSizeF(qMax(7.0, detail.pointSizeF() - 1.0));
+        painter.setFont(detail);
+        painter.setPen(QColor("#b4b5c0"));
+        painter.drawText(QRectF(10, 5, width() - 20, 21),
+                         Qt::AlignVCenter | Qt::AlignRight,
+                         m_color.name().toUpper());
+
+        const QRectF sample = QRectF(rect()).adjusted(8, 29, -8, -7);
+        if (sample.width() < 40 || sample.height() < 20)
+            return;
+
+        painter.save();
+        painter.setClipRect(sample);
+        constexpr int Cell = 10;
+        for (int y = qFloor(sample.top()); y < qCeil(sample.bottom()); y += Cell) {
+            for (int x = qFloor(sample.left()); x < qCeil(sample.right()); x += Cell) {
+                const bool alternate = ((x / Cell) + (y / Cell)) % 2 == 0;
+                painter.fillRect(QRect(x, y, Cell, Cell),
+                                 alternate ? QColor("#343640") : QColor("#2b2c34"));
+            }
+        }
+
+        const QSize canvasSize(qMax(1, qRound(sample.width())),
+                               qMax(1, qRound(sample.height())));
+        BrushSettings preview = m_settings;
+        const qreal requestedSize = std::isfinite(preview.size)
+            ? qMax(qreal(1.0), preview.size) : qreal(12.0);
+        // Limita apenas a representação visual; o tamanho real permanece intacto.
+        preview.size = qMin(requestedSize, qreal(34.0));
+
+        QImage pickupSource;
+        if (preview.colorPickup > 0.0) {
+            pickupSource = QImage(canvasSize, QImage::Format_ARGB32_Premultiplied);
+            if (!pickupSource.isNull()) {
+                QPainter pickupPainter(&pickupSource);
+                QLinearGradient gradient(0, 0, canvasSize.width(), 0);
+                gradient.setColorAt(0.0, QColor("#7cabc9"));
+                gradient.setColorAt(0.5, QColor("#c6afd2"));
+                gradient.setColorAt(1.0, QColor("#dda77d"));
+                pickupPainter.fillRect(pickupSource.rect(), gradient);
+            }
+        }
+
+        Stroke stroke(canvasSize, preview, m_color, pickupSource);
+        constexpr int Segments = 64;
+        for (int i = 0; i <= Segments; ++i) {
+            const qreal t = qreal(i) / Segments;
+            const qreal x = 12.0 + t * qMax(1, canvasSize.width() - 24);
+            const qreal y = canvasSize.height() * 0.5
+                + std::sin(t * 6.283185307179586) * canvasSize.height() * 0.16;
+            const qreal pressure = 0.32 + 0.68 * std::sin(t * 3.141592653589793);
+            stroke.addPoint(QPointF(x, y), pressure);
+        }
+        stroke.finish();
+        painter.drawImage(sample.topLeft(), stroke.buffer());
+
+        painter.restore();
+        painter.setPen(QPen(QColor("#555661"), 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(sample, 5, 5);
+    }
+
+private:
+    BrushSettings m_settings;
+    QColor m_color = Qt::black;
+};
 
 namespace {
 // Amostra do traço, desenhada com o próprio motor de pincel.
@@ -175,6 +290,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::balloonRequested, this, &MainWindow::balloonDialog,
             Qt::QueuedConnection);
     connect(m_canvas, &Canvas::toolChanged, this, &MainWindow::showToolState);
+    connect(m_canvas, &Canvas::toolChanged, this,
+            [this](Canvas::Tool) { refreshBrushPreview(); });
     connect(m_canvas, &Canvas::pressed, this, &MainWindow::closePanels);
     connect(m_canvas, &Canvas::message, this,
             [this](const QString &text) { statusBar()->showMessage(text, 3000); });
@@ -805,9 +922,13 @@ QWidget *MainWindow::buildSliders()
         if (m_brushButton)
             m_brushButton->setText(QString::number(qRound(m_canvas->brushSettings().size)));
         m_canvas->update();
+        refreshBrushPreview();
     });
     connect(m_opacity, &QSlider::valueChanged, this,
-            [this](int v) { m_canvas->settings().opacity = v / 100.0; });
+            [this](int v) {
+                m_canvas->settings().opacity = v / 100.0;
+                refreshBrushPreview();
+            });
     return bar;
 }
 
@@ -1984,7 +2105,9 @@ void MainWindow::buildPanels()
     symmetryLayout->addLayout(radialRow);
 
     // Pincéis: biblioteca e ajustes em abas
-    auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(380, 540));
+    auto *brushLayout = make(Panel::Brush, tr("Pincéis"), QSize(380, 560));
+    m_brushPreview = new BrushPreviewWidget;
+    brushLayout->addWidget(m_brushPreview);
     auto *tabs = new QTabWidget;
     brushLayout->addWidget(tabs);
     auto *libraryPage = new QWidget;
@@ -2024,6 +2147,8 @@ void MainWindow::buildPanels()
         QObject::connect(s, &QSlider::valueChanged, number, [number, onChange](int v) {
             number->setNum(v);
             onChange(v);
+            if (m_brushPreview)
+                refreshBrushPreview();
         });
         s->setValue(value);
         number->setNum(value);
@@ -2645,7 +2770,28 @@ void MainWindow::buildPanels()
     reloadBrushPresets();
     activateBrushPreset(m_brushPresets->currentIndex());
 
+    QFrame *brushPanel = m_panels[int(Panel::Brush)];
+    for (QSlider *control : brushPanel->findChildren<QSlider *>()) {
+        connect(control, &QSlider::valueChanged, this,
+                [this](int) { refreshBrushPreview(); });
+    }
+    for (QComboBox *control : brushPanel->findChildren<QComboBox *>()) {
+        connect(control, qOverload<int>(&QComboBox::currentIndexChanged), this,
+                [this](int) { refreshBrushPreview(); });
+    }
+    for (QCheckBox *control : brushPanel->findChildren<QCheckBox *>()) {
+        connect(control, &QCheckBox::toggled, this,
+                [this](bool) { refreshBrushPreview(); });
+    }
+    refreshBrushPreview();
+
     make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(&m_doc, m_canvas));
+}
+
+void MainWindow::refreshBrushPreview()
+{
+    if (m_brushPreview && m_canvas)
+        m_brushPreview->setPreview(m_canvas->settings(), m_canvas->color());
 }
 
 void MainWindow::reloadBrushPresetCategories()
@@ -2901,6 +3047,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_mirror->setChecked(safe.mirror);
     m_canvas->settings() = safe;
     m_canvas->update();
+    refreshBrushPreview();
 }
 
 void MainWindow::reloadColorPalettes(const QString &preferredName)
@@ -3101,6 +3248,7 @@ void MainWindow::setColor(const QColor &color)
     painter.drawEllipse(QRectF(4, 4, 56, 56));
     painter.end();
     m_panelButtons[int(Panel::Color)]->setIcon(QIcon(pixmap));
+    refreshBrushPreview();
 }
 
 void MainWindow::addRecentColor(const QColor &color)
