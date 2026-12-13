@@ -2,6 +2,7 @@
 #include "ui/LayerPanel.h"
 
 #include <QApplication>
+#include <QAction>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDialog>
@@ -1525,6 +1526,53 @@ private slots:
         w.canvas()->setReferenceVisible(false);
         QVERIFY(!w.canvas()->referenceVisible());
         QVERIFY(w.canvas()->hasReferenceImage());
+    }
+
+    void levelsFilterPreviewsAndAppliesWithUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(4, 1), Qt::white);
+        QImage source(4, 1, QImage::Format_ARGB32_Premultiplied);
+        source.setPixelColor(0, 0, QColor(0, 0, 0));
+        source.setPixelColor(1, 0, QColor(64, 96, 128));
+        source.setPixelColor(2, 0, QColor(192, 200, 220));
+        source.setPixelColor(3, 0, QColor(255, 255, 255));
+        w.document()->replacePixels(1, w.document()->rect(), source, QStringLiteral("Base de níveis"));
+
+        QAction *levels = w.findChild<QAction *>(QStringLiteral("levelsFilterAction"));
+        QVERIFY(levels);
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Níveis"))
+                    continue;
+                auto *black = dialog->findChild<QSlider *>(
+                    QStringLiteral("filterBlackPointSlider"));
+                auto *white = dialog->findChild<QSlider *>(
+                    QStringLiteral("filterWhitePointSlider"));
+                auto *gamma = dialog->findChild<QSlider *>(
+                    QStringLiteral("filterGammaSlider"));
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (black && white && gamma && buttons) {
+                    black->setValue(24);
+                    white->setValue(220);
+                    gamma->setValue(180);
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+
+        const QImage before = w.document()->layer(1).image;
+        levels->trigger();
+        const QImage after = w.document()->layer(1).image;
+        QVERIFY(after != before);
+        QCOMPARE(after.pixelColor(0, 0), QColor(0, 0, 0, 255));
+        QVERIFY(after.pixelColor(1, 0).red() > before.pixelColor(1, 0).red());
+        QCOMPARE(after.pixelColor(3, 0), QColor(255, 255, 255, 255));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).image, before);
     }
 
     void radialGradientRespectsSelectionBounds()

@@ -351,6 +351,7 @@ QMenu *MainWindow::buildMenus()
     const std::pair<Filters::Type, QString> types[] = {
         {Filters::Type::BrightnessContrast, tr("Brilho e contraste…")},
         {Filters::Type::HueSaturation, tr("Matiz e saturação…")},
+        {Filters::Type::Levels, tr("Níveis…")},
         {Filters::Type::Blur, tr("Desfoque…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
         {Filters::Type::Invert, tr("Inverter cores")},
@@ -358,7 +359,10 @@ QMenu *MainWindow::buildMenus()
     for (const auto &[type, name] : types) {
         const Filters::Type id = type;
         const QString title = name;
-        add(filters, title, QKeySequence(), [this, id, title] { runFilter(id, title); });
+        QAction *filterAction = add(filters, title, QKeySequence(),
+            [this, id, title] { runFilter(id, title); });
+        if (id == Filters::Type::Levels)
+            filterAction->setObjectName(QStringLiteral("levelsFilterAction"));
     }
 
     QMenu *reference = root->addMenu(tr("Imagem de referência"));
@@ -924,21 +928,34 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
     };
     QSlider *first = nullptr;
     QSlider *second = nullptr;
+    QSlider *third = nullptr;
     if (type == Filters::Type::BrightnessContrast) {
         first = add(tr("Brilho"), -100, 100, 0);
         second = add(tr("Contraste"), -100, 100, 0);
     } else if (type == Filters::Type::HueSaturation) {
         first = add(tr("Matiz"), -180, 180, 0);
         second = add(tr("Saturação"), -100, 100, 0);
+    } else if (type == Filters::Type::Levels) {
+        first = add(tr("Ponto preto"), 0, 254, 0);
+        first->setObjectName(QStringLiteral("filterBlackPointSlider"));
+        second = add(tr("Ponto branco"), 1, 255, 255);
+        second->setObjectName(QStringLiteral("filterWhitePointSlider"));
+        third = add(tr("Gama"), 10, 300, 100);
+        third->setObjectName(QStringLiteral("filterGammaSlider"));
     } else {
         first = add(tr("Intensidade"), 1, 50, 4);
     }
     auto preview = [&] {
-        m_canvas->previewLayer(Filters::apply(source, type, first->value(), second ? second->value() : 0));
+        const qreal gamma = type == Filters::Type::Levels && third
+            ? third->value() / 100.0 : 1.0;
+        m_canvas->previewLayer(Filters::apply(source, type, first->value(),
+                                               second ? second->value() : 0, gamma));
     };
     connect(first, &QSlider::sliderReleased, &dialog, preview);
     if (second)
         connect(second, &QSlider::sliderReleased, &dialog, preview);
+    if (third)
+        connect(third, &QSlider::sliderReleased, &dialog, preview);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
