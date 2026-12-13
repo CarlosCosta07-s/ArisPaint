@@ -75,6 +75,7 @@ public:
     qreal viewAngle() const { return m_viewAngle; }
     bool viewFlipped() const { return m_viewFlipped; }
     QColor color() const { return m_color; }
+    QColor secondaryColor() const { return m_secondaryColor; }
     void setColor(const QColor &color);
     void setSecondaryColor(const QColor &color);
     void setGradientType(GradientType type) { m_gradientType = type; update(); }
