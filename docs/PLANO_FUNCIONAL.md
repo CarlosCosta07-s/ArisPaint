@@ -8,6 +8,8 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis; correção constante e correção adicional proporcional à velocidade.
 
+**Já existe:** painel de ajustes dos pincéis dividido em cinco áreas com rolagem própria (ponta, dinâmica, fluxo e tinta, textura, pressão e estabilização), além de contador de resultados, limpeza rápida da busca e identificação do pincel ativo na biblioteca.
+
 **Já existe:** coleta ajustável de cor da camada atual ou da composição visível (com máscaras, opacidade e modos de mesclagem), mistura progressiva entre carimbos do mesmo traço, persistidas nos presets e compatíveis com afilamento.
 
 **Próximos recursos:** simulação mais avançada de aquarela e óleo, com difusão, água e acúmulo de pigmento nas bordas; amostragem de composição em tempo real durante a pincelada.
