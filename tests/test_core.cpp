@@ -1,5 +1,6 @@
 #include "core/Brush.h"
 #include "core/BrushPreset.h"
+#include "core/ColorPalette.h"
 #include "core/Document.h"
 #include "core/FileIO.h"
 #include "core/Filters.h"
@@ -685,6 +686,46 @@ private slots:
         QVERIFY(adjusted.pixelColor(2, 0).red() < 185);
         QCOMPARE(adjusted.pixelColor(3, 0).alpha(), 0);
         QCOMPARE(adjusted.pixelColor(3, 0).red(), 0);
+    }
+
+    void colorPaletteStorePersistsNamedPalettesAndProtectsBuiltIns()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("palettes.ini"));
+        const QString name = QStringLiteral("Personagem - teste");
+
+        {
+            QSettings settings(path, QSettings::IniFormat);
+            ColorPaletteStore store(settings);
+            const QList<ColorPalette> initial = store.palettes();
+            QVERIFY(initial.size() >= 2);
+            QVERIFY(initial.first().builtIn);
+            QVERIFY(!store.remove(QStringLiteral("Básica")));
+            QVERIFY(!store.create(QStringLiteral("básica")));
+            QVERIFY(store.create(name));
+            QVERIFY(!store.create(name.toUpper()));
+
+            QVERIFY(store.addColor(name, QColor("#ff00cc")));
+            QVERIFY(!store.addColor(name, QColor("#ff00cc")));
+            QVERIFY(store.addColor(name, QColor("#123456")));
+            QVERIFY(!store.addColor(name, QColor()));
+            QVERIFY(store.removeColor(name, 0));
+        }
+
+        {
+            QSettings settings(path, QSettings::IniFormat);
+            ColorPaletteStore store(settings);
+            const QList<ColorPalette> saved = store.palettes();
+            const auto it = std::find_if(saved.cbegin(), saved.cend(),
+                [&name](const ColorPalette &palette) { return palette.name == name; });
+            QVERIFY(it != saved.cend());
+            QVERIFY(!it->builtIn);
+            QCOMPARE(it->colors.size(), 1);
+            QCOMPARE(it->colors.first(), QColor("#123456"));
+            QVERIFY(store.remove(name));
+            QVERIFY(!store.remove(name));
+        }
     }
 
     void filtersKeepTransparency()

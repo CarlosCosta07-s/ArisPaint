@@ -11,6 +11,7 @@ add_library(arispaint_lib STATIC
     src/core/Document.cpp
     src/core/Brush.cpp
     src/core/BrushPreset.cpp
+    src/core/ColorPalette.cpp
     src/core/Filters.cpp
     src/core/Smudge.cpp
     src/core/FloodFill.cpp
