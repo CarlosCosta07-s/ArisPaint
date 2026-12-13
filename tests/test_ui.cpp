@@ -155,6 +155,29 @@ private slots:
         QVERIFY(presets->count() >= 6);
     }
 
+    void brushPreviewTracksLiveSettingsAndPrimaryColor()
+    {
+        MainWindow w;
+        auto *preview = w.findChild<QWidget *>(QStringLiteral("brushPreviewWidget"));
+        auto *texture = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureIntensitySlider"));
+        QVERIFY(preview);
+        QVERIFY(texture);
+        QCOMPARE(preview->property("previewColor").toString(),
+                 QColor(Qt::black).name());
+        QCOMPARE(preview->property("previewBrushSize").toDouble(),
+                 w.canvas()->settings().size);
+
+        texture->setValue(73);
+        QCOMPARE(w.canvas()->settings().textureIntensity, qreal(73));
+        QCOMPARE(preview->property("previewTextureIntensity").toDouble(), 73.0);
+
+        const QColor selectedColor(QStringLiteral("#c04080"));
+        Q_EMIT w.canvas()->colorPicked(selectedColor);
+        QCOMPARE(w.canvas()->color(), selectedColor);
+        QCOMPARE(preview->property("previewColor").toString(), selectedColor.name());
+    }
+
     void brushPresetSearchFindsByNameWithoutChangingActiveSettings()
     {
         MainWindow w;
