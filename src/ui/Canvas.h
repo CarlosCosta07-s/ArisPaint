@@ -98,6 +98,9 @@ public:
     void setDrawingRuler(const DrawingRuler &ruler);
     void setGuidesVisible(bool visible) { m_guidesVisible = visible; update(); }
     bool guidesVisible() const { return m_guidesVisible; }
+    void setGuideSnappingEnabled(bool enabled) { m_guideSnappingEnabled = enabled; update(); }
+    bool guideSnappingEnabled() const { return m_guideSnappingEnabled; }
+    QPointF snapToGuides(const QPointF &imagePos) const;
     bool addVerticalGuide(qreal x);
     bool addHorizontalGuide(qreal y);
     int verticalGuideCount() const { return m_verticalGuides.size(); }
@@ -240,6 +243,7 @@ private:
     int m_gridSpacing = 16;
     bool m_rulersVisible = false;
     bool m_guidesVisible = true;
+    bool m_guideSnappingEnabled = false;
     bool m_perspectiveGuidesVisible = false;
     DrawingRuler m_ruler;
     int m_rulerAxis = -1; // eixo de perspectiva travado no traço atual

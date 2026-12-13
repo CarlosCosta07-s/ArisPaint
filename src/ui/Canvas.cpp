@@ -268,6 +268,40 @@ void Canvas::setSecondaryColor(const QColor &color)
     update();
 }
 
+QPointF Canvas::snapToGuides(const QPointF &imagePos) const
+{
+    if (!m_guideSnappingEnabled || !m_guidesVisible
+        || !std::isfinite(imagePos.x()) || !std::isfinite(imagePos.y())) {
+        return imagePos;
+    }
+
+    constexpr qreal SnapRadius = 10.0; // distância na tela, independente do zoom
+    const QPointF widgetPosition = toWidget(imagePos);
+    QPointF snapped = imagePos;
+    qreal nearestVertical = SnapRadius;
+    for (qreal guide : m_verticalGuides) {
+        QPointF candidate = imagePos;
+        candidate.setX(guide);
+        const qreal distance = QLineF(widgetPosition, toWidget(candidate)).length();
+        if (distance <= nearestVertical) {
+            nearestVertical = distance;
+            snapped.setX(guide);
+        }
+    }
+
+    qreal nearestHorizontal = SnapRadius;
+    for (qreal guide : m_horizontalGuides) {
+        QPointF candidate = imagePos;
+        candidate.setY(guide);
+        const qreal distance = QLineF(widgetPosition, toWidget(candidate)).length();
+        if (distance <= nearestHorizontal) {
+            nearestHorizontal = distance;
+            snapped.setY(guide);
+        }
+    }
+    return snapped;
+}
+
 bool Canvas::addVerticalGuide(qreal x)
 {
     if (!std::isfinite(x) || x < 0.0 || x > m_doc->size().width())
@@ -1575,7 +1609,15 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         setCursor(Qt::ClosedHandCursor);
         return;
     }
-    const QPointF at = toImage(pos);
+    const QPointF rawAt = toImage(pos);
+    const bool guideSnapTool = m_tool == Tool::Brush || m_tool == Tool::Pencil
+        || m_tool == Tool::Eraser || m_tool == Tool::Smudge || m_tool == Tool::Line
+        || m_tool == Tool::Rectangle || m_tool == Tool::Ellipse || m_tool == Tool::Polygon
+        || m_tool == Tool::Star || m_tool == Tool::Gradient || m_tool == Tool::SelectRect
+        || m_tool == Tool::SelectFree || m_tool == Tool::SelectPolygon
+        || m_tool == Tool::SelectMagnetic || m_tool == Tool::Balloon || m_tool == Tool::Text;
+    const QPointF at = button == Qt::LeftButton && guideSnapTool && !m_ruler.active()
+        ? snapToGuides(rawAt) : rawAt;
     const bool rulerTool = m_tool == Tool::Brush || m_tool == Tool::Pencil || m_tool == Tool::Eraser;
     // A alça central reposiciona a régua sem pintar.
     if (button == Qt::LeftButton && rulerTool && m_ruler.active()
@@ -1829,8 +1871,16 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     if (symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1)
         update(); // há cursores espelhados em outros pontos da tela
 
-    const QPointF at = toImage(pos);
-    emit cursorMoved(QPoint(qFloor(at.x()), qFloor(at.y())));
+    const QPointF rawAt = toImage(pos);
+    const bool snapGesture = m_action == Action::Painting || m_action == Action::Shape
+        || m_action == Action::Gradient || m_action == Action::Selecting
+        || m_action == Action::SelectingFree || m_action == Action::Smudging
+        || m_action == Action::DrawingBalloon
+        || (m_action == Action::None && m_tool == Tool::SelectPolygon
+            && m_polygonSelectionActive);
+    const QPointF at = snapGesture && !m_ruler.active()
+        ? snapToGuides(rawAt) : rawAt;
+    emit cursorMoved(QPoint(qFloor(rawAt.x()), qFloor(rawAt.y())));
     if (m_polygonSelectionActive) {
         m_polygonSelectionCursor = at;
         update();

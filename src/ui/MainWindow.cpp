@@ -818,6 +818,20 @@ QMenu *MainWindow::buildMenus()
         m_settings.setValue(QStringLiteral("view/guidesVisible"), visible);
     });
 
+    QAction *snapGuides = view->addAction(tr("Encaixar às guias"));
+    snapGuides->setObjectName(QStringLiteral("toggleGuideSnappingAction"));
+    snapGuides->setCheckable(true);
+    snapGuides->setToolTip(
+        tr("Alinha pontos de desenho e seleção às guias visíveis, com tolerância de 10 px na tela."));
+    const bool snapGuidesEnabled =
+        m_settings.value(QStringLiteral("view/guideSnappingEnabled"), false).toBool();
+    snapGuides->setChecked(snapGuidesEnabled);
+    m_canvas->setGuideSnappingEnabled(snapGuidesEnabled);
+    connect(snapGuides, &QAction::toggled, this, [this](bool enabled) {
+        m_canvas->setGuideSnappingEnabled(enabled);
+        m_settings.setValue(QStringLiteral("view/guideSnappingEnabled"), enabled);
+    });
+
     add(view, tr("Adicionar guia vertical…"), QKeySequence(), [this] {
         bool accepted = false;
         const int value = QInputDialog::getInt(

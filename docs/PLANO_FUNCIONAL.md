@@ -22,7 +22,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** réguas paralela, radial, elíptica e de perspectiva (1, 2 e 3 pontos) que conduzem o traço do pincel, lápis e borracha.
 
-**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada, régua curva e ajuste magnético às guias.
+**Já existe:** encaixe magnético opcional às guias visíveis, aplicado a pincel, lápis, borracha, formas, degradê, seleção, balão e texto. A tolerância é de 10 px na tela e permanece consistente com zoom, rotação e espelhamento da visão; a preferência é persistida nas configurações.
+
+**Planejado:** curvas Bézier livres, polígonos e estrelas inteligentes a partir de traços, retângulos rotacionados, ferramentas de simetria avançada e régua curva.
 
 ## 3. Seleção e transformação
 

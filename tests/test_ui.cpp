@@ -2480,6 +2480,26 @@ private slots:
         QCOMPARE(w.canvas()->gridSpacing(), 256);
     }
 
+    void brushStrokeSnapsToVisibleGuideWhenEnabled()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(100, 80), Qt::white);
+        w.canvas()->addVerticalGuide(40.0);
+        w.canvas()->setGuidesVisible(true);
+        w.canvas()->setGuideSnappingEnabled(true);
+        w.canvas()->settings().size = 2.0;
+        w.canvas()->settings().opacity = 1.0;
+        w.canvas()->settings().hardness = 1.0;
+        w.canvas()->settings().stabilizer = 0.0;
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setTool(Canvas::Tool::Brush);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        drag(w.canvas(), QPointF(43.0, 16.0), QPointF(43.0, 28.0));
+        QCOMPARE(w.document()->composite().pixelColor(40, 22), QColor(Qt::red));
+    }
+
     void rulerAndGuideOverlaysNeverChangeDocumentPixels()
     {
         MainWindow w;
@@ -2515,6 +2535,43 @@ private slots:
         w.canvas()->clearGuides();
         QCOMPARE(w.canvas()->verticalGuideCount(), 0);
         QCOMPARE(w.canvas()->horizontalGuideCount(), 0);
+    }
+
+    void guideSnappingRespectsVisibilityAndScreenDistance()
+    {
+        Document document;
+        document.reset(QSize(160, 120), Qt::white);
+        Canvas canvas(&document);
+        canvas.resize(600, 440);
+        QVERIFY(canvas.addVerticalGuide(45.0));
+        QVERIFY(canvas.addHorizontalGuide(70.0));
+
+        const QPointF nearby(48.0, 74.0);
+        QCOMPARE(canvas.snapToGuides(nearby), nearby); // inicialmente desligado
+        canvas.setGuideSnappingEnabled(true);
+        QCOMPARE(canvas.snapToGuides(nearby), QPointF(45.0, 70.0));
+        QCOMPARE(canvas.snapToGuides(QPointF(80.0, 95.0)), QPointF(80.0, 95.0));
+
+        canvas.rotateView(37.0);
+        QCOMPARE(canvas.snapToGuides(nearby), QPointF(45.0, 70.0));
+        canvas.setGuidesVisible(false);
+        QCOMPARE(canvas.snapToGuides(nearby), nearby);
+        canvas.setGuidesVisible(true);
+        canvas.setGuideSnappingEnabled(false);
+        QCOMPARE(canvas.snapToGuides(nearby), nearby);
+    }
+
+    void guideSnappingActionIsAvailableAndPersisted()
+    {
+        MainWindow w;
+        QAction *action = w.findChild<QAction *>(
+            QStringLiteral("toggleGuideSnappingAction"));
+        QVERIFY(action);
+        QVERIFY(action->isCheckable());
+        action->setChecked(true);
+        QVERIFY(w.canvas()->guideSnappingEnabled());
+        action->setChecked(false);
+        QVERIFY(!w.canvas()->guideSnappingEnabled());
     }
 
     void rulerAndGuideActionsAreAvailableFromTheViewMenu()
