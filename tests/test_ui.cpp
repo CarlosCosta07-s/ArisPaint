@@ -887,6 +887,95 @@ private slots:
         QCOMPARE(pixel(w, 55, 30), QColor(30, 40, 220));
     }
 
+    void featherSelectionSoftensBrushEdgesAndCanBeReset()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), QPointF(30, 30), QPointF(60, 60));
+        QVERIFY(w.canvas()->hasSelection());
+
+        auto *feather = w.findChild<QAction *>(
+            QStringLiteral("featherSelection4Action"));
+        auto *removeFeather = w.findChild<QAction *>(
+            QStringLiteral("removeSelectionFeatherAction"));
+        QVERIFY(feather);
+        QVERIFY(removeFeather);
+        feather->trigger();
+
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 2.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        w.canvas()->setColor(Qt::red);
+        drag(w.canvas(), QPointF(15, 45), QPointF(65, 45));
+
+        const int insideAlpha = w.document()->activeLayer().image.pixelColor(32, 45).alpha();
+        const int featherAlpha = w.document()->activeLayer().image.pixelColor(28, 45).alpha();
+        const int outsideAlpha = w.document()->activeLayer().image.pixelColor(17, 45).alpha();
+        QVERIFY(insideAlpha > featherAlpha);
+        QVERIFY(featherAlpha > 0);
+        QCOMPARE(outsideAlpha, 0);
+
+        removeFeather->trigger();
+        drag(w.canvas(), QPointF(15, 50), QPointF(65, 50));
+        QCOMPARE(w.document()->activeLayer().image.pixelColor(28, 50).alpha(), 0);
+        QVERIFY(w.document()->activeLayer().image.pixelColor(32, 50).alpha() > 0);
+    }
+
+    void featherSelectionIsAppliedToFiltersAndSurvivesTransform()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(100, 100), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), QPointF(30, 30), QPointF(50, 50));
+        QVERIFY(w.canvas()->featherSelection(4));
+
+        QImage filtered(100, 100, QImage::Format_ARGB32_Premultiplied);
+        filtered.fill(Qt::green);
+        w.canvas()->previewLayer(filtered);
+        w.canvas()->applyPreview(QStringLiteral("Filtro com seleção suave"));
+
+        const QColor inside = pixel(w, 40, 40);
+        const QColor edge = pixel(w, 28, 40);
+        const QColor outside = pixel(w, 17, 40);
+        QVERIFY(inside.green() > edge.green());
+        QVERIFY(edge.alpha() > 0);
+        QCOMPARE(outside.alpha(), 0);
+
+        w.canvas()->scaleSelection(1.5);
+        QVERIFY(w.canvas()->hasSelection());
+        BrushSettings &settings = w.canvas()->settings();
+        settings.size = 2.0;
+        settings.opacity = 1.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.stabilizer = 0.0;
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        w.canvas()->setColor(Qt::red);
+        drag(w.canvas(), QPointF(15, 40), QPointF(65, 40));
+
+        const int transformedInside = w.document()->activeLayer().image.pixelColor(28, 40).alpha();
+        const int transformedEdge = w.document()->activeLayer().image.pixelColor(23, 40).alpha();
+        QVERIFY(transformedInside > transformedEdge);
+        QVERIFY(transformedEdge > 0);
+    }
+
     void polygonAndStarToolsRenderWithAdjustableSidesAndUndo()
     {
         MainWindow w;
