@@ -96,6 +96,10 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(0.0), source.constantStabilizer, qreal(100.0)) : qreal(0.0);
     result.fastStabilizer = std::isfinite(source.fastStabilizer)
         ? qBound(qreal(0.0), source.fastStabilizer, qreal(100.0)) : qreal(0.0);
+    result.pressureSizeMinimum = std::isfinite(source.pressureSizeMinimum)
+        ? qBound(qreal(0.0), source.pressureSizeMinimum, qreal(100.0)) : qreal(5.0);
+    result.pressureOpacityMinimum = std::isfinite(source.pressureOpacityMinimum)
+        ? qBound(qreal(0.0), source.pressureOpacityMinimum, qreal(100.0)) : qreal(0.0);
     result.scatterCount = qBound(1, source.scatterCount, 16);
     result.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -176,6 +180,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("customTexturePng"), customTextureData},
         {QStringLiteral("pressureSize"), settings.pressureSize},
         {QStringLiteral("pressureOpacity"), settings.pressureOpacity},
+        {QStringLiteral("pressureSizeMinimum"), settings.pressureSizeMinimum},
+        {QStringLiteral("pressureOpacityMinimum"), settings.pressureOpacityMinimum},
         {QStringLiteral("pressureCurve"), static_cast<int>(settings.pressureCurve)},
         {QStringLiteral("rotationFollowsStylus"), settings.rotationFollowsStylus},
         {QStringLiteral("rotationFollowsTilt"), settings.rotationFollowsTilt},
@@ -241,6 +247,10 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     }
     settings.pressureSize = map.value(QStringLiteral("pressureSize"), true).toBool();
     settings.pressureOpacity = map.value(QStringLiteral("pressureOpacity"), false).toBool();
+    settings.pressureSizeMinimum =
+        map.value(QStringLiteral("pressureSizeMinimum"), 5.0).toDouble();
+    settings.pressureOpacityMinimum =
+        map.value(QStringLiteral("pressureOpacityMinimum"), 0.0).toDouble();
     const int pressureCurve = map.value(QStringLiteral("pressureCurve"),
                                        int(PressureCurve::Linear)).toInt();
     settings.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
