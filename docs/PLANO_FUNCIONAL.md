@@ -20,9 +20,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 3. Seleção e transformação
 
-**Já existe:** seleção retangular, laço livre, laço poligonal por vértices, varinha por região, expansão/contração de contorno em 1 ou 5 px, mover, recortar, inverter, girar e redimensionar.
+**Já existe:** seleção retangular, laço livre, laço poligonal por vértices, laço magnético ajustado a bordas de contraste da composição visível, varinha por região, expansão/contração de contorno em 1 ou 5 px, mover, recortar, inverter, girar e redimensionar.
 
-**Planejado:** laço magnético, seleção por cor global, suavização de borda, transformação em malha, deformação livre e liquefação.
+**Planejado:** seleção por cor global, suavização de borda, transformação em malha, deformação livre e liquefação.
 
 ## 4. Camadas e composição
 
