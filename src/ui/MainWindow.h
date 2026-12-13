@@ -130,6 +130,8 @@ private:
     QCheckBox *m_pressureOpacity = nullptr;
     QComboBox *m_pressureCurve = nullptr;
     QCheckBox *m_rotationFollowsDirection = nullptr;
+    QCheckBox *m_rotationFollowsStylus = nullptr;
+    QCheckBox *m_rotationFollowsTilt = nullptr;
     QCheckBox *m_antialias = nullptr;
     QCheckBox *m_mirror = nullptr;
     QLineEdit *m_brushPresetSearch = nullptr;

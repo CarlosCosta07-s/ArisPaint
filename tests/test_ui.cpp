@@ -393,26 +393,42 @@ private slots:
             QStringLiteral("brushFollowDirectionCheck"));
         auto *pressureCurve = w.findChild<QComboBox *>(
             QStringLiteral("brushPressureCurveCombo"));
+        auto *rotateStylus = w.findChild<QCheckBox *>(
+            QStringLiteral("brushRotateWithStylusCheck"));
+        auto *rotateTilt = w.findChild<QCheckBox *>(
+            QStringLiteral("brushRotateWithTiltCheck"));
         auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
         QVERIFY(pressureOpacity);
         QVERIFY(followDirection);
         QVERIFY(pressureCurve);
+        QVERIFY(rotateStylus);
+        QVERIFY(rotateTilt);
         QVERIFY(presets);
         QVERIFY(!pressureOpacity->isChecked());
         QVERIFY(!followDirection->isChecked());
+        QVERIFY(!rotateStylus->isChecked());
+        QVERIFY(!rotateTilt->isChecked());
 
         pressureOpacity->setChecked(true);
         followDirection->setChecked(true);
+        rotateStylus->setChecked(true);
+        rotateTilt->setChecked(true);
         pressureCurve->setCurrentIndex(
             pressureCurve->findData(int(PressureCurve::Firm)));
         QVERIFY(w.canvas()->settings().pressureOpacity);
         QVERIFY(w.canvas()->settings().rotationFollowsDirection);
+        QVERIFY(w.canvas()->settings().rotationFollowsStylus);
+        QVERIFY(w.canvas()->settings().rotationFollowsTilt);
         QCOMPARE(w.canvas()->settings().pressureCurve, PressureCurve::Firm);
 
         const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
         QVERIFY(hardPreset >= 0);
         presets->setCurrentIndex(hardPreset);
         QCOMPARE(w.canvas()->settings().pressureCurve, PressureCurve::Linear);
+        QVERIFY(!w.canvas()->settings().rotationFollowsStylus);
+        QVERIFY(!w.canvas()->settings().rotationFollowsTilt);
+        QVERIFY(!rotateStylus->isChecked());
+        QVERIFY(!rotateTilt->isChecked());
         QCOMPARE(pressureCurve->currentData().toInt(), int(PressureCurve::Linear));
     }
 

@@ -140,6 +140,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("pressureSize"), settings.pressureSize},
         {QStringLiteral("pressureOpacity"), settings.pressureOpacity},
         {QStringLiteral("pressureCurve"), static_cast<int>(settings.pressureCurve)},
+        {QStringLiteral("rotationFollowsStylus"), settings.rotationFollowsStylus},
+        {QStringLiteral("rotationFollowsTilt"), settings.rotationFollowsTilt},
         {QStringLiteral("rotationFollowsDirection"), settings.rotationFollowsDirection},
         {QStringLiteral("antialias"), settings.antialias},
         {QStringLiteral("mirror"), settings.mirror}
@@ -193,6 +195,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
         && pressureCurve <= int(PressureCurve::S)
         ? static_cast<PressureCurve>(pressureCurve) : PressureCurve::Linear;
+    settings.rotationFollowsStylus = map.value(QStringLiteral("rotationFollowsStylus"), false).toBool();
+    settings.rotationFollowsTilt = map.value(QStringLiteral("rotationFollowsTilt"), false).toBool();
     settings.rotationFollowsDirection =
         map.value(QStringLiteral("rotationFollowsDirection"), false).toBool();
     settings.antialias = map.value(QStringLiteral("antialias"), true).toBool();

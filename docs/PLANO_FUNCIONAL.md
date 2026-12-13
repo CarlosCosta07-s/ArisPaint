@@ -6,7 +6,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.
 
-**Já existe:** pressão controlando tamanho e opacidade com curvas de resposta linear, sensível, firme e em S; rotação automática da ponta pela direção do traço.
+**Já existe:** pressão controlando tamanho e opacidade com curvas linear, sensível, firme e em S; rotação da ponta pela direção do traço, orientação e inclinação reportadas por canetas compatíveis.
 
 **Próximos recursos:** inclinação da caneta, rotação pelo ângulo da caneta, início e fim afilados, variação controlada de tamanho/cor/ângulo, mistura de tinta úmida e coleta de cor da tela pelo pincel.
 

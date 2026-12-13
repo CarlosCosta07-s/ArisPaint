@@ -1035,7 +1035,8 @@ void Canvas::drawOverlays(QPainter &p) const
     }
 }
 
-void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip)
+void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
+                   qreal stylusRotation, qreal tiltAngle)
 {
     if (m_action != Action::None)
         return;
@@ -1121,6 +1122,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     m_layer = m_doc->activeIndex();
     m_start = m_end = m_smoothed = at;
     m_endPressure = pressure;
+    m_endStylusRotation = stylusRotation;
+    m_endTiltAngle = tiltAngle;
 
     switch (m_tool) {
     case Tool::Brush:
@@ -1139,7 +1142,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_action = Action::Painting;
         if (!m_erasing)
             emit colorUsed(m_color);
-        updateImage(m_stroke->addPoint(at, pressure));
+        updateImage(m_stroke->addPoint(at, pressure, stylusRotation, tiltAngle));
         break;
     }
     case Tool::Smudge:
@@ -1178,8 +1181,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     }
 }
 
-void Canvas::move(const QPointF &pos, qreal pressure)
+void Canvas::move(const QPointF &pos, qreal pressure,
+                  qreal stylusRotation, qreal tiltAngle)
 {
+    m_endStylusRotation = stylusRotation;
+    m_endTiltAngle = tiltAngle;
     const QRect oldCursor = QRectF(m_cursor, QSizeF()).adjusted(-1, -1, 1, 1).toAlignedRect();
     const int radius = qCeil(settings().size * m_zoom / 2) + 3;
     update(oldCursor.adjusted(-radius, -radius, radius, radius));
@@ -1217,7 +1223,7 @@ void Canvas::move(const QPointF &pos, qreal pressure)
         m_smoothed += (at - m_smoothed) * (1.0 - m_stabilizer);
         m_end = at;
         m_endPressure = pressure;
-        updateImage(m_stroke->addPoint(m_smoothed, pressure));
+        updateImage(m_stroke->addPoint(m_smoothed, pressure, stylusRotation, tiltAngle));
         break;
     case Action::Shape: {
         const QRect before = shapeBounds();
@@ -1278,7 +1284,7 @@ void Canvas::release()
 
     if (action == Action::Painting) {
         if (m_stabilizer > 0 && m_smoothed != m_end) // completa o traço até o cursor
-            m_stroke->addPoint(m_end, m_endPressure);
+            m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation, m_endTiltAngle);
         const QRect area = m_stroke->bounds();
         const bool editingMask = m_editingMask && !m_doc->layer(m_layer).mask.isNull();
         const QImage pixels = area.isEmpty() ? QImage()
@@ -1665,14 +1671,22 @@ void Canvas::tabletEvent(QTabletEvent *e)
 {
     m_shift = e->modifiers() & Qt::ShiftModifier;
     const bool eraser = e->pointerType() == QPointingDevice::PointerType::Eraser;
+    const qreal xTilt = e->xTilt();
+    const qreal yTilt = e->yTilt();
+    const qreal tiltAngle = qFuzzyIsNull(xTilt) && qFuzzyIsNull(yTilt)
+        ? qreal(0.0) : qRadiansToDegrees(std::atan2(yTilt, xTilt));
+    const qreal stylusRotation = e->rotation();
     switch (e->type()) {
     case QEvent::TabletPress:
-        press(e->position(), e->pressure(), e->button(), eraser);
+        press(e->position(), e->pressure(), e->button(), eraser,
+              stylusRotation, tiltAngle);
         break;
     case QEvent::TabletMove:
-        move(e->position(), e->pressure());
+        move(e->position(), e->pressure(), stylusRotation, tiltAngle);
         break;
     case QEvent::TabletRelease:
+        m_endStylusRotation = stylusRotation;
+        m_endTiltAngle = tiltAngle;
         release();
         break;
     default:

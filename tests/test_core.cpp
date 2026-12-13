@@ -340,6 +340,8 @@ private slots:
         QVERIFY(found);
         QCOMPARE(textureScale, qreal(100));
         QCOMPARE(pressureCurve, PressureCurve::Linear);
+        QVERIFY(!store.presets().last().settings.rotationFollowsStylus);
+        QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
     }
 
     void customTextureImageConvertsLuminanceAndAlphaToMask()
@@ -536,6 +538,33 @@ private slots:
         QVERIFY(linearWidth > firmWidth);
     }
 
+    void brushTipCanFollowStylusRotationAndTilt()
+    {
+        BrushSettings settings;
+        settings.size = 24;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.customTip = QImage(20, 8, QImage::Format_ARGB32_Premultiplied);
+        settings.customTip.fill(Qt::white);
+
+        auto render = [&](bool followsStylus, bool followsTilt,
+                          qreal stylusRotation, qreal tiltAngle) {
+            settings.rotationFollowsStylus = followsStylus;
+            settings.rotationFollowsTilt = followsTilt;
+            Stroke stroke(QSize(64, 64), settings, Qt::black);
+            stroke.addPoint(QPointF(32, 32), 1.0, stylusRotation, tiltAngle);
+            return stroke.buffer();
+        };
+
+        const QImage neutral = render(false, false, 0.0, 0.0);
+        const QImage ignoredDeviceData = render(false, false, 90.0, 90.0);
+        const QImage stylusTurn = render(true, false, 90.0, 0.0);
+        const QImage tilted = render(false, true, 0.0, 90.0);
+        QCOMPARE(ignoredDeviceData, neutral);
+        QVERIFY(stylusTurn != neutral);
+        QVERIFY(tilted != neutral);
+    }
+
     void brushTipCanFollowStrokeDirection()
     {
         BrushSettings fixed;
@@ -596,6 +625,8 @@ private slots:
             custom.pressureSize = false;
             custom.pressureOpacity = true;
             custom.pressureCurve = PressureCurve::Sensitive;
+            custom.rotationFollowsStylus = true;
+            custom.rotationFollowsTilt = true;
             custom.rotationFollowsDirection = true;
             custom.antialias = false;
             custom.mirror = true;
@@ -667,6 +698,8 @@ private slots:
             QVERIFY(!presets.last().settings.pressureSize);
             QVERIFY(presets.last().settings.pressureOpacity);
             QCOMPARE(presets.last().settings.pressureCurve, PressureCurve::Sensitive);
+            QVERIFY(presets.last().settings.rotationFollowsStylus);
+            QVERIFY(presets.last().settings.rotationFollowsTilt);
             QVERIFY(presets.last().settings.rotationFollowsDirection);
             QVERIFY(!presets.last().settings.antialias);
             QVERIFY(presets.last().settings.mirror);

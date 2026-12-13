@@ -40,6 +40,8 @@ struct BrushSettings {
     bool pressureSize = true; // pressão da caneta altera o tamanho
     bool pressureOpacity = false; // pressão da caneta altera a opacidade
     PressureCurve pressureCurve = PressureCurve::Linear; // resposta aplicada ao tamanho e à opacidade
+    bool rotationFollowsStylus = false; // rotação do corpo da caneta, quando disponível
+    bool rotationFollowsTilt = false; // direção da inclinação da caneta
     bool rotationFollowsDirection = false; // gira a ponta conforme a direção do traço
     bool antialias = true;    // false = bordas sem suavização
     bool mirror = false;      // simetria horizontal
@@ -54,13 +56,15 @@ public:
     Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color);
 
     // Acrescenta um ponto e devolve a área alterada.
-    QRect addPoint(const QPointF &pos, qreal pressure);
+    QRect addPoint(const QPointF &pos, qreal pressure, qreal stylusRotation = 0.0,
+                   qreal tiltAngle = 0.0);
 
     const QImage &buffer() const { return m_buffer; }
     QRect bounds() const { return m_bounds; }
 
 private:
-    QRect dab(const QPointF &pos, qreal pressure, qreal directionDegrees);
+    QRect dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
+              qreal stylusRotation, qreal tiltAngle);
     quint32 nextRandom();
 
     BrushSettings m_settings;
@@ -72,6 +76,8 @@ private:
     QRect m_bounds;
     QPointF m_last;
     qreal m_lastPressure = 1;
+    qreal m_lastStylusRotation = 0;
+    qreal m_lastTiltAngle = 0;
     qreal m_carry = 0;
     quint32 m_randomState = 0x9e3779b9U;
     bool m_started = false;

@@ -154,8 +154,10 @@ private:
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference };
     enum class Handle { Move, Scale, Rotate };
 
-    void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip);
-    void move(const QPointF &pos, qreal pressure);
+    void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
+               qreal stylusRotation = 0.0, qreal tiltAngle = 0.0);
+    void move(const QPointF &pos, qreal pressure,
+              qreal stylusRotation = 0.0, qreal tiltAngle = 0.0);
     void release();
     void pick(const QPointF &imagePos);
     void fill(const QPointF &imagePos);
@@ -214,6 +216,8 @@ private:
     bool m_hasSelection = false;
     QPointF m_smoothed;
     qreal m_endPressure = 1.0; // última pressão válida, usada ao concluir o traço estabilizado
+    qreal m_endStylusRotation = 0.0;
+    qreal m_endTiltAngle = 0.0;
     QPointF m_panLast;
     QPointF m_cursor;         // coordenadas do widget
     bool m_hover = false;

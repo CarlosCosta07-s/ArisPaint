@@ -12,6 +12,21 @@
 #include <cmath>
 
 namespace {
+qreal interpolateAngle(qreal from, qreal to, qreal progress)
+{
+    qreal delta = std::fmod(to - from, qreal(360.0));
+    if (delta > 180.0)
+        delta -= 360.0;
+    else if (delta < -180.0)
+        delta += 360.0;
+    return from + delta * progress;
+}
+
+qreal finiteAngle(qreal angle)
+{
+    return std::isfinite(angle) ? angle : qreal(0.0);
+}
+
 qreal pressureResponse(qreal pressure, PressureCurve curve)
 {
     const qreal value = qBound(qreal(0.0), pressure, qreal(1.0));
@@ -276,9 +291,12 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
     }
 }
 
-QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
+QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
+                       qreal stylusRotation, qreal tiltAngle)
 {
     pressure = qBound(0.0, pressure, 1.0);
+    stylusRotation = finiteAngle(stylusRotation);
+    tiltAngle = finiteAngle(tiltAngle);
     QRect dirty;
     if (!m_started) {
         m_started = true;
@@ -289,7 +307,7 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
             ^ (sizeSeed * 0xc2b2ae35U) ^ 0x9e3779b9U;
         if (m_randomState == 0)
             m_randomState = 0x9e3779b9U;
-        dirty = dab(pos, pressure, 0.0);
+        dirty = dab(pos, pressure, 0.0, stylusRotation, tiltAngle);
     } else {
         // Carimbos a distância regular, mesmo entre eventos distantes.
         const qreal spacing = qMax(0.5, m_settings.size * m_settings.spacing / 100.0);
@@ -302,12 +320,16 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure)
             const qreal t = at / length;
             dirty |= dab(m_last + delta * t,
                          m_lastPressure + (pressure - m_lastPressure) * t,
-                         directionDegrees);
+                         directionDegrees,
+                         interpolateAngle(m_lastStylusRotation, stylusRotation, t),
+                         interpolateAngle(m_lastTiltAngle, tiltAngle, t));
         }
         m_carry = length - (at - spacing);
     }
     m_last = pos;
     m_lastPressure = pressure;
+    m_lastStylusRotation = stylusRotation;
+    m_lastTiltAngle = tiltAngle;
     m_bounds |= dirty;
     return dirty;
 }
@@ -321,7 +343,8 @@ quint32 Stroke::nextRandom()
     return m_randomState;
 }
 
-QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees)
+QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
+                  qreal stylusRotation, qreal tiltAngle)
 {
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
     const qreal scale = m_settings.pressureSize ? qMax(0.05, response) : 1.0;
@@ -329,7 +352,9 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees)
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
     const qreal stampRotation = m_settings.tipRotation
-        + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0);
+        + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0)
+        + (m_settings.rotationFollowsStylus ? stylusRotation : 0.0)
+        + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0);
     const qreal stampOpacity = m_settings.pressureOpacity ? response : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
 

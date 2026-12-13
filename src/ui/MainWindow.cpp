@@ -1572,6 +1572,30 @@ void MainWindow::buildPanels()
     });
     form->addRow(m_rotationFollowsDirection);
 
+    m_rotationFollowsStylus = new QCheckBox(tr("Rotacionar pela orientação da caneta"));
+    m_rotationFollowsStylus->setObjectName(QStringLiteral("brushRotateWithStylusCheck"));
+    m_rotationFollowsStylus->setChecked(initial.rotationFollowsStylus);
+    m_rotationFollowsStylus->setFocusPolicy(Qt::NoFocus);
+    m_rotationFollowsStylus->setToolTip(
+        tr("Usa a rotação do corpo da caneta, quando o dispositivo oferece esse dado."));
+    connect(m_rotationFollowsStylus, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().rotationFollowsStylus = on;
+        m_canvas->update();
+    });
+    form->addRow(m_rotationFollowsStylus);
+
+    m_rotationFollowsTilt = new QCheckBox(tr("Rotacionar pela inclinação da caneta"));
+    m_rotationFollowsTilt->setObjectName(QStringLiteral("brushRotateWithTiltCheck"));
+    m_rotationFollowsTilt->setChecked(initial.rotationFollowsTilt);
+    m_rotationFollowsTilt->setFocusPolicy(Qt::NoFocus);
+    m_rotationFollowsTilt->setToolTip(
+        tr("Usa a direção da inclinação X/Y informada pela mesa digitalizadora."));
+    connect(m_rotationFollowsTilt, &QCheckBox::toggled, this, [this](bool on) {
+        m_canvas->settings().rotationFollowsTilt = on;
+        m_canvas->update();
+    });
+    form->addRow(m_rotationFollowsTilt);
+
     m_antialias = new QCheckBox(tr("Suavização de borda"));
     m_antialias->setChecked(initial.antialias);
     m_antialias->setFocusPolicy(Qt::NoFocus);
@@ -1986,6 +2010,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_pressureOpacity->setChecked(safe.pressureOpacity);
     m_pressureCurve->setCurrentIndex(m_pressureCurve->findData(int(safe.pressureCurve)));
     m_rotationFollowsDirection->setChecked(safe.rotationFollowsDirection);
+    m_rotationFollowsStylus->setChecked(safe.rotationFollowsStylus);
+    m_rotationFollowsTilt->setChecked(safe.rotationFollowsTilt);
     m_antialias->setChecked(safe.antialias);
     m_mirror->setChecked(safe.mirror);
     m_canvas->settings() = safe;
