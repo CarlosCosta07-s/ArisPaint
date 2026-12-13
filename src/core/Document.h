@@ -61,6 +61,8 @@ public:
     const QVector<LayerGroup> &groups() const { return m_groups; }
     const LayerGroup *group(quint32 id) const;
     int activeIndex() const { return m_active; }
+    // Visível de fato: a própria camada e a pasta que a contém.
+    bool isLayerShown(int i) const;
     const Layer &activeLayer() const { return m_layers.at(m_active); }
     void setActiveIndex(int i);
     QUndoStack *undoStack() { return &m_undo; }

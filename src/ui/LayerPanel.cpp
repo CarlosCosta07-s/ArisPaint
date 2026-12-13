@@ -15,6 +15,8 @@
 #include <QFont>
 #include <QInputDialog>
 #include <QListWidget>
+#include <QPainter>
+#include <QPixmap>
 #include <QLineEdit>
 #include <QToolButton>
 #include <QSlider>
@@ -39,6 +41,42 @@ QString cleanItemName(QString text, int kind)
                               || text.startsWith(QStringLiteral("▸"))))
         text = text.mid(1).trimmed();
     return text;
+}
+
+// Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
+// recortadas ganham uma barra azul à esquerda.
+QIcon layerThumbnail(const QImage &image, bool grouped, bool clipped)
+{
+    QPixmap canvas(68, 48);
+    canvas.fill(Qt::transparent);
+    QPainter p(&canvas);
+    const QSize box = image.size().scaled(48, 44, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    const QRect area(QPoint((grouped ? 18 : 6) + (48 - box.width()) / 2,
+                            (48 - box.height()) / 2), box);
+    p.fillRect(area, QColor(236, 236, 238));
+    for (int y = 0; y < area.height(); y += 6) {
+        for (int x = (y / 6 % 2) * 6; x < area.width(); x += 12)
+            p.fillRect(QRect(area.x() + x, area.y() + y, 6, 6) & area, QColor(200, 200, 205));
+    }
+    const QImage small = image.scaled(box * 4, Qt::IgnoreAspectRatio, Qt::FastTransformation)
+                             .scaled(box, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    p.drawImage(area, small);
+    p.setPen(QColor(95, 100, 112));
+    p.drawRect(area.adjusted(0, 0, -1, -1));
+    if (clipped)
+        p.fillRect(QRect(grouped ? 12 : 0, 6, 3, 36), QColor(100, 151, 232));
+    p.end();
+    return QIcon(canvas);
+}
+
+QIcon folderThumbnail()
+{
+    QPixmap canvas(68, 48);
+    canvas.fill(Qt::transparent);
+    QPainter p(&canvas);
+    Icons::icon(Icons::Id::Folder).paint(&p, QRect(16, 10, 28, 28));
+    p.end();
+    return QIcon(canvas);
 }
 
 class ReorderableLayerList final : public QListWidget {
@@ -140,7 +178,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     auto *reorderableList = new ReorderableLayerList;
     m_list = reorderableList;
     m_list->setObjectName(QStringLiteral("layerList"));
-    m_list->setIconSize(QSize(48, 48));
+    m_list->setIconSize(QSize(68, 48));
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
     reorderableList->setDropHandler(
@@ -150,8 +188,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
     top->addWidget(m_list, 1);
 
+    // À direita, ações da camada ativa; abaixo da lista, pastas e seleção múltipla.
     auto *buttons = new QVBoxLayout;
     buttons->setSpacing(2);
+    auto *batch = new QHBoxLayout;
+    batch->setSpacing(2);
+    QBoxLayout *target = buttons;
     auto addButton = [&](Icons::Id icon, const QString &tip,
                          const QString &objectName, auto action) {
         auto *button = new QToolButton;
@@ -160,7 +202,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         button->setToolTip(tip);
         button->setFocusPolicy(Qt::NoFocus);
         button->setObjectName(objectName);
-        buttons->addWidget(button);
+        target->addWidget(button);
         connect(button, &QToolButton::clicked, this, [this, action] {
             m_canvas->finishInteraction();
             action();
@@ -170,9 +212,6 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
               [doc] { doc->addLayer(); });
     addButton(Icons::Id::Duplicate, tr("Duplicar camada"),
               QStringLiteral("duplicateLayerButton"), [doc] { doc->duplicateLayer(); });
-    addButton(Icons::Id::Duplicate, tr("Duplicar camadas e pastas selecionadas"),
-              QStringLiteral("duplicateSelectedItemsButton"),
-              [this] { duplicateSelectedItems(); });
     addButton(Icons::Id::Up, tr("Subir camada ou pasta"),
               QStringLiteral("moveLayerUpButton"), [this] { moveSelectedLayer(1); });
     addButton(Icons::Id::Down, tr("Descer camada ou pasta"),
@@ -181,12 +220,11 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
               QStringLiteral("mergeLayerButton"), [doc] { doc->mergeDown(); });
     addButton(Icons::Id::Delete, tr("Excluir camada ativa"),
               QStringLiteral("deleteLayerButton"), [doc] { doc->removeLayer(); });
-    addButton(Icons::Id::Delete, tr("Excluir camadas e pastas selecionadas"),
-              QStringLiteral("deleteSelectedItemsButton"),
-              [this] { removeSelectedItems(); });
+    buttons->addStretch();
+    target = batch;
     addButton(Icons::Id::Folder, tr("Criar pasta com as camadas selecionadas"),
               QStringLiteral("createLayerGroupButton"), [this] { createGroupFromSelection(); });
-    addButton(Icons::Id::Layers, tr("Desagrupar pasta selecionada"),
+    addButton(Icons::Id::Ungroup, tr("Desagrupar pasta selecionada"),
               QStringLiteral("ungroupLayerButton"), [this] {
         const quint32 id = selectedGroupId();
         if (id != 0 && !m_doc->ungroup(id))
@@ -194,18 +232,25 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         else if (id == 0)
             QToolTip::showText(QCursor::pos(), tr("Selecione uma camada que pertença a uma pasta."), m_list);
     });
-    addButton(Icons::Id::Check, tr("Mostrar camadas e pastas selecionadas"),
+    addButton(Icons::Id::DuplicateAll, tr("Duplicar camadas e pastas selecionadas"),
+              QStringLiteral("duplicateSelectedItemsButton"),
+              [this] { duplicateSelectedItems(); });
+    addButton(Icons::Id::Eye, tr("Mostrar camadas e pastas selecionadas"),
               QStringLiteral("showSelectedLayersButton"),
               [this] { setSelectedVisibility(true); });
-    addButton(Icons::Id::Close, tr("Ocultar camadas e pastas selecionadas"),
+    addButton(Icons::Id::EyeOff, tr("Ocultar camadas e pastas selecionadas"),
               QStringLiteral("hideSelectedLayersButton"),
               [this] { setSelectedVisibility(false); });
-    addButton(Icons::Id::Layers, tr("Definir opacidade das camadas e pastas selecionadas"),
+    addButton(Icons::Id::Opacity, tr("Definir opacidade das camadas e pastas selecionadas"),
               QStringLiteral("setSelectedOpacityButton"),
               [this] { setSelectedOpacity(); });
-    buttons->addStretch();
+    addButton(Icons::Id::DeleteAll, tr("Excluir camadas e pastas selecionadas"),
+              QStringLiteral("deleteSelectedItemsButton"),
+              [this] { removeSelectedItems(); });
+    batch->addStretch();
     top->addLayout(buttons);
     layout->addLayout(top, 1);
+    layout->addLayout(batch);
 
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
     m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
@@ -289,8 +334,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     });
     connect(m_list, &QListWidget::itemDoubleClicked, this,
             [this](QListWidgetItem *item) {
-        if (!item || item->data(ItemKindRole).toInt() != GroupItem)
+        if (!item)
             return;
+        if (item->data(ItemKindRole).toInt() != GroupItem) {
+            m_list->editItem(item);
+            return;
+        }
         const quint32 id = item->data(ItemDataRole).toUInt();
         toggleGroupCollapsed(id);
     });
@@ -743,7 +792,7 @@ void LayerPanel::refresh()
                 shownGroups.insert(groupId);
                 const bool collapsed = m_collapsedGroups.contains(groupId);
                 auto *header = new QListWidgetItem(
-                    Icons::icon(Icons::Id::Folder),
+                    folderThumbnail(),
                     (collapsed ? QStringLiteral("▸ ") : QStringLiteral("▾ "))
                         + group->name, m_list);
                 header->setData(ItemKindRole, GroupItem);
@@ -772,9 +821,8 @@ void LayerPanel::refresh()
             continue;
         }
 
-        const QImage thumb = layer.image.scaled(
-            48, 48, Qt::KeepAspectRatio, Qt::FastTransformation);
-        auto *item = new QListWidgetItem(QIcon(QPixmap::fromImage(thumb)),
+        const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
+        auto *item = new QListWidgetItem(layerThumbnail(layer.image, groupId != 0, clipped),
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
@@ -792,6 +840,10 @@ void LayerPanel::refresh()
             flags &= ~Qt::ItemIsDragEnabled;
             item->setToolTip(tr("Para mover a pasta, arraste o cabeçalho."));
         }
+        QString hint = item->toolTip() + tr("\nDuplo clique ou F2 para renomear.");
+        if (clipped)
+            hint += tr("\nMáscara de recorte ativa.");
+        item->setToolTip(hint);
         item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
     }

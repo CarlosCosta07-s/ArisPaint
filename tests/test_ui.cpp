@@ -10,6 +10,8 @@
 #include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
@@ -49,7 +51,23 @@ class UiTest : public QObject {
 
     static QColor pixel(MainWindow &w, int x, int y) { return w.document()->composite().pixelColor(x, y); }
 
+    QTemporaryDir m_settingsDir;
+
 private slots:
+    // Os testes não podem ler nem alterar as preferências reais do usuário.
+    void initTestCase()
+    {
+        QVERIFY(m_settingsDir.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    }
+
+    void init()
+    {
+        QSettings(QSettings::IniFormat, QSettings::UserScope,
+                  QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")).clear();
+    }
+
     void toolsDrawAndUndo_data()
     {
         QTest::addColumn<int>("tool");
@@ -920,6 +938,34 @@ private slots:
 
         w.document()->undoStack()->undo();
         QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
+    }
+
+    void gridIsActuallyDrawnOverTheCanvas()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(256, 256), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        const QImage plain = c->grab().toImage();
+        c->setGridVisible(true);
+        QVERIFY(c->grab().toImage() != plain);
+    }
+
+    void layerInsideHiddenFolderCannotBePainted()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(200, 100), Qt::white);
+        QVERIFY(doc->createGroup({0, 1}, QStringLiteral("Pasta")));
+        doc->setGroupVisible(doc->layer(1).groupId, false);
+        QVERIFY(!doc->isLayerShown(1));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        const int steps = doc->undoStack()->count();
+        drag(w.canvas(), QPointF(20, 50), QPointF(180, 50));
+        QCOMPARE(doc->undoStack()->count(), steps);
     }
 
     void gridToggleAndSpacingAreAccessibleFromTheInterface()

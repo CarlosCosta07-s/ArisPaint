@@ -354,6 +354,14 @@ const LayerGroup *Document::group(quint32 id) const
     return it == m_groups.cend() ? nullptr : &(*it);
 }
 
+bool Document::isLayerShown(int i) const
+{
+    if (i < 0 || i >= m_layers.size() || !m_layers.at(i).visible)
+        return false;
+    const LayerGroup *folder = group(m_layers.at(i).groupId);
+    return !folder || folder->visible;
+}
+
 bool Document::createGroup(const QVector<int> &layerIndices, const QString &name)
 {
     const QString cleanName = name.trimmed();
@@ -811,19 +819,7 @@ void Document::moveLayer(int delta)
             ++last;
     }
 
-    // Uma camada solta troca de lugar com a vizinha; uma pasta inteira
-    // troca de lugar com o bloco imediatamente adjacente.
-    if (movingGroup == 0) {
-        const int target = m_active + direction;
-        if (target < 0 || target >= m_layers.size()
-            || m_layers.at(target).groupId != 0)
-            return;
-        QVector<Layer> next = m_layers;
-        next.swapItemsAt(m_active, target);
-        changeLayers(next, target, tr("Reordenar camadas"));
-        return;
-    }
-
+    // O bloco (camada solta ou pasta) troca de lugar com o bloco vizinho.
     if (direction > 0) {
         if (last + 1 >= m_layers.size())
             return;
@@ -839,7 +835,7 @@ void Document::moveLayer(int delta)
         for (int i = 0; i < moving.size(); ++i)
             next.insert(first + adjacentCount + i, moving.at(i));
         changeLayers(next, first + adjacentCount + (m_active - first),
-                     tr("Reordenar pastas"));
+                     tr("Reordenar camadas"));
     } else {
         if (first <= 0)
             return;
@@ -854,7 +850,7 @@ void Document::moveLayer(int delta)
         for (int i = 0; i < moving.size(); ++i)
             next.insert(adjacentFirst + i, moving.at(i));
         changeLayers(next, adjacentFirst + (m_active - first),
-                     tr("Reordenar pastas"));
+                     tr("Reordenar camadas"));
     }
 }
 

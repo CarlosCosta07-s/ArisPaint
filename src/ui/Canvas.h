@@ -65,7 +65,13 @@ public:
     bool gridVisible() const { return m_gridVisible; }
     void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
     int gridSpacing() const { return m_gridSpacing; }
-    void setRulersVisible(bool visible) { m_rulersVisible = visible; update(); }
+    void setRulersVisible(bool visible)
+    {
+        m_rulersVisible = visible;
+        if (m_autoFit)
+            fitToWindow();
+        update();
+    }
     bool rulersVisible() const { return m_rulersVisible; }
     void setGuidesVisible(bool visible) { m_guidesVisible = visible; update(); }
     bool guidesVisible() const { return m_guidesVisible; }

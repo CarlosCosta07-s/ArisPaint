@@ -123,7 +123,9 @@ QWidget *barWidget()
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
       m_canvas(new Canvas(&m_doc)),
-      m_settings(QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
+      // O formato padrão é o nativo; os testes o trocam para isolar as preferências.
+      m_settings(QSettings::defaultFormat(), QSettings::UserScope,
+                 QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
       m_brushPresetStore(m_settings),
       m_colorPaletteStore(m_settings)
 {
@@ -453,6 +455,7 @@ QMenu *MainWindow::buildMenus()
 
     m_gridAction = view->addAction(tr("Grade"));
     m_gridAction->setObjectName(QStringLiteral("toggleGridAction"));
+    m_gridAction->setIcon(Icons::icon(Icons::Id::Grid));
     m_gridAction->setToolTip(tr("Mostrar ou ocultar a grade (Ctrl+G)"));
     m_gridAction->setCheckable(true);
     m_gridAction->setShortcut(QKeySequence(tr("Ctrl+G")));
@@ -665,6 +668,7 @@ QWidget *MainWindow::buildTopBar()
     connect(fit, &QToolButton::clicked, this, [this] { m_canvas->resetView(); });
     auto *gridButton = new QToolButton;
     gridButton->setDefaultAction(m_gridAction);
+    gridButton->setIconSize(fit->iconSize());
     gridButton->setFocusPolicy(Qt::NoFocus);
     auto *saveButton = iconButton(Icons::Id::Save, tr("Salvar (Ctrl+S)"));
     connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
@@ -829,7 +833,10 @@ void MainWindow::placeOverlays()
                               : m_panelButtons[i];
         const int middle = anchor->mapTo(central, anchor->rect().center()).x();
         const int width = frame->property("panelSize").toSize().width();
-        const int height = qMin(frame->property("panelSize").toSize().height(), area.height());
+        // Nunca menor que o conteúdo, para não cortar rótulos; nunca maior que a área.
+        const int height = qMin(qMax(frame->property("panelSize").toSize().height(),
+                                     frame->minimumSizeHint().height()),
+                                area.height());
         const int x = qBound(area.left(), middle - width / 2, qMax(area.left(), area.right() - width));
         const int y = i == int(Panel::Symmetry) ? area.top() : area.bottom() - height + 1;
         frame->setGeometry(x, y, width, height);
@@ -906,7 +913,7 @@ void MainWindow::paste()
 
 void MainWindow::runFilter(Filters::Type type, const QString &title)
 {
-    if (!m_doc.activeLayer().visible) {
+    if (!m_doc.isLayerShown(m_doc.activeIndex())) {
         statusBar()->showMessage(tr("A camada está oculta."), 3000);
         return;
     }
@@ -989,17 +996,19 @@ void MainWindow::buildPanels()
         return layout;
     };
 
-    auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(300, 400));
+    auto *colorLayout = make(Panel::Color, tr("Cor"), QSize(344, 600));
     auto *colorPanelScroll = new QScrollArea;
     colorPanelScroll->setObjectName(QStringLiteral("colorPanelScroll"));
     colorPanelScroll->setWidgetResizable(true);
     colorPanelScroll->setFrameShape(QFrame::NoFrame);
+    colorPanelScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *colorContent = new QWidget;
     auto *colorContentLayout = new QVBoxLayout(colorContent);
     colorContentLayout->setContentsMargins(0, 0, 0, 0);
     colorPanelScroll->setWidget(colorContent);
     colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
+    m_picker->setMinimumHeight(200);
     m_swatch = new QPushButton;
     m_swatch->setFocusPolicy(Qt::NoFocus);
     m_swatch->setToolTip(tr("Editar a cor principal"));
@@ -1036,8 +1045,7 @@ void MainWindow::buildPanels()
     auto *paletteControls = new QHBoxLayout;
     m_colorPaletteCombo = new QComboBox;
     m_colorPaletteCombo->setObjectName(QStringLiteral("colorPaletteCombo"));
-    m_colorPaletteCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    paletteControls->addWidget(m_colorPaletteCombo, 1);
+    colorContentLayout->addWidget(m_colorPaletteCombo);
     m_createPaletteButton = new QPushButton(tr("Nova"));
     m_createPaletteButton->setObjectName(QStringLiteral("createColorPaletteButton"));
     m_createPaletteButton->setToolTip(tr("Criar uma paleta personalizada"));
@@ -1046,7 +1054,7 @@ void MainWindow::buildPanels()
     m_addPaletteColorButton->setObjectName(QStringLiteral("addColorToPaletteButton"));
     m_addPaletteColorButton->setToolTip(tr("Adicionar a cor atual à paleta"));
     paletteControls->addWidget(m_addPaletteColorButton);
-    m_removePaletteColorButton = new QPushButton(tr("−"));
+    m_removePaletteColorButton = new QPushButton(tr("− Cor"));
     m_removePaletteColorButton->setObjectName(QStringLiteral("removePaletteColorButton"));
     m_removePaletteColorButton->setToolTip(tr("Remover a última cor da paleta"));
     paletteControls->addWidget(m_removePaletteColorButton);
@@ -1127,7 +1135,7 @@ void MainWindow::buildPanels()
     });
 
     // Ferramentas
-    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(540, 370));
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(560, 370));
     auto *grid = new QGridLayout;
     int n = 0;
     for (QAction *action : m_toolActions->actions()) {
@@ -1138,7 +1146,7 @@ void MainWindow::buildPanels()
         button->setFocusPolicy(Qt::NoFocus);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(button, &QToolButton::clicked, this, [this] { closePanels(); });
-        grid->addWidget(button, n / 5, n % 5);
+        grid->addWidget(button, n / 6, n % 6);
         ++n;
     }
     toolsLayout->addLayout(grid);
@@ -1697,7 +1705,7 @@ void MainWindow::buildPanels()
     reloadBrushPresets();
     activateBrushPreset(m_brushPresets->currentIndex());
 
-    make(Panel::Layers, tr("Camadas"), QSize(330, 500))->addWidget(new LayerPanel(&m_doc, m_canvas));
+    make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(&m_doc, m_canvas));
 }
 
 void MainWindow::reloadBrushPresetCategories()

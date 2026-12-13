@@ -1152,6 +1152,21 @@ private slots:
         QCOMPARE(doc.layer(3).groupId, groupId);
     }
 
+    void looseLayerMovesPastWholeFolder()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        QVERIFY(doc.createGroup({0, 1}, QStringLiteral("Pasta")));
+        doc.setActiveIndex(2);
+        doc.moveLayer(-1);
+        QCOMPARE(doc.activeIndex(), 0);
+        QCOMPARE(doc.layer(0).groupId, 0u);
+        QCOMPARE(doc.layer(1).groupId, doc.layer(2).groupId);
+        doc.moveLayer(1);
+        QCOMPARE(doc.activeIndex(), 2);
+    }
+
     void ungroupingHiddenFolderKeepsLayersHidden()
     {
         Document doc;

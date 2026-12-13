@@ -213,7 +213,7 @@ bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, cons
                           int boxWidth, Qt::Alignment alignment)
 {
     if (text.isEmpty() || text.size() > 4096 || !m_doc->rect().contains(imagePosition)
-        || !m_doc->activeLayer().visible) {
+        || !m_doc->isLayerShown(m_doc->activeIndex())) {
         return false;
     }
 
@@ -290,7 +290,9 @@ void Canvas::fitToWindow()
     m_zoom = 1;
     m_offset = QPointF();
     const QRectF turned = viewTransform().mapRect(QRectF(m_doc->rect()));
-    m_zoom = qBound(0.05, qMin((width() - 40) / turned.width(), (height() - 40) / turned.height()), 32.0);
+    // As réguas ficam fora da página e precisam de uma folga maior.
+    const int margin = m_rulersVisible ? 60 : 40;
+    m_zoom = qBound(0.05, qMin((width() - margin) / turned.width(), (height() - margin) / turned.height()), 32.0);
     m_offset = QRectF(rect()).center() - viewTransform().mapRect(QRectF(m_doc->rect())).center();
     m_autoFit = true;
     emit zoomChanged(m_zoom);
@@ -519,7 +521,7 @@ void Canvas::clearSelection()
 void Canvas::deleteSelection()
 {
     finishInteraction();
-    if (!m_hasSelection || !m_doc->activeLayer().visible || m_doc->activeLayer().alphaLock)
+    if (!m_hasSelection || !m_doc->isLayerShown(m_doc->activeIndex()) || m_doc->activeLayer().alphaLock)
         return;
 
     const QRect area = m_selection & m_doc->rect();
@@ -558,7 +560,7 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
 {
     finishInteraction();
     if (!m_hasSelection || m_selection.isEmpty() || m_selectionPath.isEmpty()
-        || !m_doc->activeLayer().visible || !std::isfinite(scale) || scale <= 0.0
+        || !m_doc->isLayerShown(m_doc->activeIndex()) || !std::isfinite(scale) || scale <= 0.0
         || !std::isfinite(degrees)) {
         return;
     }
@@ -702,7 +704,7 @@ void Canvas::drawOverlays(QPainter &p) const
     // O limiar em pixels na tela evita excesso de linhas quando o zoom está afastado.
     if (m_gridVisible && m_zoom * m_gridSpacing >= 8.0) {
         const QRectF visibleImage = view.inverted()
-            .mapRect(p.clipBoundingRect())
+            .mapRect(p.hasClipping() ? p.clipBoundingRect() : QRectF(rect()))
             .intersected(QRectF(m_doc->rect()));
         if (!visibleImage.isEmpty()) {
             const int spacing = m_gridSpacing;
@@ -776,29 +778,30 @@ void Canvas::drawOverlays(QPainter &p) const
                 const qreal factor = scaled <= 1.0 ? 1.0 : (scaled <= 2.0 ? 2.0 : (scaled <= 5.0 ? 5.0 : 10.0));
                 return qMax(qreal(1.0), factor * power);
             };
-            const qreal xStep = niceStep();
-            const int xTicks = qMin(10000, qFloor(documentWidth / xStep) + 1);
-            for (int i = 0; i < xTicks; ++i) {
-                const qreal value = i * xStep;
-                const QPointF base = origin + xUnit * (value * xLength);
-                const bool major = (i % 5) == 0;
-                p.drawLine(base, base + topNormal * (major ? 10.0 : 5.0));
-                const QPointF labelCenter = base + topNormal * 14.0 + xUnit * 17.0;
-                p.drawText(QRectF(labelCenter.x() - 17, labelCenter.y() - 6, 34, 12),
-                           Qt::AlignCenter, QString::number(qRound(value)));
-            }
-
-            const qreal yStep = niceStep();
-            const int yTicks = qMin(10000, qFloor(documentHeight / yStep) + 1);
-            for (int i = 0; i < yTicks; ++i) {
-                const qreal value = i * yStep;
-                const QPointF base = origin + yUnit * (value * yLength);
-                const bool major = (i % 5) == 0;
-                p.drawLine(base, base + leftNormal * (major ? 10.0 : 5.0));
-                const QPointF labelCenter = base + leftNormal * 14.0 - yUnit * 17.0;
-                p.drawText(QRectF(labelCenter.x() - 17, labelCenter.y() - 6, 34, 12),
-                           Qt::AlignCenter, QString::number(qRound(value)));
-            }
+            // Os números acompanham o eixo, para caberem na faixa estreita da régua.
+            auto drawAxis = [&](const QPointF &unit, const QPointF &normal,
+                                qreal length, qreal pixels) {
+                qreal angle = qRadiansToDegrees(std::atan2(unit.y(), unit.x()));
+                if (angle > 90.5)
+                    angle -= 180.0;
+                else if (angle < -89.5)
+                    angle += 180.0;
+                const qreal step = niceStep();
+                const int ticks = qMin(10000, qFloor(length / step) + 1);
+                for (int i = 0; i < ticks; ++i) {
+                    const qreal value = i * step;
+                    const QPointF base = origin + unit * (value * pixels);
+                    p.drawLine(base, base + normal * ((i % 5) == 0 ? 10.0 : 5.0));
+                    p.save();
+                    p.translate(base + normal * 13.0 + unit * 17.0);
+                    p.rotate(angle);
+                    p.drawText(QRectF(-17, -6, 34, 12), Qt::AlignCenter,
+                               QString::number(qRound(value)));
+                    p.restore();
+                }
+            };
+            drawAxis(xUnit, topNormal, documentWidth, xLength);
+            drawAxis(yUnit, leftNormal, documentHeight, yLength);
             p.restore();
         }
     }
@@ -1001,7 +1004,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     }
     if (m_tool == Tool::Text) {
         const QPoint textPosition(qFloor(at.x()), qFloor(at.y()));
-        if (m_doc->rect().contains(textPosition) && m_doc->activeLayer().visible)
+        if (m_doc->rect().contains(textPosition) && m_doc->isLayerShown(m_doc->activeIndex()))
             emit textRequested(textPosition);
         return;
     }
@@ -1030,7 +1033,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         return;
     }
     // Não pinta em camada oculta: o usuário não veria o resultado.
-    if (!m_doc->activeLayer().visible) {
+    if (!m_doc->isLayerShown(m_doc->activeIndex())) {
         emit message(tr("A camada está oculta."));
         return;
     }
@@ -1338,7 +1341,7 @@ bool Canvas::beginTransform()
     release();
     const Layer &layer = m_doc->activeLayer();
     QRect source;
-    if (layer.visible)
+    if (m_doc->isLayerShown(m_doc->activeIndex()))
         source = m_hasSelection ? editable() : contentBounds(layer.image, m_doc->rect());
     if (source.isEmpty()) {
         emit message(tr("Não há nada para transformar nesta camada."));

@@ -204,6 +204,43 @@ void draw(QPainter &p, Icons::Id id)
         line(12, 3, 12, 21);
         shape({{9, 6}, {3, 12}, {9, 18}}); shape({{15, 6}, {21, 12}, {15, 18}});
         break;
+    case Id::Grid:
+        p.drawRect(QRectF(4, 4, 16, 16));
+        line(9.3, 4, 9.3, 20); line(14.6, 4, 14.6, 20); line(4, 9.3, 20, 9.3); line(4, 14.6, 20, 14.6);
+        break;
+    case Id::Ungroup:
+        p.drawRect(QRectF(4, 4, 9, 9)); p.drawRect(QRectF(11, 11, 9, 9));
+        line(17, 3, 21, 7); line(21, 3, 17, 7);
+        break;
+    case Id::DuplicateAll:
+        p.drawRect(QRectF(11, 11, 10, 10));
+        poly({{8, 17}, {7, 17}, {7, 7}, {17, 7}, {17, 8}});
+        poly({{4, 13}, {3, 13}, {3, 3}, {13, 3}, {13, 4}});
+        break;
+    case Id::DeleteAll:
+        line(3, 8, 15, 8); poly({{7, 8}, {7, 5}, {11, 5}, {11, 8}});
+        poly({{5, 8}, {6, 20}, {12, 20}, {13, 8}});
+        line(17, 11, 21, 11); line(17, 15, 21, 15); line(17, 19, 21, 19);
+        break;
+    case Id::Eye:
+    case Id::EyeOff: {
+        QPainterPath eye(QPointF(3, 12));
+        eye.quadTo(12, 3, 21, 12);
+        eye.quadTo(12, 21, 3, 12);
+        p.drawPath(eye);
+        p.drawEllipse(QRectF(9.5, 9.5, 5, 5));
+        if (id == Id::EyeOff)
+            line(4, 20, 20, 4);
+        break;
+    }
+    case Id::Opacity:
+        p.drawEllipse(QRectF(4, 4, 16, 16));
+        line(12, 4, 12, 20); line(12, 8, 18.5, 8); line(12, 12, 20, 12); line(12, 16, 18.5, 16);
+        break;
+    case Id::Record:
+        p.drawEllipse(QRectF(4, 4, 16, 16));
+        p.drawEllipse(QRectF(9, 9, 6, 6));
+        break;
     case Id::Check:
         poly({{5, 13}, {10, 18}, {20, 7}});
         break;

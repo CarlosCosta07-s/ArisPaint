@@ -34,6 +34,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Opacidade em lote: ajuste várias camadas e pastas selecionadas de uma vez, preservando a opacidade individual dos membros de pastas selecionadas
 - Duplicação em lote: copie camadas soltas e pastas inteiras mantendo a estrutura e com um único passo de desfazer
 - Exclusão em lote: remova camadas soltas e pastas completas selecionadas em uma única ação, sem permitir apagar a última camada
+- Miniaturas sobre quadriculado, com recuo para camadas em pasta e marca azul nas máscaras de recorte; duplo clique renomeia a camada
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
 - Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores
