@@ -1,102 +1,1556 @@
-# ArisPaint
+#include "ui/MainWindow.h"
+#include "ui/LayerPanel.h"
 
-Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C++17 com Qt 6.
+#include <QApplication>
+#include <QComboBox>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFrame>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QSlider>
+#include <QTextEdit>
+#include <QToolButton>
+#include <QTimer>
+#include <QUuid>
+#include <QtTest>
 
-![Janela do ArisPaint](docs/tela.png)
+class UiTest : public QObject {
+    Q_OBJECT
 
-## Recursos
+    static void drag(Canvas *c, const QPointF &from, const QPointF &to)
+    {
+        const QPoint a = c->toWidget(from).toPoint(), b = c->toWidget(to).toPoint();
+        QTest::mousePress(c, Qt::LeftButton, {}, a);
+        QMouseEvent move(QEvent::MouseMove, b, c->mapToGlobal(b), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(c, &move);
+        QTest::mouseRelease(c, Qt::LeftButton, {}, b);
+    }
 
-- Interface limpa: a tela ocupa a janela, com barra inferior e painéis que abrem só quando você precisa
-- Borrar (arrasta a tinta), varinha mágica e transformação com alças (mover, redimensionar, girar, inverter)
-- Máscara de recorte, bloqueio de transparência, copiar e colar como camada
-- Simetria horizontal, vertical e radial (até 16 repetições)
-- Girar e espelhar a visão sem alterar o desenho
-- Filtros: brilho e contraste, matiz e saturação, desfoque, tons de cinza e inverter cores
-- Degradê linear e radial entre as cores principal e secundária, com pré-visualização e suporte a seleções
-- Grade de desenho sobreposta à tela, com espaçamento configurável e sem afetar a imagem exportada
-- Réguas graduadas em pixels, guias horizontais/verticais configuráveis e guias de perspectiva com um ponto de fuga, todos independentes da arte
-- Imagem de referência flutuante com reposicionamento, escala e opacidade ajustáveis, independente do desenho e da exportação
-- Formas preenchidas, cores recentes e ajustes separados para a borracha
-- Pincel, lápis de pixel, borracha, balde, conta-gotas, texto com pré-visualização, escolha de fonte, tamanho e alinhamento, linha, retângulo, elipse, seleção retangular, laço livre, mover e transformar seleção
-- Pressão da caneta em mesas digitalizadoras (a ponta borracha também funciona)
-- Pontas redonda, quadrada e diamante com rotação e espaçamento ajustáveis; importe pontas personalizadas em PNG com transparência
-- Pincel com dispersão configurável e distribuição determinística por traço
-- Texturas repetíveis de papel, tela, grãos e pontos, com intensidade ajustável
-- Quatro predefinições prontas de pincéis texturizados na categoria **Texturas**
-- Importação de texturas próprias em PNG (preto reduz a tinta, branco mantém a cobertura), com escala ajustável e persistência nos presets
-- Biblioteca de pincéis com miniaturas que refletem a textura, pesquisa, categorias personalizadas, duplicação e atualização de predefinições
-- Estabilizador de traço, simetria horizontal e predefinições de pincel personalizáveis e persistentes
-- Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
-- Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
-- Pesquisa instantânea por nome de camada ou pasta, respeitando pastas recolhidas e sem alterar o documento
-- Reorganização por arrastar e soltar: mova uma ou várias camadas soltas e pastas inteiras como blocos; os grupos permanecem contíguos e cada movimento pode ser desfeito em um passo
-- Visibilidade em lote: mostre ou oculte várias camadas e pastas selecionadas em uma única operação de histórico
-- Opacidade em lote: ajuste várias camadas e pastas selecionadas de uma vez, preservando a opacidade individual dos membros de pastas selecionadas
-- Duplicação em lote: copie camadas soltas e pastas inteiras mantendo a estrutura e com um único passo de desfazer
-- Exclusão em lote: remova camadas soltas e pastas completas selecionadas em uma única ação, sem permitir apagar a última camada
-- Desfazer e refazer (60 passos)
-- Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 4 com pastas e opacidade de grupo; mantém compatibilidade com projetos das versões anteriores
-- Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
+    static void lasso(Canvas *c, const QVector<QPointF> &points)
+    {
+        if (points.size() < 3)
+            return;
+        const QPoint start = c->toWidget(points.first()).toPoint();
+        QTest::mousePress(c, Qt::LeftButton, {}, start);
+        for (int i = 1; i < points.size(); ++i) {
+            const QPoint position = c->toWidget(points.at(i)).toPoint();
+            QMouseEvent move(QEvent::MouseMove, position, c->mapToGlobal(position),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(c, &move);
+        }
+        const QPoint end = c->toWidget(points.last()).toPoint();
+        QTest::mouseRelease(c, Qt::LeftButton, {}, end);
+    }
 
-## Baixar para Windows
+    static QColor pixel(MainWindow &w, int x, int y) { return w.document()->composite().pixelColor(x, y); }
 
-Na aba **Actions** do repositório, abra a execução mais recente do fluxo **Build** e baixe
-o artefato **ArisPaint-Windows** (é preciso estar conectado ao GitHub). Ele contém:
+private slots:
+    void toolsDrawAndUndo_data()
+    {
+        QTest::addColumn<int>("tool");
+        QTest::addColumn<QPoint>("probe");
+        QTest::newRow("pincel") << int(Canvas::Tool::Brush) << QPoint(100, 50);
+        QTest::newRow("lapis") << int(Canvas::Tool::Pencil) << QPoint(100, 50);
+        QTest::newRow("linha") << int(Canvas::Tool::Line) << QPoint(100, 50);
+        QTest::newRow("retangulo") << int(Canvas::Tool::Rectangle) << QPoint(100, 50);
+        QTest::newRow("balde") << int(Canvas::Tool::Fill) << QPoint(10, 10);
+    }
 
-- `ArisPaint-Setup.exe`: instalador por usuário, sem exigir permissões de administrador;
-- `ArisPaint-Portable.zip`: versão portátil, basta extrair e executar `ArisPaint.exe`.
+    void toolsDrawAndUndo()
+    {
+        QFETCH(int, tool);
+        QFETCH(QPoint, probe);
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool(tool));
+        drag(w.canvas(), {20, 50}, {180, 50});
+        QVERIFY(pixel(w, probe.x(), probe.y()).lightness() < 100);
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, probe.x(), probe.y()), QColor(Qt::white));
+    }
 
-## Compilar
+    void builtInBrushPresetUpdatesCanvasSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+        const int airbrushIndex = presets->findText(QStringLiteral("Aerógrafo"));
+        QVERIFY(airbrushIndex >= 0);
 
-Requisitos: CMake 3.21+, compilador C++17 e Qt 6.4+.
+        presets->setCurrentIndex(airbrushIndex);
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
+        QCOMPARE(w.canvas()->settings().opacity, qreal(0.35));
+        QCOMPARE(w.canvas()->settings().hardness, qreal(0.1));
+        QVERIFY(w.canvas()->settings().pressureSize);
+        QVERIFY(w.canvas()->settings().antialias);
+        QVERIFY(!w.canvas()->settings().mirror);
+    }
 
-```bash
-# Ubuntu/Debian
-sudo apt install cmake g++ qt6-base-dev libgl1-mesa-dev
+    void builtInDiamondBrushPresetUpdatesTip()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+        const int diamondIndex = presets->findText(QStringLiteral("Pincel diamante"));
+        QVERIFY(diamondIndex >= 0);
 
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-ctest --test-dir build -C Release
-./build/ArisPaint
-```
+        presets->setCurrentIndex(diamondIndex);
+        QCOMPARE(static_cast<int>(w.canvas()->settings().tipShape),
+                 static_cast<int>(BrushTipShape::Diamond));
+        QCOMPARE(w.canvas()->settings().size, qreal(18));
+        QCOMPARE(w.canvas()->settings().spacing, qreal(95));
+    }
 
-No Windows, instale o [Qt](https://www.qt.io/download-qt-installer-oss) e o Visual Studio
-(carga de trabalho C++), ou abra a pasta no Qt Creator.
+    void brushPresetLibraryShowsThumbnailsAndFiltersCategories()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *categories = w.findChild<QComboBox *>(QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(presets);
+        QVERIFY(categories);
+        QVERIFY(presets->count() >= 6);
 
-## Atalhos
+        for (int i = 0; i < presets->count(); ++i)
+            QVERIFY(!presets->itemIcon(i).isNull());
 
-| Tecla | Ação |
-|---|---|
-| B, P, E, G, I, D | Pincel, lápis, borracha, balde, conta-gotas, degradê |
-| L, R, O, S, F, T, V, H | Linha, retângulo, elipse, seleção retangular, laço livre, texto, mover, mão |
-| U, W, Ctrl+T, K | Borrar, varinha mágica, transformar, mover referência |
-| F4, F5, F6, F7, F8 | Painéis de ferramentas, pincéis, cor, camadas e simetria |
-| Ctrl+G | Mostrar ou ocultar a grade de desenho |
-| 4, 6, 5, M | Girar a visão, restaurar e espelhar |
-| Shift + roda do mouse | Girar a visão |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copiar, recortar, colar como camada |
-| Enter / Esc | Aplicar / cancelar a transformação |
-| `[` e `]` | Diminuir e aumentar o pincel |
-| X | Trocar entre a cor principal e a secundária |
-| Ctrl+Z / Ctrl+Y | Desfazer / refazer |
-| Delete | Apagar pixels selecionados |
-| Ctrl+D | Cancelar seleção |
-| Roda do mouse | Zoom |
-| Espaço + arrastar, ou botão do meio | Mover a visão |
-| Botão direito | Pegar cor |
-| Shift ao desenhar forma | Ângulos de 45°, quadrado ou círculo |
+        const int pixelCategory = categories->findData(QStringLiteral("Pixel"));
+        QVERIFY(pixelCategory >= 0);
+        categories->setCurrentIndex(pixelCategory);
+        QVERIFY(presets->findText(QStringLiteral("Lápis de pixel")) >= 0);
+        QVERIFY(presets->count() >= 1);
 
-## Estrutura
+        categories->setCurrentIndex(categories->findData(QString()));
+        QVERIFY(presets->count() >= 6);
+    }
 
-- `src/core` — documento, camadas, pincel, preenchimento e arquivos
-- `src/ui` — janela, tela de desenho e painéis
-- `tests` — testes automatizados
+    void brushPresetSearchFindsByNameWithoutChangingActiveSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("brushPresetSearch"));
+        QVERIFY(presets);
+        QVERIFY(search);
 
-## Ideias para as próximas versões
+        w.canvas()->settings().size = 37;
+        search->setText(QStringLiteral("Aerógrafo"));
+        QCOMPARE(presets->count(), 1);
+        QCOMPARE(presets->findText(QStringLiteral("Aerógrafo")) >= 0, true);
+        QCOMPARE(presets->currentIndex(), -1);
+        QCOMPARE(w.canvas()->settings().size, qreal(37));
 
-Gravação do processo do desenho.
+        search->clear();
+        QVERIFY(presets->count() >= 6);
+        QCOMPARE(w.canvas()->settings().size, qreal(37));
+    }
 
-## Licença
+    void customPresetCanBeUpdatedAndMovedToNewCategory()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *duplicate = w.findChild<QPushButton *>(
+            QStringLiteral("duplicateBrushPresetButton"));
+        auto *update = w.findChild<QPushButton *>(
+            QStringLiteral("updateBrushPresetButton"));
+        auto *move = w.findChild<QPushButton *>(
+            QStringLiteral("moveBrushPresetCategoryButton"));
+        auto *addCategory = w.findChild<QPushButton *>(
+            QStringLiteral("addBrushPresetCategoryButton"));
+        auto *assignment = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetAssignmentCategoryCombo"));
+        auto *filter = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(presets);
+        QVERIFY(duplicate);
+        QVERIFY(update);
+        QVERIFY(move);
+        QVERIFY(addCategory);
+        QVERIFY(assignment);
+        QVERIFY(filter);
 
-[GPL-3.0](LICENSE).
+        const QString unique = QStringLiteral("Edit-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [unique] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog
+                    || dialog->windowTitle() != QStringLiteral("Duplicar predefinição de pincel"))
+                    continue;
+                dialog->setTextValue(unique);
+                dialog->accept();
+                return;
+            }
+        });
+        duplicate->click();
+        QVERIFY(presets->findText(unique) >= 0);
+        QVERIFY(update->isEnabled());
+
+        w.canvas()->settings().size = 73;
+        update->click();
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Pincel duro")));
+        presets->setCurrentIndex(presets->findText(unique));
+        QCOMPARE(w.canvas()->settings().size, qreal(73));
+
+        const QString categoryName = QStringLiteral("Grupo-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(6));
+        QTimer::singleShot(0, [categoryName] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Criar categoria"))
+                    continue;
+                dialog->setTextValue(categoryName);
+                dialog->accept();
+                return;
+            }
+        });
+        addCategory->click();
+        const int categoryIndex = assignment->findText(categoryName);
+        QVERIFY(categoryIndex >= 0);
+        assignment->setCurrentIndex(categoryIndex);
+        move->click();
+
+        const int filterIndex = filter->findData(categoryName);
+        QVERIFY(filterIndex >= 0);
+        filter->setCurrentIndex(filterIndex);
+        QCOMPARE(presets->count(), 1);
+        QCOMPARE(presets->currentText(), unique);
+        QCOMPARE(w.canvas()->settings().size, qreal(73));
+    }
+
+    void selectedBrushPresetCanBeDuplicated()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        auto *duplicate = w.findChild<QPushButton *>(
+            QStringLiteral("duplicateBrushPresetButton"));
+        auto *categories = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCategoryCombo"));
+        auto *search = w.findChild<QLineEdit *>(
+            QStringLiteral("brushPresetSearch"));
+        QVERIFY(presets);
+        QVERIFY(duplicate);
+        QVERIFY(categories);
+        QVERIFY(search);
+        QVERIFY(duplicate->isEnabled());
+
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Pincel duro")));
+        w.canvas()->settings().size = 111;
+        search->setText(QStringLiteral("Aerógrafo"));
+        QCOMPARE(presets->findText(QStringLiteral("Aerógrafo")) >= 0, true);
+        QCOMPARE(presets->currentIndex(), -1);
+        presets->setCurrentIndex(presets->findText(QStringLiteral("Aerógrafo")));
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
+        w.canvas()->settings().size = 111;
+
+        const QString copyName = QStringLiteral("Copia-%1").arg(
+            QUuid::createUuid().toString(QUuid::Id128).left(8));
+        QTimer::singleShot(0, [copyName] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog
+                    || dialog->windowTitle() != QStringLiteral("Duplicar predefinição de pincel"))
+                    continue;
+                dialog->setTextValue(copyName);
+                dialog->accept();
+                return;
+            }
+        });
+        duplicate->click();
+
+        const int copyIndex = presets->findText(copyName);
+        QVERIFY(copyIndex >= 0);
+        QVERIFY(presets->itemData(copyIndex).toBool());
+        QCOMPARE(categories->currentData().toString(), QStringLiteral("Efeitos"));
+        QCOMPARE(w.canvas()->settings().size, qreal(80));
+    }
+
+    void builtInTexturePresetUpdatesCanvasSettings()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+
+        const int textureIndex = presets->findText(QStringLiteral("Textura de tela"));
+        QVERIFY(textureIndex >= 0);
+        presets->setCurrentIndex(textureIndex);
+
+        QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
+                 static_cast<int>(BrushTexturePattern::Canvas));
+        QVERIFY(w.canvas()->settings().textureIntensity > 0.0);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(150));
+        QCOMPARE(w.canvas()->settings().size, qreal(46));
+    }
+
+    void brushScatterControlsUpdateSettings()
+    {
+        MainWindow w;
+        auto *amount = w.findChild<QSlider *>(
+            QStringLiteral("brushScatterAmountSlider"));
+        auto *count = w.findChild<QSlider *>(
+            QStringLiteral("brushScatterCountSlider"));
+        QVERIFY(amount);
+        QVERIFY(count);
+        QCOMPARE(amount->minimum(), 0);
+        QCOMPARE(amount->maximum(), 100);
+        QCOMPARE(count->minimum(), 1);
+        QCOMPARE(count->maximum(), 16);
+        QCOMPARE(w.canvas()->settings().scatterAmount, qreal(0));
+        QCOMPARE(w.canvas()->settings().scatterCount, 1);
+
+        amount->setValue(72);
+        count->setValue(9);
+        QCOMPARE(w.canvas()->settings().scatterAmount, qreal(72));
+        QCOMPARE(w.canvas()->settings().scatterCount, 9);
+    }
+
+    void brushTextureControlsUpdateSettings()
+    {
+        MainWindow w;
+        auto *pattern = w.findChild<QComboBox *>(
+            QStringLiteral("brushTexturePatternCombo"));
+        auto *intensity = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureIntensitySlider"));
+        QVERIFY(pattern);
+        QVERIFY(intensity);
+        QCOMPARE(pattern->currentData().toInt(), int(BrushTexturePattern::None));
+        QCOMPARE(intensity->minimum(), 0);
+        QCOMPARE(intensity->maximum(), 100);
+        QCOMPARE(w.canvas()->settings().textureIntensity, qreal(0));
+
+        pattern->setCurrentIndex(
+            pattern->findData(int(BrushTexturePattern::Canvas)));
+        intensity->setValue(68);
+        QCOMPARE(static_cast<int>(w.canvas()->settings().texturePattern),
+                 static_cast<int>(BrushTexturePattern::Canvas));
+        QCOMPARE(w.canvas()->settings().textureIntensity, qreal(68));
+    }
+
+    void brushTextureScaleControlUpdatesSettings()
+    {
+        MainWindow w;
+        auto *scale = w.findChild<QSlider *>(
+            QStringLiteral("brushTextureScaleSlider"));
+        QVERIFY(scale);
+        QCOMPARE(scale->minimum(), 25);
+        QCOMPARE(scale->maximum(), 400);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(100));
+
+        scale->setValue(225);
+        QCOMPARE(w.canvas()->settings().textureScale, qreal(225));
+    }
+
+    void customBrushTextureControlsAreAvailable()
+    {
+        MainWindow w;
+        auto *load = w.findChild<QPushButton *>(
+            QStringLiteral("loadCustomBrushTextureButton"));
+        auto *clear = w.findChild<QPushButton *>(
+            QStringLiteral("clearCustomBrushTextureButton"));
+        auto *pattern = w.findChild<QComboBox *>(
+            QStringLiteral("brushTexturePatternCombo"));
+        QVERIFY(load);
+        QVERIFY(clear);
+        QVERIFY(pattern);
+        QVERIFY(!clear->isEnabled());
+        QVERIFY(pattern->isEnabled());
+    }
+
+    void brushDynamicsControlsAreAvailable()
+    {
+        MainWindow w;
+        auto *pressureOpacity = w.findChild<QCheckBox *>(
+            QStringLiteral("brushPressureOpacityCheck"));
+        auto *followDirection = w.findChild<QCheckBox *>(
+            QStringLiteral("brushFollowDirectionCheck"));
+        QVERIFY(pressureOpacity);
+        QVERIFY(followDirection);
+        QVERIFY(!pressureOpacity->isChecked());
+        QVERIFY(!followDirection->isChecked());
+
+        pressureOpacity->setChecked(true);
+        followDirection->setChecked(true);
+        QVERIFY(w.canvas()->settings().pressureOpacity);
+        QVERIFY(w.canvas()->settings().rotationFollowsDirection);
+    }
+
+    void customBrushTipControlsAreAvailable()
+    {
+        MainWindow w;
+        auto *load = w.findChild<QPushButton *>(QStringLiteral("loadCustomBrushTipButton"));
+        auto *clear = w.findChild<QPushButton *>(QStringLiteral("clearCustomBrushTipButton"));
+        auto *shape = w.findChild<QComboBox *>(QStringLiteral("brushTipShapeCombo"));
+        QVERIFY(load);
+        QVERIFY(clear);
+        QVERIFY(shape);
+        QVERIFY(shape->isEnabled());
+        QVERIFY(!clear->isEnabled());
+    }
+
+    void eraserRemovesAndMoveShifts()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        drag(w.canvas(), {20, 50}, {180, 50});
+
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {100, 50}, {100, 90});
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 90).lightness() < 100);
+
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        drag(w.canvas(), {20, 90}, {180, 90});
+        QCOMPARE(pixel(w, 100, 90), QColor(Qt::white));
+    }
+
+    void rectangularSelectionMovesPixelsAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->settings().size = 14;
+        w.canvas()->setStabilizer(0.0);
+
+        drag(w.canvas(), {20, 50}, {180, 50});
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {80, 40}, {120, 60});
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {100, 50}, {140, 80});
+
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 140, 80).lightness() < 100);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(pixel(w, 100, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 140, 80), QColor(Qt::white));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 140, 80).lightness() < 100);
+    }
+
+    void drawingIsClippedToSelectionAndCanBeDeselected()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->settings().size = 12;
+        w.canvas()->setStabilizer(0.0);
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {80, 40}, {120, 60});
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        drag(w.canvas(), {20, 50}, {180, 50});
+
+        QCOMPARE(pixel(w, 50, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
+
+        w.canvas()->clearSelection();
+        drag(w.canvas(), {20, 80}, {180, 80});
+        QVERIFY(pixel(w, 50, 80).lightness() < 100);
+        QVERIFY(pixel(w, 150, 80).lightness() < 100);
+    }
+
+    void cropToSelectionResizesCanvasAndUndoRestoresIt()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage pixels = Document::blankImage(QSize(200, 150));
+        pixels.setPixelColor(40, 40, Qt::red);
+        w.document()->replacePixels(1, w.document()->rect(), pixels, QStringLiteral("Pixel de teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        const QPoint widgetStart = w.canvas()->toWidget(QPointF(20, 30)).toPoint();
+        const QPoint widgetEnd = w.canvas()->toWidget(QPointF(60, 70)).toPoint();
+        const QPointF start = w.canvas()->toImage(widgetStart);
+        const QPointF end = w.canvas()->toImage(widgetEnd);
+        const QRect expectedArea = QRectF(start, end).normalized().toAlignedRect();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {20, 30}, {60, 70});
+
+        QVERIFY(w.canvas()->cropToSelection());
+        QCOMPARE(w.document()->size(), expectedArea.size());
+        QCOMPARE(pixel(w, 40 - expectedArea.x(), 40 - expectedArea.y()), QColor(Qt::red));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->size(), QSize(200, 150));
+        QCOMPARE(pixel(w, 40, 40), QColor(Qt::red));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->size(), expectedArea.size());
+        QCOMPARE(pixel(w, 40 - expectedArea.x(), 40 - expectedArea.y()), QColor(Qt::red));
+    }
+
+    void freehandLassoMovePreservesPixelsOutsidePolygon()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(20, 20));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 20, 20), patch,
+                                    QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectFree);
+        lasso(w.canvas(), {{30, 30}, {50, 30}, {30, 50}, {30, 30}});
+
+        w.canvas()->setTool(Canvas::Tool::Move);
+        drag(w.canvas(), {34, 32}, {54, 32});
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 54, 32).lightness() < 100);
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::black));
+        QCOMPARE(pixel(w, 54, 32), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 34, 32), QColor(Qt::white));
+        QVERIFY(pixel(w, 54, 32).lightness() < 100);
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+    }
+
+    void freehandLassoDeletionPreservesPixelsOutsidePolygon()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(20, 20));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 20, 20), patch, QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectFree);
+        lasso(w.canvas(), {{30, 30}, {50, 30}, {30, 50}, {30, 30}});
+
+        w.canvas()->deleteSelection();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::black));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 34, 34), QColor(Qt::white));
+        QCOMPARE(pixel(w, 47, 47), QColor(Qt::black));
+    }
+
+    void textToolInsertsUndoableMultilineText()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QSignalSpy textRequests(w.canvas(), &Canvas::textRequested);
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Inserir texto"))
+                    continue;
+                auto *editor = dialog->findChild<QTextEdit *>();
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (editor && buttons) {
+                    editor->setPlainText(QStringLiteral("ArisPaint\nTexto"));
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                }
+                return;
+            }
+        });
+
+        w.canvas()->setTool(Canvas::Tool::Text);
+        const QPoint click = w.canvas()->toWidget(QPointF(40, 40)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, click);
+        QCOMPARE(textRequests.count(), 1);
+
+        const QPoint position = qvariant_cast<QPoint>(textRequests.takeFirst().at(0));
+        QVERIFY(w.document()->rect().contains(position));
+
+        const QImage afterInsert = w.document()->composite();
+        int changedPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterInsert.pixelColor(x, y).lightness() < 220)
+                    ++changedPixels;
+            }
+        }
+        QVERIFY(changedPixels > 10);
+
+        w.document()->undoStack()->undo();
+        const QImage afterUndo = w.document()->composite();
+        int remainingPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterUndo.pixelColor(x, y).lightness() < 220)
+                    ++remainingPixels;
+            }
+        }
+        QCOMPARE(remainingPixels, 0);
+
+        w.document()->undoStack()->redo();
+        const QImage afterRedo = w.document()->composite();
+        int restoredPixels = 0;
+        for (int y = 35; y < 100; ++y) {
+            for (int x = 35; x < 150; ++x) {
+                if (afterRedo.pixelColor(x, y).lightness() < 220)
+                    ++restoredPixels;
+            }
+        }
+        QVERIFY(restoredPixels > 10);
+    }
+
+    void textAlignmentUsesConfiguredTextBoxWidth()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QFont font(QStringLiteral("Sans Serif"));
+        font.setPixelSize(20);
+        QVERIFY(w.canvas()->insertTextAt(QPoint(20, 30), QStringLiteral("M"),
+                                         font, 100, Qt::AlignRight | Qt::AlignTop));
+        const QImage image = w.document()->composite();
+        int minX = image.width();
+        int maxX = -1;
+        for (int y = 25; y < 65; ++y) {
+            for (int x = 20; x < 120; ++x) {
+                if (image.pixelColor(x, y).lightness() < 220) {
+                    minX = qMin(minX, x);
+                    maxX = qMax(maxX, x);
+                }
+            }
+        }
+        QVERIFY(maxX >= 100);
+        QVERIFY(minX > 20);
+    }
+
+    void textInsertionRespectsActiveSelection()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {70, 45}, {95, 85});
+
+        QFont font(QStringLiteral("Sans Serif"));
+        font.setPixelSize(28);
+        QVERIFY(w.canvas()->insertTextAt(QPoint(60, 48), QStringLiteral("MMMMMMMM"), font));
+
+        const QImage composite = w.document()->composite();
+        bool insideChanged = false;
+        for (int y = 45; y < 85; ++y) {
+            for (int x = 70; x < 95; ++x) {
+                if (composite.pixelColor(x, y).lightness() < 220)
+                    insideChanged = true;
+            }
+        }
+        QVERIFY(insideChanged);
+        for (int y = 0; y < composite.height(); ++y) {
+            for (int x = 0; x < composite.width(); ++x) {
+                if (x >= 70 && x < 95 && y >= 45 && y < 85)
+                    continue;
+                QCOMPARE(composite.pixelColor(x, y), QColor(Qt::white));
+            }
+        }
+    }
+
+    void deletingSelectionIsUndoable()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage patch = Document::blankImage(QSize(12, 8));
+        patch.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(30, 30, 12, 8), patch, QStringLiteral("Preparar teste"));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {30, 30}, {42, 38});
+
+        w.canvas()->deleteSelection();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::white));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::black));
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, 35, 34), QColor(Qt::white));
+    }
+
+    void selectionTransformFlipsPixelsAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        // Derive the image-space selection after widget-coordinate rounding.
+        const QPoint widgetStart = w.canvas()->toWidget(QPointF(30, 30)).toPoint();
+        const QPoint widgetEnd = w.canvas()->toWidget(QPointF(42, 38)).toPoint();
+        const QPointF imageStart = w.canvas()->toImage(widgetStart);
+        const QPointF imageEnd = w.canvas()->toImage(widgetEnd);
+        const QRect selectionArea = QRectF(imageStart, imageEnd).normalized().toAlignedRect();
+        QVERIFY(selectionArea.width() >= 5);
+        QVERIFY(selectionArea.height() >= 5);
+
+        QImage patch = Document::blankImage(selectionArea.size());
+        for (int y = 2; y <= 4; ++y) {
+            for (int x = 1; x <= 2; ++x)
+                patch.setPixelColor(x, y, Qt::black);
+        }
+        w.document()->replacePixels(1, selectionArea, patch, QStringLiteral("Preparar teste"));
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {30, 30}, {42, 38});
+
+        const QPoint sourcePixel(selectionArea.x() + 1, selectionArea.y() + 2);
+        const QPoint flippedPixel(selectionArea.x() + selectionArea.width() - 2,
+                                  selectionArea.y() + 2);
+        QVERIFY(pixel(w, sourcePixel.x(), sourcePixel.y()).lightness() < 100);
+        QCOMPARE(pixel(w, flippedPixel.x(), flippedPixel.y()), QColor(Qt::white));
+
+        w.canvas()->flipSelection(Qt::Horizontal);
+        QCOMPARE(pixel(w, sourcePixel.x(), sourcePixel.y()), QColor(Qt::white));
+        QVERIFY(pixel(w, flippedPixel.x(), flippedPixel.y()).lightness() < 100);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(pixel(w, sourcePixel.x(), sourcePixel.y()).lightness() < 100);
+        QCOMPARE(pixel(w, flippedPixel.x(), flippedPixel.y()), QColor(Qt::white));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(pixel(w, sourcePixel.x(), sourcePixel.y()), QColor(Qt::white));
+        QVERIFY(pixel(w, flippedPixel.x(), flippedPixel.y()).lightness() < 100);
+    }
+
+    void hiddenLayerIsNotPainted()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.document()->setLayerVisible(1, false);
+        const int steps = w.document()->undoStack()->count();
+        drag(w.canvas(), {100, 100}, {300, 100});
+        QCOMPARE(w.document()->undoStack()->count(), steps);
+    }
+
+    void transformHandlesApplyAndCancel()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        drag(c, {20, 50}, {180, 50});
+        const QImage before = w.document()->composite();
+
+        c->setTool(Canvas::Tool::Transform);
+        QVERIFY(c->transforming());
+        drag(c, {100, 50}, {100, 90});
+        c->cancelTransform();
+        QCOMPARE(w.document()->composite(), before);
+
+        c->setTool(Canvas::Tool::Transform);
+        drag(c, {100, 50}, {100, 90});
+        c->setTool(Canvas::Tool::Brush); // aplica
+        QCOMPARE(pixel(w, 100, 50), QColor(Qt::white));
+        QVERIFY(pixel(w, 100, 90).lightness() < 100);
+    }
+
+    void eraserKeepsItsOwnSize()
+    {
+        MainWindow w;
+        w.canvas()->settings().size = 7;
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        QCOMPARE(w.canvas()->settings().size, qreal(30));
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        QCOMPARE(w.canvas()->settings().size, qreal(7));
+    }
+
+    void alphaLockKeepsTransparency()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.document()->setLayerAlphaLock(1, true);
+        drag(w.canvas(), {20, 50}, {180, 50});
+        QCOMPARE(w.document()->layer(1).image.pixelColor(100, 50).alpha(), 0);
+    }
+
+    void magicWandSelectsContiguousArea()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage wall = Document::blankImage(QSize(4, 150));
+        wall.fill(Qt::black);
+        w.document()->replacePixels(1, QRect(100, 0, 4, 150), wall, QStringLiteral("Parede"));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->setTool(Canvas::Tool::Wand);
+        QTest::mouseClick(c, Qt::LeftButton, {}, c->toWidget(QPointF(30, 30)).toPoint());
+        QVERIFY(c->hasSelection());
+        c->setTool(Canvas::Tool::Brush);
+        c->setStabilizer(0);
+        drag(c, {20, 50}, {180, 50});
+        QVERIFY(pixel(w, 50, 50).lightness() < 100);
+        QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
+    }
+
+    void rotatedAndFlippedViewStillPaintsUnderTheCursor()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->rotateView(45);
+        c->flipView();
+        const QPointF back = c->toImage(c->toWidget(QPointF(30, 40)));
+        QVERIFY(QLineF(back, QPointF(30, 40)).length() < 0.001);
+        c->setStabilizer(0);
+        drag(c, {60, 75}, {140, 75});
+        QVERIFY(pixel(w, 100, 75).lightness() < 100);
+    }
+
+    void radialAndVerticalSymmetryRepeatTheStroke()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *c = w.canvas();
+        c->fitToWindow();
+        c->setSymmetry(false, false, 4);
+        c->setStabilizer(0);
+        drag(c, {100, 30}, {100, 60});
+        QVERIFY(pixel(w, 100, 45).lightness() < 100);
+        QVERIFY(pixel(w, 155, 100).lightness() < 100);
+        QVERIFY(pixel(w, 100, 155).lightness() < 100);
+        QVERIFY(pixel(w, 45, 100).lightness() < 100);
+    }
+
+    void onlyOnePanelAndDrawingClosesIt()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto visiblePanels = [&w] {
+            int n = 0;
+            for (QFrame *f : w.findChildren<QFrame *>(QStringLiteral("panel")))
+                n += f->isVisible();
+            return n;
+        };
+        w.togglePanel(MainWindow::Panel::Color);
+        w.togglePanel(MainWindow::Panel::Layers);
+        QCOMPARE(visiblePanels(), 1);
+        drag(w.canvas(), {100, 100}, {120, 100});
+        QCOMPARE(visiblePanels(), 0);
+    }
+
+    void stabilizedStrokeKeepsPressureAtTheEnd()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->settings().size = 40;
+        w.canvas()->settings().hardness = 1.0;
+        w.canvas()->setStabilizer(0.95);
+        drag(w.canvas(), {20, 60}, {180, 60});
+
+        // The delayed stabilizer segment must preserve the final pen pressure.
+        // A zero-pressure endpoint incorrectly made the last part of the line taper.
+        QVERIFY(pixel(w, 150, 75).lightness() < 100);
+    }
+    void gradientToolCreatesLinearBlendAndUndo()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(120, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setSecondaryColor(Qt::blue);
+        w.canvas()->setGradientType(Canvas::GradientType::Linear);
+        w.canvas()->setTool(Canvas::Tool::Gradient);
+
+        drag(w.canvas(), {10, 40}, {110, 40});
+
+        const QColor first = pixel(w, 10, 40);
+        const QColor middle = pixel(w, 60, 40);
+        const QColor last = pixel(w, 110, 40);
+        QVERIFY(first.red() > 220 && first.blue() < 40);
+        QVERIFY(middle.red() > 90 && middle.blue() > 90);
+        QVERIFY(last.blue() > 220 && last.red() < 40);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(pixel(w, 60, 40), QColor(Qt::white));
+    }
+
+    void gridToggleAndSpacingAreAccessibleFromTheInterface()
+    {
+        MainWindow w;
+        QVERIFY(!w.canvas()->gridVisible());
+        QCOMPARE(w.canvas()->gridSpacing(), 16);
+
+        QAction *toggle = nullptr;
+        for (QAction *action : w.findChildren<QAction *>()) {
+            if (action->objectName() == QStringLiteral("toggleGridAction")) {
+                toggle = action;
+                break;
+            }
+        }
+        QVERIFY(toggle);
+        toggle->setChecked(true);
+        QVERIFY(w.canvas()->gridVisible());
+
+        QAction *spacing = nullptr;
+        for (QAction *action : w.findChildren<QAction *>()) {
+            if (action->objectName() == QStringLiteral("gridSpacing32Action")) {
+                spacing = action;
+                break;
+            }
+        }
+        QVERIFY(spacing);
+        spacing->trigger();
+        QCOMPARE(w.canvas()->gridSpacing(), 32);
+
+        // A grade é apenas visual e não pode alterar os pixels do desenho.
+        const QImage before = w.document()->composite();
+        w.canvas()->setGridVisible(false);
+        w.canvas()->setGridVisible(true);
+        QCOMPARE(w.document()->composite(), before);
+    }
+
+    void gridSpacingIsClampedToSafeRange()
+    {
+        MainWindow w;
+        w.canvas()->setGridSpacing(-20);
+        QCOMPARE(w.canvas()->gridSpacing(), 1);
+        w.canvas()->setGridSpacing(999);
+        QCOMPARE(w.canvas()->gridSpacing(), 256);
+    }
+
+    void rulerAndGuideOverlaysNeverChangeDocumentPixels()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(180, 120), Qt::white);
+        const QImage before = w.document()->composite();
+
+        QVERIFY(w.canvas()->addVerticalGuide(45));
+        QVERIFY(w.canvas()->addHorizontalGuide(70));
+        QVERIFY(!w.canvas()->addVerticalGuide(45));
+        QVERIFY(!w.canvas()->addHorizontalGuide(70));
+        QVERIFY(!w.canvas()->addVerticalGuide(-1));
+        QVERIFY(!w.canvas()->addHorizontalGuide(121));
+        QCOMPARE(w.canvas()->verticalGuideCount(), 1);
+        QCOMPARE(w.canvas()->horizontalGuideCount(), 1);
+
+        w.canvas()->setRulersVisible(true);
+        w.canvas()->setGuidesVisible(true);
+        w.canvas()->setPerspectiveGuidesVisible(true);
+        w.canvas()->setVanishingPoint(QPointF(90, 35));
+        QCOMPARE(w.canvas()->vanishingPoint(), QPointF(90, 35));
+        w.canvas()->setVanishingPoint(QPointF(500, 500));
+        QCOMPARE(w.canvas()->vanishingPoint(), QPointF(90, 35));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QCOMPARE(w.document()->composite(), before);
+
+        w.canvas()->setGuidesVisible(false);
+        w.canvas()->setRulersVisible(false);
+        w.canvas()->setPerspectiveGuidesVisible(false);
+        QCOMPARE(w.document()->composite(), before);
+
+        w.canvas()->clearGuides();
+        QCOMPARE(w.canvas()->verticalGuideCount(), 0);
+        QCOMPARE(w.canvas()->horizontalGuideCount(), 0);
+    }
+
+    void rulerAndGuideActionsAreAvailableFromTheViewMenu()
+    {
+        MainWindow w;
+        for (const QString &name : {
+                 QStringLiteral("toggleRulersAction"),
+                 QStringLiteral("toggleGuidesAction"),
+                 QStringLiteral("togglePerspectiveGuidesAction")}) {
+            QAction *action = w.findChild<QAction *>(name);
+            QVERIFY2(action, qPrintable(name));
+            action->setChecked(true);
+            QVERIFY(action->isChecked());
+        }
+        QVERIFY(w.canvas()->rulersVisible());
+        QVERIFY(w.canvas()->guidesVisible());
+        QVERIFY(w.canvas()->perspectiveGuidesVisible());
+    }
+
+    void layerPanelDisplaysGroupsAndCanHideThem()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Grupo UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 4);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Grupo UI")));
+        QVERIFY(list->item(0)->flags().testFlag(Qt::ItemIsUserCheckable));
+
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(panel);
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 2);
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 4);
+
+        list->item(0)->setCheckState(Qt::Unchecked);
+        QTRY_VERIFY(!w.document()->group(groupId)->visible);
+        QCOMPARE(list->count(), 4);
+        list->item(0)->setCheckState(Qt::Checked);
+        QTRY_VERIFY(w.document()->group(groupId)->visible);
+
+        list->setCurrentItem(list->item(0));
+        auto *opacity = w.findChild<QSlider *>(QStringLiteral("groupOpacitySlider"));
+        QVERIFY(opacity);
+        opacity->setValue(35);
+        QCOMPARE(qRound(w.document()->group(groupId)->opacity * 100), 35);
+        QCOMPARE(w.document()->layer(1).opacity, qreal(1.0));
+    }
+
+    void layerPanelSearchFiltersLayersAndFolders()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        const int undoCount = w.document()->undoStack()->count();
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("layerSearchEdit"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(search);
+        QVERIFY(panel);
+        QCOMPARE(list->count(), 5);
+
+        // A busca por membro mostra a pasta e apenas o resultado correspondente.
+        search->setText(QStringLiteral("CAMADA 2"));
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->item(0)->data(Qt::UserRole).toInt(), 1);
+        QCOMPARE(list->item(1)->data(Qt::UserRole + 1).toInt(), 2);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Pasta UI")));
+
+        // Buscar o nome da pasta mostra todos os seus membros.
+        search->setText(QStringLiteral("pasta ui"));
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(list->item(0)->data(Qt::UserRole).toInt(), 1);
+        QCOMPARE(list->item(1)->data(Qt::UserRole + 1).toInt(), 2);
+        QCOMPARE(list->item(2)->data(Qt::UserRole + 1).toInt(), 1);
+
+        // A pesquisa respeita o estado recolhido da pasta.
+        panel->toggleGroupCollapsed(groupId);
+        QCOMPARE(list->count(), 1);
+        search->setText(QStringLiteral("Camada 3"));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->data(Qt::UserRole + 1).toInt(), 3);
+        search->setText(QStringLiteral("nome que não existe"));
+        QCOMPARE(list->count(), 0);
+
+        search->clear();
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount);
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
+    void layerPanelDeletesSelectedFoldersAndLayersInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para excluir")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *remove = w.findChild<QToolButton *>(
+            QStringLiteral("deleteSelectedItemsButton"));
+        QVERIFY(list);
+        QVERIFY(remove);
+
+        int looseRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int data = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 0 && data == 3)
+                looseRow = row;
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                groupRow = row;
+        }
+        QVERIFY(looseRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(looseRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        const int undoCount = w.document()->undoStack()->count();
+        remove->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 1);
+        QCOMPARE(w.document()->groups().size(), 0);
+        QCOMPARE(w.document()->layer(0).name, QStringLiteral("Fundo"));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->groups().size(), 1);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
+    void layerPanelSetsSelectedOpacityInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta opacidade")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        w.document()->setLayerOpacity(1, 0.65);
+        w.document()->setLayerOpacity(2, 0.35);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *setOpacity = w.findChild<QToolButton *>(
+            QStringLiteral("setSelectedOpacityButton"));
+        QVERIFY(list);
+        QVERIFY(setOpacity);
+
+        int standaloneRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                standaloneRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(standaloneRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(standaloneRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QInputDialog *>(widget);
+                if (!dialog || dialog->windowTitle() != QStringLiteral("Opacidade em lote"))
+                    continue;
+                dialog->setIntValue(42);
+                dialog->accept();
+                return;
+            }
+        });
+
+        const int undoCount = w.document()->undoStack()->count();
+        setOpacity->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(qRound(w.document()->layer(3).opacity * 100), 42);
+        QCOMPARE(qRound(w.document()->group(groupId)->opacity * 100), 42);
+        QCOMPARE(w.document()->layer(1).opacity, qreal(0.65));
+        QCOMPARE(w.document()->layer(2).opacity, qreal(0.35));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).opacity, qreal(1.0));
+        QCOMPARE(w.document()->group(groupId)->opacity, qreal(1.0));
+        QCOMPARE(w.document()->layer(1).opacity, qreal(0.65));
+        QCOMPARE(w.document()->layer(2).opacity, qreal(0.35));
+    }
+
+    void layerPanelBulkVisibilityUsesOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta em lote")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *hide = w.findChild<QToolButton *>(
+            QStringLiteral("hideSelectedLayersButton"));
+        QVERIFY(list);
+        QVERIFY(hide);
+
+        int standaloneRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                standaloneRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(standaloneRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(standaloneRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        const int undoCount = w.document()->undoStack()->count();
+        hide->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QVERIFY(!w.document()->layer(3).visible);
+        QVERIFY(!w.document()->group(groupId)->visible);
+        QVERIFY(w.document()->layer(1).visible);
+        QVERIFY(w.document()->layer(2).visible);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(w.document()->layer(3).visible);
+        QVERIFY(w.document()->group(groupId)->visible);
+        QVERIFY(w.document()->layer(1).visible);
+        QVERIFY(w.document()->layer(2).visible);
+    }
+
+
+    void layerPanelDuplicatesSelectedFoldersAndLayersInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *duplicate = w.findChild<QToolButton *>(
+            QStringLiteral("duplicateSelectedItemsButton"));
+        QVERIFY(list);
+        QVERIFY(duplicate);
+
+        int standaloneRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                standaloneRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(standaloneRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(standaloneRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        const int undoCount = w.document()->undoStack()->count();
+        duplicate->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 7);
+        QCOMPARE(w.document()->groups().size(), 2);
+
+        quint32 copiedGroupId = 0;
+        for (const LayerGroup &group : w.document()->groups()) {
+            if (group.id != groupId)
+                copiedGroupId = group.id;
+        }
+        QVERIFY(copiedGroupId != 0);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, copiedGroupId);
+        QCOMPARE(w.document()->layer(4).groupId, copiedGroupId);
+        QCOMPARE(w.document()->layer(6).name, QStringLiteral("Camada 3 (cópia)"));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->groups().size(), 1);
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layerCount(), 7);
+        QCOMPARE(w.document()->groups().size(), 2);
+    }
+
+    void layerPanelMovesMultipleSelectedBlocksInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(panel);
+
+        int movingLayerRow = -1;
+        int groupRow = -1;
+        int targetLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int data = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 0 && data == 4)
+                movingLayerRow = row;
+            if (kind == 0 && data == 3)
+                targetLayerRow = row;
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                groupRow = row;
+        }
+        QVERIFY(movingLayerRow >= 0);
+        QVERIFY(groupRow >= 0);
+        QVERIFY(targetLayerRow >= 0);
+
+        const int undoCount = w.document()->undoStack()->count();
+        panel->reorderItems(QList<int>{groupRow, movingLayerRow}, targetLayerRow, false);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 5);
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+        bool selectedFolder = false;
+        bool selectedLooseLayer = false;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (!item->isSelected())
+                continue;
+            if (item->data(Qt::UserRole).toInt() == 1
+                && item->data(Qt::UserRole + 1).toUInt() == groupId) {
+                selectedFolder = true;
+            }
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 4) {
+                selectedLooseLayer = true;
+            }
+        }
+        QVERIFY(selectedFolder);
+        QVERIFY(selectedLooseLayer);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+    }
+
+    void layerPanelDragDropReordersLayersAndWholeFolders()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *panel = w.findChild<LayerPanel *>(QStringLiteral("layerPanel"));
+        QVERIFY(list);
+        QVERIFY(panel);
+        QCOMPARE(list->count(), 5);
+
+        int sourceRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                sourceRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(sourceRow >= 0);
+        QVERIFY(groupRow >= 0);
+        QVERIFY(list->item(sourceRow)->flags().testFlag(Qt::ItemIsDragEnabled));
+        QVERIFY(list->item(groupRow)->flags().testFlag(Qt::ItemIsDragEnabled));
+        QVERIFY(!list->item(groupRow + 1)->flags().testFlag(Qt::ItemIsDragEnabled));
+
+        const int undoCount = w.document()->undoStack()->count();
+        panel->reorderItems(sourceRow, groupRow, true);
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(list->count(), 5);
+
+        int reorderedGroupRow = -1;
+        int movedLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 1 && data == groupId)
+                reorderedGroupRow = row;
+            if (kind == 0 && data == 1)
+                movedLayerRow = row;
+        }
+        QVERIFY(reorderedGroupRow >= 0);
+        QVERIFY(movedLayerRow > reorderedGroupRow + 2);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+
+        // O cabeçalho move a pasta como um bloco para outra posição.
+        panel->reorderItems(reorderedGroupRow, list->count() - 1, false);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        w.document()->undoStack()->undo();
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+    }
+
+    void referenceImageIsMovableWithoutChangingTheArtwork()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        QImage reference(20, 16, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        const QImage artworkBefore = w.document()->composite();
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+        QVERIFY(w.canvas()->hasReferenceImage());
+        QVERIFY(w.canvas()->referenceVisible());
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(90, 67));
+
+        w.canvas()->setTool(Canvas::Tool::Reference);
+        drag(w.canvas(), {95, 72}, {125, 92});
+        const QPointF moved = w.canvas()->referencePosition();
+        QVERIFY(qAbs(moved.x() - 120.0) < 1.0);
+        QVERIFY(qAbs(moved.y() - 87.0) < 1.0);
+        QCOMPARE(w.document()->composite(), artworkBefore);
+
+        w.canvas()->clearReferenceImage();
+        QVERIFY(!w.canvas()->hasReferenceImage());
+        QVERIFY(!w.canvas()->referenceVisible());
+    }
+
+    void referenceImageControlsClampScaleAndOpacity()
+    {
+        MainWindow w;
+        QImage reference(10, 10, QImage::Format_ARGB32);
+        reference.fill(Qt::blue);
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+
+        w.canvas()->setReferenceOpacity(2.0);
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(1.0));
+        w.canvas()->setReferenceOpacity(-1.0);
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(0.0));
+
+        w.canvas()->setReferenceScale(99.0);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(8.0));
+        w.canvas()->setReferenceScale(0.0);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(0.05));
+
+        w.canvas()->setReferenceVisible(false);
+        QVERIFY(!w.canvas()->referenceVisible());
+        QVERIFY(w.canvas()->hasReferenceImage());
+    }
+
+    void radialGradientRespectsSelectionBounds()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(120, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {20, 10}, {100, 70});
+        QVERIFY(w.canvas()->hasSelection());
+
+        w.canvas()->setColor(Qt::red);
+        w.canvas()->setSecondaryColor(Qt::blue);
+        w.canvas()->setGradientType(Canvas::GradientType::Radial);
+        w.canvas()->setTool(Canvas::Tool::Gradient);
+        drag(w.canvas(), {60, 40}, {90, 40});
+
+        const QColor center = pixel(w, 60, 40);
+        const QColor edge = pixel(w, 90, 40);
+        QVERIFY(center.red() > 220 && center.blue() < 40);
+        QVERIFY(edge.blue() > 220 && edge.red() < 40);
+        QCOMPARE(pixel(w, 10, 40), QColor(Qt::white));
+    }
+};
+
+QTEST_MAIN(UiTest)
+#include "test_ui.moc"
