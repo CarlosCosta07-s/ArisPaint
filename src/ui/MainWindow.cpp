@@ -4,6 +4,7 @@
 #include "ui/ColorPicker.h"
 #include "ui/LayerPanel.h"
 
+#include <algorithm>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
