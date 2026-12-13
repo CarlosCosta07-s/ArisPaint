@@ -340,6 +340,7 @@ private slots:
         QVERIFY(found);
         QCOMPARE(textureScale, qreal(100));
         QCOMPARE(pressureCurve, PressureCurve::Linear);
+        QCOMPARE(store.presets().last().settings.sizeVariation, qreal(0));
         QVERIFY(!store.presets().last().settings.rotationFollowsStylus);
         QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
     }
@@ -538,6 +539,36 @@ private slots:
         QVERIFY(linearWidth > firmWidth);
     }
 
+    void brushSizeVariationIsDeterministicAndChangesStampWidths()
+    {
+        BrushSettings uniform;
+        uniform.size = 24;
+        uniform.spacing = 45;
+        uniform.pressureSize = false;
+        uniform.hardness = 1.0;
+        uniform.antialias = false;
+
+        BrushSettings varied = uniform;
+        varied.sizeVariation = 85.0;
+
+        Stroke baseline(QSize(144, 64), uniform, Qt::black);
+        Stroke first(QSize(144, 64), varied, Qt::black);
+        Stroke second(QSize(144, 64), varied, Qt::black);
+        for (Stroke *stroke : {&baseline, &first, &second}) {
+            stroke->addPoint(QPointF(12, 32), 1.0);
+            stroke->addPoint(QPointF(132, 32), 1.0);
+        }
+
+        QCOMPARE(first.buffer(), second.buffer());
+        QVERIFY(first.buffer() != baseline.buffer());
+
+        varied.sizeVariation = 0.0;
+        Stroke disabled(QSize(144, 64), varied, Qt::black);
+        disabled.addPoint(QPointF(12, 32), 1.0);
+        disabled.addPoint(QPointF(132, 32), 1.0);
+        QCOMPARE(disabled.buffer(), baseline.buffer());
+    }
+
     void brushTipCanFollowStylusRotationAndTilt()
     {
         BrushSettings settings;
@@ -632,6 +663,7 @@ private slots:
             custom.mirror = true;
             custom.spacing = 135;
             custom.scatterAmount = 64;
+            custom.sizeVariation = 42;
             custom.scatterCount = 7;
             custom.texturePattern = BrushTexturePattern::Canvas;
             custom.textureIntensity = 76;
@@ -679,6 +711,7 @@ private slots:
             QCOMPARE(presets.last().settings.hardness, qreal(0.15));
             QCOMPARE(presets.last().settings.spacing, qreal(135));
             QCOMPARE(presets.last().settings.scatterAmount, qreal(64));
+            QCOMPARE(presets.last().settings.sizeVariation, qreal(42));
             QCOMPARE(static_cast<int>(presets.last().settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
             QCOMPARE(presets.last().settings.textureIntensity, qreal(76));

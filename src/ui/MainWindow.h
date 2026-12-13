@@ -117,6 +117,7 @@ private:
     QSlider *m_spacing = nullptr;
     QSlider *m_scatterAmount = nullptr;
     QSlider *m_scatterCount = nullptr;
+    QSlider *m_sizeVariation = nullptr;
     QComboBox *m_texturePattern = nullptr;
     QSlider *m_textureIntensity = nullptr;
     QSlider *m_textureScale = nullptr;

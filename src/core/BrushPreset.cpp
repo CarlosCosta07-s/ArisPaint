@@ -72,6 +72,8 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         ? qBound(qreal(5.0), source.spacing, qreal(300.0)) : qreal(8.0);
     result.scatterAmount = std::isfinite(source.scatterAmount)
         ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
+    result.sizeVariation = std::isfinite(source.sizeVariation)
+        ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
     result.scatterCount = qBound(1, source.scatterCount, 16);
     result.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -129,6 +131,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("hardness"), settings.hardness},
         {QStringLiteral("spacing"), settings.spacing},
         {QStringLiteral("scatterAmount"), settings.scatterAmount},
+        {QStringLiteral("sizeVariation"), settings.sizeVariation},
         {QStringLiteral("scatterCount"), settings.scatterCount},
         {QStringLiteral("texturePattern"), static_cast<int>(settings.texturePattern)},
         {QStringLiteral("textureIntensity"), settings.textureIntensity},
@@ -156,6 +159,7 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.hardness = map.value(QStringLiteral("hardness"), 0.8).toDouble();
     settings.spacing = map.value(QStringLiteral("spacing"), 8.0).toDouble();
     settings.scatterAmount = map.value(QStringLiteral("scatterAmount"), 0.0).toDouble();
+    settings.sizeVariation = map.value(QStringLiteral("sizeVariation"), 0.0).toDouble();
     settings.scatterCount = map.value(QStringLiteral("scatterCount"), 1).toInt();
     const int texturePattern = map.value(QStringLiteral("texturePattern"), 0).toInt();
     settings.texturePattern = texturePattern >= 0 && texturePattern <= 4

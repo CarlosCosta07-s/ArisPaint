@@ -56,6 +56,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         ? qBound(qreal(5.0), source.spacing, qreal(300.0)) : qreal(8.0);
     settings.scatterAmount = std::isfinite(source.scatterAmount)
         ? qBound(qreal(0.0), source.scatterAmount, qreal(100.0)) : qreal(0.0);
+    settings.sizeVariation = std::isfinite(source.sizeVariation)
+        ? qBound(qreal(0.0), source.sizeVariation, qreal(100.0)) : qreal(0.0);
     settings.scatterCount = qBound(1, source.scatterCount, 16);
     settings.textureIntensity = std::isfinite(source.textureIntensity)
         ? qBound(qreal(0.0), source.textureIntensity, qreal(100.0)) : qreal(0.0);
@@ -348,7 +350,12 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
 {
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
     const qreal scale = m_settings.pressureSize ? qMax(0.05, response) : 1.0;
-    const qreal radius = qMax(0.5, m_settings.size * scale / 2.0);
+    qreal randomSizeScale = 1.0;
+    if (m_settings.sizeVariation > 0.0) {
+        const qreal random = nextRandom() / qreal(4294967295.0);
+        randomSizeScale += (random * 2.0 - 1.0) * m_settings.sizeVariation / 100.0;
+    }
+    const qreal radius = qMax(0.5, m_settings.size * scale * randomSizeScale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
     const qreal stampRotation = m_settings.tipRotation

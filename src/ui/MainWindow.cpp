@@ -1424,6 +1424,12 @@ void MainWindow::buildPanels()
     m_scatterCount->setObjectName(QStringLiteral("brushScatterCountSlider"));
     m_scatterCount->setToolTip(
         tr("Número total de carimbos por ponto; 1 mantém o pincel normal."));
+    m_sizeVariation = slider(tr("Variação do tamanho"), 0, 100,
+                             qRound(initial.sizeVariation),
+                             [this](int v) { m_canvas->settings().sizeVariation = v; });
+    m_sizeVariation->setObjectName(QStringLiteral("brushSizeVariationSlider"));
+    m_sizeVariation->setToolTip(
+        tr("Varia o diâmetro de cada carimbo de forma determinística. Zero mantém tamanho uniforme."));
 
     m_texturePattern = new QComboBox;
     m_texturePattern->setObjectName(QStringLiteral("brushTexturePatternCombo"));
@@ -1949,6 +1955,9 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
         qreal(0.0), std::isfinite(requested.scatterAmount)
             ? requested.scatterAmount : qreal(0.0), qreal(100.0));
     safe.scatterCount = qBound(1, requested.scatterCount, 16);
+    safe.sizeVariation = qBound(
+        qreal(0.0), std::isfinite(requested.sizeVariation)
+            ? requested.sizeVariation : qreal(0.0), qreal(100.0));
     safe.textureIntensity = qBound(
         qreal(0.0), std::isfinite(requested.textureIntensity)
             ? requested.textureIntensity : qreal(0.0), qreal(100.0));
@@ -1988,6 +1997,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_spacing->setValue(qRound(safe.spacing));
     m_scatterAmount->setValue(qRound(safe.scatterAmount));
     m_scatterCount->setValue(safe.scatterCount);
+    m_sizeVariation->setValue(qRound(safe.sizeVariation));
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
