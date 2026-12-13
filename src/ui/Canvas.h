@@ -17,7 +17,7 @@ class Canvas : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Brush, Pencil, Eraser, Fill, Picker, Line, Gradient, Rectangle, Ellipse,
-                      Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, Text, Move, Hand, Smudge, Wand,
+                      Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference };
     enum class GradientType { Linear, Radial };
 
