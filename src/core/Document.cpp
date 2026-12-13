@@ -282,9 +282,11 @@ void Document::reset(const QSize &size, const QColor &background)
         return;
 
     const QSize bounded = size;
-    Layer base{tr("Fundo"), blankImage(bounded)};
+    Layer base{tr("Fundo"), blankImage(bounded), true, 1.0,
+               QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
     base.image.fill(background);
-    Layer drawing{tr("Camada 1"), blankImage(bounded)};
+    Layer drawing{tr("Camada 1"), blankImage(bounded), true, 1.0,
+                  QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
     load(bounded, {base, drawing});
 }
 
@@ -760,7 +762,8 @@ void Document::addLayer()
         || !fitsMemoryBudget(m_size, nextCount, countLayerMasks(m_layers)))
         return;
     QVector<Layer> next = m_layers;
-    Layer created{tr("Camada %1").arg(m_layers.size()), blankImage(m_size)};
+    Layer created{tr("Camada %1").arg(m_layers.size()), blankImage(m_size), true, 1.0,
+                  QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
     created.groupId = activeLayer().groupId;
     next.insert(m_active + 1, created);
     changeLayers(next, m_active + 1, tr("Nova camada"));
@@ -1287,7 +1290,8 @@ void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const Q
     if (m_layers.size() >= MaxLayers || image.isNull()
         || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
         return;
-    Layer layer{name.isEmpty() ? tr("Colado") : name, blankImage(m_size)};
+    Layer layer{name.isEmpty() ? tr("Colado") : name, blankImage(m_size), true, 1.0,
+                QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
     layer.groupId = activeLayer().groupId;
     QPainter(&layer.image).drawImage(topLeft, image);
     QVector<Layer> next = m_layers;
