@@ -24,6 +24,7 @@ private:
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
     void setSelectedVisibility(bool visible);
+    void duplicateSelectedItems();
     quint32 selectedGroupId() const;
 
     Document *m_doc;

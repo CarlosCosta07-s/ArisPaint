@@ -762,6 +762,60 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), undoCount + 1);
     }
 
+
+    void bulkDuplicatePreservesFolderStructureInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.setLayerOpacity(1, 0.65);
+        doc.setLayerVisible(2, false);
+        doc.setGroupOpacity(groupId, 0.4);
+
+        const int undoCount = doc.undoStack()->count();
+        QVERIFY(doc.duplicateItems({0, 3}, {groupId}));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QCOMPARE(doc.layerCount(), 8);
+        QCOMPARE(doc.activeIndex(), 7);
+
+        // A camada solta duplicada fica imediatamente acima da original.
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).name, QStringLiteral("Fundo (cópia)"));
+        // A pasta copiada continua sendo um bloco contíguo e independente.
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        const quint32 copiedGroupId = doc.layer(4).groupId;
+        QVERIFY(copiedGroupId != 0);
+        QVERIFY(copiedGroupId != groupId);
+        QCOMPARE(doc.layer(5).groupId, copiedGroupId);
+        QCOMPARE(doc.group(copiedGroupId)->name, QStringLiteral("Pasta (cópia)"));
+        QCOMPARE(doc.group(copiedGroupId)->opacity, qreal(0.4));
+        QCOMPARE(doc.layer(4).name, QStringLiteral("Camada 2 (cópia)"));
+        QCOMPARE(doc.layer(5).name, QStringLiteral("Camada 3 (cópia)"));
+        QCOMPARE(doc.layer(4).opacity, qreal(0.65));
+        QVERIFY(!doc.layer(5).visible);
+        QCOMPARE(doc.layer(6).name, QStringLiteral("Camada 3"));
+        QCOMPARE(doc.layer(7).name, QStringLiteral("Camada 3 (cópia)"));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 4);
+        QCOMPARE(doc.activeIndex(), 3);
+        QCOMPARE(doc.groups().size(), 1);
+        QCOMPARE(doc.group(groupId)->opacity, qreal(0.4));
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layerCount(), 8);
+        QCOMPARE(doc.layer(4).groupId, copiedGroupId);
+
+        const int redoCount = doc.undoStack()->count();
+        QVERIFY(!doc.duplicateItems({2}, {})); // não duplica membro isolado de pasta
+        QVERIFY(!doc.duplicateItems({}, {}));
+        QCOMPARE(doc.undoStack()->count(), redoCount);
+    }
+
     void movingStandaloneLayerMovesOnlyOneStep()
     {
         Document doc;

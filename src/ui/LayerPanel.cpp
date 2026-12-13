@@ -131,6 +131,9 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
               [doc] { doc->addLayer(); });
     addButton(Icons::Id::Duplicate, tr("Duplicar camada"),
               QStringLiteral("duplicateLayerButton"), [doc] { doc->duplicateLayer(); });
+    addButton(Icons::Id::Duplicate, tr("Duplicar camadas e pastas selecionadas"),
+              QStringLiteral("duplicateSelectedItemsButton"),
+              [this] { duplicateSelectedItems(); });
     addButton(Icons::Id::Up, tr("Subir camada ou pasta"),
               QStringLiteral("moveLayerUpButton"), [this] { moveSelectedLayer(1); });
     addButton(Icons::Id::Down, tr("Descer camada ou pasta"),
@@ -397,6 +400,59 @@ void LayerPanel::setSelectedVisibility(bool visible)
     }
 
     m_doc->setItemsVisible(layerIndices, groupIds, visible);
+}
+
+
+void LayerPanel::duplicateSelectedItems()
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId != 0) {
+            if (selectedGroups.contains(groupId))
+                continue;
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Para duplicar uma pasta, selecione o cabeçalho dela."),
+                m_list);
+            return;
+        }
+        layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas soltas ou cabeçalhos de pastas."),
+            m_list);
+        return;
+    }
+
+    if (!m_doc->duplicateItems(layerIndices, groupIds)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Não foi possível duplicar: verifique os limites do documento e a seleção."),
+            m_list);
+    }
 }
 
 void LayerPanel::createGroupFromSelection()

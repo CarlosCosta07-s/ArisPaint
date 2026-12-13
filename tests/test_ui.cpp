@@ -1087,6 +1087,67 @@ private slots:
         QVERIFY(w.document()->layer(2).visible);
     }
 
+
+    void layerPanelDuplicatesSelectedFoldersAndLayersInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta UI")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *duplicate = w.findChild<QToolButton *>(
+            QStringLiteral("duplicateSelectedItemsButton"));
+        QVERIFY(list);
+        QVERIFY(duplicate);
+
+        int standaloneRow = -1;
+        int groupRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const quint32 data = item->data(Qt::UserRole + 1).toUInt();
+            if (kind == 0 && data == 3)
+                standaloneRow = row;
+            if (kind == 1 && data == groupId)
+                groupRow = row;
+        }
+        QVERIFY(standaloneRow >= 0);
+        QVERIFY(groupRow >= 0);
+        list->item(standaloneRow)->setSelected(true);
+        list->item(groupRow)->setSelected(true);
+
+        const int undoCount = w.document()->undoStack()->count();
+        duplicate->click();
+        QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        QCOMPARE(w.document()->layerCount(), 7);
+        QCOMPARE(w.document()->groups().size(), 2);
+
+        quint32 copiedGroupId = 0;
+        for (const LayerGroup &group : w.document()->groups()) {
+            if (group.id != groupId)
+                copiedGroupId = group.id;
+        }
+        QVERIFY(copiedGroupId != 0);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, copiedGroupId);
+        QCOMPARE(w.document()->layer(4).groupId, copiedGroupId);
+        QCOMPARE(w.document()->layer(6).name, QStringLiteral("Camada 3 (cópia)"));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->groups().size(), 1);
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layerCount(), 7);
+        QCOMPARE(w.document()->groups().size(), 2);
+    }
+
     void layerPanelDragDropReordersLayersAndWholeFolders()
     {
         MainWindow w;

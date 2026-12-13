@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <QSet>
+#include <QHash>
 
 namespace {
 
@@ -495,6 +496,125 @@ void Document::setGroupOpacity(quint32 id, qreal opacity)
     it->opacity = opacity;
     const int mergeKey = 200000000 + int(id % 100000000U);
     changeLayers(m_layers, m_active, tr("Opacidade da pasta"), mergeKey, &groups);
+}
+
+
+bool Document::duplicateItems(const QVector<int> &layerIndices,
+                              const QVector<quint32> &groupIds)
+{
+    QSet<quint32> selectedGroups;
+    for (quint32 id : groupIds) {
+        if (id != 0 && group(id))
+            selectedGroups.insert(id);
+    }
+
+    QSet<int> selectedLayers;
+    for (int index : layerIndices) {
+        if (index < 0 || index >= m_layers.size())
+            continue;
+        const quint32 groupId = m_layers.at(index).groupId;
+        // Uma camada agrupada só pode ser duplicada pelo cabeçalho da pasta.
+        if (groupId != 0 && !selectedGroups.contains(groupId))
+            return false;
+        if (groupId == 0)
+            selectedLayers.insert(index);
+    }
+
+    qsizetype duplicateCount = selectedLayers.size();
+    for (quint32 id : selectedGroups) {
+        for (const Layer &layer : m_layers) {
+            if (layer.groupId == id)
+                ++duplicateCount;
+        }
+    }
+
+    if (duplicateCount == 0
+        || duplicateCount > MaxLayers - m_layers.size()
+        || selectedGroups.size() > MaxLayers - m_groups.size()
+        || !fitsMemoryBudget(m_size, static_cast<qsizetype>(m_layers.size()) + duplicateCount)) {
+        return false;
+    }
+
+    QSet<quint32> usedGroupIds;
+    for (const LayerGroup &existing : m_groups)
+        usedGroupIds.insert(existing.id);
+
+    quint32 nextGroupId = m_nextGroupId;
+    QHash<quint32, quint32> copiedGroupIds;
+    auto allocateGroupId = [&]() -> quint32 {
+        const qsizetype attempts = static_cast<qsizetype>(usedGroupIds.size()) + 1;
+        for (qsizetype attempt = 0; attempt < attempts; ++attempt) {
+            if (nextGroupId == 0)
+                nextGroupId = 1;
+            const quint32 candidate = nextGroupId;
+            nextGroupId = candidate == std::numeric_limits<quint32>::max()
+                ? 1 : candidate + 1;
+            if (!usedGroupIds.contains(candidate)) {
+                usedGroupIds.insert(candidate);
+                return candidate;
+            }
+        }
+        return 0;
+    };
+
+    QVector<LayerGroup> nextGroups = m_groups;
+    for (const LayerGroup &existing : m_groups) {
+        if (!selectedGroups.contains(existing.id))
+            continue;
+        const quint32 copiedId = allocateGroupId();
+        if (copiedId == 0)
+            return false;
+        copiedGroupIds.insert(existing.id, copiedId);
+        LayerGroup copy = existing;
+        copy.id = copiedId;
+        copy.name = tr("%1 (cópia)").arg(copy.name);
+        nextGroups.append(copy);
+    }
+
+    QVector<Layer> next;
+    next.reserve(m_layers.size() + static_cast<int>(duplicateCount));
+    int newActive = m_active;
+
+    for (int i = 0; i < m_layers.size();) {
+        const Layer &layer = m_layers.at(i);
+        if (layer.groupId == 0) {
+            next.append(layer);
+            if (selectedLayers.contains(i)) {
+                Layer copy = layer;
+                copy.name = tr("%1 (cópia)").arg(copy.name);
+                next.append(copy);
+                newActive = next.size() - 1;
+            }
+            ++i;
+            continue;
+        }
+
+        const quint32 originalGroupId = layer.groupId;
+        int last = i;
+        while (last + 1 < m_layers.size()
+               && m_layers.at(last + 1).groupId == originalGroupId) {
+            ++last;
+        }
+
+        for (int member = i; member <= last; ++member)
+            next.append(m_layers.at(member));
+
+        if (copiedGroupIds.contains(originalGroupId)) {
+            const quint32 copiedId = copiedGroupIds.value(originalGroupId);
+            for (int member = i; member <= last; ++member) {
+                Layer copy = m_layers.at(member);
+                copy.groupId = copiedId;
+                copy.name = tr("%1 (cópia)").arg(copy.name);
+                next.append(copy);
+                newActive = next.size() - 1;
+            }
+        }
+        i = last + 1;
+    }
+
+    m_nextGroupId = nextGroupId;
+    changeLayers(next, newActive, tr("Duplicar itens selecionados"), -1, &nextGroups);
+    return true;
 }
 
 void Document::addLayer()

@@ -76,6 +76,9 @@ public:
     void setLayerVisible(int i, bool visible);
     bool setItemsVisible(const QVector<int> &layerIndices,
                          const QVector<quint32> &groupIds, bool visible);
+    // Duplica camadas soltas e pastas completas em uma única operação.
+    bool duplicateItems(const QVector<int> &layerIndices,
+                        const QVector<quint32> &groupIds);
     void setLayerOpacity(int i, qreal opacity);
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);
