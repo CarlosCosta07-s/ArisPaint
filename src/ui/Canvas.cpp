@@ -388,17 +388,25 @@ void Canvas::applySelectionCoverage(QImage &pixels, const QImage &original,
         || original.format() != QImage::Format_ARGB32_Premultiplied)
         return;
 
-    const QRect overlap = area.intersected(selectionCoverageRect()).intersected(m_doc->rect());
-    for (int y = overlap.top(); y <= overlap.bottom(); ++y) {
+    const QRect clipped = area.intersected(m_doc->rect());
+    const QRect maskRect = selectionCoverageRect();
+    for (int y = clipped.top(); y <= clipped.bottom(); ++y) {
         QRgb *destination = reinterpret_cast<QRgb *>(pixels.scanLine(y - area.y()));
         const QRgb *before = reinterpret_cast<const QRgb *>(original.constScanLine(y - area.y()));
-        const uchar *coverage = m_selectionMask.constScanLine(y - m_selectionMaskOrigin.y());
-        for (int x = overlap.left(); x <= overlap.right(); ++x) {
-            const int alpha = coverage[x - m_selectionMaskOrigin.x()];
-            if (alpha == 0 || alpha == 255)
-                continue;
+        const bool rowInMask = y >= maskRect.top() && y <= maskRect.bottom();
+        const uchar *coverage = rowInMask
+            ? m_selectionMask.constScanLine(y - m_selectionMaskOrigin.y()) : nullptr;
+        for (int x = clipped.left(); x <= clipped.right(); ++x) {
+            const int alpha = rowInMask && x >= maskRect.left() && x <= maskRect.right()
+                ? coverage[x - m_selectionMaskOrigin.x()] : 0;
             const int index = x - area.x();
+            if (alpha == 255)
+                continue;
             const QRgb oldPixel = before[index];
+            if (alpha == 0) {
+                destination[index] = oldPixel;
+                continue;
+            }
             const QRgb newPixel = destination[index];
             const int inverse = 255 - alpha;
             destination[index] = qRgba(
