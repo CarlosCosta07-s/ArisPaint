@@ -361,6 +361,16 @@ QMenu *MainWindow::buildMenus()
                                 [this] { m_canvas->adjustSelection(-5); });
     contractFive->setObjectName(QStringLiteral("contractSelection5Action"));
 
+    QMenu *feather = modifySelection->addMenu(tr("Suavizar borda"));
+    for (int radius : {1, 2, 4, 8, 16, 32}) {
+        QAction *action = add(feather, tr("%1 px").arg(radius), QKeySequence(),
+                              [this, radius] { m_canvas->featherSelection(radius); });
+        action->setObjectName(QStringLiteral("featherSelection%1Action").arg(radius));
+    }
+    QAction *removeFeather = add(feather, tr("Remover suavização"), QKeySequence(),
+                                 [this] { m_canvas->featherSelection(0); });
+    removeFeather->setObjectName(QStringLiteral("removeSelectionFeatherAction"));
+
     QMenu *transform = edit->addMenu(tr("Transformar seleção"));
     add(transform, tr("Redimensionar para 50%"), QKeySequence(), [this] { m_canvas->scaleSelection(0.5); });
     add(transform, tr("Redimensionar para 200%"), QKeySequence(), [this] { m_canvas->scaleSelection(2.0); });
