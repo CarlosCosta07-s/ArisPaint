@@ -1,6 +1,7 @@
 #include "core/Brush.h"
 #include "core/BrushPreset.h"
 #include "core/ColorPalette.h"
+#include "core/ColorSampling.h"
 #include "core/Document.h"
 #include "core/FileIO.h"
 #include "core/Filters.h"
@@ -19,6 +20,25 @@
 class CoreTest : public QObject {
     Q_OBJECT
 private slots:
+    void averageColorSamplingWeightsAlphaAndClipsToImageBounds()
+    {
+        QImage image(3, 3, QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        image.setPixelColor(1, 1, Qt::red);
+        image.setPixelColor(0, 0, QColor(0, 255, 0, 0));
+        QCOMPARE(sampleAverageColor(image, QPoint(1, 1), 1), QColor(Qt::red));
+        QCOMPARE(sampleAverageColor(image, QPoint(1, 1), 3), QColor(Qt::red));
+        QVERIFY(!sampleAverageColor(image, QPoint(-1, 1), 3).isValid());
+
+        image.fill(Qt::black);
+        image.setPixelColor(0, 0, Qt::red);
+        image.setPixelColor(1, 0, Qt::green);
+        image.setPixelColor(0, 1, Qt::blue);
+        image.setPixelColor(1, 1, Qt::white);
+        QCOMPARE(sampleAverageColor(image, QPoint(0, 0), 3), QColor(127, 127, 127));
+        QCOMPARE(sampleAverageColor(image, QPoint(0, 0), 2), QColor(Qt::red));
+    }
+
     void newDocumentHasTwoLayers()
     {
         Document doc;

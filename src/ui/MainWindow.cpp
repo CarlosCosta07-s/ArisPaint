@@ -1013,6 +1013,25 @@ void MainWindow::buildPanels()
     swatchRow->addWidget(m_secondarySwatch, 1);
     colorContentLayout->addWidget(m_picker, 1);
     colorContentLayout->addLayout(swatchRow);
+
+    auto *sampleControls = new QHBoxLayout;
+    sampleControls->addWidget(new QLabel(tr("Área do conta-gotas")));
+    m_colorSampleSize = new QComboBox;
+    m_colorSampleSize->setObjectName(QStringLiteral("colorSampleSizeCombo"));
+    m_colorSampleSize->addItem(tr("1 × 1 — ponto"), 1);
+    m_colorSampleSize->addItem(tr("3 × 3"), 3);
+    m_colorSampleSize->addItem(tr("5 × 5"), 5);
+    m_colorSampleSize->addItem(tr("9 × 9"), 9);
+    m_colorSampleSize->addItem(tr("15 × 15"), 15);
+    m_colorSampleSize->setToolTip(
+        tr("Calcula a média das cores visíveis ao redor do ponto selecionado."));
+    sampleControls->addWidget(m_colorSampleSize, 1);
+    colorContentLayout->addLayout(sampleControls);
+    connect(m_colorSampleSize, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index >= 0)
+            m_canvas->setColorSampleSize(m_colorSampleSize->itemData(index).toInt());
+    });
+
     colorContentLayout->addWidget(new QLabel(tr("Paletas de cores")));
     auto *paletteControls = new QHBoxLayout;
     m_colorPaletteCombo = new QComboBox;

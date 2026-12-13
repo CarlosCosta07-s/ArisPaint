@@ -29,6 +29,8 @@ public:
     void setSymmetry(bool horizontal, bool vertical, int radial);
     void setFillShapes(bool fill) { m_fillShapes = fill; }
     int fillTolerance() const { return m_tolerance; }
+    void setColorSampleSize(int size);
+    int colorSampleSize() const { return m_colorSampleSize; }
 
     bool hasSelection() const { return m_hasSelection; }
     void selectAll();
@@ -184,6 +186,7 @@ private:
     bool m_referenceVisible = false;
     qreal m_stabilizer = 0.2;
     int m_tolerance = 24;
+    int m_colorSampleSize = 1;
     bool m_fillAllLayers = false;
 
     Action m_action = Action::None;

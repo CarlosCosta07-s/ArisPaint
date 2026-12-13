@@ -1,6 +1,7 @@
 #include "ui/Canvas.h"
 
 #include "core/Document.h"
+#include "core/ColorSampling.h"
 #include "core/FloodFill.h"
 #include "core/Smudge.h"
 
@@ -73,6 +74,14 @@ void Canvas::setColor(const QColor &color)
         return;
     m_color = color;
     update();
+}
+
+void Canvas::setColorSampleSize(int size)
+{
+    int bounded = qBound(1, size, 31);
+    if ((bounded % 2) == 0)
+        --bounded;
+    m_colorSampleSize = bounded;
 }
 
 void Canvas::setSecondaryColor(const QColor &color)
@@ -1509,9 +1518,11 @@ void Canvas::pick(const QPointF &imagePos)
     const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
     if (!m_doc->rect().contains(point))
         return;
-    const QColor c = m_doc->composite().pixelColor(point);
-    if (c.alpha() == 0)
+    const QImage composite = m_doc->composite();
+    const QColor c = sampleAverageColor(composite, point, m_colorSampleSize);
+    if (!c.isValid())
         return;
+    // O conta-gotas escolhe uma cor de pintura opaca, como no modo de pixel único.
     m_color = QColor(c.red(), c.green(), c.blue());
     emit colorPicked(m_color);
 }

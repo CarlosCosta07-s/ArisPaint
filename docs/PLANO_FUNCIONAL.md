@@ -32,11 +32,13 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** seletor de cor, cores principal/secundária, cores recentes, paletas nomeadas persistentes com coleções iniciais e personalizadas, degradês, balde com tolerância e opção de considerar todas as camadas.
 
+**Já existe:** conta-gotas com amostragem média configurável (1×1, 3×3, 5×5, 9×9 e 15×15), considerando a composição visível e ignorando pixels transparentes.
+
 **Já existe:** importação e exportação de paletas no formato `.gpl`.
 
 **Já existe:** geração de harmonias complementares, análogas, tríades, tétrades e monocromáticas dentro de paletas personalizadas.
 
-**Planejado:** conta-gotas de amostragem média, correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
+**Planejado:** correspondência de cor por imagem, preenchimento fechado e detecção avançada de lacunas.
 
 ## 6. Filtros e correção de imagem
 

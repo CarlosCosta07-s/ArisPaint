@@ -1599,6 +1599,41 @@ private slots:
         QVERIFY(!exportButton->isEnabled() || paletteCombo->count() > 0);
     }
 
+    void colorPickerCanSampleAnAverageArea()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(9, 9), Qt::transparent);
+        QImage pixels(9, 9, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::transparent);
+        pixels.setPixelColor(4, 4, Qt::red);
+        pixels.setPixelColor(3, 3, Qt::red);
+        pixels.setPixelColor(4, 3, Qt::red);
+        pixels.setPixelColor(5, 3, Qt::red);
+        for (int y = 3; y <= 5; ++y) {
+            for (int x = 3; x <= 5; ++x) {
+                if (pixels.pixelColor(x, y).alpha() == 0)
+                    pixels.setPixelColor(x, y, Qt::blue);
+            }
+        }
+        w.document()->replacePixels(1, w.document()->rect(), pixels,
+                                    QStringLiteral("Cores para amostragem"));
+
+        auto *sampleSize = w.findChild<QComboBox *>(QStringLiteral("colorSampleSizeCombo"));
+        QVERIFY(sampleSize);
+        const int averageIndex = sampleSize->findData(3);
+        QVERIFY(averageIndex >= 0);
+        sampleSize->setCurrentIndex(averageIndex);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::Picker);
+        const QPoint target = w.canvas()->toWidget(QPointF(4.5, 4.5)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, target);
+        QCOMPARE(w.canvas()->color(), QColor(113, 0, 141));
+        QCOMPARE(w.canvas()->colorSampleSize(), 3);
+    }
+
     void colorHarmonyCanBeGeneratedIntoSelectedPalette()
     {
         MainWindow w;
