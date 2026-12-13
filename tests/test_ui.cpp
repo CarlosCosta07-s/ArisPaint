@@ -1003,7 +1003,13 @@ private slots:
         mesh->click();
         QVERIFY(w.canvas()->meshTransformEnabled());
 
-        drag(w.canvas(), QPointF(50, 50), QPointF(50, 65));
+        const QVector<QPointF> pointsBefore = w.canvas()->meshControlPoints();
+        QCOMPARE(pointsBefore.size(), 9);
+        const QPointF center = pointsBefore.at(4);
+        drag(w.canvas(), center, center + QPointF(0, 15));
+        const QVector<QPointF> pointsAfter = w.canvas()->meshControlPoints();
+        QCOMPARE(pointsAfter.size(), 9);
+        QVERIFY(QLineF(pointsBefore.at(4), pointsAfter.at(4)).length() > 5.0);
         w.canvas()->commitTransform();
         const QImage after = w.document()->activeLayer().image;
         QVERIFY(after != before);
