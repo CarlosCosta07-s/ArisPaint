@@ -5521,7 +5521,7 @@ void MainWindow::exportRecording()
     if (!accepted)
         return;
 
-    const bool hasFfmpeg = !ProcessRecorder::ffmpegExecutable().isEmpty();
+    const bool hasFfmpeg = ProcessRecorder::supportsH264Export();
     const QString defaultExtension = hasFfmpeg
         ? QStringLiteral("mp4") : QStringLiteral("avi");
     const QFileInfo currentProject(m_path);
