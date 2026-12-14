@@ -2577,9 +2577,10 @@ void MainWindow::buildPanels()
                 ++visibleCategories;
             }
         }
-        const int currentIndex = toolTabs->currentIndex();
-        if (firstVisible >= 0
-            && (currentIndex < 0 || !toolTabs->isTabVisible(currentIndex)))
+        // Uma pesquisa não vazia deve levar diretamente à primeira
+        // categoria com resultados; não dependa do estado da aba que acabou
+        // de ser ocultada por setTabVisible().
+        if (firstVisible >= 0 && !query.isEmpty())
             toolTabs->setCurrentIndex(firstVisible);
         emptySearch->setVisible(!query.isEmpty() && visibleCategories == 0);
         toolTabs->setVisible(visibleCategories > 0);
