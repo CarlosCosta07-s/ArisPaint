@@ -36,6 +36,13 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QCoreApplication>
+#include <QMetaObject>
+#include <QThreadPool>
+#include <QRunnable>
+#include <QPointer>
+#include <QMutexLocker>
+#include <QMutex>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
@@ -151,29 +158,41 @@ void moveLibraryPathReferences(QSettings &settings,
     }
 }
 
-QPixmap projectPreview(const QString &path, QWidget *owner)
+QString projectPreviewFingerprint(const QFileInfo &source)
 {
-    const QFileInfo source(path);
-    const QString fingerprint = QStringLiteral("%1|%2|%3")
-        .arg(source.absoluteFilePath())
+    return QStringLiteral("%1|%2|%3")
+        .arg(QDir::cleanPath(source.absoluteFilePath()))
         .arg(source.lastModified().toMSecsSinceEpoch())
         .arg(source.size());
+}
+
+QString projectPreviewCachePath(const QFileInfo &source)
+{
     const QByteArray key = QCryptographicHash::hash(
-        fingerprint.toUtf8(), QCryptographicHash::Sha256).toHex();
+        projectPreviewFingerprint(source).toUtf8(), QCryptographicHash::Sha256).toHex();
     const QString cacheDirectory = QDir(
         QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
         .filePath(QStringLiteral("thumbnails"));
-    QDir().mkpath(cacheDirectory);
-    const QString cachePath = QDir(cacheDirectory).filePath(
-        QString::fromLatin1(key) + QStringLiteral(".png"));
-    QPixmap cached;
-    if (cached.load(cachePath))
-        return cached;
+    return QDir(cacheDirectory).filePath(QString::fromLatin1(key) + QStringLiteral(".png"));
+}
 
-    QPixmap preview(144, 128);
+QMutex &projectPreviewJobsMutex()
+{
+    static QMutex mutex;
+    return mutex;
+}
+
+QSet<QString> &activeProjectPreviewJobs()
+{
+    static QSet<QString> jobs;
+    return jobs;
+}
+
+QImage renderProjectPreview(const QString &path)
+{
+    QImage preview(144, 128, QImage::Format_ARGB32_Premultiplied);
     preview.fill(QColor("#ffffff"));
 
-    // Fundo quadriculado discreto para preservar a leitura de transparências.
     QPainter painter(&preview);
     constexpr int cell = 12;
     const QColor light("#f0f1f4");
@@ -187,24 +206,110 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
 
     Document document;
     QString error;
-    if (FileIO::loadProject(document, path, &error)) {
-        const QImage art = document.composite();
-        if (!art.isNull()) {
-            const QSize fitted = art.size().scaled(preview.size() - QSize(12, 12),
-                                                   Qt::KeepAspectRatio);
-            const QRect target(QPoint((preview.width() - fitted.width()) / 2,
-                                      (preview.height() - fitted.height()) / 2), fitted);
-            painter.setRenderHint(QPainter::SmoothPixmapTransform);
-            painter.drawImage(target, art);
-            painter.end();
-            preview.save(cachePath, "PNG");
-            return preview;
+    if (!FileIO::loadProject(document, path, &error))
+        return {};
+
+    const QImage art = document.composite();
+    if (art.isNull())
+        return {};
+
+    const QSize fitted = art.size().scaled(preview.size() - QSize(12, 12),
+                                           Qt::KeepAspectRatio);
+    const QRect target(QPoint((preview.width() - fitted.width()) / 2,
+                              (preview.height() - fitted.height()) / 2), fitted);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(target, art);
+    painter.end();
+    return preview;
+}
+
+QPixmap projectPreview(const QString &path, QWidget *owner)
+{
+    const QFileInfo source(path);
+    const QString cachePath = projectPreviewCachePath(source);
+    QPixmap cached;
+    if (cached.load(cachePath))
+        return cached;
+
+    // A grade fica disponível imediatamente; a composição do projeto é feita em segundo plano.
+    QPixmap placeholder(144, 128);
+    placeholder.fill(QColor("#f0f1f4"));
+    {
+        QPainter painter(&placeholder);
+        constexpr int cell = 12;
+        for (int y = 0; y < placeholder.height(); y += cell) {
+            for (int x = 0; x < placeholder.width(); x += cell) {
+                const bool alternate = ((x / cell) + (y / cell)) % 2 == 0;
+                painter.fillRect(QRect(x, y, cell, cell),
+                    alternate ? QColor("#f0f1f4") : QColor("#e3e5e9"));
+            }
         }
+        painter.setPen(QPen(QColor("#b8c0cc"), 2));
+        painter.setBrush(QColor("#ffffff"));
+        const QRect page(50, 31, 44, 62);
+        painter.drawRoundedRect(page, 4, 4);
+        painter.setPen(QPen(QColor("#d0d5dd"), 2));
+        painter.drawLine(59, 47, 85, 47);
+        painter.drawLine(59, 56, 85, 56);
+        painter.drawLine(59, 65, 78, 65);
     }
 
-    painter.end();
-    return owner->style()->standardIcon(QStyle::SP_FileIcon)
-        .pixmap(preview.size());
+    const QString fingerprint = projectPreviewFingerprint(source);
+    {
+        QMutexLocker locker(&projectPreviewJobsMutex());
+        if (activeProjectPreviewJobs().contains(cachePath))
+            return placeholder;
+        activeProjectPreviewJobs().insert(cachePath);
+    }
+
+    const QPointer<QWidget> guardedOwner(owner);
+    QThreadPool::globalInstance()->start(QRunnable::create(
+        [path, cachePath, fingerprint, guardedOwner] {
+            const QImage image = renderProjectPreview(path);
+            if (!image.isNull()) {
+                QDir().mkpath(QFileInfo(cachePath).absolutePath());
+                image.save(cachePath, "PNG");
+            }
+
+            {
+                QMutexLocker locker(&projectPreviewJobsMutex());
+                activeProjectPreviewJobs().remove(cachePath);
+            }
+
+            if (image.isNull() || !QCoreApplication::instance())
+                return;
+
+            // A resposta só atualiza a miniatura se o projeto e o widget ainda forem válidos.
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                [guardedOwner, path, fingerprint, image] {
+                    if (!guardedOwner)
+                        return;
+                    const QFileInfo currentSource(path);
+                    if (!currentSource.exists()
+                        || projectPreviewFingerprint(currentSource) != fingerprint)
+                        return;
+
+                    auto *grid = guardedOwner->findChild<QListWidget *>(
+                        QStringLiteral("projectGrid"));
+                    if (!grid)
+                        return;
+
+                    const QString normalizedPath = QDir::cleanPath(
+                        currentSource.absoluteFilePath());
+                    for (int i = 0; i < grid->count(); ++i) {
+                        QListWidgetItem *item = grid->item(i);
+                        if (item->data(Qt::UserRole + 1).toBool())
+                            continue;
+                        const QString itemPath = QDir::cleanPath(
+                            QFileInfo(item->data(Qt::UserRole).toString()).absoluteFilePath());
+                        if (itemPath != normalizedPath)
+                            continue;
+                        item->setIcon(QIcon(QPixmap::fromImage(image)));
+                        break;
+                    }
+                }, Qt::QueuedConnection);
+        }));
+    return placeholder;
 }
 
 
