@@ -2870,6 +2870,13 @@ private slots:
         const auto left = VectorLayer::erase(strokes, {{20, 10}, {20, 24}}, 2);
         QCOMPARE(left.size(), 1);
         QVERIFY(left.first() == other);
+
+        // A borracha não deve usar a largura máxima na parte fina do mesmo traço.
+        const auto missesThinEnd = VectorLayer::erase(strokes, {{6, 22}}, 0.2);
+        QCOMPARE(missesThinEnd.size(), 2);
+        const auto touchesWideEnd = VectorLayer::erase(strokes, {{34, 23}}, 0.2);
+        QCOMPARE(touchesWideEnd.size(), 1);
+        QVERIFY(touchesWideEnd.first() == other);
     }
 
     void vectorPressureProfileSurvivesProjectRoundTrip()
