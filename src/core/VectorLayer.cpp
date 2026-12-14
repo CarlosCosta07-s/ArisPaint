@@ -108,10 +108,14 @@ qreal distance(const VectorStroke &s, const QPointF &point)
         const QPointF b = s.points.at(i + 1);
         const QPointF segment = b - a;
         const qreal lengthSquared = QPointF::dotProduct(segment, segment);
-        const qreal t = lengthSquared > 0.000001
-            ? qBound(qreal(0.0), QPointF::dotProduct(point - a, segment) / lengthSquared,
-                     qreal(1.0))
-            : qreal(0.0);
+        if (lengthSquared <= 0.000001) {
+            const qreal pointDistance = QLineF(point, a).length();
+            best = qMin(best, pointDistance - s.widthAt(i) / 2);
+            best = qMin(best, pointDistance - s.widthAt(i + 1) / 2);
+            continue;
+        }
+        const qreal t = qBound(qreal(0.0),
+            QPointF::dotProduct(point - a, segment) / lengthSquared, qreal(1.0));
         const QPointF projected = a + segment * t;
         const qreal localWidth = s.widthAt(i)
             + (s.widthAt(i + 1) - s.widthAt(i)) * t;
