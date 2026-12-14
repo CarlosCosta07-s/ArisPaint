@@ -272,18 +272,32 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
     if (type == Type::GradientMap || type == Type::Noise || type == Type::ChromaticAberration
         || type == Type::Outline || type == Type::Glow) {
         const QImage input = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        if (type == Type::GradientMap)
+        if (type == Type::GradientMap) {
+            if (qBound(0, a, 100) == 0)
+                return input;
             return gradientMap(input, a, from, to);
-        if (type == Type::Noise)
+        }
+        if (type == Type::Noise) {
+            if (qBound(0, a, 100) == 0)
+                return input;
             return noise(input, a);
-        if (type == Type::ChromaticAberration)
-            return chromaticAberration(input, qBound(0, a, 200));
-        if (type == Type::Outline)
+        }
+        if (type == Type::ChromaticAberration) {
+            const int offset = qBound(0, a, 200);
+            return offset == 0 ? input : chromaticAberration(input, offset);
+        }
+        if (type == Type::Outline) {
+            if (from.alpha() == 0)
+                return input;
             return outline(input, qBound(1, a, 200), from);
+        }
+        const int opacity = qBound(0, b, 100);
+        if (opacity == 0)
+            return input;
         QImage result = input.copy();
         QPainter p(&result);
         p.setCompositionMode(QPainter::CompositionMode_Plus);
-        p.setOpacity(qBound(0, b, 100) / 100.0);
+        p.setOpacity(opacity / 100.0);
         p.drawImage(0, 0, apply(input, Type::Blur, a));
         return result;
     }
@@ -297,6 +311,17 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
 
     if (type == Type::OilPaint)
         return oilPaint(image, a, b);
+
+    if (type == Type::Pixelate && qBound(1, a, 256) == 1)
+        return image;
+    if (type == Type::Sharpen && qBound(0, a, 100) == 0)
+        return image;
+    if (type == Type::BrightnessContrast
+        && qBound(-100, a, 100) == 0 && qBound(-100, b, 100) == 0)
+        return image;
+    if (type == Type::HueSaturation
+        && qBound(-360, a, 360) == 0 && qBound(-100, b, 100) == 0)
+        return image;
 
     if (type == Type::Blur) {
         const int radius = qBound(0, a, 100);
