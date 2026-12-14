@@ -26,6 +26,7 @@
 #include <limits>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QtMath>
 #include <QtTest>
 
 class CoreTest : public QObject {
