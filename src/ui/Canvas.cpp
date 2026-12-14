@@ -2831,8 +2831,8 @@ void Canvas::release()
         const bool drawn = m_tool == Tool::RotatedRectangle
             ? !rotatedRectanglePath().isEmpty() && !area.isEmpty()
             : m_start != m_end && !area.isEmpty();
-        m_action = Action::None;
         if (drawn && m_vectorShape) {
+            m_action = Action::None;
             commitVectorShape();
             m_vectorShape = false;
             if (m_tool == Tool::RotatedRectangle) {
@@ -2846,6 +2846,7 @@ void Canvas::release()
         QImage pixels = drawn ? activePreview(area) : QImage();
         if (drawn)
             applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
+        m_action = Action::None;
         m_vectorShape = false;
         if (m_tool == Tool::RotatedRectangle) {
             m_rotatedRectangleStage = 0;
