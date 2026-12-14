@@ -5482,7 +5482,7 @@ void MainWindow::exportRecording()
     }
     if (m_recorder.frameCount() == 0) {
         QMessageBox::information(this, tr("Speedpaint"),
-                                 tr("Nada foi gravado ainda. Ative \"Gravar o processo\" e desenhe."));
+                                 tr("Ainda não há speedpaint. Ative a gravação e desenhe."));
         return;
     }
     bool accepted = false;
