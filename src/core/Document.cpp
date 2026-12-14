@@ -123,6 +123,32 @@ private:
 };
 
 
+// Cores das réguas fazem parte da obra e podem ser desfeitas/refeitas.
+class RulerColorsCommand : public QUndoCommand {
+public:
+    RulerColorsCommand(Document *doc, const QColor &ruler, const QColor &symmetry)
+        : QUndoCommand(QObject::tr("Alterar cores das réguas")), m_doc(doc),
+          m_beforeRuler(doc->m_rulerColor), m_beforeSymmetry(doc->m_symmetryRulerColor),
+          m_afterRuler(ruler), m_afterSymmetry(symmetry) {}
+
+    void undo() override { apply(m_beforeRuler, m_beforeSymmetry); }
+    void redo() override { apply(m_afterRuler, m_afterSymmetry); }
+
+private:
+    void apply(const QColor &ruler, const QColor &symmetry)
+    {
+        m_doc->m_rulerColor = ruler;
+        m_doc->m_symmetryRulerColor = symmetry;
+        emit m_doc->rulerColorsChanged();
+    }
+
+    Document *m_doc;
+    QColor m_beforeRuler;
+    QColor m_beforeSymmetry;
+    QColor m_afterRuler;
+    QColor m_afterSymmetry;
+};
+
 // A tela e todas as camadas são armazenadas em conjunto para que o recorte
 // possa ser desfeito e refeito sem perder os dados que ficaram fora da área.
 class CropCommand : public QUndoCommand {
@@ -293,7 +319,8 @@ void Document::reset(const QSize &size, const QColor &background)
 }
 
 void Document::load(const QSize &size, const QVector<Layer> &layers,
-                    const QVector<LayerGroup> &groups)
+                    const QVector<LayerGroup> &groups, const QColor &rulerColor,
+                    const QColor &symmetryRulerColor)
 {
     if (!validDocumentSize(size) || layers.isEmpty()
         || layers.size() > MaxLayers || groups.size() > layers.size()
@@ -344,6 +371,9 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
     m_layers = layers;
     m_soloMode = false;
     m_groups = groups;
+    m_rulerColor = rulerColor.isValid() ? rulerColor : QColor(150, 90, 230);
+    m_symmetryRulerColor = symmetryRulerColor.isValid()
+        ? symmetryRulerColor : QColor(0, 150, 255);
     m_nextGroupId = 1;
     for (const LayerGroup &group : m_groups) {
         if (group.id >= m_nextGroupId)
@@ -352,6 +382,7 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
     }
     m_active = m_layers.size() - 1;
     emit replaced();
+    emit rulerColorsChanged();
     emit layersChanged();
     emit pixelsChanged(rect());
 }
@@ -435,6 +466,15 @@ bool Document::trimCanvas(const QRect &area, qreal angleDegrees)
 
     m_undo.push(new CropCommand(this, area.size(), trimmedLayers,
                                 tr("Cortar e ajustar tela")));
+    return true;
+}
+
+bool Document::setRulerColors(const QColor &ruler, const QColor &symmetry)
+{
+    if (!ruler.isValid() || !symmetry.isValid()
+        || (ruler == m_rulerColor && symmetry == m_symmetryRulerColor))
+        return false;
+    m_undo.push(new RulerColorsCommand(this, ruler, symmetry));
     return true;
 }
 
