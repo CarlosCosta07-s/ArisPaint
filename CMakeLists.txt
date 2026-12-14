@@ -56,6 +56,34 @@ endif()
 add_executable(ArisPaint WIN32 src/main.cpp)
 target_link_libraries(ArisPaint PRIVATE arispaint_lib)
 
+# O mesmo desenho vetorial usado na janela é rasterizado em várias resoluções
+# e incorporado como recurso nativo ao executável Windows.
+if(WIN32)
+    add_executable(ArisPaintIconGenerator src/icon_generator.cpp)
+    target_include_directories(ArisPaintIconGenerator PRIVATE src)
+    target_link_libraries(ArisPaintIconGenerator PRIVATE Qt6::Gui)
+
+    set(ARISPAINT_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    set(ARISPAINT_ICON_FILE "${ARISPAINT_GENERATED_DIR}/arispaint.ico")
+    set(ARISPAINT_ICON_FILE_RC "${ARISPAINT_ICON_FILE}")
+    file(MAKE_DIRECTORY "${ARISPAINT_GENERATED_DIR}")
+    configure_file(resources/arispaint.rc.in
+                   "${ARISPAINT_GENERATED_DIR}/arispaint.rc" @ONLY)
+
+    add_custom_command(
+        OUTPUT "${ARISPAINT_ICON_FILE}"
+        COMMAND $<TARGET_FILE:ArisPaintIconGenerator> "${ARISPAINT_ICON_FILE}"
+        DEPENDS ArisPaintIconGenerator
+        VERBATIM
+    )
+    add_custom_target(ArisPaintNativeIcon DEPENDS "${ARISPAINT_ICON_FILE}")
+    target_sources(ArisPaint PRIVATE "${ARISPAINT_GENERATED_DIR}/arispaint.rc")
+    set_source_files_properties("${ARISPAINT_GENERATED_DIR}/arispaint.rc"
+                                PROPERTIES GENERATED TRUE
+                                           OBJECT_DEPENDS "${ARISPAINT_ICON_FILE}")
+    add_dependencies(ArisPaint ArisPaintNativeIcon)
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS ArisPaint RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
