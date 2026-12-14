@@ -132,6 +132,38 @@ private slots:
         QVERIFY(doc.undoStack()->isClean());
     }
 
+    void undoHistoryHonorsMemoryBudgetAndKeepsLatestEditUndoable()
+    {
+        Document document;
+        document.reset(QSize(8, 8), Qt::white);
+        document.setUndoHistoryBudget(1024);
+        QCOMPARE(document.undoHistoryBudget(), quint64(1024));
+
+        QImage red = Document::blankImage(QSize(8, 8));
+        red.fill(Qt::red);
+        document.replacePixels(1, document.rect(), red, QStringLiteral("Pintura vermelha"));
+        QCOMPARE(document.composite().pixelColor(3, 3), QColor(Qt::red));
+        QCOMPARE(document.undoStack()->count(), 1);
+
+        QImage blue = Document::blankImage(QSize(8, 8));
+        blue.fill(Qt::blue);
+        document.replacePixels(1, document.rect(), blue, QStringLiteral("Pintura azul"));
+        QCOMPARE(document.composite().pixelColor(3, 3), QColor(Qt::blue));
+
+        // O orçamento conserva a edição mais recente e descarta a mais antiga.
+        QCOMPARE(document.undoStack()->count(), 1);
+        QVERIFY(!document.undoStack()->isClean());
+        document.undoStack()->undo();
+        QCOMPARE(document.composite().pixelColor(3, 3), QColor(Qt::red));
+
+        // O estado anterior à edição retida não é o ponto salvo original:
+        // desfazer não pode marcar o desenho como salvo depois do corte do histórico.
+        QVERIFY(!document.undoStack()->isClean());
+        document.undoStack()->redo();
+        QCOMPARE(document.composite().pixelColor(3, 3), QColor(Qt::blue));
+        QVERIFY(!document.undoStack()->isClean());
+    }
+
     void oversizedCanvasIsRejectedWithoutLosingCurrentDocument()
     {
         Document doc;
