@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -100,6 +101,7 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
 LibraryWindow::LibraryWindow(const QString &libraryFolder, QWidget *parent)
     : QMainWindow(parent)
 {
+    QApplication::setQuitOnLastWindowClosed(false);
     QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
                        QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
     m_rootFolder = libraryFolder.isEmpty()
@@ -651,12 +653,17 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
         activateWindow();
     });
 
+    hide();
+    editor->show();
     if (createNew)
         editor->initializeNewDocument(size, background);
     else
         editor->openPath(path);
-
-    hide();
-    editor->show();
     editor->offerRecovery();
+}
+
+void LibraryWindow::closeEvent(QCloseEvent *event)
+{
+    event->accept();
+    QApplication::quit();
 }
