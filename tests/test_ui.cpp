@@ -3164,6 +3164,51 @@ private slots:
         QCOMPARE(QDir(folder).entryList({QStringLiteral("*.aris")}).size(), 1);
     }
 
+    void abandonedDrawingRecoveryRestoresItsSpeedpaint()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString folder = dir.filePath(QStringLiteral("recuperacao"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString abandoned = folder + QStringLiteral("/recuperacao-com-video.aris");
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        ProcessRecorder original;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        original.addFrame(frame);
+        frame.fill(Qt::blue);
+        original.addFrame(frame);
+        QVERIFY2(original.saveArchive(abandoned + QStringLiteral(".speedpaint"), &error),
+                 qPrintable(error));
+
+        MainWindow window;
+        window.startAutoSave(folder);
+        QVERIFY(window.recover(abandoned));
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(!QFile::exists(abandoned));
+
+        const QStringList recoveryProjects = QDir(folder).entryList(
+            {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+        QCOMPARE(recoveryProjects.size(), 1);
+        const QString newRecoveryPath = QDir(folder).filePath(recoveryProjects.first());
+        QVERIFY(QFile::exists(newRecoveryPath));
+        const QString newArchivePath = newRecoveryPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFile::exists(newArchivePath));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(newArchivePath, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        const QImage latest = restored.frameAt(1);
+        QVERIFY(!latest.isNull());
+        QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
+    }
+
     void openingProjectWithFoldersKeepsLayersAndFolders()
     {
         QTemporaryDir dir;
