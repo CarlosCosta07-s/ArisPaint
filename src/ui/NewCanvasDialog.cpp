@@ -57,7 +57,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         auto *button = new AnimatedToolButton(this);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setText(QStringLiteral("%1\n%2 × %3 px").arg(name, QString::number(width),
-                                                  QString::number(height)), this);
+                                                  QString::number(height)));
         button->setObjectName(QStringLiteral("canvasPresetCard"));
         button->setCheckable(true);
         button->setAutoRaise(false);
@@ -67,7 +67,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         button->setProperty("presetDimensions", dimensions);
         group->addButton(button);
         grid->addWidget(button, row, column);
-        connect(button, &QPushButton::clicked, this, [this, width, height] {
+        connect(button, &QToolButton::clicked, this, [this, width, height] {
             m_width->setValue(width);
             m_height->setValue(height);
         });
