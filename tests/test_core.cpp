@@ -3663,8 +3663,10 @@ private slots:
         ProcessRecorder recorder(8);
         QImage frame(16, 16, QImage::Format_RGB32);
         frame.fill(Qt::black);
-        for (int i = 0; i < 200; ++i)
+        for (int i = 0; i < 200; ++i) {
+            frame.fill(QColor::fromHsv(i % 360, 255, 255));
             recorder.addFrame(frame);
+        }
         QVERIFY(recorder.frameCount() >= 4);
         QVERIFY(recorder.frameCount() < 8);
         recorder.clear();
