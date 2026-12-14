@@ -128,7 +128,10 @@ void VectorView::mousePressEvent(QMouseEvent *e)
             // Botão direito apaga o ponto.
             if (e->button() == Qt::RightButton) {
                 if (points.size() > 2) {
-                    m_strokes[m_selected].points.removeAt(m_point);
+                    VectorStroke &stroke = m_strokes[m_selected];
+                    stroke.points.removeAt(m_point);
+                    if (stroke.widths.size() == stroke.points.size() + 1)
+                        stroke.widths.removeAt(m_point);
                     compose();
                 }
                 m_point = -1;
@@ -190,6 +193,7 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
     qreal bestDistance = reach + m_strokes.at(m_selected).width / 2;
     int insertAt = -1;
     QPointF projected;
+    qreal projectedWidth = m_strokes.at(m_selected).width;
 
     for (int i = 0; i + 1 < points.size(); ++i) {
         const QPointF a = points.at(i);
@@ -205,11 +209,18 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
             bestDistance = distance;
             insertAt = i + 1;
             projected = candidate;
+            const qreal startWidth = m_strokes.at(m_selected).widthAt(i);
+            const qreal endWidth = m_strokes.at(m_selected).widthAt(i + 1);
+            projectedWidth = startWidth + (endWidth - startWidth) * t;
         }
     }
 
     if (insertAt >= 0) {
+        const bool hasPressureProfile =
+            m_strokes[m_selected].widths.size() == points.size();
         points.insert(insertAt, projected);
+        if (hasPressureProfile)
+            m_strokes[m_selected].widths.insert(insertAt, projectedWidth);
         m_point = insertAt;
         m_body = false;
         compose();
