@@ -446,6 +446,16 @@ MainWindow::~MainWindow()
 {
     // O filtro global só fica instalado enquanto a roda está aberta.
     qApp->removeEventFilter(this);
+
+    // Desconecta os filhos antes da destruição dos membros da classe derivada.
+    // Widgets podem emitir sinais durante o fechamento; nenhum callback deve
+    // voltar a esta janela depois que seu estado interno começar a desaparecer.
+    const auto descendants = findChildren<QObject *>();
+    for (QObject *child : descendants) {
+        QObject::disconnect(child, nullptr, this, nullptr);
+        QObject::disconnect(this, nullptr, child, nullptr);
+    }
+
     m_captureTimer.stop();
     m_quickWheelTrackingTimer.stop();
     for (QTimer *timer : findChildren<QTimer *>())
