@@ -10,7 +10,7 @@
 
 class QPainter;
 
-// Traços que continuam editáveis: cada um é uma linha de pontos com espessura e cor.
+// Caminhos vetoriais editáveis: traços abertos ou contornos fechados com espessura e cor.
 struct VectorStroke {
     QVector<QPointF> points;
     qreal width = 4; // largura nominal; também é a largura de traços legados
