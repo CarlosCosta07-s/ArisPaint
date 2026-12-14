@@ -2827,10 +2827,10 @@ private slots:
         VectorStroke profile;
         profile.points = {{5, 20}, {10, 20}, {20, 20.4}, {35, 20}};
         profile.width = 10;
-        profile.widths = {2, 4, 8, 10};
+        profile.widths = {2, 30, 8, 10};
         const VectorStroke simplified = VectorLayer::simplify(profile);
-        QCOMPARE(simplified.points.size(), 2);
-        const QVector<qreal> expectedWidths{2, 10};
+        QCOMPARE(simplified.points.size(), 4);
+        const QVector<qreal> expectedWidths{2, 30, 8, 10};
         QCOMPARE(simplified.widths, expectedWidths);
 
         VectorStroke line;
