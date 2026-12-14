@@ -2158,6 +2158,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
         m_vectorStroke = false;
+        m_vectorPath.clear();
+        m_vectorPressures.clear();
         if (!m_editingMask && !m_doc->activeLayer().object.isEmpty()) {
             const LayerObject::Object object = LayerObject::unpack(
                 m_doc->activeLayer().object, m_doc->activeLayer().image);
@@ -2170,13 +2172,17 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
                 plain.opacity = brush.opacity;
                 plain.hardness = 1.0;
                 plain.spacing = 4.0;
-                plain.pressureSize = false;
+                plain.pressureSize = brush.pressureSize;
+                plain.pressureSizeMinimum = brush.pressureSizeMinimum;
+                plain.pressureCurve = brush.pressureCurve;
+                plain.pressureOpacity = false;
                 plain.antialias = brush.antialias;
                 plain.stabilizer = brush.stabilizer;
                 plain.constantStabilizer = brush.constantStabilizer;
                 plain.fastStabilizer = brush.fastStabilizer;
                 brush = plain;
                 m_vectorPath = {at};
+                m_vectorPressures = {qBound(qreal(0.0), pressure, qreal(1.0))};
             }
         }
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
@@ -2392,16 +2398,21 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             }
             const QPointF target = m_ruler.constrain(m_start, m_smoothed, m_rulerAxis);
             QRect changed;
-            for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target))
+            for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target)) {
                 changed |= m_stroke->addPoint(
                     point, pressure, stylusRotation, tiltAngle, tiltMagnitude);
+                if (m_vectorStroke) {
+                    m_vectorPath.append(point);
+                    m_vectorPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
+                }
+            }
             m_rulerLast = target;
-            if (m_vectorStroke)
-                m_vectorPath.append(target);
             updateImage(changed);
         } else {
-            if (m_vectorStroke)
+            if (m_vectorStroke) {
                 m_vectorPath.append(m_smoothed);
+                m_vectorPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
+            }
             updateImage(m_stroke->addPoint(
                 m_smoothed, pressure, stylusRotation, tiltAngle, tiltMagnitude));
         }
@@ -2483,10 +2494,33 @@ void Canvas::commitVectorStroke()
         pixels = full.copy(area);
     } else {
         VectorStroke stroke;
-        stroke.points = VectorLayer::simplify(m_vectorPath);
+        stroke.points = m_vectorPath;
         stroke.width = used.size;
         stroke.color = m_activeStrokeColor;
         stroke.color.setAlphaF(float(m_strokeOpacity * stroke.color.alphaF()));
+
+        if (m_activeStrokeSettings.pressureSize) {
+            const qreal minimumScale = qBound(
+                qreal(0.0), m_activeStrokeSettings.pressureSizeMinimum, qreal(100.0)) / 100.0;
+            stroke.widths.reserve(stroke.points.size());
+            for (int i = 0; i < stroke.points.size(); ++i) {
+                const qreal pressure = qBound(
+                    qreal(0.0), m_vectorPressures.value(i, qreal(1.0)), qreal(1.0));
+                qreal response = pressure;
+                switch (m_activeStrokeSettings.pressureCurve) {
+                case PressureCurve::Sensitive: response = qSqrt(pressure); break;
+                case PressureCurve::Firm: response = pressure * pressure; break;
+                case PressureCurve::S:
+                    response = pressure * pressure * (3.0 - 2.0 * pressure);
+                    break;
+                case PressureCurve::Linear:
+                default: break;
+                }
+                stroke.widths.append(qBound(qreal(0.5),
+                    used.size * qMax(minimumScale, response), qreal(500.0)));
+            }
+        }
+        stroke = VectorLayer::simplify(stroke);
         strokes.append(stroke);
         area = VectorLayer::bounds(stroke) & m_doc->rect();
         if (area.isEmpty())
@@ -2533,7 +2567,15 @@ void Canvas::release()
             }
         }
         if (m_vectorStroke && !m_bezierCommit) {
-            m_vectorPath.append(m_ruler.active() ? m_rulerLast : m_end);
+            const QPointF finalPoint = m_ruler.active() ? m_rulerLast : m_end;
+            if (m_vectorPath.isEmpty()
+                || QLineF(m_vectorPath.constLast(), finalPoint).length() > 0.001) {
+                m_vectorPath.append(finalPoint);
+                m_vectorPressures.append(qBound(
+                    qreal(0.0), m_endPressure, qreal(1.0)));
+            } else if (!m_vectorPressures.isEmpty()) {
+                m_vectorPressures.last() = qBound(qreal(0.0), m_endPressure, qreal(1.0));
+            }
             const QRect preview = m_stroke->bounds();
             m_action = Action::None;
             m_stroke.reset();
