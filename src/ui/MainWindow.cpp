@@ -392,7 +392,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
     connect(m_canvas, &Canvas::colorUsed, this, &MainWindow::addRecentColor);
     connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
-        const int existing = LayerObject::layerAt(m_doc, position, LayerObject::Kind::Text);
+        const int existing = LayerObject::layerAt(*m_doc, position, LayerObject::Kind::Text);
         if (existing >= 0)
             editObjectLayer(existing);
         else
@@ -452,6 +452,11 @@ MainWindow::~MainWindow()
     m_quickWheelActive = false;
     if (m_quickToolWheel)
         m_quickToolWheel->hide();
+
+    // AutoSave conserva um ponteiro não proprietário para o documento.
+    // Finalize-o antes da limpeza da árvore de filhos da janela.
+    delete m_autoSave;
+    m_autoSave = nullptr;
 }
 
 void MainWindow::trimDialog()
@@ -2918,7 +2923,7 @@ void MainWindow::editStrokes()
             tr("Escolha uma camada vetorial desbloqueada que já tenha traços."));
         return;
     }
-    VectorDialog dialog(m_doc, layer, object.strokes, this);
+    VectorDialog dialog(*m_doc, layer, object.strokes, this);
     if (dialog.exec() != QDialog::Accepted || dialog.strokes() == object.strokes)
         return;
     const QImage image = VectorLayer::render(m_doc->size(), dialog.strokes());
@@ -2930,7 +2935,7 @@ void MainWindow::pageDialog()
 {
     m_canvas->finishInteraction();
     m_timeline->setPlaying(false);
-    PageDialog dialog(m_doc, this);
+    PageDialog dialog(*m_doc, this);
     connect(&dialog, &PageDialog::pageChanged, this, &MainWindow::afterPageChange);
     dialog.exec();
 }
@@ -2942,7 +2947,7 @@ void MainWindow::turnPage(int delta)
     if (page < 0 || page >= m_doc->pageCount())
         return;
     QString error;
-    if (!Pages::goTo(m_doc, page, &error))
+    if (!Pages::goTo(*m_doc, page, &error))
         QMessageBox::warning(this, tr("Páginas"), error);
     else
         afterPageChange();
@@ -3061,7 +3066,7 @@ void MainWindow::playAction(const QVector<AutoAction::Step> &steps)
     if (m_recordingSteps)
         return; // evita gravar uma ação dentro de outra
     m_canvas->finishInteraction();
-    AutoAction::play(m_doc, steps, [this](const AutoAction::Step &step) {
+    AutoAction::play(*m_doc, steps, [this](const AutoAction::Step &step) {
         m_canvas->previewLayer(Filters::apply(m_doc->activeLayer().image,
                                               Filters::Type(step.value), step.a, step.b, step.c,
                                               step.from, step.to));
@@ -3305,7 +3310,7 @@ void MainWindow::liquifyDialog()
         coverage.fill(Qt::white);
         m_canvas->clipToSelection(coverage);
     }
-    LiquifyDialog dialog(m_doc, coverage, this);
+    LiquifyDialog dialog(*m_doc, coverage, this);
     if (dialog.exec() != QDialog::Accepted || !dialog.isChanged())
         return;
     m_canvas->previewLayer(dialog.result());
@@ -5430,7 +5435,7 @@ bool MainWindow::save()
     if (m_path.isEmpty())
         return saveAs();
     QString error;
-    if (!FileIO::saveProject(m_doc, m_path, &error)) {
+    if (!FileIO::saveProject(*m_doc, m_path, &error)) {
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }
@@ -5503,7 +5508,7 @@ void MainWindow::exportAs()
         path += filter.startsWith("JPEG") ? ".jpg" : filter.startsWith("BMP") ? ".bmp"
             : filter.startsWith("PSD") ? ".psd" : ".png";
     QString error;
-    if (!FileIO::exportImage(m_doc, path, &error))
+    if (!FileIO::exportImage(*m_doc, path, &error))
         QMessageBox::warning(this, tr("Não foi possível exportar"), error);
     else
         statusBar()->showMessage(tr("Imagem exportada"), 3000);
