@@ -1,0 +1,205 @@
+#include "ui/SpeedpaintDialog.h"
+
+#include "core/ProcessRecorder.h"
+
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QImage>
+#include <QLabel>
+#include <QPixmap>
+#include <QPushButton>
+#include <QResizeEvent>
+#include <QSlider>
+#include <QTimer>
+#include <QVBoxLayout>
+
+namespace {
+
+class PreviewLabel final : public QLabel
+{
+public:
+    explicit PreviewLabel(QWidget *parent = nullptr) : QLabel(parent)
+    {
+        setAlignment(Qt::AlignCenter);
+        setMinimumSize(420, 280);
+        setObjectName(QStringLiteral("speedpaintPreview"));
+    }
+
+    void setFrame(const QImage &image)
+    {
+        m_frame = image;
+        updatePixmap();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        updatePixmap();
+    }
+
+private:
+    void updatePixmap()
+    {
+        if (m_frame.isNull()) {
+            clear();
+            return;
+        }
+        setPixmap(QPixmap::fromImage(m_frame).scaled(
+            size() - QSize(16, 16), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+
+    QImage m_frame;
+};
+
+} // namespace
+
+SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *parent)
+    : QDialog(parent), m_recorder(recorder)
+{
+    setObjectName(QStringLiteral("speedpaintDialog"));
+    setWindowTitle(tr("Speedpaint — ArisPaint"));
+    setMinimumSize(620, 440);
+    resize(920, 680);
+
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(18, 18, 18, 16);
+    root->setSpacing(12);
+
+    auto *heading = new QLabel(tr("Reprodução do processo"), this);
+    heading->setObjectName(QStringLiteral("speedpaintHeading"));
+    auto *description = new QLabel(
+        tr("Assista à evolução do desenho, quadro a quadro, ou acelere a reprodução."),
+        this);
+    description->setObjectName(QStringLiteral("speedpaintDescription"));
+
+    auto *preview = new PreviewLabel(this);
+    m_preview = preview;
+    preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    m_timeline = new QSlider(Qt::Horizontal, this);
+    m_timeline->setObjectName(QStringLiteral("speedpaintTimeline"));
+    m_timeline->setRange(0, qMax(0, m_recorder.frameCount() - 1));
+    m_timeline->setSingleStep(1);
+    m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 10));
+    connect(m_timeline, &QSlider::valueChanged, this, &SpeedpaintDialog::showFrame);
+
+    auto *controls = new QHBoxLayout;
+    m_playButton = new QPushButton(tr("Reproduzir"), this);
+    m_playButton->setObjectName(QStringLiteral("speedpaintPlayButton"));
+    m_playButton->setEnabled(m_recorder.frameCount() > 1);
+    connect(m_playButton, &QPushButton::clicked,
+            this, &SpeedpaintDialog::togglePlayback);
+
+    m_restartButton = new QPushButton(tr("Voltar ao início"), this);
+    m_restartButton->setObjectName(QStringLiteral("speedpaintRestartButton"));
+    connect(m_restartButton, &QPushButton::clicked, this, [this] {
+        if (m_timer)
+            m_timer->stop();
+        m_playButton->setText(tr("Reproduzir"));
+        m_timeline->setValue(0);
+    });
+
+    m_position = new QLabel(this);
+    m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
+    m_position->setMinimumWidth(92);
+    m_position->setAlignment(Qt::AlignCenter);
+
+    m_speed = new QComboBox(this);
+    m_speed->setObjectName(QStringLiteral("speedpaintSpeedCombo"));
+    m_speed->addItem(tr("0,5×"), 50);
+    m_speed->addItem(tr("1×"), 100);
+    m_speed->addItem(tr("2×"), 200);
+    m_speed->addItem(tr("4×"), 400);
+    m_speed->addItem(tr("8×"), 800);
+    m_speed->setCurrentIndex(2);
+    connect(m_speed, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &SpeedpaintDialog::updatePlaybackInterval);
+
+    controls->addWidget(m_playButton);
+    controls->addWidget(m_restartButton);
+    controls->addStretch();
+    controls->addWidget(new QLabel(tr("Velocidade"), this));
+    controls->addWidget(m_speed);
+    controls->addWidget(m_position);
+
+    root->addWidget(heading);
+    root->addWidget(description);
+    root->addWidget(preview, 1);
+    root->addWidget(m_timeline);
+    root->addLayout(controls);
+
+    setStyleSheet(QStringLiteral(R"(
+QDialog#speedpaintDialog { background: #20232b; }
+#speedpaintHeading { color: #f2f4f8; font-size: 20px; font-weight: 700; }
+#speedpaintDescription { color: #aab3c2; font-size: 11px; }
+#speedpaintPreview { background: #151820; border: 1px solid #343b49; border-radius: 10px; }
+QPushButton, QComboBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 7px 12px; }
+QPushButton:hover { background: #3d4859; }
+QSlider::groove:horizontal { height: 5px; background: #414957; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #6793d0; border-radius: 2px; }
+QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; background: #e7edf7; }
+#speedpaintFramePosition { color: #c8d0dc; font-size: 11px; }
+)"));
+
+    m_timer = new QTimer(this);
+    connect(m_timer, &QTimer::timeout, this, &SpeedpaintDialog::advanceFrame);
+    updatePlaybackInterval();
+    showFrame(0);
+}
+
+int SpeedpaintDialog::currentFrameIndex() const
+{
+    return m_timeline ? m_timeline->value() : 0;
+}
+
+bool SpeedpaintDialog::isPlaying() const
+{
+    return m_timer && m_timer->isActive();
+}
+
+void SpeedpaintDialog::showFrame(int index)
+{
+    if (!m_preview || !m_position)
+        return;
+    const QImage frame = m_recorder.frameAt(index);
+    if (auto *preview = dynamic_cast<PreviewLabel *>(m_preview))
+        preview->setFrame(frame);
+    m_position->setText(tr("%1 / %2")
+        .arg(index + 1).arg(m_recorder.frameCount()));
+}
+
+void SpeedpaintDialog::updatePlaybackInterval()
+{
+    if (!m_speed || !m_timer)
+        return;
+    const int percent = m_speed->currentData().toInt();
+    const int interval = qMax(16, 1000 * 100 / (12 * qMax(50, percent)));
+    m_timer->setInterval(interval);
+}
+
+void SpeedpaintDialog::togglePlayback()
+{
+    if (!m_timer || m_recorder.frameCount() < 2)
+        return;
+    if (m_timer->isActive()) {
+        m_timer->stop();
+        m_playButton->setText(tr("Reproduzir"));
+        return;
+    }
+
+    if (currentFrameIndex() >= m_recorder.frameCount() - 1)
+        m_timeline->setValue(0);
+    m_playButton->setText(tr("Pausar"));
+    m_timer->start();
+}
+
+void SpeedpaintDialog::advanceFrame()
+{
+    if (currentFrameIndex() >= m_recorder.frameCount() - 1) {
+        m_timer->stop();
+        m_playButton->setText(tr("Reproduzir"));
+        return;
+    }
+    m_timeline->setValue(currentFrameIndex() + 1);
+}
