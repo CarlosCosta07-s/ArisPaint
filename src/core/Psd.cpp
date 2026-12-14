@@ -664,6 +664,7 @@ bool load(Document &doc, const QString &path, QString *error)
             const qint64 images = std::count_if(sources.cbegin(), sources.cend(),
                                                 [](const Source &s) { return s.section == 0; });
             quint64 rasterCount = quint64(images);
+            quint64 maxDecodeScratchBytes = 0;
             for (const Source &source : std::as_const(sources)) {
                 const bool hasMask = !source.maskBounds.isEmpty()
                     && std::any_of(source.channels.cbegin(), source.channels.cend(),
@@ -672,14 +673,28 @@ bool load(Document &doc, const QString &path, QString *error)
                                    });
                 if (hasMask)
                     ++rasterCount;
+
+                // readPixels mantém até quatro planos de cor em memória antes de
+                // montar a imagem RGBA. A máscara também mantém seu plano decodificado
+                // enquanto a imagem em escala de cinza é criada.
+                const quint64 layerPixels = source.bounds.isEmpty()
+                    ? 0
+                    : quint64(source.bounds.width()) * quint64(source.bounds.height());
+                const quint64 maskPixels = hasMask
+                    ? quint64(source.maskBounds.width()) * quint64(source.maskBounds.height())
+                    : 0;
+                const quint64 scratchBytes = layerPixels * 4ULL + maskPixels;
+                maxDecodeScratchBytes = qMax(maxDecodeScratchBytes, scratchBytes);
             }
             const quint64 bytesPerRaster = quint64(canvas.width())
                 * quint64(canvas.height()) * 4ULL;
+            const quint64 retainedRasterBytes = rasterCount * bytesPerRaster;
             if (images > Document::MaxLayers
                 || bytesPerRaster == 0
-                || rasterCount > Document::MaxDocumentBytes / bytesPerRaster) {
+                || retainedRasterBytes > Document::MaxDocumentBytes
+                || maxDecodeScratchBytes > Document::MaxDocumentBytes - retainedRasterBytes) {
                 return fail(error, Document::tr(
-                    "As camadas e máscaras do PSD excedem o limite de memória de 512 MiB."));
+                    "As camadas, máscaras e dados temporários do PSD excedem o limite de memória de 512 MiB."));
             }
             for (Source &layer : sources)
                 if (!readPixels(in, canvas, layer))
