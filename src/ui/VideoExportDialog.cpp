@@ -3,17 +3,29 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QPixmap>
+#include <QHBoxLayout>
 #include <QFormLayout>
 #include <QLabel>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
 VideoExportDialog::VideoExportDialog(QWidget *parent)
+    : VideoExportDialog(static_cast<const ProcessRecorder *>(nullptr), parent)
+{
+}
+
+VideoExportDialog::VideoExportDialog(const ProcessRecorder &recorder, QWidget *parent)
+    : VideoExportDialog(&recorder, parent)
+{
+}
+
+VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("videoExportDialog"));
     setWindowTitle(tr("Configurações do vídeo"));
-    setMinimumWidth(420);
+    setMinimumWidth(recorder ? 560 : 420);
 
     auto *root = new QVBoxLayout(this);
     auto *description = new QLabel(
@@ -22,6 +34,50 @@ VideoExportDialog::VideoExportDialog(QWidget *parent)
     description->setWordWrap(true);
     description->setObjectName(QStringLiteral("videoExportDescription"));
     root->addWidget(description);
+
+    if (recorder && recorder->frameCount() > 0) {
+        m_recordingFrameCount = recorder->frameCount();
+        auto *previewHeading = new QHBoxLayout;
+        auto *previewTitle = new QLabel(tr("Amostra da gravação"), this);
+        previewTitle->setObjectName(QStringLiteral("videoExportPreviewTitle"));
+        previewHeading->addWidget(previewTitle);
+        previewHeading->addStretch();
+
+        m_previewStage = new QComboBox(this);
+        m_previewStage->setObjectName(QStringLiteral("videoExportPreviewStage"));
+        m_previewStage->addItem(tr("Início"), 0);
+        m_previewFrameIndices.append(0);
+        m_previewFrames.append(recorder->frameAt(0));
+        if (recorder->frameCount() > 2) {
+            const int middle = recorder->frameCount() / 2;
+            m_previewStage->addItem(tr("Meio"), middle);
+            m_previewFrameIndices.append(middle);
+            m_previewFrames.append(recorder->frameAt(middle));
+        }
+        if (recorder->frameCount() > 1) {
+            const int last = recorder->frameCount() - 1;
+            m_previewStage->addItem(tr("Final"), last);
+            m_previewFrameIndices.append(last);
+            m_previewFrames.append(recorder->frameAt(last));
+        }
+        previewHeading->addWidget(m_previewStage);
+        root->addLayout(previewHeading);
+
+        m_previewImage = new QLabel(this);
+        m_previewImage->setObjectName(QStringLiteral("videoExportPreviewImage"));
+        m_previewImage->setAlignment(Qt::AlignCenter);
+        m_previewImage->setMinimumSize(480, 170);
+        m_previewImage->setMaximumHeight(220);
+        m_previewImage->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        root->addWidget(m_previewImage);
+
+        m_previewPosition = new QLabel(this);
+        m_previewPosition->setObjectName(QStringLiteral("videoExportPreviewPosition"));
+        root->addWidget(m_previewPosition);
+        connect(m_previewStage, qOverload<int>(&QComboBox::currentIndexChanged),
+                this, &VideoExportDialog::updatePreview);
+        updatePreview();
+    }
 
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
@@ -96,6 +152,9 @@ VideoExportDialog::VideoExportDialog(QWidget *parent)
 QDialog#videoExportDialog { background: #20232b; color: #edf1f7; }
 QLabel { color: #edf1f7; }
 #videoExportDescription { color: #c8d0dc; }
+#videoExportPreviewTitle { color: #edf1f7; font-weight: 600; }
+#videoExportPreviewImage { background: #151820; border: 1px solid #4a5668; border-radius: 8px; }
+#videoExportPreviewPosition { color: #aab3c2; font-size: 10px; }
 #videoExportNote { color: #aab3c2; font-size: 10px; }
 #videoExportSummary { color: #d8e4f5; background: #303744; border: 1px solid #4a5668; border-radius: 7px; padding: 10px; }
 QComboBox, QSpinBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
@@ -112,6 +171,34 @@ VideoExportOptions VideoExportDialog::options() const
     result.maxDimension = m_resolution ? m_resolution->currentData().toInt() : 0;
     result.quality = m_quality ? m_quality->currentData().toInt() : 88;
     return result;
+}
+
+void VideoExportDialog::updatePreview()
+{
+    if (!m_previewStage || !m_previewImage || !m_previewPosition)
+        return;
+    const int stage = m_previewStage->currentIndex();
+    if (stage < 0 || stage >= m_previewFrames.size())
+        return;
+    const QImage &frame = m_previewFrames.at(stage);
+    if (frame.isNull()) {
+        m_previewImage->clear();
+        m_previewPosition->setText(tr("O quadro selecionado não está disponível."));
+        return;
+    }
+    const QSize available = QSize(520, 190);
+    const QImage fitted = frame.scaled(
+        available, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    m_previewImage->setPixmap(QPixmap::fromImage(fitted));
+    const int sourceIndex = m_previewFrameIndices.at(stage);
+    m_previewImage->setProperty("sourceFrameIndex", sourceIndex);
+    m_previewImage->setProperty("sourceFrameSize", frame.size());
+    m_previewPosition->setText(
+        tr("Quadro %1 de %2 · %3 × %4 px")
+            .arg(sourceIndex + 1)
+            .arg(m_recordingFrameCount)
+            .arg(frame.width())
+            .arg(frame.height()));
 }
 
 void VideoExportDialog::updateSummary()
