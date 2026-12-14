@@ -95,6 +95,25 @@ void moveQuickWheelUsageSettings(QSettings &settings,
     settings.remove(oldGroup);
 }
 
+void recordRecentProject(const QString &path)
+{
+    const QFileInfo file(path);
+    if (!file.isFile()
+        || file.suffix().compare(QStringLiteral("aris"), Qt::CaseInsensitive) != 0)
+        return;
+
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                       QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+    QStringList recent = settings.value(
+        QStringLiteral("library/recentProjects")).toStringList();
+    const QString absolutePath = QDir::cleanPath(file.absoluteFilePath());
+    recent.removeAll(absolutePath);
+    recent.prepend(absolutePath);
+    while (recent.size() > 30)
+        recent.removeLast();
+    settings.setValue(QStringLiteral("library/recentProjects"), recent);
+}
+
 void moveLibraryPathReferences(QSettings &settings,
                                const QString &oldPath,
                                const QString &newPath,
@@ -880,6 +899,7 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
         QMessageBox::warning(this, tr("Não foi possível visualizar o desenho"), error);
         return;
     }
+    recordRecentProject(path);
 
     ProcessRecorder recorder;
     const QString archivePath = path + QStringLiteral(".speedpaint");
@@ -1029,18 +1049,8 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
             return;
         }
 
-        if (isProject) {
-            QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
-                               QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
-            QStringList recent = settings.value(
-                QStringLiteral("library/recentProjects")).toStringList();
-            const QString absolutePath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-            recent.removeAll(absolutePath);
-            recent.prepend(absolutePath);
-            while (recent.size() > 30)
-                recent.removeLast();
-            settings.setValue(QStringLiteral("library/recentProjects"), recent);
-        }
+        if (isProject)
+            recordRecentProject(path);
     }
 
     auto *editor = new MainWindow;
