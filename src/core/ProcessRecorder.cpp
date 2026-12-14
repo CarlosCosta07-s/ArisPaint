@@ -134,6 +134,21 @@ void ProcessRecorder::compactFrames()
         keptBytes = kept.constLast().size();
     }
 
+    // O formato de arquivo exige que o primeiro quadro tenha tempo zero.
+    // Ao preservar apenas o quadro mais recente, rebase a linha do tempo e
+    // ajuste a origem para que os próximos timestamps continuem coerentes.
+    const qint64 timestampOffset = keptTimestamps.constFirst();
+    if (timestampOffset > 0) {
+        for (qint64 &timestamp : keptTimestamps)
+            timestamp -= timestampOffset;
+        if (m_timestampOriginMs >= 0) {
+            m_timestampOriginMs = timestampOffset
+                    > std::numeric_limits<qint64>::max() - m_timestampOriginMs
+                ? std::numeric_limits<qint64>::max()
+                : m_timestampOriginMs + timestampOffset;
+        }
+    }
+
     m_frames = std::move(kept);
     m_timestampsMs = std::move(keptTimestamps);
     m_totalBytes = keptBytes;
