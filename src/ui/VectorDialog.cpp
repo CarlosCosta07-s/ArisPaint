@@ -173,6 +173,14 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
 
     const QPointF at = toImage(e->position());
     const qreal reach = 9.0 * m_doc.size().width() / pageRect().width();
+    qreal nearestNode = reach;
+    for (const QPointF &point : std::as_const(points)) {
+        if (QLineF(at, point).length() <= nearestNode) {
+            e->accept();
+            return; // Duplo clique sobre um nó existente não cria um ponto duplicado.
+        }
+    }
+
     qreal bestDistance = reach + m_strokes.at(m_selected).width / 2;
     int insertAt = -1;
     QPointF projected;
