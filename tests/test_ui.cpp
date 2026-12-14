@@ -2690,6 +2690,35 @@ private slots:
         QCOMPARE(w.document()->layer(0).groupId, w.document()->groups().first().id);
     }
 
+    void openingProjectRestoresItsSpeedpaintRecording()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("Ilustracao.aris"));
+
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        ProcessRecorder recording;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recording.addFrame(frame);
+        frame.fill(Qt::blue);
+        recording.addFrame(frame);
+        QVERIFY2(recording.saveArchive(projectPath + QStringLiteral(".speedpaint"), &error),
+                 qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        QCOMPARE(window.recordedFrames(), 2);
+        auto *play = window.findChild<QAction *>(
+            QStringLiteral("viewSpeedpaintAction"));
+        QVERIFY(play);
+        QVERIFY(play->isEnabled());
+    }
+
     void speedpaintDialogSupportsScrubbingAndPlayback()
     {
         ProcessRecorder recorder;
