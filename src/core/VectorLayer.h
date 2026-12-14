@@ -49,6 +49,10 @@ qreal distance(const VectorStroke &stroke, const QPointF &point); // distância 
 QVector<QPointF> simplify(const QVector<QPointF> &points, qreal tolerance = 1.5);
 // Simplifica a geometria mantendo alinhado o perfil de espessura por ponto.
 VectorStroke simplify(const VectorStroke &stroke, qreal tolerance = 1.5);
+// Gera cópias geométricas de um traço vetorial usando os mesmos eixos de simetria do pincel.
+QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &canvas,
+                                     bool mirror, bool mirrorVertical, int radial,
+                                     const QPointF &centerNormalized, qreal axisAngle);
 // Remove os traços que o caminho da borracha toca.
 QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<QPointF> &path,
                             qreal radius);
