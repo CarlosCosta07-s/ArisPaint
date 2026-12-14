@@ -4053,6 +4053,48 @@ private slots:
         QVERIFY(coverage(64) > coverage(128));
     }
 
+    void processRecordingEnforcesConfiguredMemoryBudget()
+    {
+        QImage detailed(320, 240, QImage::Format_RGB32);
+        quint32 state = 0x12345678;
+        for (int y = 0; y < detailed.height(); ++y) {
+            for (int x = 0; x < detailed.width(); ++x) {
+                state = state * 1664525U + 1013904223U;
+                detailed.setPixel(x, y, qRgb((state >> 24) & 0xff,
+                                             (state >> 16) & 0xff,
+                                             (state >> 8) & 0xff));
+            }
+        }
+
+        ProcessRecorder source;
+        source.addFrame(detailed);
+        QVERIFY(source.recordedBytes() > 1024);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString archivePath = directory.filePath(
+            QStringLiteral("large.speedpaint"));
+        QString error;
+        QVERIFY2(source.saveArchive(archivePath, &error), qPrintable(error));
+
+        ProcessRecorder bounded(1200, 1024);
+        bounded.addFrame(detailed);
+        QVERIFY(!bounded.hasFrames());
+        QCOMPARE(bounded.recordedBytes(), qint64(0));
+
+        QImage retainedFrame(8, 8, QImage::Format_RGB32);
+        retainedFrame.fill(Qt::red);
+        bounded.addFrame(retainedFrame);
+        QCOMPARE(bounded.frameCount(), 1);
+        QVERIFY(bounded.recordedBytes() <= 1024);
+
+        QVERIFY(!bounded.loadArchive(archivePath, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(bounded.frameCount(), 1);
+        QVERIFY(bounded.frameAt(0).pixelColor(4, 4).red() > 200);
+        QVERIFY(bounded.recordedBytes() <= 1024);
+    }
+
     void processRecordingExportsAviVideo()
     {
         ProcessRecorder recorder;
