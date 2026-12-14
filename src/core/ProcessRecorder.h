@@ -28,7 +28,7 @@ public:
     explicit ProcessRecorder(int maxFrames = 1200,
                              qint64 maxBytes = 240LL * 1024 * 1024)
         : m_maxFrames(qMax(4, maxFrames)),
-          m_maxBytes(qMax<qint64>(16LL * 1024 * 1024, maxBytes)) {}
+          m_maxBytes(qMax<qint64>(1024, maxBytes)) {}
 
     // O primeiro quadro define o tamanho do vídeo; os seguintes são ajustados a ele.
     void addFrame(const QImage &image);
