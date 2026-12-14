@@ -5275,6 +5275,7 @@ void MainWindow::openPath(const QString &path)
 
 bool MainWindow::save()
 {
+    m_canvas->finishInteraction();
     // Não deixa o último estado da gravação preso no temporizador ao salvar.
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
@@ -5483,6 +5484,7 @@ void MainWindow::refreshRecordingActions()
 
 void MainWindow::viewSpeedpaint()
 {
+    m_canvas->finishInteraction();
     if (m_recorder.frameCount() < 2) {
         QMessageBox::information(this, tr("Speedpaint"),
             tr("Este projeto ainda não tem uma gravação suficiente. Ative "
@@ -5501,34 +5503,39 @@ void MainWindow::viewSpeedpaint()
 
 void MainWindow::exportRecording()
 {
+    m_canvas->finishInteraction();
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
     }
-    if (m_recorder.frameCount() == 0) {
+    if (m_recorder.frameCount() < 2) {
         QMessageBox::information(this, tr("Speedpaint"),
                                  tr("Ainda não há speedpaint. Ative a gravação e desenhe."));
         return;
     }
+
     bool accepted = false;
-    const int fps = QInputDialog::getInt(this, tr("Exportar speedpaint"), tr("Quadros por segundo:"),
-                                         12, 1, 60, 1, &accepted);
+    const int duration = QInputDialog::getInt(
+        this, tr("Exportar speedpaint"), tr("Duração do vídeo (segundos):"),
+        30, 5, 600, 5, &accepted);
     if (!accepted)
         return;
+
     const QFileInfo currentProject(m_path);
     const QString directory = !m_path.isEmpty()
         ? currentProject.absolutePath() : m_defaultProjectFolder;
     const QString initialPath = directory.isEmpty()
-        ? QStringLiteral("Processo.avi")
-        : QDir(directory).filePath(QStringLiteral("Processo.avi"));
+        ? QStringLiteral("Speedpaint.avi")
+        : QDir(directory).filePath(QStringLiteral("Speedpaint.avi"));
     QString path = QFileDialog::getSaveFileName(
         this, tr("Exportar speedpaint"), initialPath, tr("Vídeo AVI (*.avi)"));
     if (path.isEmpty())
         return;
     if (!path.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
         path += QStringLiteral(".avi");
+
     QString error;
-    if (!m_recorder.saveAvi(path, fps, &error)) {
+    if (!m_recorder.saveAvi(path, 30, &error, 0, duration)) {
         QMessageBox::warning(this, tr("Falha ao exportar"), error);
         return;
     }
