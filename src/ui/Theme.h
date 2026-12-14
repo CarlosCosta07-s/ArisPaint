@@ -110,6 +110,31 @@ QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #68788f; }
 QStatusBar { background: #242830; color: #aeb8c8; border-top: 1px solid #3a404b; }
 QToolTip { border-radius: 5px; }
+QDialog#newCanvasDialog { background: #20242c; }
+QDialog#newCanvasDialog QLabel#dialogHeading { color: #f2f4f8; font-size: 22px; font-weight: 700; }
+QDialog#newCanvasDialog QLabel#dialogSubheading,
+QDialog#newCanvasDialog QLabel#dialogHint { color: #aeb8c8; font-size: 11px; }
+QDialog#newCanvasDialog QLabel#librarySectionLabel {
+    color: #9da8bb; font-size: 10px; font-weight: 700; letter-spacing: 1px;
+}
+QDialog#newCanvasDialog QPushButton#canvasPresetCard {
+    background: #292f39; color: #e8edf5; border: 1px solid #414b5a;
+    border-radius: 10px; padding: 12px 16px; text-align: left; font-weight: 600;
+}
+QDialog#newCanvasDialog QPushButton#canvasPresetCard:hover {
+    background: #343d4c; border-color: #7189ad;
+}
+QDialog#newCanvasDialog QPushButton#canvasPresetCard:checked {
+    background: #2d4568; border: 2px solid #75a0df; color: #ffffff;
+}
+QDialog#newCanvasDialog QSpinBox, QDialog#newCanvasDialog QComboBox {
+    color: #e7eaf0; background: #292f39; border: 1px solid #414b5a;
+    border-radius: 7px; padding: 5px 9px;
+}
+QDialog#newCanvasDialog QLabel#dimensionSeparator {
+    color: #98a3b5; font-size: 16px; font-weight: 700;
+}
+
 
 )");
 }
