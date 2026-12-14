@@ -52,6 +52,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QGroupBox>
+#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QLabel>
@@ -3211,12 +3212,25 @@ void MainWindow::buildPanels()
         else if (id == Panel::Layers && m_panelDocks[int(Panel::Brush)])
             splitDockWidget(m_panelDocks[int(Panel::Brush)], dock, Qt::Vertical);
 
+        auto *contentOpacity = new QGraphicsOpacityEffect(frame);
+        contentOpacity->setOpacity(1.0);
+        frame->setGraphicsEffect(contentOpacity);
+
         dock->hide();
         if (m_panelButtons[int(id)])
             m_panelButtons[int(id)]->setCheckable(true);
-        connect(dock, &QDockWidget::visibilityChanged, this, [this, id](bool visible) {
+        connect(dock, &QDockWidget::visibilityChanged, this,
+                [this, id, contentOpacity, dock](bool visible) {
             if (m_panelButtons[int(id)])
                 m_panelButtons[int(id)]->setChecked(visible);
+            if (!visible)
+                return;
+            auto *fade = new QPropertyAnimation(contentOpacity, "opacity", dock);
+            fade->setDuration(145);
+            fade->setStartValue(0.0);
+            fade->setEndValue(1.0);
+            fade->setEasingCurve(QEasingCurve::OutCubic);
+            fade->start(QAbstractAnimation::DeleteWhenStopped);
         });
         return layout;
     };
