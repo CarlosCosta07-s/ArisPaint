@@ -51,6 +51,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Quadros de página para quadrinhos: linhas, colunas, margem, espaço e contorno, criados como uma camada sobre a arte
 - Balões de fala: arraste para definir o tamanho e escolha oval, arredondado, pensamento, grito ou caixa de narração, com rabicho e texto que se ajusta sozinho (não são editáveis depois de criados)
 - Janelas padronizadas: mesmos botões em português, valores visíveis nos controles e mesmo espaçamento
+- Ferramentas organizadas em categorias com pesquisa por nome, categoria ou atalho; busca sem distinção entre maiúsculas/minúsculas e acentos, sem desativar comandos
 - Ferramentas agrupadas, opções da ferramenta atual sobre a tela e prévia do tamanho do pincel
 - Filtros de efeito: contorno, brilho difuso, mapa de degradê, ruído e aberração cromática
 - Mais modos de mesclagem: clarear cor, queimar cor, luz direta, luz suave, diferença e exclusão

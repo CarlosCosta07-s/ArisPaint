@@ -53,6 +53,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QScrollArea>
+#include <QStringList>
 #include <QLocale>
 #include <QDateTime>
 #include <QTabWidget>
@@ -2350,54 +2351,144 @@ void MainWindow::buildPanels()
                                   ? QString() : QStringLiteral("padding: 7px 8px;"));
     colorPanelScroll->setMinimumWidth(colorContent->minimumSizeHint().width() + 14);
 
-    // Ferramentas
-    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(720, 290));
-    // Ferramentas agrupadas por finalidade; as opções ficam na barra sobre a tela.
+    // Ferramentas: navegação por categoria e busca com correspondência sem acentos.
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(720, 370));
     using Tool = Canvas::Tool;
     const std::pair<QString, QVector<Tool>> groups[] = {
         {tr("Desenho"), {Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Smudge, Tool::Fill,
                          Tool::Gradient, Tool::Picker}},
         {tr("Seleção"), {Tool::SelectRect, Tool::SelectFree, Tool::SelectPolygon,
                          Tool::SelectMagnetic, Tool::SelectColor, Tool::Wand}},
-        {tr("Formas"), {Tool::Line, Tool::Bezier, Tool::Rectangle, Tool::Ellipse, Tool::Polygon, Tool::Star}},
+        {tr("Formas"), {Tool::Line, Tool::Bezier, Tool::Rectangle, Tool::Ellipse, Tool::Polygon,
+                        Tool::RotatedRectangle, Tool::Star}},
         {tr("Outros"), {Tool::Move, Tool::Transform, Tool::Text, Tool::Balloon,
                         Tool::Reference, Tool::Hand}},
     };
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(2);
-    grid->setVerticalSpacing(4);
+
+    auto *toolSearch = new QLineEdit;
+    toolSearch->setObjectName(QStringLiteral("toolSearchField"));
+    toolSearch->setPlaceholderText(tr("Buscar ferramenta ou atalho…"));
+    toolSearch->setClearButtonEnabled(true);
+    toolSearch->setMinimumHeight(34);
+    toolSearch->setToolTip(
+        tr("Pesquise pelo nome da ferramenta, pela categoria ou pelo atalho do teclado."));
+    toolsLayout->addWidget(toolSearch);
+
+    auto *toolTabs = new QTabWidget;
+    toolTabs->setObjectName(QStringLiteral("toolCategoryTabs"));
+    toolTabs->setDocumentMode(true);
+    toolTabs->setMovable(false);
+    toolTabs->setMinimumHeight(220);
+    toolsLayout->addWidget(toolTabs, 1);
+
+    auto *emptySearch = new QLabel(tr("Nenhuma ferramenta encontrada."));
+    emptySearch->setObjectName(QStringLiteral("toolSearchEmptyState"));
+    emptySearch->setAlignment(Qt::AlignCenter);
+    emptySearch->setMinimumHeight(50);
+    emptySearch->hide();
+    toolsLayout->addWidget(emptySearch);
+
+    struct ToolEntry {
+        QAction *action = nullptr;
+        QToolButton *button = nullptr;
+    };
+    QList<QList<ToolEntry>> entriesByCategory;
+    QList<QGridLayout *> categoryGrids;
+    QStringList categoryNames;
+
+    for (const auto &group : groups) {
+        const QString &title = group.first;
+        auto *page = new QWidget;
+        auto *scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(page);
+        auto *grid = new QGridLayout(page);
+        grid->setContentsMargins(8, 8, 8, 8);
+        grid->setHorizontalSpacing(6);
+        grid->setVerticalSpacing(6);
+        for (int column = 0; column < 4; ++column)
+            grid->setColumnStretch(column, 1);
+        toolTabs->addTab(scroll, title);
+        entriesByCategory.append(QList<ToolEntry>());
+        categoryGrids.append(grid);
+        categoryNames.append(title);
+    }
+
     QSet<QAction *> placed;
-    int row = 0;
-    auto place = [&](QAction *action, int column) {
+    auto placeTool = [&](int category, QAction *action) {
         auto *button = new QToolButton;
         button->setDefaultAction(action);
-        button->setIconSize(QSize(24, 24));
+        button->setIconSize(QSize(25, 25));
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setFocusPolicy(Qt::NoFocus);
+        button->setMinimumSize(98, 72);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setAccessibleName(action->text());
+        button->setObjectName(QStringLiteral("toolButton_%1").arg(action->data().toInt()));
         connect(button, &QToolButton::clicked, this, [this] { closePanels(); });
-        grid->addWidget(button, row, column);
+        const int position = entriesByCategory[category].size();
+        categoryGrids[category]->addWidget(button, position / 4, position % 4);
+        entriesByCategory[category].append({action, button});
         placed.insert(action);
     };
-    for (const auto &[title, tools] : groups) {
-        auto *caption = new QLabel(title);
-        caption->setObjectName(QStringLiteral("section"));
-        grid->addWidget(caption, row, 0);
-        int column = 1;
-        for (const Tool tool : tools)
-            for (QAction *action : m_toolActions->actions())
-                if (action->data().toInt() == int(tool))
-                    place(action, column++);
-        ++row;
+
+    constexpr int CategoryCount = int(sizeof(groups) / sizeof(groups[0]));
+    for (int category = 0; category < CategoryCount; ++category) {
+        const auto &tools = groups[category].second;
+        for (const Tool tool : tools) {
+            for (QAction *action : m_toolActions->actions()) {
+                if (action->data().toInt() == int(tool) && !placed.contains(action))
+                    placeTool(category, action);
+            }
+        }
     }
-    // Ferramentas novas sem grupo continuam acessíveis.
-    int column = 1;
+
+    // Ferramentas futuras que ainda não tenham categoria continuam acessíveis.
+    const int otherCategory = CategoryCount - 1;
     for (QAction *action : m_toolActions->actions())
         if (!placed.contains(action))
-            place(action, column++);
-    toolsLayout->addLayout(grid);
-    toolsLayout->addStretch();
+            placeTool(otherCategory, action);
 
+    auto normalizeSearch = [](QString value) {
+        value = value.normalized(QString::NormalizationForm_D).toCaseFolded();
+        value.remove(QRegularExpression(QStringLiteral("\\p{M}")));
+        return value.trimmed();
+    };
+    connect(toolSearch, &QLineEdit::textChanged, this,
+            [toolTabs, emptySearch, entriesByCategory, categoryNames, normalizeSearch]
+            (const QString &text) {
+        const QString query = normalizeSearch(text);
+        int visibleCategories = 0;
+        int firstVisible = -1;
+        for (int category = 0; category < entriesByCategory.size(); ++category) {
+            const bool categoryMatches = query.isEmpty()
+                || normalizeSearch(categoryNames.at(category)).contains(query);
+            int visibleTools = 0;
+            for (const ToolEntry &entry : entriesByCategory.at(category)) {
+                const QString shortcut = entry.action->shortcut().toString(QKeySequence::NativeText);
+                const QString searchable = entry.action->text() + QLatin1Char(' ')
+                    + entry.action->toolTip() + QLatin1Char(' ') + shortcut;
+                const bool visible = query.isEmpty() || categoryMatches
+                    || normalizeSearch(searchable).contains(query);
+                entry.button->setVisible(visible);
+                visibleTools += visible ? 1 : 0;
+            }
+            const bool visible = query.isEmpty() || visibleTools > 0;
+            toolTabs->setTabVisible(category, visible);
+            if (visible) {
+                if (firstVisible < 0)
+                    firstVisible = category;
+                ++visibleCategories;
+            }
+        }
+        if (firstVisible >= 0 && !toolTabs->isTabVisible(toolTabs->currentIndex()))
+            toolTabs->setCurrentIndex(firstVisible);
+        emptySearch->setVisible(!query.isEmpty() && visibleCategories == 0);
+        toolTabs->setVisible(visibleCategories > 0);
+    });
+    toolsLayout->addStretch();
     m_optionsBar = new QFrame(centralWidget());
     m_optionsBar->setObjectName(QStringLiteral("panel"));
     auto *options = new QHBoxLayout(m_optionsBar);

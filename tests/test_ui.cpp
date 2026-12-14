@@ -117,6 +117,61 @@ private slots:
         QCOMPARE(selector->currentIndex(), 2);
     }
 
+    void toolLibrarySearchFiltersByNameAndCategory()
+    {
+        MainWindow w;
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("toolSearchField"));
+        auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("toolCategoryTabs"));
+        auto *empty = w.findChild<QLabel *>(QStringLiteral("toolSearchEmptyState"));
+        QAction *bezier = w.findChild<QAction *>(QStringLiteral("bezierToolAction"));
+        QAction *brush = nullptr;
+        for (QAction *action : w.findChildren<QAction *>()) {
+            if (action->data().toInt() == int(Canvas::Tool::Brush)) {
+                brush = action;
+                break;
+            }
+        }
+        QVERIFY(search);
+        QVERIFY(tabs);
+        QVERIFY(empty);
+        QVERIFY(bezier);
+        QVERIFY(brush);
+        QCOMPARE(tabs->count(), 4);
+
+        auto buttonFor = [&w](QAction *action) -> QToolButton * {
+            for (QToolButton *button : w.findChildren<QToolButton *>())
+                if (button->defaultAction() == action)
+                    return button;
+            return nullptr;
+        };
+        QToolButton *bezierButton = buttonFor(bezier);
+        QToolButton *brushButton = buttonFor(brush);
+        QVERIFY(bezierButton);
+        QVERIFY(brushButton);
+
+        search->setText(QStringLiteral("BEZIER"));
+        QVERIFY(!bezierButton->isHidden());
+        QVERIFY(brushButton->isHidden());
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Formas"));
+        QVERIFY(bezier->isEnabled());
+
+        search->setText(QStringLiteral("desenho"));
+        QVERIFY(!brushButton->isHidden());
+        QVERIFY(bezierButton->isHidden());
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Desenho"));
+
+        search->setText(QStringLiteral("ferramenta inexistente"));
+        QVERIFY(!empty->isHidden());
+        QVERIFY(tabs->isHidden());
+        QVERIFY(bezier->isEnabled());
+
+        search->clear();
+        QVERIFY(empty->isHidden());
+        QVERIFY(!tabs->isHidden());
+        QVERIFY(!bezierButton->isHidden());
+        QVERIFY(!brushButton->isHidden());
+    }
+
     void toolsDrawAndUndo_data()
     {
         QTest::addColumn<int>("tool");
