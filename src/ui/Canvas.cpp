@@ -2490,9 +2490,12 @@ void Canvas::commitVectorStroke()
     VectorStroke gesture;
     gesture.points = m_vectorPath;
     gesture.width = used.size;
+    // O gesto armazena o centro e o ângulo atuais também para a ponta apagadora;
+    // esses valores vêm do Canvas e não dos ajustes persistidos do pincel.
+    const BrushSettings &symmetry = m_activeStrokeSettings;
     const QVector<VectorStroke> copies = VectorLayer::symmetryCopies(
-        gesture, m_doc->size(), used.mirror, used.mirrorVertical, used.radial,
-        used.symmetryCenter, used.symmetryAngle);
+        gesture, m_doc->size(), symmetry.mirror, symmetry.mirrorVertical, symmetry.radial,
+        symmetry.symmetryCenter, symmetry.symmetryAngle);
 
     if (m_erasing) {
         // A borracha vetorial segue os mesmos reflexos e repetições do traço.
