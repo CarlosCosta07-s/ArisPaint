@@ -15,6 +15,7 @@
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
+#include "ui/NewCanvasDialog.h"
 
 #include <algorithm>
 #include <QTimer>
@@ -4464,48 +4465,15 @@ void MainWindow::resetColors()
 
 void MainWindow::newDocument()
 {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Novo desenho"));
-    auto *form = new QFormLayout(&dialog);
-    auto *width = new QSpinBox;
-    auto *height = new QSpinBox;
-    for (QSpinBox *box : {width, height}) {
-        box->setRange(1, Document::MaxSide);
-        box->setSuffix(tr(" px"));
-    }
-    width->setValue(m_doc.size().width());
-    height->setValue(m_doc.size().height());
-    auto *background = new QComboBox;
-    background->addItem(tr("Branco"), QColor(Qt::white));
-    background->addItem(tr("Transparente"), QColor(Qt::transparent));
-    background->addItem(tr("Preto"), QColor(Qt::black));
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setProperty("label", tr("Criar"));
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    form->addRow(tr("Largura"), width);
-    form->addRow(tr("Altura"), height);
-    form->addRow(tr("Fundo"), background);
-    form->addRow(buttons);
-    if (dialog.exec() != QDialog::Accepted)
+    NewCanvasDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted || !confirmDiscard())
         return;
 
-    const quint64 pixelCount = static_cast<quint64>(width->value())
-        * static_cast<quint64>(height->value());
-    if (pixelCount > Document::MaxPixels) {
-        QMessageBox::warning(this, tr("Tela muito grande"),
-                             tr("O limite desta versão é de 32 milhões de pixels."));
-        return;
-    }
-    if (!confirmDiscard())
-        return;
-
-    m_doc.reset(QSize(width->value(), height->value()), background->currentData().value<QColor>());
+    m_doc.reset(dialog.canvasSize(), dialog.backgroundColor());
     m_canvas->clearSelection();
     setProjectPath(QString());
     m_canvas->fitToWindow();
 }
-
 void MainWindow::open()
 {
     const QString path = QFileDialog::getOpenFileName(
