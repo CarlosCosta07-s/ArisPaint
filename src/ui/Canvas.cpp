@@ -223,14 +223,38 @@ void Canvas::setTool(Tool tool)
     update();
 }
 
-void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
+Canvas::ToolSymmetry Canvas::symmetryForTool(Tool tool) const
 {
-    for (BrushSettings *s : {&m_settings, &m_eraser}) {
-        s->mirror = horizontal;
-        s->mirrorVertical = vertical;
-        s->radial = qBound(1, radial, 32);
+    if (tool == Tool::Pencil)
+        return m_pencilSymmetry;
+    const BrushSettings &source = tool == Tool::Eraser ? m_eraser : m_settings;
+    return {source.mirror, source.mirrorVertical, qBound(1, source.radial, 32)};
+}
+
+void Canvas::setSymmetryForTool(Tool tool, bool horizontal, bool vertical, int radial)
+{
+    const int repeats = qBound(1, radial, 32);
+    if (tool == Tool::Pencil) {
+        m_pencilSymmetry = {horizontal, vertical, repeats};
+    } else if (tool == Tool::Eraser) {
+        m_eraser.mirror = horizontal;
+        m_eraser.mirrorVertical = vertical;
+        m_eraser.radial = repeats;
+    } else if (tool == Tool::Brush) {
+        m_settings.mirror = horizontal;
+        m_settings.mirrorVertical = vertical;
+        m_settings.radial = repeats;
+    } else {
+        return;
     }
     update();
+}
+
+void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
+{
+    setSymmetryForTool(Tool::Brush, horizontal, vertical, radial);
+    setSymmetryForTool(Tool::Pencil, horizontal, vertical, radial);
+    setSymmetryForTool(Tool::Eraser, horizontal, vertical, radial);
 }
 
 QPointF Canvas::symmetryCenter() const
@@ -1733,6 +1757,10 @@ void Canvas::drawOverlays(QPainter &p) const
             drawTipCursor(m_cursor);
         } else {
             BrushSettings previewSymmetry = s;
+            const ToolSymmetry options = symmetryForTool(m_tool);
+            previewSymmetry.mirror = options.horizontal;
+            previewSymmetry.mirrorVertical = options.vertical;
+            previewSymmetry.radial = options.radial;
             previewSymmetry.symmetryCenter = m_symmetryCenterNormalized;
             previewSymmetry.symmetryAngle = m_symmetryAngle;
             for (const QPointF &point : symmetryPoints(
@@ -1743,11 +1771,13 @@ void Canvas::drawOverlays(QPainter &p) const
 
     // Guias de simetria: origem móvel e eixos de espelho rotacionáveis.
     const BrushSettings &symmetry = m_tool == Tool::Eraser ? m_eraser : m_settings;
+    const ToolSymmetry symmetryOptions = symmetryForTool(m_tool);
     const qreal w = m_doc->size().width(), h = m_doc->size().height();
     const QPointF center = symmetryCenter();
     const qreal angle = qDegreesToRadians(m_symmetryAngle);
     const qreal reach = std::hypot(w, h) + 16.0;
-    const bool symmetryActive = symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1;
+    const bool symmetryActive = symmetryOptions.horizontal
+        || symmetryOptions.vertical || symmetryOptions.radial > 1;
     if (symmetryActive) {
         p.save();
         p.setRenderHint(QPainter::Antialiasing, true);
@@ -1760,13 +1790,13 @@ void Canvas::drawOverlays(QPainter &p) const
             p.drawLine(view.map(QLineF(center - direction * reach,
                                        center + direction * reach)));
         };
-        if (symmetry.mirror)
+        if (symmetryOptions.horizontal)
             drawAxis(angle + M_PI / 2.0);
-        if (symmetry.mirrorVertical)
+        if (symmetryOptions.vertical)
             drawAxis(angle);
-        if (symmetry.radial > 1) {
-            for (int i = 0; i < symmetry.radial; ++i) {
-                const qreal radians = angle + 2.0 * M_PI * i / symmetry.radial - M_PI / 2.0;
+        if (symmetryOptions.radial > 1) {
+            for (int i = 0; i < symmetryOptions.radial; ++i) {
+                const qreal radians = angle + 2.0 * M_PI * i / symmetryOptions.radial - M_PI / 2.0;
                 const QPointF direction(std::cos(radians), std::sin(radians));
                 p.drawLine(view.map(QLineF(center, center + direction * reach)));
             }
@@ -2101,6 +2131,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             return;
         }
         BrushSettings brush = m_erasing ? m_eraser : m_settings;
+        if (m_tool == Tool::Pencil && !m_erasing) {
+            brush.mirror = m_pencilSymmetry.horizontal;
+            brush.mirrorVertical = m_pencilSymmetry.vertical;
+            brush.radial = m_pencilSymmetry.radial;
+        }
         brush.symmetryCenter = m_symmetryCenterNormalized;
         brush.symmetryAngle = m_symmetryAngle;
         if (m_tool == Tool::Pencil)
