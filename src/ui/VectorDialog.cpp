@@ -62,7 +62,12 @@ void VectorView::setWidth(qreal width)
 {
     if (m_selected < 0)
         return;
-    m_strokes[m_selected].width = width;
+    VectorStroke &stroke = m_strokes[m_selected];
+    const qreal oldWidth = qMax(qreal(0.5), stroke.width);
+    const qreal scale = width / oldWidth;
+    for (qreal &pointWidth : stroke.widths)
+        pointWidth = qBound(qreal(0.5), pointWidth * scale, qreal(500.0));
+    stroke.width = qBound(qreal(0.5), width, qreal(500.0));
     compose();
 }
 
@@ -133,7 +138,8 @@ void VectorView::mousePressEvent(QMouseEvent *e)
     }
     int hit = -1;
     for (int i = int(m_strokes.size()) - 1; i >= 0 && hit < 0; --i)
-        if (VectorLayer::distance(m_strokes.at(i), at) <= m_strokes.at(i).width / 2 + reach)
+        if (VectorLayer::distance(m_strokes.at(i), at)
+            <= m_strokes.at(i).maximumWidth() / 2 + reach)
             hit = i;
     select(hit);
     m_body = hit >= 0 && e->button() == Qt::LeftButton;
