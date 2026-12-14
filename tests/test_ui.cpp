@@ -3007,8 +3007,11 @@ private slots:
             auto *buttons = dialog->findChild<QDialogButtonBox *>();
             auto *warning = dialog->findChild<QLabel *>(
                 QStringLiteral("quickWheelDuplicateWarning"));
+            auto *mode = dialog->findChild<QComboBox *>(
+                QStringLiteral("quickWheelModeCombo"));
             QVERIFY(buttons);
             QVERIFY(warning);
+            QVERIFY(mode);
 
             for (int i = 1; i <= 6; ++i) {
                 auto *slot = dialog->findChild<QComboBox *>(
@@ -3019,6 +3022,12 @@ private slots:
                 slot->setCurrentIndex(emptyIndex);
             }
             QVERIFY(!warning->isHidden());
+            QVERIFY(!buttons->button(QDialogButtonBox::Ok)->isEnabled());
+
+            // A validação das posições só se aplica quando o modo personalizado está ativo.
+            mode->setCurrentIndex(0);
+            QVERIFY(buttons->button(QDialogButtonBox::Ok)->isEnabled());
+            mode->setCurrentIndex(1);
             QVERIFY(!buttons->button(QDialogButtonBox::Ok)->isEnabled());
 
             auto *first = dialog->findChild<QComboBox *>(

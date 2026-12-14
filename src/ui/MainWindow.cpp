@@ -2781,7 +2781,7 @@ void MainWindow::showQuickWheelSettings()
     QSet<int> unique;
     for (QComboBox *slot : slotCombos) {
         const int id = slot->currentData().toInt();
-        if (id >= 0 && unique.contains(id)) {
+        if (!mode->currentData().toBool() && id >= 0 && unique.contains(id)) {
             QMessageBox::warning(
                 this, tr("Ferramentas repetidas"),
                 tr("Cada ferramenta pode aparecer uma única vez na roda rápida."));
@@ -2791,7 +2791,7 @@ void MainWindow::showQuickWheelSettings()
             unique.insert(id);
         chosen.append(QString::number(id));
     }
-    if (unique.isEmpty()) {
+    if (!mode->currentData().toBool() && unique.isEmpty()) {
         QMessageBox::warning(
             this, tr("Roda rápida vazia"),
             tr("Escolha pelo menos uma ferramenta para continuar."));
