@@ -416,6 +416,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::selectionChanged, this, &MainWindow::updateOverlayBars);
     connect(m_canvas, &Canvas::transformingChanged, this, &MainWindow::updateOverlayBars);
     connect(m_doc, &Document::layersChanged, this, &MainWindow::updateLayerCount);
+    connect(m_doc, &Document::undoHistoryTrimmed, this, [this](int retainedCommands) {
+        const QString message = retainedCommands > 0
+            ? tr("O histórico foi reduzido para %1 operações para proteger a memória.")
+                  .arg(retainedCommands)
+            : tr("O histórico foi limpo para proteger a memória; o desenho foi preservado.");
+        statusBar()->showMessage(message, 5000);
+    });
     connect(m_doc->undoStack(), &QUndoStack::cleanChanged, this,
             [this](bool) { updateUnsavedIndicator(); });
     connect(statusBar(), &QStatusBar::messageChanged, this,
