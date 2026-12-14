@@ -36,8 +36,9 @@ void paint(QPainter &p, const VectorStroke &s)
         const qreal diameter = s.widthAt(0);
         p.drawEllipse(s.points.first(), diameter / 2, diameter / 2);
     } else if (s.widths.size() == s.points.size()) {
-        // Cada segmento é um trapézio entre dois discos. A sobreposição mantém
-        // juntas arredondadas mesmo quando a pressão muda rapidamente.
+        // Uma silhueta única evita acumular opacidade nas junções sobrepostas.
+        QPainterPath silhouette;
+        silhouette.setFillRule(Qt::WindingFill);
         for (int i = 0; i + 1 < s.points.size(); ++i) {
             const QPointF a = s.points.at(i);
             const QPointF b = s.points.at(i + 1);
@@ -51,12 +52,13 @@ void paint(QPainter &p, const VectorStroke &s)
             QPolygonF segment;
             segment << a + normal * radiusA << b + normal * radiusB
                     << b - normal * radiusB << a - normal * radiusA;
-            p.drawPolygon(segment);
+            silhouette.addPolygon(segment);
         }
         for (int i = 0; i < s.points.size(); ++i) {
             const qreal radius = s.widthAt(i) / 2;
-            p.drawEllipse(s.points.at(i), radius, radius);
+            silhouette.addEllipse(s.points.at(i), radius, radius);
         }
+        p.fillPath(silhouette, s.color);
     } else {
         // Curvas entre os meios dos segmentos para traços uniformes legados.
         QPainterPath path(s.points.first());
