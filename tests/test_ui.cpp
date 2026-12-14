@@ -2824,6 +2824,39 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void speedpaintDialogSavesTheCurrentlySelectedFrame()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *saveButton = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintSaveFrameButton"));
+        QVERIFY(timeline);
+        QVERIFY(saveButton);
+
+        timeline->setValue(2);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("selected-frame.png"));
+        QString error;
+        QVERIFY2(dialog.saveCurrentFrame(path, &error), qPrintable(error));
+
+        const QImage saved(path);
+        QVERIFY(!saved.isNull());
+        const QColor sample = saved.pixelColor(20, 20);
+        QVERIFY(sample.blue() > 180);
+        QVERIFY(sample.red() < 80);
+    }
+
     void canvasSpeedpaintFrameIncludesAnUnfinishedBrushStroke()
     {
         MainWindow window;
