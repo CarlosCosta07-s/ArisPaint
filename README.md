@@ -6,12 +6,11 @@
   <p>
     <a href="#download"><img alt="Baixar para Windows" src="https://img.shields.io/badge/BAIXAR%20PARA-WINDOWS-5142a8?style=for-the-badge&logo=windows&logoColor=white"></a>
     <a href="#recursos"><img alt="Conheça os recursos" src="https://img.shields.io/badge/CONHE%C3%87A-OS%20RECURSOS-25346e?style=for-the-badge"></a>
-    <a href="#atalhos"><img alt="Atalhos do teclado" src="https://img.shields.io/badge/ATALHOS-DO%20TECLADO-318f9b?style=for-the-badge"></a>
+    <a href="#atalhos-do-teclado"><img alt="Atalhos do teclado" src="https://img.shields.io/badge/ATALHOS-DO%20TECLADO-318f9b?style=for-the-badge"></a>
   </p>
   <p>
     <img alt="Windows e Linux" src="https://img.shields.io/badge/PLATAFORMAS-Windows%20%7C%20Linux-6b69b5?style=flat-square">
     <img alt="Licença GPL 3.0" src="https://img.shields.io/badge/LICEN%C3%87A-GPL--3.0-5a8f65?style=flat-square">
-    <a href="https://github.com/CarlosCosta07-s/ArisPaint/actions/workflows/build.yml"><img alt="Estado da compilação" src="https://img.shields.io/github/actions/workflow/status/CarlosCosta07-s/ArisPaint/build.yml?branch=main&label=vers%C3%A3o%20Windows&logo=githubactions&style=flat-square"></a>
   </p>
 </div>
 
