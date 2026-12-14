@@ -221,13 +221,28 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
     qint64 totalBytes = 0;
     qint64 previousTimestamp = -1;
     for (int i = 0; i < count; ++i) {
-        QByteArray jpeg;
+        quint32 frameLength = 0;
         qint64 timestamp = qint64(i) * LegacyFrameIntervalMs;
-        in >> jpeg;
+        in >> frameLength;
+
+        // Valida o comprimento e os bytes disponíveis antes de alocar o quadro.
+        // Isso evita que um arquivo truncado ou adulterado provoque uma grande
+        // alocação de memória apenas por declarar um QByteArray enorme.
+        const qint64 timestampBytes = version >= ArchiveVersion
+            ? qint64(sizeof(qint64)) : 0;
+        const qint64 remainingBytes = file.bytesAvailable();
+        if (in.status() != QDataStream::Ok || frameLength == 0
+            || frameLength > MaxFrameBytes || remainingBytes < timestampBytes
+            || qint64(frameLength) > remainingBytes - timestampBytes)
+            return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
+
+        QByteArray jpeg;
+        jpeg.resize(int(frameLength));
+        if (in.readRawData(jpeg.data(), int(frameLength)) != int(frameLength))
+            return fail(error, tr("O arquivo de speedpaint está incompleto."));
         if (version >= ArchiveVersion)
             in >> timestamp;
-        if (in.status() != QDataStream::Ok || jpeg.isEmpty()
-            || jpeg.size() > MaxFrameBytes)
+        if (in.status() != QDataStream::Ok)
             return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
         if (timestamp < 0 || (i == 0 && timestamp != 0)
             || (i > 0 && timestamp <= previousTimestamp))
