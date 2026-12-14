@@ -10,6 +10,7 @@
 #include "ui/MainWindow.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
+#include "ui/QuickToolWheel.h"
 
 #include <QApplication>
 #include <QAction>
@@ -2429,6 +2430,92 @@ private slots:
         drag(w.canvas(), {100, 100}, {120, 100});
         QVERIFY(!colorDock->isHidden());
         QVERIFY(!layerDock->isHidden());
+    }
+
+    void quickWheelMapsMouseDirectionToSixSlots()
+    {
+        QuickToolWheel wheel;
+        std::array<QuickToolWheel::Entry, 6> entries;
+        for (int i = 0; i < 6; ++i)
+            entries[size_t(i)].toolId = 100 + i;
+        wheel.setEntries(entries);
+        wheel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&wheel));
+
+        const QPoint center = wheel.mapToGlobal(wheel.rect().center());
+        wheel.updateSelection(center + QPoint(0, -80));
+        QCOMPARE(wheel.selectedIndex(), 0);
+        QCOMPARE(wheel.selectedToolId(), 100);
+
+        wheel.updateSelection(center + QPoint(70, -40));
+        QCOMPARE(wheel.selectedIndex(), 1);
+        QCOMPARE(wheel.selectedToolId(), 101);
+
+        wheel.updateSelection(center);
+        QCOMPARE(wheel.selectedIndex(), -1);
+        QCOMPARE(wheel.selectedToolId(), -1);
+    }
+
+    void quickWheelAutomaticModeRanksFrequentlyUsedTools()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("quickWheel/automatic"), true);
+        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Text)), 80);
+        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Smudge)), 60);
+        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Fill)), 40);
+
+        MainWindow window;
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Text));
+        QCOMPARE(wheel->entries()[1].toolId, int(Canvas::Tool::Smudge));
+        QCOMPARE(wheel->entries()[2].toolId, int(Canvas::Tool::Fill));
+        QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool::Brush));
+    }
+
+    void quickWheelCustomModeUsesSavedToolOrder()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("quickWheel/automatic"), false);
+        settings.setValue(QStringLiteral("quickWheel/tools"), QStringList{
+            QString::number(int(Canvas::Tool::Text)),
+            QString::number(int(Canvas::Tool::Line)),
+            QString::number(int(Canvas::Tool::Picker)),
+            QString::number(int(Canvas::Tool::Eraser)),
+            QString::number(int(Canvas::Tool::Fill)),
+            QString::number(int(Canvas::Tool::Pencil))
+        });
+
+        MainWindow window;
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        const int expected[] = {
+            int(Canvas::Tool::Text), int(Canvas::Tool::Line),
+            int(Canvas::Tool::Picker), int(Canvas::Tool::Eraser),
+            int(Canvas::Tool::Fill), int(Canvas::Tool::Pencil)
+        };
+        for (int i = 0; i < 6; ++i)
+            QCOMPARE(wheel->entries()[size_t(i)].toolId, expected[i]);
+    }
+
+    void quickWheelCanBeOpenedByHoldingItsActivationKey()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        QVERIFY(wheel->isHidden());
+
+        QTest::keyPress(&window, Qt::Key_Q);
+        QTRY_VERIFY(!wheel->isHidden());
+        QTest::keyRelease(&window, Qt::Key_Q);
+        QTRY_VERIFY(wheel->isHidden());
     }
 
     void stabilizedStrokeKeepsPressureAtTheEnd()
