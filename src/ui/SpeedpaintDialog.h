@@ -2,6 +2,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
@@ -36,5 +37,6 @@ private:
     QPushButton *m_previousFrameButton = nullptr;
     QPushButton *m_nextFrameButton = nullptr;
     QComboBox *m_speed = nullptr;
+    QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
 };
