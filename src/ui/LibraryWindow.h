@@ -40,6 +40,7 @@ private:
     QToolButton *m_upButton = nullptr;
     QLabel *m_locationLabel = nullptr;
     QLabel *m_countLabel = nullptr;
+    QLabel *m_storagePath = nullptr;
     QLineEdit *m_search = nullptr;
     QComboBox *m_sort = nullptr;
     QListWidget *m_projects = nullptr;
