@@ -442,6 +442,14 @@ public:
           m_groupsBefore(doc->m_groups), m_groupsAfter(afterGroups),
           m_activeBefore(doc->m_active), m_activeAfter(active), m_mergeKey(mergeKey) {}
 
+    LayersCommand(Document *doc, const QVector<Layer> &before,
+                  const QVector<LayerGroup> &groupsBefore, int activeBefore,
+                  const QVector<Layer> &after, const QVector<LayerGroup> &groupsAfter,
+                  int activeAfter, const QString &text)
+        : QUndoCommand(text), m_doc(doc), m_before(before), m_after(after),
+          m_groupsBefore(groupsBefore), m_groupsAfter(groupsAfter),
+          m_activeBefore(activeBefore), m_activeAfter(activeAfter), m_mergeKey(-1) {}
+
     void undo() override { apply(m_before, m_groupsBefore, m_activeBefore); }
     void redo() override { apply(m_after, m_groupsAfter, m_activeAfter); }
 
@@ -836,10 +844,59 @@ void Document::setUndoHistoryBudget(quint64 bytes)
     enforceUndoHistoryBudget();
 }
 
+void Document::beginUndoMacro(const QString &text)
+{
+    if (m_undoMacroDepth++ > 0)
+        return;
+
+    m_undoMacroText = text;
+    m_undoMacroBeforeLayers = m_layers;
+    m_undoMacroBeforeGroups = m_groups;
+    m_undoMacroBeforeActive = m_active;
+    m_undoMacroModified = false;
+}
+
+void Document::endUndoMacro()
+{
+    if (m_undoMacroDepth <= 0)
+        return;
+    if (--m_undoMacroDepth > 0)
+        return;
+
+    const bool modified = m_undoMacroModified;
+    m_undoMacroModified = false;
+    const QString text = m_undoMacroText;
+    m_undoMacroText.clear();
+
+    if (!modified) {
+        m_undoMacroBeforeLayers.clear();
+        m_undoMacroBeforeGroups.clear();
+        return;
+    }
+
+    // O estado final já está aplicado. O comando agregado preserva o estado
+    // anterior para undo e o snapshot final para redo, em uma única operação.
+    pushUndoCommand(new LayersCommand(this, m_undoMacroBeforeLayers,
+                                      m_undoMacroBeforeGroups, m_undoMacroBeforeActive,
+                                      m_layers, m_groups, m_active, text));
+    m_undoMacroBeforeLayers.clear();
+    m_undoMacroBeforeGroups.clear();
+}
+
 void Document::pushUndoCommand(QUndoCommand *command)
 {
     if (!command)
         return;
+
+    if (m_undoMacroDepth > 0) {
+        if (!command->isObsolete()) {
+            command->redo();
+            m_undoMacroModified = true;
+        }
+        delete command;
+        return;
+    }
+
     m_undo.push(command);
     enforceUndoHistoryBudget();
 }
