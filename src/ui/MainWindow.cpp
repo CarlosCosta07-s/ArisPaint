@@ -5252,6 +5252,7 @@ void MainWindow::newDocument()
     m_doc.reset(dialog.canvasSize(), dialog.backgroundColor());
     m_canvas->clearSelection();
     setProjectPath(QString());
+    setQuickWheelUsageScope(QString(), false);
     m_canvas->fitToWindow();
     if (m_recordAction)
         m_recordAction->setChecked(true); // novos desenhos já começam a gerar speedpaint
@@ -5278,6 +5279,7 @@ void MainWindow::initializeNewDocument(const QSize &size, const QColor &backgrou
     m_doc.reset(size, background);
     m_canvas->clearSelection();
     setProjectPath(QString());
+    setQuickWheelUsageScope(QString(), false);
     m_canvas->fitToWindow();
     if (m_recordAction)
         m_recordAction->setChecked(true);
@@ -5309,6 +5311,7 @@ void MainWindow::openPath(const QString &path)
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
+    setQuickWheelUsageScope(project ? path : QString(), false);
     if (project) {
         const QString archivePath = path + QStringLiteral(".speedpaint");
         if (QFileInfo::exists(archivePath)) {
@@ -5385,6 +5388,7 @@ bool MainWindow::saveAs()
         return false;
     }
     setProjectPath(path);
+    setQuickWheelUsageScope(path, true);
     return true;
 }
 
@@ -5717,6 +5721,7 @@ bool MainWindow::recover(const QString &recoveryPath)
     m_doc.adopt(candidate);
     m_canvas->clearSelection();
     setProjectPath(QString());
+    setQuickWheelUsageScope(QString(), false);
     refreshRecordingActions();
     m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo
     setWindowModified(true);
