@@ -2767,6 +2767,43 @@ private slots:
         QVERIFY(record->isChecked());
     }
 
+    void savingWithoutSpeedpaintRemovesStaleCompanionArchive()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("Projeto.aris"));
+
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        QCOMPARE(window.recordedFrames(), 1);
+
+        ProcessRecorder staleRecording;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        staleRecording.addFrame(frame);
+        frame.fill(Qt::blue);
+        staleRecording.addFrame(frame);
+        const QString staleArchive = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY2(staleRecording.saveArchive(staleArchive, &error), qPrintable(error));
+        QVERIFY(QFileInfo::exists(staleArchive));
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+        saveAction->trigger();
+        QVERIFY(!QFileInfo::exists(staleArchive));
+    }
+
     void newDocumentsStartRecordingSpeedpaintAutomatically()
     {
         MainWindow window;
