@@ -333,13 +333,12 @@ MainWindow::MainWindow(QWidget *parent)
         if (m_quickWheelActive && m_quickToolWheel)
             m_quickToolWheel->updateSelection(QCursor::pos());
     });
-    m_lastTrackedTool = int(m_canvas->tool());
-    connect(m_canvas, &Canvas::toolChanged, this, [this](Canvas::Tool tool) {
-        const int toolId = int(tool);
-        if (toolId == m_lastTrackedTool)
-            return;
-        m_lastTrackedTool = toolId;
-        recordToolUsage(tool);
+    connect(m_canvas, &Canvas::toolChanged, this, [this](Canvas::Tool) {
+        if (!m_quickWheelActive)
+            updateQuickWheelEntries();
+    });
+    connect(m_canvas, &Canvas::pressed, this, [this] {
+        recordToolUsage(m_canvas->tool());
         if (!m_quickWheelActive)
             updateQuickWheelEntries();
     });
