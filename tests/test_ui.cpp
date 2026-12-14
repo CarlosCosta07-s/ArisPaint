@@ -2978,6 +2978,70 @@ private slots:
         settings.setValue(QStringLiteral("quickWheel/automatic"), true);
     }
 
+    void quickWheelCustomModeAllowsOneToSixToolsAndPreservesEmptySlots()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("quickWheel/automatic"), false);
+        settings.setValue(QStringLiteral("quickWheel/tools"), QStringList{
+            QString::number(int(Canvas::Tool::Brush)), QStringLiteral("-1"),
+            QStringLiteral("-1"), QStringLiteral("-1"),
+            QStringLiteral("-1"), QStringLiteral("-1")
+        });
+
+        MainWindow window;
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Brush));
+        for (int i = 1; i < 6; ++i)
+            QCOMPARE(wheel->entries()[size_t(i)].toolId, -1);
+
+        QAction *settingsAction = window.findChild<QAction *>(
+            QStringLiteral("quickWheelSettingsAction"));
+        QVERIFY(settingsAction);
+
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            auto *warning = dialog->findChild<QLabel *>(
+                QStringLiteral("quickWheelDuplicateWarning"));
+            QVERIFY(buttons);
+            QVERIFY(warning);
+
+            for (int i = 1; i <= 6; ++i) {
+                auto *slot = dialog->findChild<QComboBox *>(
+                    QStringLiteral("quickWheelSlot%1Combo").arg(i));
+                QVERIFY(slot);
+                const int emptyIndex = slot->findData(-1);
+                QVERIFY(emptyIndex >= 0);
+                slot->setCurrentIndex(emptyIndex);
+            }
+            QVERIFY(!warning->isHidden());
+            QVERIFY(!buttons->button(QDialogButtonBox::Ok)->isEnabled());
+
+            auto *first = dialog->findChild<QComboBox *>(
+                QStringLiteral("quickWheelSlot1Combo"));
+            QVERIFY(first);
+            first->setCurrentIndex(first->findData(int(Canvas::Tool::Brush)));
+            QVERIFY(warning->isHidden());
+            QVERIFY(buttons->button(QDialogButtonBox::Ok)->isEnabled());
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+
+        settingsAction->trigger();
+        const QStringList saved = settings.value(
+            QStringLiteral("quickWheel/tools")).toStringList();
+        QCOMPARE(saved.size(), 6);
+        QCOMPARE(saved.at(0).toInt(), int(Canvas::Tool::Brush));
+        for (int i = 1; i < 6; ++i)
+            QCOMPARE(saved.at(i).toInt(), -1);
+        QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Brush));
+        for (int i = 1; i < 6; ++i)
+            QCOMPARE(wheel->entries()[size_t(i)].toolId, -1);
+    }
+
     void quickWheelCanBeOpenedByHoldingItsActivationKey()
     {
         MainWindow window;

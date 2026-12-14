@@ -2369,7 +2369,15 @@ void MainWindow::updateQuickWheelEntries()
         Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
         Canvas::Tool::Fill, Canvas::Tool::Picker, Canvas::Tool::Line
     };
-    QVector<Canvas::Tool> selected;
+    std::array<QuickToolWheel::Entry, 6> entries{};
+
+    const auto makeEntry = [this](Canvas::Tool tool) {
+        const auto info = std::find_if(std::begin(toolInfos), std::end(toolInfos),
+            [tool](const ToolInfo &candidate) { return candidate.tool == tool; });
+        if (info == std::end(toolInfos))
+            return QuickToolWheel::Entry{};
+        return QuickToolWheel::Entry{int(tool), Icons::icon(info->icon), tr(info->name)};
+    };
 
     const bool automatic = m_settings.value(
         QStringLiteral("quickWheel/automatic"), true).toBool();
@@ -2399,41 +2407,36 @@ void MainWindow::updateQuickWheelEntries()
                 return fallbackRank(a) < fallbackRank(b);
             });
 
-        for (int i = 0; i < 6 && i < candidates.size(); ++i)
-            selected.append(candidates.at(i));
+        for (int slot = 0; slot < 6 && slot < candidates.size(); ++slot)
+            entries[size_t(slot)] = makeEntry(candidates.at(slot));
     } else {
         const QStringList saved = m_settings.value(
             QStringLiteral("quickWheel/tools")).toStringList();
-        for (const QString &value : saved) {
-            bool valid = false;
-            const int id = value.toInt(&valid);
-            if (!valid)
+        QSet<int> assigned;
+        for (int slot = 0; slot < 6; ++slot) {
+            int id = int(defaults[size_t(slot)]);
+            if (slot < saved.size()) {
+                bool valid = false;
+                const int parsed = saved.at(slot).toInt(&valid);
+                if (valid)
+                    id = parsed;
+            }
+
+            // -1 representa uma posição vazia; posições vazias preservam seu lugar.
+            if (id < 0 || assigned.contains(id))
                 continue;
+
             const auto tool = static_cast<Canvas::Tool>(id);
             const bool exists = std::any_of(std::begin(toolInfos), std::end(toolInfos),
                 [tool](const ToolInfo &info) { return info.tool == tool; });
-            if (exists && !selected.contains(tool) && selected.size() < 6)
-                selected.append(tool);
-        }
-        for (Canvas::Tool tool : defaults) {
-            if (selected.size() >= 6)
-                break;
-            if (!selected.contains(tool))
-                selected.append(tool);
+            if (!exists)
+                continue;
+
+            assigned.insert(id);
+            entries[size_t(slot)] = makeEntry(tool);
         }
     }
 
-    std::array<QuickToolWheel::Entry, 6> entries;
-    for (int slot = 0; slot < 6; ++slot) {
-        const Canvas::Tool tool = selected.at(slot);
-        const auto info = std::find_if(std::begin(toolInfos), std::end(toolInfos),
-            [tool](const ToolInfo &candidate) { return candidate.tool == tool; });
-        if (info != std::end(toolInfos)) {
-            entries[size_t(slot)] = {
-                int(tool), Icons::icon(info->icon), tr(info->name)
-            };
-        }
-    }
     m_quickToolWheel->setEntries(entries);
 }
 
@@ -2579,6 +2582,7 @@ void MainWindow::showQuickWheelSettings()
         auto *label = new QLabel(tr("Posição %1").arg(i + 1), selectionGroup);
         slotCombos[i] = new QComboBox(selectionGroup);
         slotCombos[i]->setObjectName(QStringLiteral("quickWheelSlot%1Combo").arg(i + 1));
+        slotCombos[i]->addItem(tr("Vazio"), -1);
         for (const ToolInfo &info : toolInfos)
             slotCombos[i]->addItem(Icons::icon(info.icon), tr(info.name), int(info.tool));
 
@@ -2643,6 +2647,8 @@ void MainWindow::showQuickWheelSettings()
         } else {
             for (int slot = 0; slot < 6; ++slot) {
                 const int toolId = slotCombos[slot]->currentData().toInt();
+                if (toolId < 0)
+                    continue;
                 const auto info = std::find_if(std::begin(toolInfos), std::end(toolInfos),
                     [toolId](const ToolInfo &candidate) {
                         return int(candidate.tool) == toolId;
@@ -2715,8 +2721,8 @@ void MainWindow::showQuickWheelSettings()
     auto *hint = new QLabel(
         tr("No modo automático, o ArisPaint aprende quais ferramentas você usa em cada "
            "ilustração e mantém as seis mais frequentes daquele projeto na roda. No modo "
-           "personalizado, você define cada posição. Segure a tecla, mova o cursor e solte "
-           "para selecionar."),
+           "personalizado, você escolhe de uma a seis ferramentas e pode deixar posições vazias. "
+           "Segure a tecla, mova o cursor e solte para selecionar."),
         &dialog);
     hint->setObjectName(QStringLiteral("quickWheelSettingsHint"));
     hint->setWordWrap(true);
@@ -2726,19 +2732,28 @@ void MainWindow::showQuickWheelSettings()
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Salvar configurações"));
 
-    // Em modo personalizado, posições repetidas não são úteis. A validação
-    // acontece enquanto a janela está aberta, sem descartar as escolhas feitas.
+    // As seis posições são opcionais individualmente, mas as ferramentas
+    // escolhidas precisam ser únicas e pelo menos uma deve estar preenchida.
     auto updateAssignmentValidity = [slotCombos, mode, assignmentWarning, buttons] {
         QSet<int> assigned;
         bool hasDuplicates = false;
         for (QComboBox *slot : slotCombos) {
             const int toolId = slot->currentData().toInt();
+            if (toolId < 0)
+                continue;
             if (assigned.contains(toolId))
                 hasDuplicates = true;
             assigned.insert(toolId);
         }
 
-        const bool invalid = !mode->currentData().toBool() && hasDuplicates;
+        QString warning;
+        if (assigned.isEmpty()) {
+            warning = QObject::tr("Escolha pelo menos uma ferramenta para a roda rápida.");
+        } else if (hasDuplicates) {
+            warning = QObject::tr("Cada ferramenta pode aparecer uma única vez. Ajuste as posições repetidas.");
+        }
+        const bool invalid = !mode->currentData().toBool() && !warning.isEmpty();
+        assignmentWarning->setText(warning);
         assignmentWarning->setVisible(invalid);
         buttons->button(QDialogButtonBox::Ok)->setEnabled(!invalid);
     };
@@ -2766,14 +2781,21 @@ void MainWindow::showQuickWheelSettings()
     QSet<int> unique;
     for (QComboBox *slot : slotCombos) {
         const int id = slot->currentData().toInt();
-        if (unique.contains(id)) {
+        if (id >= 0 && unique.contains(id)) {
             QMessageBox::warning(
                 this, tr("Ferramentas repetidas"),
-                tr("Escolha seis ferramentas diferentes para a roda rápida."));
+                tr("Cada ferramenta pode aparecer uma única vez na roda rápida."));
             return;
         }
-        unique.insert(id);
+        if (id >= 0)
+            unique.insert(id);
         chosen.append(QString::number(id));
+    }
+    if (unique.isEmpty()) {
+        QMessageBox::warning(
+            this, tr("Roda rápida vazia"),
+            tr("Escolha pelo menos uma ferramenta para continuar."));
+        return;
     }
 
     m_settings.setValue(QStringLiteral("quickWheel/automatic"),
