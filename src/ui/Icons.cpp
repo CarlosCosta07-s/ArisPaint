@@ -317,9 +317,33 @@ QImage renderApplicationIconImage(int size)
     if (source.isNull())
         return {};
 
-    return source.scaled(size, size, Qt::IgnoreAspectRatio,
-                         Qt::SmoothTransformation)
-                 .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QImage image = source.scaled(size, size, Qt::IgnoreAspectRatio,
+                                  Qt::SmoothTransformation)
+                        .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+    // The artwork is a square JPEG, so its rounded app-icon corners contain
+    // opaque black pixels. Apply an antialiased alpha mask without changing
+    // any pixel inside the rounded rectangle.
+    QImage mask(size, size, QImage::Format_ARGB32_Premultiplied);
+    mask.fill(Qt::transparent);
+    {
+        QPainter maskPainter(&mask);
+        maskPainter.setRenderHint(QPainter::Antialiasing, true);
+        maskPainter.setPen(Qt::NoPen);
+        maskPainter.setBrush(Qt::white);
+        const qreal radius = qreal(size) * 0.195;
+        maskPainter.drawRoundedRect(
+            QRectF(0.5, 0.5, qreal(size) - 1.0, qreal(size) - 1.0),
+            radius, radius);
+    }
+
+    {
+        QPainter imagePainter(&image);
+        imagePainter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        imagePainter.drawImage(0, 0, mask);
+    }
+
+    return image;
 }
 
 QPixmap renderApplicationIcon(int size)
