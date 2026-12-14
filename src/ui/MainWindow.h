@@ -30,6 +30,7 @@ class QGridLayout;
 class QPushButton;
 class QSlider;
 class BrushPreviewWidget;
+class QuickToolWheel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -120,6 +121,12 @@ private:
     void applyBrushSettings(const BrushSettings &settings);
     void refreshBrushPreview();
     void refreshFavoriteTools();
+    void showQuickWheelSettings();
+    void updateQuickWheelEntries();
+    void beginQuickWheel();
+    void endQuickWheel(bool commitSelection);
+    void recordToolUsage(Canvas::Tool tool);
+    bool canOpenQuickWheel() const;
 
     Document m_doc;
     bool m_recordingSteps = false;
@@ -241,6 +248,10 @@ private:
     QFrame *m_panels[PanelCount] = {};
     QDockWidget *m_panelDocks[PanelCount] = {};
     QToolBar *m_toolRail = nullptr;
+    QuickToolWheel *m_quickToolWheel = nullptr;
+    QTimer m_quickWheelTrackingTimer;
+    bool m_quickWheelActive = false;
+    int m_lastTrackedTool = -1;
     QToolButton *m_panelButtons[PanelCount] = {};
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
