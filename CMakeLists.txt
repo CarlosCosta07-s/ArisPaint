@@ -41,6 +41,7 @@ add_library(arispaint_lib STATIC
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
     src/ui/LibraryWindow.cpp
+    src/ui/ArtworkViewerDialog.cpp
     src/ui/NewCanvasDialog.cpp
     src/ui/QuickToolWheel.cpp
     src/ui/SpeedpaintDialog.cpp
