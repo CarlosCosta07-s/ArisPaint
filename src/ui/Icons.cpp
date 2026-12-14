@@ -305,7 +305,8 @@ void drawApplicationMark(QPainter &p)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.scale(256.0 / 24.0, 256.0 / 24.0);
+    const qreal extent = qMax(1, qMin(p.device()->width(), p.device()->height()));
+    p.scale(extent / 24.0, extent / 24.0);
 
     QPainterPath background;
     background.addRoundedRect(QRectF(0.5, 0.5, 23, 23), 5.3, 5.3);
