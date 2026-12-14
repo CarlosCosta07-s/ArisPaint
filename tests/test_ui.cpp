@@ -3062,9 +3062,9 @@ private slots:
         QVERIFY(wheel);
         QVERIFY(wheel->isHidden());
 
-        QTest::keyPress(&window, Qt::Key_Q);
+        QTest::keyPress(window.canvas(), Qt::Key_Q);
         QTRY_VERIFY(!wheel->isHidden());
-        QTest::keyRelease(&window, Qt::Key_Q);
+        QTest::keyRelease(window.canvas(), Qt::Key_Q);
         QTRY_VERIFY(wheel->isHidden());
     }
 

@@ -71,6 +71,7 @@
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSlider>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -339,6 +340,10 @@ MainWindow::MainWindow(QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     setCentralWidget(central);
+    // Os eventos de tamanho da tela e da área central não precisam de um filtro
+    // instalado globalmente durante toda a vida da janela.
+    central->installEventFilter(this);
+    m_canvas->installEventFilter(this);
 
     m_menu = buildMenus();
     buildTools();
@@ -367,7 +372,14 @@ MainWindow::MainWindow(QWidget *parent)
         if (!m_quickWheelActive)
             updateQuickWheelEntries();
     });
-    qApp->installEventFilter(this);
+    const int activationKey = m_settings.value(
+        QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+    m_quickWheelShortcut = new QShortcut(QKeySequence(activationKey), m_canvas);
+    m_quickWheelShortcut->setObjectName(QStringLiteral("quickWheelActivationShortcut"));
+    m_quickWheelShortcut->setContext(Qt::WidgetShortcut);
+    m_quickWheelShortcut->setAutoRepeat(false);
+    connect(m_quickWheelShortcut, &QShortcut::activated,
+            this, &MainWindow::beginQuickWheel);
     setWorkspace(m_workspaceSelector ? m_workspaceSelector->currentIndex() : 0);
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
@@ -425,35 +437,15 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    // Remova primeiro o filtro global e pare todos os temporizadores que ainda
-    // podem chamar esta janela durante o encerramento.
+    // O filtro global só fica instalado enquanto a roda está aberta.
     qApp->removeEventFilter(this);
     m_captureTimer.stop();
     m_quickWheelTrackingTimer.stop();
     for (QTimer *timer : findChildren<QTimer *>())
         timer->stop();
     m_quickWheelActive = false;
-
-    // Os painéis, a tela e a cópia de recuperação usam m_doc. Destrua-os aqui,
-    // enquanto os membros de MainWindow ainda existem, e não no destrutor da
-    // classe-base, que só é executado depois da destruição desses membros.
-    if (m_autoSave) {
-        delete m_autoSave;
-        m_autoSave = nullptr;
-    }
-    if (m_quickToolWheel) {
-        delete m_quickToolWheel;
-        m_quickToolWheel = nullptr;
-    }
-
-    const QList<QDockWidget *> docks = findChildren<QDockWidget *>();
-    for (QDockWidget *dock : docks) {
-        removeDockWidget(dock);
-        delete dock;
-    }
-
-    QWidget *central = takeCentralWidget();
-    delete central;
+    if (m_quickToolWheel)
+        m_quickToolWheel->hide();
 }
 
 void MainWindow::trimDialog()
@@ -2231,21 +2223,8 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     const bool belongsToWindow = targetWidget
         && (targetWidget == this || isAncestorOf(targetWidget));
 
-    if (belongsToWindow && event->type() == QEvent::KeyPress) {
-        auto *keyEvent = static_cast<QKeyEvent *>(event);
-        const int activationKey = m_settings.value(
-            QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
-        if (keyEvent->key() == activationKey
-            && keyEvent->modifiers() == Qt::NoModifier) {
-            if (m_quickWheelActive)
-                return true; // Não deixa o auto-repeat chegar às ferramentas.
-            if (!keyEvent->isAutoRepeat() && canOpenQuickWheel()) {
-                beginQuickWheel();
-                return true;
-            }
-        }
-    } else if (belongsToWindow && event->type() == QEvent::KeyRelease
-               && m_quickWheelActive) {
+    if (belongsToWindow && event->type() == QEvent::KeyRelease
+        && m_quickWheelActive) {
         auto *keyEvent = static_cast<QKeyEvent *>(event);
         const int activationKey = m_settings.value(
             QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
@@ -2292,9 +2271,13 @@ bool MainWindow::canOpenQuickWheel() const
 
 void MainWindow::beginQuickWheel()
 {
-    if (!m_quickToolWheel || m_quickWheelActive)
+    if (!m_quickToolWheel || m_quickWheelActive || !canOpenQuickWheel())
         return;
 
+    // A tecla de ativação já foi processada pelo QShortcut. O filtro global é
+    // temporário e só observa a soltura da tecla e a perda de foco.
+    m_quickWheelActive = true;
+    qApp->installEventFilter(this);
     updateQuickWheelEntries();
 
     const QPoint globalCursor = QCursor::pos();
@@ -2305,7 +2288,6 @@ void MainWindow::beginQuickWheel()
     m_quickToolWheel->showAnimated(globalCursor);
     m_quickToolWheel->updateSelection(globalCursor);
 
-    m_quickWheelActive = true;
     m_quickWheelTrackingTimer.start();
 }
 
@@ -2315,6 +2297,7 @@ void MainWindow::endQuickWheel(bool commitSelection)
         return;
 
     m_quickWheelActive = false;
+    qApp->removeEventFilter(this);
     m_quickWheelTrackingTimer.stop();
 
     const int selectedTool = m_quickToolWheel
@@ -2833,7 +2816,10 @@ void MainWindow::showQuickWheelSettings()
 
     m_settings.setValue(QStringLiteral("quickWheel/automatic"),
                         mode->currentData().toBool());
-    m_settings.setValue(QStringLiteral("quickWheel/key"), key->currentData().toInt());
+    const int activationKey = key->currentData().toInt();
+    m_settings.setValue(QStringLiteral("quickWheel/key"), activationKey);
+    if (m_quickWheelShortcut)
+        m_quickWheelShortcut->setKey(QKeySequence(activationKey));
     m_settings.setValue(QStringLiteral("quickWheel/tools"), chosen);
     m_settings.setValue(QStringLiteral("quickWheel/diameter"), diameter->value());
     m_settings.setValue(QStringLiteral("quickWheel/opacity"), opacity->value());

@@ -32,6 +32,7 @@ class QPushButton;
 class QSlider;
 class BrushPreviewWidget;
 class QuickToolWheel;
+class QShortcut;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -258,6 +259,7 @@ private:
     QFrame *m_panels[PanelCount] = {};
     QDockWidget *m_panelDocks[PanelCount] = {};
     QToolBar *m_toolRail = nullptr;
+    QShortcut *m_quickWheelShortcut = nullptr;
     QuickToolWheel *m_quickToolWheel = nullptr;
     QString m_quickWheelUsageScope;
     QTimer m_quickWheelTrackingTimer;
