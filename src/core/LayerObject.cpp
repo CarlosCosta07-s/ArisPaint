@@ -15,6 +15,7 @@ namespace {
 
 constexpr quint8 Format = 1;
 constexpr quint32 VectorWidthsExtension = 0x56505731; // VPW1
+constexpr quint32 VectorShapesExtension = 0x56534831; // VSH1
 
 QRect contentBounds(const QImage &image)
 {
@@ -104,6 +105,14 @@ QByteArray pack(const QVector<VectorStroke> &strokes, const QImage &rendered)
         out << VectorWidthsExtension << qint32(strokes.size());
         for (const VectorStroke &s : strokes)
             out << s.widths;
+        bool hasShapes = false;
+        for (const VectorStroke &s : strokes)
+            hasShapes |= s.closed || s.filled;
+        if (hasShapes) {
+            out << VectorShapesExtension << qint32(strokes.size());
+            for (const VectorStroke &s : strokes)
+                out << quint8(s.closed ? 1 : 0) << quint8(s.filled ? 1 : 0);
+        }
     });
 }
 
@@ -180,9 +189,26 @@ Object unpack(const QByteArray &data, const QImage &current)
                     value = std::isfinite(value)
                         ? qBound(qreal(0.5), value, qreal(500.0)) : s.width;
             }
-            if (!in.atEnd())
-                return Object();
         }
+        // Metadados opcionais para geometrias fechadas e formas preenchidas.
+        if (!in.atEnd()) {
+            quint32 marker = 0;
+            qint32 extensionCount = 0;
+            in >> marker >> extensionCount;
+            if (in.status() != QDataStream::Ok || marker != VectorShapesExtension
+                || extensionCount != object.strokes.size())
+                return Object();
+            for (VectorStroke &s : object.strokes) {
+                quint8 closed = 0, filled = 0;
+                in >> closed >> filled;
+                if (in.status() != QDataStream::Ok || closed > 1 || filled > 1)
+                    return Object();
+                s.closed = closed != 0;
+                s.filled = s.closed && filled != 0;
+            }
+        }
+        if (!in.atEnd())
+            return Object();
     } else {
         return object;
     }
