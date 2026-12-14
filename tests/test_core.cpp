@@ -2216,7 +2216,7 @@ private slots:
         // Layout legado da versão 14: sombra primeiro, depois contorno.
         out << true << QColor(25, 35, 45, 210)
             << qint32(5) << qint32(-6) << qint32(7) << qint32(80)
-            << true << QColor(210, 45, 55, 255) << qint32(8);
+            << true << QColor(210, 45, 55, 255) << qint32(0);
         out << qint32(0); // sem pastas
         out << defaults.rulerColor() << defaults.symmetryRulerColor();
         const AnimationSettings animation = defaults.animation();
@@ -2236,7 +2236,7 @@ private slots:
         QCOMPARE(effects.shadowOpacity, 80);
         QVERIFY(effects.outlineEnabled);
         QCOMPARE(effects.outlineColor, QColor(210, 45, 55, 255));
-        QCOMPARE(effects.outlineSize, 8);
+        QCOMPARE(effects.outlineSize, 0);
         QVERIFY(!effects.glowEnabled);
 
         const QString upgradedPath = dir.filePath(QStringLiteral("upgraded-v15.aris"));

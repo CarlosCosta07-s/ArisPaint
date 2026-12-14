@@ -227,7 +227,7 @@ bool loadProject(Document &doc, const QString &path, QString *error)
                    >> l.effects.glowEnabled >> l.effects.glowColor >> glowSize >> glowOpacity;
                 if (in.status() != QDataStream::Ok || !l.effects.outlineColor.isValid()
                     || !l.effects.shadowColor.isValid() || !l.effects.glowColor.isValid()
-                    || outlineSize < 1 || outlineSize > 64
+                    || outlineSize < 0 || outlineSize > 64
                     || shadowX < -256 || shadowX > 256 || shadowY < -256 || shadowY > 256
                     || shadowBlur < 0 || shadowBlur > 64
                     || shadowOpacity < 0 || shadowOpacity > 100
@@ -267,7 +267,7 @@ bool loadProject(Document &doc, const QString &path, QString *error)
                 l.effects.shadowOffsetY = shadowY;
                 l.effects.shadowBlur = shadowBlur;
                 l.effects.shadowOpacity = shadowOpacity;
-                l.effects.outlineSize = qMax(1, outlineSize);
+                l.effects.outlineSize = outlineSize;
             }
         }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
