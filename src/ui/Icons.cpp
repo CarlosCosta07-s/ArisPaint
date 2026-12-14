@@ -371,14 +371,21 @@ void drawApplicationMark(QPainter &p)
     p.restore();
 }
 
-QPixmap renderApplicationIcon(int size)
+QImage applicationIconImage(int size)
 {
-    QPixmap pixmap(size, size);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
+    if (size <= 0)
+        return {};
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing, true);
     drawApplicationMark(painter);
-    return pixmap;
+    return image;
+}
+
+QPixmap renderApplicationIcon(int size)
+{
+    return QPixmap::fromImage(applicationIconImage(size));
 }
 
 QPixmap render(Icons::Id id, const QColor &color)
