@@ -5486,7 +5486,7 @@ void MainWindow::exportRecording()
         return;
     }
     bool accepted = false;
-    const int fps = QInputDialog::getInt(this, tr("Exportar vídeo"), tr("Quadros por segundo:"),
+    const int fps = QInputDialog::getInt(this, tr("Exportar speedpaint"), tr("Quadros por segundo:"),
                                          12, 1, 60, 1, &accepted);
     if (!accepted)
         return;
