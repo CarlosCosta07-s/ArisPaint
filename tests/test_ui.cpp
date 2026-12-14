@@ -3771,13 +3771,11 @@ private slots:
 
         auto *record = window.findChild<QAction *>(
             QStringLiteral("recordProcessAction"));
-        auto *save = window.findChild<QAction *>(QStringLiteral("saveAction"));
-        if (!save) {
-            for (QAction *action : window.findChildren<QAction *>()) {
-                if (action->text() == QStringLiteral("Salvar")) {
-                    save = action;
-                    break;
-                }
+        QAction *save = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                save = action;
+                break;
             }
         }
         QVERIFY(record);
