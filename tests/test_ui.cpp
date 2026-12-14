@@ -2712,7 +2712,7 @@ private slots:
 
         MainWindow window;
         window.openPath(projectPath);
-        QCOMPARE(window.recordedFrames(), 3); // dois quadros salvos + estado ao reabrir
+        QCOMPARE(window.recordedFrames(), 2); // a gravação é restaurada sem duplicar quadros
         auto *play = window.findChild<QAction *>(
             QStringLiteral("viewSpeedpaintAction"));
         QVERIFY(play);
