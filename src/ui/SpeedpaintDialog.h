@@ -1,0 +1,35 @@
+#pragma once
+
+#include <QDialog>
+
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QSlider;
+class QTimer;
+class ProcessRecorder;
+
+class SpeedpaintDialog final : public QDialog
+{
+    Q_OBJECT
+public:
+    explicit SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *parent = nullptr);
+
+    int currentFrameIndex() const;
+    bool isPlaying() const;
+
+private:
+    void showFrame(int index);
+    void updatePlaybackInterval();
+    void togglePlayback();
+    void advanceFrame();
+
+    const ProcessRecorder &m_recorder;
+    QLabel *m_preview = nullptr;
+    QLabel *m_position = nullptr;
+    QSlider *m_timeline = nullptr;
+    QPushButton *m_playButton = nullptr;
+    QPushButton *m_restartButton = nullptr;
+    QComboBox *m_speed = nullptr;
+    QTimer *m_timer = nullptr;
+};
