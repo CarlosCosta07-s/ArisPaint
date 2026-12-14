@@ -790,7 +790,29 @@ QImage Canvas::activePreview(const QRect &area) const
     if (!m_preview.isNull())
         return m_preview.copy(area);
     if (m_transforming) {
+        // Mantém a imagem-base compartilhada e recorta somente a região pedida
+        // pela prévia. Não duplica a camada inteira ao iniciar uma transformação.
         QImage result = m_remaining.copy(area);
+        if (result.isNull())
+            return {};
+        if (m_transformsSelection) {
+            if (!m_selectionMask.isNull()) {
+                applySelectionCutout(result, area);
+            } else {
+                QPainter cutout(&result);
+                cutout.setCompositionMode(QPainter::CompositionMode_Clear);
+                cutout.fillPath(m_selectionPath.translated(-area.x(), -area.y()),
+                                Qt::transparent);
+            }
+        } else {
+            const QRect cutoutArea = m_source.intersected(area).translated(-area.topLeft());
+            if (!cutoutArea.isEmpty()) {
+                QPainter cutout(&result);
+                cutout.setCompositionMode(QPainter::CompositionMode_Clear);
+                cutout.fillRect(cutoutArea, Qt::transparent);
+            }
+        }
+
         QPainter p(&result);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.translate(-area.topLeft());
@@ -3387,17 +3409,9 @@ bool Canvas::beginTransform()
     m_source = source;
     m_transformsSelection = m_hasSelection;
     m_floating = m_hasSelection ? copySelection() : layer.image.copy(source);
-    m_remaining = layer.image.copy();
-    if (m_hasSelection && !m_selectionMask.isNull()) {
-        applySelectionCutout(m_remaining, m_doc->rect());
-    } else {
-        QPainter p(&m_remaining);
-        p.setCompositionMode(QPainter::CompositionMode_Clear);
-        if (m_hasSelection)
-            p.fillPath(m_selectionPath, Qt::transparent);
-        else
-            p.fillRect(source, Qt::transparent);
-    }
+    // QImage é implicitamente compartilhada: a cópia profunda será limitada à
+    // região da prévia em activePreview(), quando ela for realmente necessária.
+    m_remaining = layer.image;
     m_center = QRectF(source).center();
     m_scaleX = m_scaleY = 1;
     m_angle = 0;
