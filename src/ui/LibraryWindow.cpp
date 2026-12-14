@@ -16,7 +16,6 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -515,10 +514,32 @@ void LibraryWindow::refreshProjects()
     QVector<QFileInfo> projects;
 
     if (m_recentMode) {
-        QDirIterator iterator(m_rootFolder, {QStringLiteral("*.aris")}, QDir::Files,
-                              QDirIterator::Subdirectories);
-        while (iterator.hasNext())
-            projects.push_back(QFileInfo(iterator.next()));
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        const QStringList recent = settings.value(
+            QStringLiteral("library/recentProjects")).toStringList();
+        QStringList validRecent;
+        validRecent.reserve(recent.size());
+
+        for (const QString &path : recent) {
+            const QFileInfo file(path);
+            if (!file.exists() || !file.isFile()
+                || file.suffix().compare(QStringLiteral("aris"), Qt::CaseInsensitive) != 0)
+                continue;
+
+            const QString absolutePath = QDir::cleanPath(file.absoluteFilePath());
+            if (validRecent.contains(absolutePath))
+                continue;
+
+            validRecent.append(absolutePath);
+            projects.push_back(QFileInfo(absolutePath));
+            if (projects.size() >= 80)
+                break;
+        }
+
+        // Limpa entradas removidas e caminhos duplicados sem reordenar o histórico.
+        if (validRecent != recent)
+            settings.setValue(QStringLiteral("library/recentProjects"), validRecent);
     } else {
         QDir directory(m_currentFolder);
         folders = directory.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot,
@@ -529,15 +550,19 @@ void LibraryWindow::refreshProjects()
             projects.push_back(file);
     }
 
-    const int sortMode = m_sort ? m_sort->currentData().toInt() : 0;
-    std::sort(projects.begin(), projects.end(), [sortMode](const QFileInfo &a,
-                                                           const QFileInfo &b) {
-        if (sortMode == 2)
-            return a.fileName().compare(b.fileName(), Qt::CaseInsensitive) < 0;
-        if (sortMode == 1)
-            return a.lastModified() < b.lastModified();
-        return a.lastModified() > b.lastModified();
-    });
+    // No modo Recentes, a ordem salva representa a última abertura.
+    // Na galeria, a ordenação escolhida pelo usuário continua valendo.
+    if (!m_recentMode) {
+        const int sortMode = m_sort ? m_sort->currentData().toInt() : 0;
+        std::sort(projects.begin(), projects.end(), [sortMode](const QFileInfo &a,
+                                                               const QFileInfo &b) {
+            if (sortMode == 2)
+                return a.fileName().compare(b.fileName(), Qt::CaseInsensitive) < 0;
+            if (sortMode == 1)
+                return a.lastModified() < b.lastModified();
+            return a.lastModified() > b.lastModified();
+        });
+    }
 
     if (!m_recentMode) {
         for (const QFileInfo &folder : folders) {
@@ -717,6 +742,19 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
         if (!valid) {
             QMessageBox::warning(this, tr("Não foi possível abrir o arquivo"), error);
             return;
+        }
+
+        if (isProject) {
+            QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                               QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+            QStringList recent = settings.value(
+                QStringLiteral("library/recentProjects")).toStringList();
+            const QString absolutePath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+            recent.removeAll(absolutePath);
+            recent.prepend(absolutePath);
+            while (recent.size() > 30)
+                recent.removeLast();
+            settings.setValue(QStringLiteral("library/recentProjects"), recent);
         }
     }
 
