@@ -2453,7 +2453,7 @@ void MainWindow::buildPanels()
         vertical->setChecked(options.vertical);
         radial->setValue(options.radial);
     };
-    const auto storeSymmetryProfile = [this, symmetryTarget, vertical, radial,
+    const auto storeSymmetryProfile = [this, vertical, radial,
                                        selectedSymmetryTool, profileKey] {
         const Canvas::Tool tool = selectedSymmetryTool();
         const bool horizontal = m_mirror->isChecked();
