@@ -2864,18 +2864,22 @@ private slots:
         QString error;
         QVERIFY2(FileIO::saveProject(document, firstProject, &error), qPrintable(error));
         QVERIFY2(FileIO::saveProject(document, secondProject, &error), qPrintable(error));
+        qInfo() << "quickwheel-stage: projects saved";
 
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
         settings.setValue(QStringLiteral("quickWheel/automatic"), true);
+        qInfo() << "quickwheel-stage: settings ready";
 
         MainWindow first;
         first.openPath(firstProject);
+        qInfo() << "quickwheel-stage: first opened";
         first.show();
         QVERIFY(QTest::qWaitForWindowExposed(&first));
         first.canvas()->fitToWindow();
         first.canvas()->setTool(Canvas::Tool::Line);
         drag(first.canvas(), {12, 12}, {95, 55});
+        qInfo() << "quickwheel-stage: first drawn";
 
         auto *firstWheel = first.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
@@ -2884,6 +2888,7 @@ private slots:
 
         MainWindow unrelated;
         unrelated.openPath(secondProject);
+        qInfo() << "quickwheel-stage: unrelated opened";
         auto *unrelatedWheel = unrelated.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(unrelatedWheel);
@@ -2891,10 +2896,12 @@ private slots:
 
         MainWindow reopened;
         reopened.openPath(firstProject);
+        qInfo() << "quickwheel-stage: reopened opened";
         auto *reopenedWheel = reopened.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(reopenedWheel);
         QCOMPARE(reopenedWheel->entries()[0].toolId, int(Canvas::Tool::Line));
+        qInfo() << "quickwheel-stage: assertions complete";
     }
 
     void quickWheelCustomModeUsesSavedToolOrder()
