@@ -2396,26 +2396,104 @@ void MainWindow::buildPanels()
     connect(fillShapes, &QCheckBox::toggled, this, [this](bool on) { m_canvas->setFillShapes(on); });
     m_optionsBar->hide();
 
-    // Simetria
-    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(270, 225));
+    // Simetria: o perfil selecionado não altera os demais instrumentos.
+    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(290, 270));
+    auto *symmetryTarget = new QComboBox;
+    symmetryTarget->setObjectName(QStringLiteral("symmetryToolCombo"));
+    symmetryTarget->addItem(tr("Pincel"), static_cast<int>(Canvas::Tool::Brush));
+    symmetryTarget->addItem(tr("Lápis"), static_cast<int>(Canvas::Tool::Pencil));
+    symmetryTarget->addItem(tr("Borracha"), static_cast<int>(Canvas::Tool::Eraser));
+    auto *targetRow = new QHBoxLayout;
+    targetRow->addWidget(new QLabel(tr("Perfil da ferramenta")));
+    targetRow->addWidget(symmetryTarget, 1);
+    symmetryLayout->addLayout(targetRow);
+
     m_mirror = new QCheckBox(tr("Espelho horizontal"));
+    m_mirror->setObjectName(QStringLiteral("symmetryHorizontalCheckBox"));
     auto *vertical = new QCheckBox(tr("Espelho vertical"));
+    vertical->setObjectName(QStringLiteral("symmetryVerticalCheckBox"));
     auto *radial = new QSpinBox;
     radial->setObjectName(QStringLiteral("radialSymmetrySpinBox"));
     radial->setRange(1, 32);
     radial->setSpecialValueText(tr("desligado"));
-    auto updateSymmetry = [this, vertical, radial] {
-        m_canvas->setSymmetry(m_mirror->isChecked(), vertical->isChecked(), radial->value());
+
+    const auto profileKey = [](Canvas::Tool tool) {
+        switch (tool) {
+        case Canvas::Tool::Pencil: return QStringLiteral("pencil");
+        case Canvas::Tool::Eraser: return QStringLiteral("eraser");
+        default: return QStringLiteral("brush");
+        }
     };
-    connect(m_mirror, &QCheckBox::toggled, this, updateSymmetry);
-    connect(vertical, &QCheckBox::toggled, this, updateSymmetry);
-    connect(radial, qOverload<int>(&QSpinBox::valueChanged), this, updateSymmetry);
+    for (Canvas::Tool tool : {Canvas::Tool::Brush, Canvas::Tool::Pencil,
+                              Canvas::Tool::Eraser}) {
+        const Canvas::ToolSymmetry current = m_canvas->symmetryForTool(tool);
+        const QString prefix = QStringLiteral("symmetry/profiles/%1/")
+                                   .arg(profileKey(tool));
+        m_canvas->setSymmetryForTool(
+            tool,
+            m_settings.value(prefix + QStringLiteral("horizontal"),
+                             current.horizontal).toBool(),
+            m_settings.value(prefix + QStringLiteral("vertical"),
+                             current.vertical).toBool(),
+            m_settings.value(prefix + QStringLiteral("radial"),
+                             current.radial).toInt());
+    }
+
+    const auto selectedSymmetryTool = [symmetryTarget] {
+        return static_cast<Canvas::Tool>(symmetryTarget->currentData().toInt());
+    };
+    const auto syncSymmetryControls = [this, symmetryTarget, vertical, radial,
+                                       selectedSymmetryTool] {
+        const Canvas::ToolSymmetry options =
+            m_canvas->symmetryForTool(selectedSymmetryTool());
+        const QSignalBlocker horizontalBlock(m_mirror);
+        const QSignalBlocker verticalBlock(vertical);
+        const QSignalBlocker radialBlock(radial);
+        m_mirror->setChecked(options.horizontal);
+        vertical->setChecked(options.vertical);
+        radial->setValue(options.radial);
+    };
+    const auto storeSymmetryProfile = [this, symmetryTarget, vertical, radial,
+                                       selectedSymmetryTool, profileKey] {
+        const Canvas::Tool tool = selectedSymmetryTool();
+        const bool horizontal = m_mirror->isChecked();
+        const bool verticalEnabled = vertical->isChecked();
+        const int repeats = radial->value();
+        m_canvas->setSymmetryForTool(tool, horizontal, verticalEnabled, repeats);
+        const QString prefix = QStringLiteral("symmetry/profiles/%1/")
+                                   .arg(profileKey(tool));
+        m_settings.setValue(prefix + QStringLiteral("horizontal"), horizontal);
+        m_settings.setValue(prefix + QStringLiteral("vertical"), verticalEnabled);
+        m_settings.setValue(prefix + QStringLiteral("radial"), repeats);
+    };
+    connect(m_mirror, &QCheckBox::toggled, this, [storeSymmetryProfile](bool) {
+        storeSymmetryProfile();
+    });
+    connect(vertical, &QCheckBox::toggled, this, [storeSymmetryProfile](bool) {
+        storeSymmetryProfile();
+    });
+    connect(radial, qOverload<int>(&QSpinBox::valueChanged), this,
+            [storeSymmetryProfile](int) { storeSymmetryProfile(); });
+    connect(symmetryTarget, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [syncSymmetryControls](int) { syncSymmetryControls(); });
+
+    // Mantém o perfil exibido coerente ao trocar entre pincel, lápis e borracha.
+    connect(m_canvas, &Canvas::toolChanged, this, [symmetryTarget](Canvas::Tool tool) {
+        if (tool != Canvas::Tool::Brush && tool != Canvas::Tool::Pencil
+            && tool != Canvas::Tool::Eraser)
+            return;
+        const int index = symmetryTarget->findData(static_cast<int>(tool));
+        if (index >= 0)
+            symmetryTarget->setCurrentIndex(index);
+    });
+
     symmetryLayout->addWidget(m_mirror);
     symmetryLayout->addWidget(vertical);
     auto *radialRow = new QHBoxLayout;
     radialRow->addWidget(new QLabel(tr("Repetições radiais")));
     radialRow->addWidget(radial);
     symmetryLayout->addLayout(radialRow);
+    syncSymmetryControls();
 
     auto *angleRow = new QHBoxLayout;
     angleRow->addWidget(new QLabel(tr("Ângulo dos eixos")));
