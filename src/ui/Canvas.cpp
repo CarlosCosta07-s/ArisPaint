@@ -2176,6 +2176,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
                 plain.pressureSizeMinimum = brush.pressureSizeMinimum;
                 plain.pressureCurve = brush.pressureCurve;
                 plain.pressureOpacity = false;
+                plain.mirror = brush.mirror;
+                plain.mirrorVertical = brush.mirrorVertical;
+                plain.radial = brush.radial;
+                plain.symmetryCenter = brush.symmetryCenter;
+                plain.symmetryAngle = brush.symmetryAngle;
                 plain.antialias = brush.antialias;
                 plain.stabilizer = brush.stabilizer;
                 plain.constantStabilizer = brush.constantStabilizer;
@@ -2481,9 +2486,18 @@ void Canvas::commitVectorStroke()
     QRect area;
     QImage pixels;
     QImage full;
+
+    VectorStroke gesture;
+    gesture.points = m_vectorPath;
+    gesture.width = used.size;
+    const QVector<VectorStroke> copies = VectorLayer::symmetryCopies(
+        gesture, m_doc->size(), used.mirror, used.mirrorVertical, used.radial,
+        used.symmetryCenter, used.symmetryAngle);
+
     if (m_erasing) {
-        // A borracha vetorial apaga os traços inteiros que tocar.
-        strokes = VectorLayer::erase(strokes, m_vectorPath, used.size / 2);
+        // A borracha vetorial segue os mesmos reflexos e repetições do traço.
+        for (const VectorStroke &copy : copies)
+            strokes = VectorLayer::erase(strokes, copy.points, used.size / 2);
         if (strokes.size() == m_vectorStrokes.size())
             return;
         for (const VectorStroke &old : std::as_const(m_vectorStrokes))
@@ -2493,44 +2507,46 @@ void Canvas::commitVectorStroke()
         full = VectorLayer::render(m_doc->size(), strokes);
         pixels = full.copy(area);
     } else {
-        VectorStroke stroke;
-        stroke.points = m_vectorPath;
-        stroke.width = used.size;
-        stroke.color = m_activeStrokeColor;
-        stroke.color.setAlphaF(float(m_strokeOpacity * stroke.color.alphaF()));
+        for (VectorStroke stroke : copies) {
+            stroke.width = used.size;
+            stroke.color = m_activeStrokeColor;
+            stroke.color.setAlphaF(float(m_strokeOpacity * stroke.color.alphaF()));
 
-        if (m_activeStrokeSettings.pressureSize) {
-            const qreal minimumScale = qBound(
-                qreal(0.0), m_activeStrokeSettings.pressureSizeMinimum, qreal(100.0)) / 100.0;
-            stroke.widths.reserve(stroke.points.size());
-            for (int i = 0; i < stroke.points.size(); ++i) {
-                const qreal pressure = qBound(
-                    qreal(0.0), m_vectorPressures.value(i, qreal(1.0)), qreal(1.0));
-                qreal response = pressure;
-                switch (m_activeStrokeSettings.pressureCurve) {
-                case PressureCurve::Sensitive: response = qSqrt(pressure); break;
-                case PressureCurve::Firm: response = pressure * pressure; break;
-                case PressureCurve::S:
-                    response = pressure * pressure * (3.0 - 2.0 * pressure);
-                    break;
-                case PressureCurve::Linear:
-                default: break;
+            if (m_activeStrokeSettings.pressureSize) {
+                const qreal minimumScale = qBound(
+                    qreal(0.0), m_activeStrokeSettings.pressureSizeMinimum, qreal(100.0)) / 100.0;
+                stroke.widths.reserve(stroke.points.size());
+                for (int i = 0; i < stroke.points.size(); ++i) {
+                    const qreal pressure = qBound(
+                        qreal(0.0), m_vectorPressures.value(i, qreal(1.0)), qreal(1.0));
+                    qreal response = pressure;
+                    switch (m_activeStrokeSettings.pressureCurve) {
+                    case PressureCurve::Sensitive: response = qSqrt(pressure); break;
+                    case PressureCurve::Firm: response = pressure * pressure; break;
+                    case PressureCurve::S:
+                        response = pressure * pressure * (3.0 - 2.0 * pressure);
+                        break;
+                    case PressureCurve::Linear:
+                    default: break;
+                    }
+                    stroke.widths.append(qBound(qreal(0.5),
+                        used.size * qMax(minimumScale, response), qreal(500.0)));
                 }
-                stroke.widths.append(qBound(qreal(0.5),
-                    used.size * qMax(minimumScale, response), qreal(500.0)));
             }
+            stroke = VectorLayer::simplify(stroke);
+            area |= VectorLayer::bounds(stroke) & m_doc->rect();
+            strokes.append(stroke);
         }
-        stroke = VectorLayer::simplify(stroke);
-        strokes.append(stroke);
-        area = VectorLayer::bounds(stroke) & m_doc->rect();
         if (area.isEmpty())
             return;
         full = layer.image.copy();
         QPainter p(&full);
-        VectorLayer::paint(p, stroke);
+        for (int i = m_vectorStrokes.size(); i < strokes.size(); ++i)
+            VectorLayer::paint(p, strokes.at(i));
         p.end();
         pixels = full.copy(area);
     }
+
     m_doc->updateVectorLayer(m_layer, area, pixels, LayerObject::pack(strokes, full),
                              m_erasing ? tr("Apagar traços") : tr("Traço"));
 }
