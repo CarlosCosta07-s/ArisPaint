@@ -12,12 +12,16 @@ class QListWidgetItem;
 class QComboBox;
 class QStackedWidget;
 class QToolButton;
+class QCloseEvent;
 
 class LibraryWindow final : public QMainWindow
 {
     Q_OBJECT
 public:
     explicit LibraryWindow(const QString &libraryFolder = QString(), QWidget *parent = nullptr);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void buildUi();
