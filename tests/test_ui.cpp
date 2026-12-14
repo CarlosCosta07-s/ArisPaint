@@ -2848,6 +2848,32 @@ private slots:
         QCOMPARE(object().strokes.size(), 2);
     }
 
+    void vectorEditorCanInsertNodesOnClosedShapeEdges()
+    {
+        Document doc;
+        doc.reset(QSize(100, 80), Qt::white);
+        VectorStroke shape;
+        shape.points = {{10, 10}, {90, 10}, {90, 70}, {10, 70}};
+        shape.width = 8;
+        shape.widths = {2, 4, 6, 8};
+        shape.closed = true;
+        shape.filled = true;
+
+        VectorView view(doc, doc.activeIndex(), {shape});
+        view.resize(500, 400);
+        view.select(0);
+        view.show();
+        QApplication::processEvents();
+
+        QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier,
+                           view.toWidget({10, 40}).toPoint());
+        QCOMPARE(view.strokes().first().points.size(), 5);
+        QCOMPARE(view.strokes().first().points.last(), QPointF(10, 40));
+        QCOMPARE(view.strokes().first().widths.last(), qreal(5.0));
+        QVERIFY(view.strokes().first().closed);
+        QVERIFY(view.strokes().first().filled);
+    }
+
     void vectorEditorKeepsPressureProfileWhenEditingNodes()
     {
         Document doc;
