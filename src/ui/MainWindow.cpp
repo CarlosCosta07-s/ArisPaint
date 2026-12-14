@@ -5479,6 +5479,10 @@ bool MainWindow::save()
     }
     m_recordingSaved = true;
     m_doc->undoStack()->setClean();
+    // A cópia de recuperação só é necessária enquanto esta versão do projeto
+    // ou de seu Speedpaint ainda não foi salva no destino escolhido.
+    if (m_autoSave)
+        m_autoSave->remove();
     updateUnsavedIndicator();
     statusBar()->showMessage(hasSpeedpaint
         ? tr("Projeto e speedpaint salvos") : tr("Projeto salvo"), 3000);
@@ -5695,6 +5699,8 @@ void MainWindow::captureFrame()
     // Só o quadro inicial não é um processo que valha a pena proteger.
     if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1) {
         m_recordingSaved = false;
+        if (m_autoSave)
+            m_autoSave->markRecordingChanged();
         updateUnsavedIndicator();
     }
     refreshRecordingActions();
@@ -5814,6 +5820,8 @@ void MainWindow::discardRecording()
     finishCaptureSegment();
     m_recorder.clear();
     m_recordingActiveElapsedMs = 0;
+    if (m_autoSave)
+        m_autoSave->markRecordingChanged(); // o próximo autosave remove o auxiliar antigo
     bool archiveRemoved = true;
     if (!m_path.isEmpty()) {
         const QString archivePath = m_path + QStringLiteral(".speedpaint");
@@ -5835,7 +5843,7 @@ void MainWindow::startAutoSave(const QString &folder, int intervalMs)
     if (m_autoSave)
         return;
     m_recoveryFolder = folder;
-    m_autoSave = new AutoSave(m_doc, folder, this);
+    m_autoSave = new AutoSave(m_doc, folder, this, &m_recorder);
     auto *timer = new QTimer(this);
     timer->setInterval(intervalMs);
     connect(timer, &QTimer::timeout, this, [this] {
@@ -5878,13 +5886,23 @@ bool MainWindow::recover(const QString &recoveryPath)
         QMessageBox::warning(this, tr("Não foi possível recuperar"), error);
         return false;
     }
+
+    // Carrega o histórico em um gravador temporário: um auxiliar corrompido
+    // não deve impedir a recuperação do desenho nem destruir o gravador atual.
+    ProcessRecorder recoveredRecorder;
+    QString recordingError;
+    const QString recoveryArchive = recoveryPath + QStringLiteral(".speedpaint");
+    const bool hasRecoveryArchive = QFileInfo::exists(recoveryArchive);
+    const bool recoveredSpeedpaint = hasRecoveryArchive
+        && recoveredRecorder.loadArchive(recoveryArchive, &recordingError);
+
     m_captureTimer.stop();
     finishCaptureSegment();
     if (m_recordAction)
         m_recordAction->setChecked(false);
-    m_recorder.clear();
-    m_recordingActiveElapsedMs = 0;
-    m_recordingSaved = true;
+    m_recorder = recoveredSpeedpaint ? recoveredRecorder : ProcessRecorder();
+    m_recordingActiveElapsedMs = m_recorder.durationMs();
+    m_recordingSaved = m_recorder.frameCount() <= 1;
     m_doc->adopt(candidate);
     m_canvas->clearSelection();
     setProjectPath(QString());
@@ -5895,10 +5913,34 @@ bool MainWindow::recover(const QString &recoveryPath)
     m_canvas->fitToWindow();
     if (m_recordAction)
         m_recordAction->setChecked(true);
-    // Só apaga a cópia antiga depois que a nova estiver gravada.
-    if (!m_autoSave || m_autoSave->saveNow())
+
+    // Transfere o par desenho + Speedpaint para a cópia desta sessão. A cópia
+    // antiga só é descartada depois que o novo par foi gravado por completo.
+    bool transferred = false;
+    if (m_autoSave) {
+        m_autoSave->markRecoveryChanged();
+        if (m_recorder.frameCount() > 1)
+            m_autoSave->markRecordingChanged();
+        transferred = m_autoSave->saveNow();
+    }
+    if (transferred)
         AutoSave::discard(recoveryPath);
-    statusBar()->showMessage(tr("Desenho recuperado. Salve-o para não perdê-lo."), 6000);
+
+    if (hasRecoveryArchive && !recoveredSpeedpaint) {
+        statusBar()->showMessage(
+            tr("Desenho recuperado, mas o Speedpaint não pôde ser restaurado: %1")
+                .arg(recordingError), 8000);
+    } else if (!transferred) {
+        statusBar()->showMessage(
+            tr("Desenho recuperado. A cópia original foi mantida porque a nova cópia "
+               "de recuperação não pôde ser confirmada."), 8000);
+    } else {
+        statusBar()->showMessage(
+            recoveredSpeedpaint
+                ? tr("Desenho e Speedpaint recuperados. Salve o projeto para mantê-los.")
+                : tr("Desenho recuperado. Salve-o para não perdê-lo."),
+            6000);
+    }
     return true;
 }
 
