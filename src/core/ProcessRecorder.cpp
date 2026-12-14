@@ -294,6 +294,32 @@ QString ProcessRecorder::ffmpegExecutable()
     return executable;
 }
 
+bool ProcessRecorder::supportsH264Export()
+{
+    const QString ffmpeg = ffmpegExecutable();
+    if (ffmpeg.isEmpty())
+        return false;
+
+    QProcess probe;
+    probe.setProgram(ffmpeg);
+    probe.setArguments({QStringLiteral("-hide_banner"), QStringLiteral("-encoders")});
+    probe.setProcessChannelMode(QProcess::SeparateChannels);
+    probe.start();
+    if (!probe.waitForStarted(3000))
+        return false;
+    if (!probe.waitForFinished(7000)) {
+        probe.kill();
+        probe.waitForFinished();
+        return false;
+    }
+    if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode() != 0)
+        return false;
+
+    const QByteArray output = probe.readAllStandardOutput()
+        + probe.readAllStandardError();
+    return output.contains("libx264");
+}
+
 bool ProcessRecorder::saveVideo(const QString &path, int fps, QString *error,
                                 int targetDurationSeconds) const
 {
@@ -310,6 +336,8 @@ bool ProcessRecorder::saveVideo(const QString &path, int fps, QString *error,
     const QString ffmpeg = ffmpegExecutable();
     if (ffmpeg.isEmpty())
         return fail(error, tr("Para exportar em MP4 ou MOV, instale o FFmpeg ou coloque ffmpeg ao lado do ArisPaint. A exportação AVI continua disponível sem ele."));
+    if (!supportsH264Export())
+        return fail(error, tr("O FFmpeg encontrado não oferece o codificador H.264 libx264. Instale uma versão com suporte a libx264 ou exporte em AVI."));
 
     QTemporaryDir temporaryDirectory;
     if (!temporaryDirectory.isValid())
