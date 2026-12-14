@@ -167,7 +167,8 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
     return true;
 }
 
-bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error, int holdSeconds) const
+bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
+                                int holdSeconds, int targetDurationSeconds) const
 {
     auto fail = [error](const QString &text) {
         if (error)
@@ -178,12 +179,26 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error, int 
         return fail(tr("Nada foi gravado ainda."));
     fps = qBound(1, fps, 60);
 
-    // Sequência exibida: os quadros gravados e o último repetido no final.
+    // Com duração definida, distribui os quadros de toda a gravação ao longo
+    // do vídeo, em vez de simplesmente acelerar a taxa de reprodução.
     QVector<int> order;
-    for (int i = 0; i < m_frames.size(); ++i)
-        order.append(i);
-    for (int i = 0; i < fps * qBound(0, holdSeconds, 10); ++i)
-        order.append(m_frames.size() - 1);
+    if (targetDurationSeconds > 0) {
+        const int duration = qBound(1, targetDurationSeconds, 600);
+        const int outputFrames = fps * duration;
+        order.reserve(outputFrames);
+        for (int i = 0; i < outputFrames; ++i) {
+            const qreal progress = outputFrames > 1
+                ? qreal(i) / qreal(outputFrames - 1) : 0.0;
+            const int sourceIndex = qRound(progress * qreal(m_frames.size() - 1));
+            order.append(qBound(0, sourceIndex, m_frames.size() - 1));
+        }
+    } else {
+        // Sequência padrão: os quadros gravados e o último repetido no final.
+        for (int i = 0; i < m_frames.size(); ++i)
+            order.append(i);
+        for (int i = 0; i < fps * qBound(0, holdSeconds, 10); ++i)
+            order.append(m_frames.size() - 1);
+    }
 
     quint32 largest = 0;
     qint64 movieSize = 4; // "movi"
