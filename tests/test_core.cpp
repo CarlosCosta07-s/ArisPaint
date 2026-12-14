@@ -3726,12 +3726,14 @@ private slots:
         original.addFrame(frame);
 
         QString error;
+        QVERIFY(original.recordedBytes() > 0);
         QVERIFY2(original.saveArchive(path, &error), qPrintable(error));
 
         ProcessRecorder restored;
         QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
         QCOMPARE(restored.frameCount(), 2);
         QCOMPARE(restored.frameSize(), QSize(64, 48));
+        QCOMPARE(restored.recordedBytes(), original.recordedBytes());
 
         const QImage first = restored.frameAt(0);
         const QImage second = restored.frameAt(1);
@@ -3741,6 +3743,8 @@ private slots:
         QVERIFY(second.pixelColor(20, 20).blue() > second.pixelColor(20, 20).red());
         QVERIFY(restored.frameAt(-1).isNull());
         QVERIFY(restored.frameAt(2).isNull());
+        restored.clear();
+        QCOMPARE(restored.recordedBytes(), qint64(0));
     }
 
     void processRecordingRejectsInvalidArchivesWithoutLosingCurrentFrames()
