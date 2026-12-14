@@ -3747,6 +3747,82 @@ private slots:
         QCOMPARE(w.recordedFrames(), 0);
     }
 
+    void processRecordingResumeExcludesTimeSpentPaused()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("pause-resume.aris"));
+
+        Document source;
+        source.reset(QSize(200, 100), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        QVERIFY(record->isChecked());
+
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->setColor(Qt::black);
+
+        auto drawTimedStroke = [canvas](int y) {
+            const QPoint start = canvas->toWidget(QPointF(25, y)).toPoint();
+            const QPoint end = canvas->toWidget(QPointF(175, y)).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+            QMouseEvent move(QEvent::MouseMove, end, canvas->mapToGlobal(end),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(canvas, &move);
+            QTest::qWait(180);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+        };
+
+        drawTimedStroke(30);
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+        record->setChecked(false);
+        const int framesAfterFirstStroke = window.recordedFrames();
+        QVERIFY(framesAfterFirstStroke >= 2);
+
+        // O tempo entre gestos não deve fazer parte da linha do tempo ativa.
+        QTest::qWait(750);
+
+        record->setChecked(true);
+        drawTimedStroke(70);
+        QTRY_VERIFY(window.recordedFrames() > framesAfterFirstStroke);
+        record->setChecked(false);
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+        saveAction->trigger();
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(projectPath + QStringLiteral(".speedpaint"),
+                                      &error), qPrintable(error));
+        QVERIFY(restored.frameCount() >= 3);
+        QCOMPARE(restored.timestampAt(0), qint64(0));
+        for (int i = 1; i < restored.frameCount(); ++i)
+            QVERIFY(restored.timestampAt(i) > restored.timestampAt(i - 1));
+
+        // Dois gestos de 180 ms devem continuar abaixo de 700 ms, mesmo com
+        // a pausa longa entre eles.
+        QVERIFY2(restored.durationMs() < 700,
+                 qPrintable(QStringLiteral("Duração gravada: %1 ms")
+                                .arg(restored.durationMs())));
+    }
+
     void parallelRulerStraightensTheStroke()
     {
         MainWindow w;
