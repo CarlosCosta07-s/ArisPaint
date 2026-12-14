@@ -3634,6 +3634,104 @@ private slots:
         QVERIFY(!loaded.layer(layer).adjustments.enabled);
     }
 
+    void psdRejectsLayerAndMaskMemoryAboveDocumentBudget()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("over-budget.psd"));
+
+        const auto append16 = [](QByteArray &out, quint16 value) {
+            out.append(char(value >> 8));
+            out.append(char(value));
+        };
+        const auto append32 = [](QByteArray &out, quint32 value) {
+            append16(out, quint16(value >> 16));
+            append16(out, quint16(value));
+        };
+
+        constexpr quint32 width = 8192;
+        constexpr quint32 height = 4096;
+        QByteArray layerInfo;
+        append16(layerInfo, quint16(-4));
+        for (int i = 0; i < 4; ++i) {
+            QByteArray record;
+            append32(record, 0); // top
+            append32(record, 0); // left
+            append32(record, 1); // bottom
+            append32(record, 1); // right
+
+            const bool withMask = i == 0;
+            append16(record, withMask ? 1 : 0);
+            if (withMask) {
+                append16(record, 0xfffe); // máscara
+                append32(record, 2);      // apenas o cabeçalho de compressão
+            }
+
+            record += "8BIMnorm";
+            record.append(char(255)); // opacidade
+            record.append(char(0));   // clipping
+            record.append(char(0));   // flags
+            record.append(char(0));   // reservado
+
+            QByteArray extra;
+            append32(extra, withMask ? 20 : 0); // tamanho da máscara
+            if (withMask) {
+                append32(extra, 0);      // top
+                append32(extra, 0);      // left
+                append32(extra, height); // bottom
+                append32(extra, width);  // right
+                extra.append(char(255)); // máscara padrão
+                extra.append(char(0));   // máscara habilitada
+            }
+            append32(extra, 0); // faixas de mesclagem
+            extra.append(char(1));
+            extra.append('L');
+            extra.append(char(0));
+            extra.append(char(0)); // alinhamento do nome Pascal
+
+            append32(record, quint32(extra.size()));
+            record += extra;
+            layerInfo += record;
+        }
+
+        // A camada com máscara declara os bytes de compressão, mas não o plano
+        // completo. O orçamento deve rejeitar o PSD antes de tentar decodificá-lo.
+        append16(layerInfo, 0);
+        QByteArray layerSection;
+        append32(layerSection, quint32(layerInfo.size()));
+        layerSection += layerInfo;
+        append32(layerSection, 0); // máscara global
+
+        QByteArray psd("8BPS");
+        append16(psd, 1);
+        psd += QByteArray(6, char(0));
+        append16(psd, 4);
+        append32(psd, height);
+        append32(psd, width);
+        append16(psd, 8);
+        append16(psd, 3);
+        append32(psd, 0); // dados de cor
+        append32(psd, 0); // recursos
+        append32(psd, quint32(layerSection.size()));
+        psd += layerSection;
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(psd), qint64(psd.size()));
+        file.close();
+
+        Document document;
+        document.reset(QSize(8, 6), Qt::yellow);
+        const QImage original = document.composite();
+        const QSize originalSize = document.size();
+        QString error;
+
+        QVERIFY(!Psd::load(document, path, &error));
+        QVERIFY(error.contains(QStringLiteral("512 MiB")));
+        QCOMPARE(document.size(), originalSize);
+        QCOMPARE(document.composite(), original);
+    }
+
     void psdKeepsLayersGroupsAndMasks()
     {
         Document doc;
