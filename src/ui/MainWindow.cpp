@@ -5840,8 +5840,11 @@ void MainWindow::discardRecording()
     bool archiveRemoved = true;
     if (!m_path.isEmpty()) {
         const QString archivePath = m_path + QStringLiteral(".speedpaint");
+        const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
         if (QFileInfo::exists(archivePath))
-            archiveRemoved = QFile::remove(archivePath);
+            archiveRemoved = QFile::remove(archivePath) && archiveRemoved;
+        if (QFileInfo::exists(pendingArchivePath))
+            archiveRemoved = QFile::remove(pendingArchivePath) && archiveRemoved;
     }
     m_recordingSaved = archiveRemoved;
     refreshRecordingActions();
