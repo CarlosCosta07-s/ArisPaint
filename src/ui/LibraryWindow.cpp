@@ -831,7 +831,7 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
             break;
         }
         case ArtworkViewerDialog::Action::ExportSpeedpaint: {
-            VideoExportDialog settings(this);
+            VideoExportDialog settings(recorder, this);
             if (settings.exec() != QDialog::Accepted)
                 break;
             const VideoExportOptions exportOptions = settings.options();
