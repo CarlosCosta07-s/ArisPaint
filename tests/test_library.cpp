@@ -51,7 +51,7 @@ private slots:
         NewCanvasDialog dialog;
         QCOMPARE(dialog.canvasSize(), QSize(1920, 1080));
 
-        const auto cards = dialog.findChildren<QPushButton *>(
+        const auto cards = dialog.findChildren<QToolButton *>(
             QStringLiteral("canvasPresetCard"));
         QCOMPARE(cards.size(), 4);
         cards.at(2)->click();
