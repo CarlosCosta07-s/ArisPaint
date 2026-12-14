@@ -3644,7 +3644,7 @@ private slots:
             out.append(char(value >> 8));
             out.append(char(value));
         };
-        const auto append32 = [](QByteArray &out, quint32 value) {
+        const auto append32 = [&](QByteArray &out, quint32 value) {
             append16(out, quint16(value >> 16));
             append16(out, quint16(value));
         };
