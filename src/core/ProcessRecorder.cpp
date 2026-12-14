@@ -41,17 +41,20 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
         return;
     m_skipped = 0;
 
-    if (m_frames.isEmpty()) {
-        QSize size = image.size();
-        if (size.width() > MaxSide || size.height() > MaxSide)
-            size.scale(MaxSide, MaxSide, Qt::KeepAspectRatio);
+    const bool firstFrame = m_frames.isEmpty();
+    QSize frameSize = m_size;
+    if (firstFrame) {
+        frameSize = image.size();
+        if (frameSize.width() > MaxSide || frameSize.height() > MaxSide)
+            frameSize.scale(MaxSide, MaxSide, Qt::KeepAspectRatio);
         // Muitos reprodutores exigem dimensões pares.
-        m_size = QSize(qMax(2, size.width() & ~1), qMax(2, size.height() & ~1));
+        frameSize = QSize(qMax(2, frameSize.width() & ~1),
+                          qMax(2, frameSize.height() & ~1));
     }
 
-    QImage frame(m_size, QImage::Format_RGB32);
+    QImage frame(frameSize, QImage::Format_RGB32);
     frame.fill(Qt::white);
-    const QImage scaled = image.scaled(m_size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const QImage scaled = image.scaled(frameSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     QPainter p(&frame);
     p.drawImage((m_size.width() - scaled.width()) / 2, (m_size.height() - scaled.height()) / 2, scaled);
     p.end();
@@ -61,9 +64,16 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
     buffer.open(QIODevice::WriteOnly);
     if (!frame.save(&buffer, "JPG", 88))
         return;
+    // Um único quadro também precisa caber no orçamento, caso contrário não
+    // existe compactação capaz de tornar a gravação válida.
+    if (jpeg.size() > m_maxBytes)
+        return;
     // Evita quadros repetidos durante pausas curtas ou movimentos sem alteração visual.
     if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
         return;
+
+    if (firstFrame)
+        m_size = frameSize;
 
     if (m_timestampsMs.isEmpty()) {
         // Os tempos recebidos podem usar o relógio da sessão; o arquivo guarda
@@ -103,17 +113,29 @@ void ProcessRecorder::compactFrames()
         keptTimestamps.append(m_timestampsMs.at(i));
     }
 
-    // Preserva sempre o primeiro e o quadro mais recente da gravação.
+    // Preserva o primeiro e o mais recente sempre que ambos couberem.
     if (m_frames.size() % 2 == 0) {
         kept.append(m_frames.constLast());
         keptTimestamps.append(m_timestampsMs.constLast());
     }
 
+    qint64 keptBytes = 0;
+    for (const QByteArray &frame : std::as_const(kept))
+        keptBytes += frame.size();
+
+    // Em gravações muito pequenas, manter início + fim pode não reduzir nada.
+    // Se o par ultrapassar o orçamento, prioriza o quadro mais recente.
+    if (kept.size() == m_frames.size() || keptBytes > m_maxBytes) {
+        kept.clear();
+        keptTimestamps.clear();
+        kept.append(m_frames.constLast());
+        keptTimestamps.append(m_timestampsMs.constLast());
+        keptBytes = kept.constLast().size();
+    }
+
     m_frames = std::move(kept);
     m_timestampsMs = std::move(keptTimestamps);
-    m_totalBytes = 0;
-    for (const QByteArray &frame : std::as_const(m_frames))
-        m_totalBytes += frame.size();
+    m_totalBytes = keptBytes;
 
     // Aumenta o intervalo entre capturas após cada compactação.
     if (m_stride <= std::numeric_limits<int>::max() / 2)
@@ -235,6 +257,11 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
             || frameLength > MaxFrameBytes || remainingBytes < timestampBytes
             || qint64(frameLength) > remainingBytes - timestampBytes)
             return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
+        const qint64 nextTotalBytes = totalBytes + qint64(frameLength);
+        if (nextTotalBytes > m_maxBytes)
+            return fail(error, tr("A gravação excede o limite de memória configurado."));
+        if (nextTotalBytes > MaxArchiveBytes)
+            return fail(error, tr("A gravação excede o limite de 256 MiB."));
 
         QByteArray jpeg;
         jpeg.resize(int(frameLength));
@@ -248,9 +275,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
             || (i > 0 && timestamp <= previousTimestamp))
             return fail(error, tr("O arquivo de speedpaint contém tempos inválidos."));
 
-        totalBytes += jpeg.size();
-        if (totalBytes > MaxArchiveBytes)
-            return fail(error, tr("A gravação excede o limite de 256 MiB."));
+        totalBytes = nextTotalBytes;
 
         QBuffer frameBuffer(&jpeg);
         frameBuffer.open(QIODevice::ReadOnly);
