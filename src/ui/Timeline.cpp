@@ -204,11 +204,11 @@ void Timeline::rebuild()
                 << qint32(l.adjustments.highlightsMagentaGreen)
                 << qint32(l.adjustments.highlightsYellowBlue)
                 << l.adjustments.preserveLuminosity << l.adjustmentLayer
-                << l.effects.outlineEnabled << l.effects.outlineColor
-                << qint32(l.effects.outlineSize)
                 << l.effects.shadowEnabled << l.effects.shadowColor
                 << qint32(l.effects.shadowOffsetX) << qint32(l.effects.shadowOffsetY)
                 << qint32(l.effects.shadowBlur) << qint32(l.effects.shadowOpacity)
+                << l.effects.outlineEnabled << l.effects.outlineColor
+                << qint32(l.effects.outlineSize)
                 << l.effects.glowEnabled << l.effects.glowColor
                 << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
         }
