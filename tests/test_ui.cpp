@@ -2675,6 +2675,31 @@ private slots:
             list->item(0)->icon().pixmap(QSize(160, 112)).toImage() != afterBalance, 2000);
     }
 
+    void recordedActionAppearsInTheMenuAndRuns()
+    {
+        QSettings().remove(QStringLiteral("autoActions"));
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(100, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("recordStepsAction"))->trigger();
+        doc->addLayer();
+        doc->setLayerOpacity(doc->activeIndex(), 0.3);
+        QTimer::singleShot(200, &w, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("recordStepsAction"))->trigger();
+        QTRY_VERIFY(w.findChild<QAction *>(QStringLiteral("autoAction_0")));
+        const int layers = doc->layerCount();
+        w.findChild<QAction *>(QStringLiteral("autoAction_0"))->trigger();
+        QCOMPARE(doc->layerCount(), layers + 1);
+        QCOMPARE(doc->activeLayer().opacity, 0.3);
+        QSettings().remove(QStringLiteral("autoActions"));
+    }
+
     void timelineShowsOneFrameAtATime()
     {
         MainWindow w;

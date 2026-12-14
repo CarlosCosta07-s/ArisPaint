@@ -26,6 +26,7 @@ add_library(arispaint_lib STATIC
     src/core/Psd.cpp
     src/core/LayerObject.cpp
     src/core/Animation.cpp
+    src/core/AutoAction.cpp
     src/core/Gif.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp

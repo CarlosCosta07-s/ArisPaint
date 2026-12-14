@@ -1233,6 +1233,7 @@ void Document::addLayer()
     created.groupId = activeLayer().groupId;
     next.insert(m_active + 1, created);
     changeLayers(next, m_active + 1, tr("Nova camada"));
+    emit stepDone({AutoAction::Op::NewLayer});
 }
 
 void Document::addAdjustmentLayer()
@@ -1263,6 +1264,7 @@ void Document::duplicateLayer()
     copy.name = tr("%1 (cópia)").arg(copy.name);
     next.insert(m_active + 1, copy);
     changeLayers(next, m_active + 1, tr("Duplicar camada"));
+    emit stepDone({AutoAction::Op::DuplicateLayer});
 }
 
 
@@ -1369,6 +1371,7 @@ void Document::removeLayer()
         }
     }
     changeLayers(next, qMax(0, m_active - 1), tr("Excluir camada"), -1, &groups);
+    emit stepDone({AutoAction::Op::RemoveLayer});
 }
 
 void Document::moveLayer(int delta)
@@ -1688,6 +1691,7 @@ void Document::mergeDown()
         }
     }
     changeLayers(next, m_active - 1, tr("Mesclar para baixo"), -1, &groups);
+    emit stepDone({AutoAction::Op::MergeDown});
 }
 
 void Document::setLayerClipping(int i, bool clipping)
@@ -1697,6 +1701,7 @@ void Document::setLayerClipping(int i, bool clipping)
     QVector<Layer> next = m_layers;
     next[i].clipping = clipping;
     changeLayers(next, m_active, tr("Máscara de recorte"));
+    emit stepDone({AutoAction::Op::Clipping, int(clipping)});
 }
 
 void Document::setLayerAlphaLock(int i, bool lock)
@@ -1706,6 +1711,7 @@ void Document::setLayerAlphaLock(int i, bool lock)
     QVector<Layer> next = m_layers;
     next[i].alphaLock = lock;
     changeLayers(next, m_active, tr("Bloqueio de transparência"));
+    emit stepDone({AutoAction::Op::AlphaLock, int(lock)});
 }
 
 void Document::setLayerLocked(int i, bool locked)
@@ -1905,6 +1911,7 @@ void Document::setLayerOpacity(int i, qreal opacity)
     QVector<Layer> next = m_layers;
     next[i].opacity = opacity;
     changeLayers(next, m_active, tr("Opacidade da camada"), 1000 + i);
+    emit stepDone({AutoAction::Op::Opacity, qRound(opacity * 100)});
 }
 
 void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
@@ -1914,6 +1921,7 @@ void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
     QVector<Layer> next = m_layers;
     next[i].blend = blend;
     changeLayers(next, m_active, tr("Modo de mesclagem"));
+    emit stepDone({AutoAction::Op::Blend, int(blend)});
 }
 
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)

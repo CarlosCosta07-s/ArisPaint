@@ -120,6 +120,8 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 11. Experiência de uso e confiabilidade
 
+**Já existe:** ações automáticas gravadas pelo menu: criar, duplicar, excluir e mesclar camadas, modo, opacidade, recorte, bloqueio de transparência e filtros com os parâmetros usados. A repetição é uma única etapa de desfazer e as ações ficam salvas entre sessões. Curvas, balanço de cores, efeitos e desenho ainda não são gravados.
+
 **Já existe:** padrão único para as janelas (`src/ui/UiKit`): botões, destaque da ação principal, espaçamento e valores dos controles. Janelas novas devem usar `QDialog`, `QFormLayout` e `QDialogButtonBox` para herdar o padrão.
 
 **Já existe:** atalhos, painéis, tema, salvamento de projeto, limites de memória, desfazer/refazer e testes para núcleo e interface.

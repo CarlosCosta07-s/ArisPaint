@@ -14,6 +14,8 @@
 #include "ui/LayerPanel.h"
 
 #include <algorithm>
+#include <QTimer>
+#include <QSettings>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
@@ -743,6 +745,7 @@ QMenu *MainWindow::buildMenus()
             [this, animate] { animate->setChecked(m_doc.animation().enabled); });
     connect(&m_doc, &Document::replaced, animate,
             [this, animate] { animate->setChecked(m_doc.animation().enabled); });
+    buildActionsMenu(root);
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
@@ -2064,6 +2067,117 @@ void MainWindow::paste()
     m_doc.addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
 }
 
+namespace {
+
+QVector<AutoAction::Action> savedActions()
+{
+    return AutoAction::fromJson(QSettings().value(QStringLiteral("autoActions")).toByteArray());
+}
+
+void storeActions(const QVector<AutoAction::Action> &actions)
+{
+    QSettings().setValue(QStringLiteral("autoActions"), AutoAction::toJson(actions));
+}
+
+}
+
+void MainWindow::buildActionsMenu(QMenu *root)
+{
+    m_actionsMenu = root->addMenu(tr("Ações automáticas"));
+    connect(&m_doc, &Document::stepDone, this, [this](const AutoAction::Step &step) {
+        if (m_recordingSteps)
+            AutoAction::append(m_steps, step);
+    });
+    refreshActionsMenu();
+}
+
+void MainWindow::refreshActionsMenu()
+{
+    m_actionsMenu->clear();
+    QAction *record = m_actionsMenu->addAction(tr("Gravar nova ação"));
+    record->setObjectName(QStringLiteral("recordStepsAction"));
+    record->setCheckable(true);
+    record->setChecked(m_recordingSteps);
+    connect(record, &QAction::triggered, this, &MainWindow::setRecordingSteps);
+    const QVector<AutoAction::Action> actions = savedActions();
+    if (actions.isEmpty())
+        return;
+    m_actionsMenu->addSeparator();
+    for (int i = 0; i < actions.size(); ++i) {
+        const AutoAction::Action &action = actions.at(i);
+        QAction *run = m_actionsMenu->addAction(action.name);
+        run->setObjectName(QStringLiteral("autoAction_%1").arg(i));
+        QStringList steps;
+        for (const AutoAction::Step &step : action.steps)
+            steps << AutoAction::describe(step);
+        run->setToolTip(steps.join(QLatin1Char('\n')));
+        connect(run, &QAction::triggered, this,
+                [this, list = action.steps] { playAction(list); });
+    }
+    m_actionsMenu->setToolTipsVisible(true);
+    m_actionsMenu->addSeparator();
+    QMenu *remove = m_actionsMenu->addMenu(tr("Excluir ação"));
+    for (int i = 0; i < actions.size(); ++i) {
+        QAction *entry = remove->addAction(actions.at(i).name);
+        connect(entry, &QAction::triggered, this, [this, i] {
+            QVector<AutoAction::Action> list = savedActions();
+            if (i < list.size())
+                list.removeAt(i);
+            storeActions(list);
+            // O menu não pode ser refeito enquanto ainda trata este clique.
+            QTimer::singleShot(0, this, [this] { refreshActionsMenu(); });
+        });
+    }
+}
+
+void MainWindow::setRecordingSteps(bool on)
+{
+    m_canvas->finishInteraction();
+    m_recordingSteps = on;
+    if (on) {
+        m_steps.clear();
+        statusBar()->showMessage(tr("Gravando ação: faça os passos e desmarque "
+                                    "\"Gravar nova ação\" para salvar."));
+        return;
+    }
+    statusBar()->clearMessage();
+    if (m_steps.isEmpty()) {
+        statusBar()->showMessage(tr("Nenhum passo gravado."), 4000);
+    } else {
+        QVector<AutoAction::Action> actions = savedActions();
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, tr("Salvar ação"), tr("Nome da ação:"), QLineEdit::Normal,
+            tr("Ação %1").arg(actions.size() + 1), &accepted).trimmed();
+        if (accepted && !name.isEmpty()) {
+            actions.append({name, m_steps});
+            storeActions(actions);
+        }
+        m_steps.clear();
+    }
+    QTimer::singleShot(0, this, [this] { refreshActionsMenu(); });
+}
+
+void MainWindow::recordFilter(Filters::Type type, int a, int b, double c)
+{
+    if (m_recordingSteps)
+        AutoAction::append(m_steps, {AutoAction::Op::Filter, int(type), a, b, c,
+                                     m_canvas->color(), m_secondary});
+}
+
+void MainWindow::playAction(const QVector<AutoAction::Step> &steps)
+{
+    if (m_recordingSteps)
+        return; // evita gravar uma ação dentro de outra
+    m_canvas->finishInteraction();
+    AutoAction::play(m_doc, steps, [this](const AutoAction::Step &step) {
+        m_canvas->previewLayer(Filters::apply(m_doc.activeLayer().image,
+                                              Filters::Type(step.value), step.a, step.b, step.c,
+                                              step.from, step.to));
+        m_canvas->applyPreview(tr("Filtro"));
+    });
+}
+
 void MainWindow::runFilter(Filters::Type type, const QString &title)
 {
     if (!m_doc.isLayerShown(m_doc.activeIndex())) {
@@ -2077,6 +2191,7 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         || type == Filters::Type::Sepia) {
         m_canvas->previewLayer(Filters::apply(source, type));
         m_canvas->applyPreview(name);
+        recordFilter(type);
         return;
     }
 
@@ -2276,6 +2391,8 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
     if (dialog.exec() == QDialog::Accepted) {
         preview(); // inclui ajustes feitos pelo teclado
         m_canvas->applyPreview(name);
+        recordFilter(type, first->value(), second ? second->value() : 0,
+                     type == Filters::Type::Levels && third ? third->value() / 100.0 : 1.0);
     } else {
         m_canvas->discardPreview();
     }

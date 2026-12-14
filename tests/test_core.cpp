@@ -2756,6 +2756,38 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(5, 5), result);
     }
 
+    void autoActionReplaysStepsAsOneUndo()
+    {
+        QImage red(20, 20, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        Document doc;
+        doc.reset(QSize(20, 20), Qt::white);
+        QVector<AutoAction::Step> steps;
+        connect(&doc, &Document::stepDone, this,
+                [&steps](const AutoAction::Step &s) { AutoAction::append(steps, s); });
+        doc.duplicateLayer();
+        doc.setLayerOpacity(doc.activeIndex(), 0.8);
+        doc.setLayerOpacity(doc.activeIndex(), 0.5);
+        doc.setLayerBlend(doc.activeIndex(), QPainter::CompositionMode_Multiply);
+        steps.append({AutoAction::Op::Filter, int(Filters::Type::Invert)});
+        QCOMPARE(steps.size(), 4);
+        disconnect(&doc, &Document::stepDone, this, nullptr);
+
+        const QVector<AutoAction::Action> saved =
+            AutoAction::fromJson(AutoAction::toJson({{QStringLiteral("x"), steps}}));
+        QCOMPARE(saved.size(), 1);
+        Document other;
+        other.reset(QSize(20, 20), Qt::white);
+        const int before = other.undoStack()->index();
+        AutoAction::play(other, saved.first().steps);
+        QCOMPARE(other.layerCount(), 3);
+        QCOMPARE(other.activeLayer().opacity, 0.5);
+        QCOMPARE(other.activeLayer().blend, QPainter::CompositionMode_Multiply);
+        QCOMPARE(other.undoStack()->index(), before + 1);
+        other.undoStack()->undo();
+        QCOMPARE(other.layerCount(), 2);
+    }
+
     void animationFramesFollowLayersAndExportAsGif()
     {
         Document doc;

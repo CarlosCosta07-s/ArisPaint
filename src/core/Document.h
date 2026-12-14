@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Animation.h"
+#include "core/AutoAction.h"
 
 #include <QColor>
 #include <QImage>
@@ -241,6 +242,7 @@ signals:
     void replaced(); // o documento inteiro foi trocado
     void rulerColorsChanged();
     void animationChanged();
+    void stepDone(const AutoAction::Step &step); // para gravar ações automáticas
 
 private:
     friend class PixelCommand;

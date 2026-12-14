@@ -117,6 +117,14 @@ private:
     void refreshFavoriteTools();
 
     Document m_doc;
+    bool m_recordingSteps = false;
+    QVector<AutoAction::Step> m_steps;
+    QMenu *m_actionsMenu = nullptr;
+    void buildActionsMenu(QMenu *root);
+    void refreshActionsMenu();
+    void setRecordingSteps(bool on);
+    void recordFilter(Filters::Type type, int a = 0, int b = 0, double c = 1.0);
+    void playAction(const QVector<AutoAction::Step> &steps);
     QMenu *m_rulerMenu = nullptr;
     QFrame *m_rulerBar = nullptr;
     class Timeline *m_timeline = nullptr;
