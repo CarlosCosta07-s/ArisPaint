@@ -3209,6 +3209,55 @@ private slots:
         QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
     }
 
+    void abandonedDrawingRecoveryFallsBackToValidPendingSpeedpaint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString folder = directory.filePath(QStringLiteral("recovery"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString abandoned = directory.filePath(QStringLiteral("crashed-session-pending.aris"));
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        const QString archivePath = abandoned + QStringLiteral(".speedpaint");
+        QFile corrupt(archivePath);
+        QVERIFY(corrupt.open(QIODevice::WriteOnly));
+        QCOMPARE(corrupt.write("truncated speedpaint"), qint64(20));
+        corrupt.close();
+
+        ProcessRecorder stagedRecorder;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        stagedRecorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        stagedRecorder.addFrame(frame);
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QVERIFY2(stagedRecorder.saveArchive(pendingPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.startAutoSave(folder);
+        QVERIFY(window.recover(abandoned));
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(!QFile::exists(abandoned));
+        QVERIFY(!QFile::exists(archivePath));
+        QVERIFY(!QFile::exists(pendingPath));
+
+        const QStringList recoveryProjects = QDir(folder).entryList(
+            {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+        QCOMPARE(recoveryProjects.size(), 1);
+        const QString newArchive = QDir(folder).filePath(recoveryProjects.first())
+            + QStringLiteral(".speedpaint");
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(newArchive, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        const QImage latest = restored.frameAt(1);
+        QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
+    }
+
     void abandonedDrawingRecoverySurvivesCorruptedSpeedpaint()
     {
         QTemporaryDir directory;
