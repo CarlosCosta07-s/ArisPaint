@@ -3839,7 +3839,15 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto *record = window.findChild<QAction *>(
             QStringLiteral("recordProcessAction"));
+        QAction *save = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                save = action;
+                break;
+            }
+        }
         QVERIFY(record);
+        QVERIFY(save);
         QVERIFY(record->isChecked());
 
         window.canvas()->setTool(Canvas::Tool::Brush);
@@ -3848,55 +3856,41 @@ private slots:
         window.canvas()->setColor(Qt::black);
         drag(window.canvas(), QPointF(20, 50), QPointF(180, 50));
         QTRY_VERIFY(window.recordedFrames() >= 2);
+        save->trigger();
 
-        const int afterStroke = window.recordedFrames();
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        ProcessRecorder afterStroke;
+        QVERIFY2(afterStroke.loadArchive(archivePath, &error), qPrintable(error));
+        const QImage paintedFrame = afterStroke.frameAt(afterStroke.frameCount() - 1);
+        QVERIFY(!paintedFrame.isNull());
+        QVERIFY(paintedFrame.pixelColor(100, 50).red() < 100);
+
+        const int framesAfterStroke = window.recordedFrames();
         window.document()->undoStack()->undo();
-        QTRY_VERIFY(window.recordedFrames() > afterStroke);
-        const int afterUndo = window.recordedFrames();
+        QTRY_VERIFY(window.recordedFrames() > framesAfterStroke);
+        save->trigger();
 
+        ProcessRecorder afterUndo;
+        QVERIFY2(afterUndo.loadArchive(archivePath, &error), qPrintable(error));
+        const QImage undoneFrame = afterUndo.frameAt(afterUndo.frameCount() - 1);
+        QVERIFY(!undoneFrame.isNull());
+        QVERIFY(undoneFrame.pixelColor(100, 50).red() > 220);
+
+        const int framesAfterUndo = window.recordedFrames();
         window.document()->undoStack()->redo();
-        QTRY_VERIFY(window.recordedFrames() > afterUndo);
-        record->setChecked(false);
+        QTRY_VERIFY(window.recordedFrames() > framesAfterUndo);
+        save->trigger();
 
-        QAction *saveAction = nullptr;
-        for (QAction *action : window.findChildren<QAction *>()) {
-            if (action->text() == QStringLiteral("Salvar")) {
-                saveAction = action;
-                break;
-            }
-        }
-        QVERIFY(saveAction);
-        saveAction->trigger();
-
-        ProcessRecorder restored;
-        QVERIFY2(restored.loadArchive(projectPath + QStringLiteral(".speedpaint"),
-                                      &error), qPrintable(error));
-        QVERIFY(restored.frameCount() >= 4);
-
-        bool sawPaintedState = false;
-        bool sawUndoneState = false;
-        bool sawRedoneState = false;
-        for (int i = 0; i < restored.frameCount(); ++i) {
-            const QImage frame = restored.frameAt(i);
-            QVERIFY(!frame.isNull());
-            const QColor sample = frame.pixelColor(
-                frame.width() / 2, frame.height() / 2);
-            const bool painted = sample.red() < 100
-                && sample.green() < 100 && sample.blue() < 100;
-            const bool blank = sample.red() > 220
-                && sample.green() > 220 && sample.blue() > 220;
-
-            if (painted)
-                sawPaintedState = true;
-            else if (sawPaintedState && blank)
-                sawUndoneState = true;
-            else if (sawUndoneState && painted)
-                sawRedoneState = true;
-        }
-        QVERIFY(sawPaintedState);
-        QVERIFY(sawUndoneState);
-        QVERIFY(sawRedoneState);
+        ProcessRecorder afterRedo;
+        QVERIFY2(afterRedo.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(afterRedo.frameCount() > afterUndo.frameCount());
+        const QImage redoneFrame = afterRedo.frameAt(afterRedo.frameCount() - 1);
+        QVERIFY(!redoneFrame.isNull());
+        QVERIFY(redoneFrame.pixelColor(100, 50).red() < 100);
+        for (int i = 1; i < afterRedo.frameCount(); ++i)
+            QVERIFY(afterRedo.timestampAt(i) > afterRedo.timestampAt(i - 1));
     }
+
 
     void processRecordingResumeExcludesTimeSpentPaused()
     {
