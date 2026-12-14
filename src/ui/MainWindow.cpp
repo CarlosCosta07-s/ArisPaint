@@ -2550,9 +2550,9 @@ void MainWindow::buildPanels()
         value.remove(QRegularExpression(QStringLiteral("\\p{M}")));
         return value.trimmed();
     };
-    connect(toolSearch, &QLineEdit::textChanged, this,
-            [toolTabs, emptySearch, entriesByCategory, categoryNames, normalizeSearch]
-            (const QString &text) {
+    const auto updateToolSearch =
+        [toolTabs, emptySearch, entriesByCategory, categoryNames, normalizeSearch]
+        (const QString &text) {
         const QString query = normalizeSearch(text);
         int visibleCategories = 0;
         int firstVisible = -1;
@@ -2583,7 +2583,11 @@ void MainWindow::buildPanels()
             toolTabs->setCurrentIndex(firstVisible);
         emptySearch->setVisible(!query.isEmpty() && visibleCategories == 0);
         toolTabs->setVisible(visibleCategories > 0);
-    });
+    };
+    connect(toolSearch, &QLineEdit::textChanged, this, updateToolSearch);
+    // Aplica também o estado inicial: antes da primeira busca, todas as
+    // ferramentas e categorias devem estar disponíveis para inspeção/acesso.
+    updateToolSearch(toolSearch->text());
     toolsLayout->addStretch();
     refreshFavoriteTools();
     m_optionsBar = new QFrame(centralWidget());
