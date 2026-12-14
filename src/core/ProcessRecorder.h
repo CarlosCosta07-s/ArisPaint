@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QString>
 #include <QVector>
+#include <functional>
 
 // Guarda quadros do desenho (em JPEG, na memória) e grava vídeos do processo.
 struct VideoExportOptions {
@@ -20,6 +21,8 @@ struct VideoExportOptions {
 class ProcessRecorder {
     Q_DECLARE_TR_FUNCTIONS(ProcessRecorder)
 public:
+    // Retorna false para interromper a exportação sem deixar um arquivo parcial.
+    using ProgressCallback = std::function<bool(int)>;
     static constexpr int MaxSide = 1280;
 
     explicit ProcessRecorder(int maxFrames = 1200) : m_maxFrames(qMax(4, maxFrames)) {}
@@ -40,7 +43,8 @@ public:
     // O último quadro permanece na tela por "holdSeconds" no fim do vídeo.
     bool saveAvi(const QString &path, int fps, QString *error = nullptr,
                  int holdSeconds = 2, int targetDurationSeconds = 0,
-                 int maxDimension = 0, int quality = 88) const;
+                 int maxDimension = 0, int quality = 88,
+                 const ProgressCallback &progress = {}) const;
 
     // MP4/MOV usam FFmpeg quando disponível; AVI continua funcionando sem dependências externas.
     static QString ffmpegExecutable();
@@ -48,7 +52,8 @@ public:
     bool saveVideo(const QString &path, int fps, QString *error = nullptr,
                    int targetDurationSeconds = 0) const;
     bool saveVideo(const QString &path, const VideoExportOptions &options,
-                   QString *error = nullptr) const;
+                   QString *error = nullptr,
+                   const ProgressCallback &progress = {}) const;
 
 private:
     QVector<QByteArray> m_frames;
