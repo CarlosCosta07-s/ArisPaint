@@ -1014,7 +1014,8 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
 
     const bool allLayersMatch = std::all_of(layers.cbegin(), layers.cend(),
         [&size](const Layer &layer) {
-            return !layer.image.isNull() && layer.image.size() == size
+            return std::isfinite(layer.opacity) && layer.opacity >= 0.0 && layer.opacity <= 1.0
+            && !layer.image.isNull() && layer.image.size() == size
             && layer.image.format() == QImage::Format_ARGB32_Premultiplied
             && (layer.mask.isNull() || (layer.mask.size() == size
                 && layer.mask.format() == QImage::Format_ARGB32_Premultiplied));
