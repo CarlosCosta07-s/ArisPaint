@@ -37,6 +37,8 @@ public:
 
     explicit MainWindow(QWidget *parent = nullptr);
     void openPath(const QString &path);
+    void initializeNewDocument(const QSize &size, const QColor &background);
+    void setDefaultProjectFolder(const QString &folder) { m_defaultProjectFolder = folder; }
     // Liga a cópia de recuperação periódica na pasta indicada.
     void startAutoSave(const QString &folder, int intervalMs = 60000);
     // Oferece recuperar o que sobrou de uma sessão encerrada de forma inesperada.
@@ -225,6 +227,7 @@ private:
     QPushButton *m_generateHarmonyButton = nullptr;
     QColor m_secondary = Qt::white;
     QString m_path; // vazio = ainda não salvo como .aris
+    QString m_defaultProjectFolder;
     QSettings m_settings;
     BrushPresetStore m_brushPresetStore;
     ColorPaletteStore m_colorPaletteStore;
