@@ -321,6 +321,37 @@ private slots:
         const QPointF center(150, 150);
         for (const QPointF &copy : copies)
             QVERIFY(qAbs(QLineF(center, copy).length() - 50.0) < 0.01);
+
+        // Combina os dois eixos em um ângulo arbitrário e origem fora do centro.
+        BrushSettings angled;
+        angled.mirror = true;
+        angled.mirrorVertical = true;
+        angled.symmetryCenter = QPointF(0.3, 0.6);
+        angled.symmetryAngle = 37.0;
+        const QSize canvas(200, 160);
+        const QPointF point(120, 80);
+        const QPointF origin(canvas.width() * angled.symmetryCenter.x(),
+                             canvas.height() * angled.symmetryCenter.y());
+        const auto reflected = [&origin](const QPointF &value, qreal degrees) {
+            const qreal radians = qDegreesToRadians(degrees);
+            const QPointF axis(std::cos(radians), std::sin(radians));
+            const QPointF delta = value - origin;
+            return origin + axis * (2.0 * QPointF::dotProduct(delta, axis)) - delta;
+        };
+        const QVector<QPointF> angledCopies = symmetryPoints(point, canvas, angled);
+        QCOMPARE(angledCopies.size(), 4);
+        const QPointF acrossHorizontal = reflected(point, 127.0);
+        const QPointF acrossVertical = reflected(point, 37.0);
+        const auto containsPoint = [&angledCopies](const QPointF &expected) {
+            for (const QPointF &actual : angledCopies) {
+                if (QLineF(actual, expected).length() < 0.001)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(containsPoint(acrossHorizontal));
+        QVERIFY(containsPoint(acrossVertical));
+        QVERIFY(containsPoint(reflected(acrossHorizontal, 37.0)));
     }
 
     void brushTipPathUsesTheSelectedGeometry()
