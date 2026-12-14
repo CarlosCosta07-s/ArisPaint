@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QAction>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDialog>
