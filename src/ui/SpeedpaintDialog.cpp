@@ -2,6 +2,7 @@
 
 #include "core/ProcessRecorder.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QImage>
@@ -160,6 +161,11 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     connect(m_speed, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &SpeedpaintDialog::updatePlaybackInterval);
 
+    m_loop = new QCheckBox(tr("Repetir"), this);
+    m_loop->setObjectName(QStringLiteral("speedpaintLoopCheck"));
+    m_loop->setToolTip(tr("Recomeçar automaticamente quando o speedpaint chegar ao fim."));
+    m_loop->setChecked(false);
+
     controls->addWidget(m_playButton);
     controls->addWidget(m_previousFrameButton);
     controls->addWidget(m_nextFrameButton);
@@ -168,6 +174,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
     controls->addWidget(m_speed);
+    controls->addWidget(m_loop);
     controls->addWidget(m_position);
 
     root->addWidget(heading);
@@ -338,6 +345,10 @@ void SpeedpaintDialog::togglePlayback()
 void SpeedpaintDialog::advanceFrame()
 {
     if (currentFrameIndex() >= m_recorder.frameCount() - 1) {
+        if (m_loop && m_loop->isChecked()) {
+            m_timeline->setValue(0);
+            return;
+        }
         m_timer->stop();
         m_playButton->setText(tr("Reproduzir"));
         return;
