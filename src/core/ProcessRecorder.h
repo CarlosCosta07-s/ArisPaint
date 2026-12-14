@@ -6,6 +6,14 @@
 #include <QString>
 #include <QVector>
 
+// Guarda quadros do desenho (em JPEG, na memória) e grava vídeos do processo.
+struct VideoExportOptions {
+    int fps = 30;
+    int targetDurationSeconds = 30;
+    int maxDimension = 0; // 0 mantém a resolução original da gravação.
+    int quality = 88;     // Qualidade JPEG para AVI e predefinição equivalente em H.264.
+};
+
 // Guarda quadros do desenho (em JPEG, na memória) e grava um vídeo AVI (Motion JPEG).
 // Quando o limite é atingido, descarta um quadro a cada dois e passa a guardar
 // menos quadros dali em diante, para o vídeo continuar cobrindo o processo inteiro.
@@ -31,13 +39,16 @@ public:
 
     // O último quadro permanece na tela por "holdSeconds" no fim do vídeo.
     bool saveAvi(const QString &path, int fps, QString *error = nullptr,
-                 int holdSeconds = 2, int targetDurationSeconds = 0) const;
+                 int holdSeconds = 2, int targetDurationSeconds = 0,
+                 int maxDimension = 0, int quality = 88) const;
 
     // MP4/MOV usam FFmpeg quando disponível; AVI continua funcionando sem dependências externas.
     static QString ffmpegExecutable();
     static bool supportsH264Export();
     bool saveVideo(const QString &path, int fps, QString *error = nullptr,
                    int targetDurationSeconds = 0) const;
+    bool saveVideo(const QString &path, const VideoExportOptions &options,
+                   QString *error = nullptr) const;
 
 private:
     QVector<QByteArray> m_frames;
