@@ -2210,6 +2210,64 @@ private slots:
         QVERIFY(pixel(w, 45, 100).lightness() < 100);
     }
 
+    void symmetryProfilesAreIndependentForBrushPencilAndEraser()
+    {
+        MainWindow w;
+        auto *target = w.findChild<QComboBox *>(QStringLiteral("symmetryToolCombo"));
+        auto *horizontal = w.findChild<QCheckBox *>(
+            QStringLiteral("symmetryHorizontalCheckBox"));
+        auto *vertical = w.findChild<QCheckBox *>(
+            QStringLiteral("symmetryVerticalCheckBox"));
+        auto *radial = w.findChild<QSpinBox *>(
+            QStringLiteral("radialSymmetrySpinBox"));
+        QVERIFY(target);
+        QVERIFY(horizontal);
+        QVERIFY(vertical);
+        QVERIFY(radial);
+
+        const int brushIndex = target->findData(static_cast<int>(Canvas::Tool::Brush));
+        const int pencilIndex = target->findData(static_cast<int>(Canvas::Tool::Pencil));
+        const int eraserIndex = target->findData(static_cast<int>(Canvas::Tool::Eraser));
+        QVERIFY(brushIndex >= 0);
+        QVERIFY(pencilIndex >= 0);
+        QVERIFY(eraserIndex >= 0);
+
+        target->setCurrentIndex(brushIndex);
+        horizontal->setChecked(true);
+        radial->setValue(3);
+        const Canvas::ToolSymmetry brush = w.canvas()->symmetryForTool(Canvas::Tool::Brush);
+        QVERIFY(brush.horizontal);
+        QVERIFY(!brush.vertical);
+        QCOMPARE(brush.radial, 3);
+
+        target->setCurrentIndex(pencilIndex);
+        QVERIFY(!horizontal->isChecked());
+        QVERIFY(!vertical->isChecked());
+        QCOMPARE(radial->value(), 1);
+        vertical->setChecked(true);
+        radial->setValue(5);
+        const Canvas::ToolSymmetry pencil = w.canvas()->symmetryForTool(Canvas::Tool::Pencil);
+        QVERIFY(!pencil.horizontal);
+        QVERIFY(pencil.vertical);
+        QCOMPARE(pencil.radial, 5);
+
+        target->setCurrentIndex(eraserIndex);
+        QVERIFY(!horizontal->isChecked());
+        QVERIFY(!vertical->isChecked());
+        QCOMPARE(radial->value(), 1);
+        horizontal->setChecked(true);
+        const Canvas::ToolSymmetry eraser = w.canvas()->symmetryForTool(Canvas::Tool::Eraser);
+        QVERIFY(eraser.horizontal);
+        QVERIFY(!eraser.vertical);
+        QCOMPARE(eraser.radial, 1);
+
+        target->setCurrentIndex(brushIndex);
+        QVERIFY(horizontal->isChecked());
+        QVERIFY(!vertical->isChecked());
+        QCOMPARE(radial->value(), 3);
+        QCOMPARE(w.canvas()->symmetryForTool(Canvas::Tool::Pencil).radial, 5);
+    }
+
     void symmetryOriginCanBeDraggedAndMirrorAxesRotated()
     {
         MainWindow w;
