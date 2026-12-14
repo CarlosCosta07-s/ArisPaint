@@ -5201,6 +5201,8 @@ void MainWindow::newDocument()
     m_canvas->clearSelection();
     setProjectPath(QString());
     m_canvas->fitToWindow();
+    if (m_recordAction)
+        m_recordAction->setChecked(true); // novos desenhos já começam a gerar speedpaint
 }
 void MainWindow::open()
 {
@@ -5225,6 +5227,8 @@ void MainWindow::initializeNewDocument(const QSize &size, const QColor &backgrou
     m_canvas->clearSelection();
     setProjectPath(QString());
     m_canvas->fitToWindow();
+    if (m_recordAction)
+        m_recordAction->setChecked(true);
 }
 
 void MainWindow::openPath(const QString &path)
@@ -5265,6 +5269,8 @@ void MainWindow::openPath(const QString &path)
     }
     refreshRecordingActions();
     m_canvas->fitToWindow();
+    if (m_recordAction)
+        m_recordAction->setChecked(true); // continua a gravação após abrir o projeto
 }
 
 bool MainWindow::save()
@@ -5398,7 +5404,8 @@ void MainWindow::buildRecordingMenu(QMenu *root)
     m_recordAction->setObjectName(QStringLiteral("recordProcessAction"));
     m_recordAction->setIcon(Icons::icon(Icons::Id::Record));
     m_recordAction->setCheckable(true);
-    m_recordAction->setToolTip(tr("Gravar o processo do desenho"));
+    m_recordAction->setToolTip(
+        tr("A gravação começa automaticamente em novos desenhos; use para pausar ou retomar."));
     connect(m_recordAction, &QAction::toggled, this, &MainWindow::setRecording);
 
     m_viewSpeedpaintAction = menu->addAction(tr("Assistir speedpaint…"));
@@ -5456,7 +5463,12 @@ void MainWindow::viewSpeedpaint()
         return;
     }
 
-    SpeedpaintDialog dialog(m_recorder, this);
+    if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
+    }
+    const ProcessRecorder playback = m_recorder;
+    SpeedpaintDialog dialog(playback, this);
     dialog.exec();
 }
 
@@ -5577,6 +5589,8 @@ bool MainWindow::recover(const QString &recoveryPath)
     setWindowModified(true);
     updateTitle();
     m_canvas->fitToWindow();
+    if (m_recordAction)
+        m_recordAction->setChecked(true);
     // Só apaga a cópia antiga depois que a nova estiver gravada.
     if (!m_autoSave || m_autoSave->saveNow())
         AutoSave::discard(recoveryPath);
