@@ -41,7 +41,6 @@ private:
     const Document &m_doc;
     QImage m_coverage;
     Liquify m_liquify;
-    QImage m_layer;    // resultado já limitado à seleção
     QImage m_composed; // o que aparece na tela
     Liquify::Mode m_mode = Liquify::Mode::Push;
     int m_radius = 60;
