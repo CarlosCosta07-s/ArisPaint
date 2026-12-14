@@ -103,6 +103,62 @@ private slots:
         QCOMPARE(grid->item(1)->text(), QStringLiteral("Antigo"));
         QCOMPARE(settings.value(key).toStringList().size(), 2);
     }
+    void favoriteProjectsPreserveOrderAndIgnoreMissingFiles()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+
+        const QString firstPath = folder.filePath(QStringLiteral("Primeiro.aris"));
+        const QString secondPath = folder.filePath(QStringLiteral("Segundo.aris"));
+        const QString missingPath = folder.filePath(QStringLiteral("Removido.aris"));
+
+        for (const QString &path : {firstPath, secondPath}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("test");
+        }
+
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        const QString key = QStringLiteral("library/favoriteProjects");
+        struct SettingsRestore {
+            QSettings &settings;
+            QString key;
+            bool existed;
+            QVariant previous;
+            ~SettingsRestore()
+            {
+                if (existed)
+                    settings.setValue(key, previous);
+                else
+                    settings.remove(key);
+            }
+        } restore{settings, key, settings.contains(key), settings.value(key)};
+
+        settings.setValue(key, QStringList{
+            QFileInfo(secondPath).absoluteFilePath(),
+            QFileInfo(firstPath).absoluteFilePath(),
+            missingPath
+        });
+
+        LibraryWindow window(folder.path());
+        auto *favoritesButton = window.findChild<QToolButton *>(
+            QStringLiteral("libraryFavoritesButton"));
+        auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        auto *count = window.findChild<QLabel *>(QStringLiteral("libraryItemCount"));
+        QVERIFY(favoritesButton);
+        QVERIFY(grid);
+        QVERIFY(count);
+
+        favoritesButton->click();
+
+        QCOMPARE(grid->count(), 2);
+        QCOMPARE(grid->item(0)->text(), QStringLiteral("Segundo"));
+        QCOMPARE(grid->item(1)->text(), QStringLiteral("Primeiro"));
+        QCOMPARE(count->text(), QStringLiteral("2 projetos favoritos"));
+        QCOMPARE(settings.value(key).toStringList().size(), 2);
+    }
+
     void newCanvasDialogUsesPresetDimensions()
     {
         NewCanvasDialog dialog;
