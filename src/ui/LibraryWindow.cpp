@@ -4,6 +4,7 @@
 #include "core/Document.h"
 #include "core/FileIO.h"
 #include "ui/Icons.h"
+#include "ui/AnimatedToolButton.h"
 #include "ui/MainWindow.h"
 
 #include <algorithm>
@@ -21,6 +22,8 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -198,7 +201,8 @@ void LibraryWindow::buildUi()
     sideLayout->addWidget(makeSectionLabel(tr("BIBLIOTECA"), sidebar));
 
     auto makeNavButton = [sidebar](const QString &text, const QString &name) {
-        auto *button = new QToolButton(sidebar);
+        auto *button = new AnimatedToolButton(sidebar);
+        button->setAccentColor(QColor("#376cc0"));
         button->setObjectName(name);
         button->setText(text);
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -435,6 +439,9 @@ void LibraryWindow::buildUi()
             this, &LibraryWindow::createNewDocument);
     emptyLayout->addWidget(firstProject, 0, Qt::AlignHCenter);
     m_stack->addWidget(empty);
+    m_stackOpacityEffect = new QGraphicsOpacityEffect(m_stack);
+    m_stackOpacityEffect->setOpacity(1.0);
+    m_stack->setGraphicsEffect(m_stackOpacityEffect);
     contentLayout->addWidget(m_stack, 1);
 
     bodyLayout->addWidget(m_content, 1);
@@ -555,6 +562,46 @@ void LibraryWindow::refreshProjects()
         m_upButton->setVisible(!m_recentMode && m_currentFolder != m_rootFolder);
 }
 
+void LibraryWindow::setStackPageAnimated(int index)
+{
+    if (!m_stack || !m_stackOpacityEffect)
+        return;
+    if (m_stackAnimation) {
+        m_stackAnimation->stop();
+        m_stackAnimation->deleteLater();
+        m_stackAnimation = nullptr;
+    }
+    if (m_stack->currentIndex() == index) {
+        m_stackOpacityEffect->setOpacity(1.0);
+        return;
+    }
+
+    auto *fadeOut = new QPropertyAnimation(m_stackOpacityEffect, "opacity", this);
+    m_stackAnimation = fadeOut;
+    fadeOut->setDuration(90);
+    fadeOut->setStartValue(m_stackOpacityEffect->opacity());
+    fadeOut->setEndValue(0.0);
+    fadeOut->setEasingCurve(QEasingCurve::OutCubic);
+    connect(fadeOut, &QPropertyAnimation::finished, this, [this, index, fadeOut] {
+        if (m_stack)
+            m_stack->setCurrentIndex(index);
+        auto *fadeIn = new QPropertyAnimation(m_stackOpacityEffect, "opacity", this);
+        m_stackAnimation = fadeIn;
+        fadeIn->setDuration(150);
+        fadeIn->setStartValue(0.0);
+        fadeIn->setEndValue(1.0);
+        fadeIn->setEasingCurve(QEasingCurve::OutCubic);
+        connect(fadeIn, &QPropertyAnimation::finished, this, [this, fadeIn] {
+            if (m_stackAnimation == fadeIn)
+                m_stackAnimation = nullptr;
+            fadeIn->deleteLater();
+        });
+        fadeIn->start();
+        fadeOut->deleteLater();
+    });
+    fadeOut->start();
+}
+
 void LibraryWindow::filterProjects()
 {
     const QString query = m_search ? m_search->text().trimmed() : QString();
@@ -570,7 +617,7 @@ void LibraryWindow::filterProjects()
 
     const bool hasEntries = m_projects->count() > 0;
     const bool showEmpty = visible == 0;
-    m_stack->setCurrentIndex(showEmpty ? 1 : 0);
+    setStackPageAnimated(showEmpty ? 1 : 0);
     if (!hasEntries && query.isEmpty()) {
         m_emptyTitle->setText(m_recentMode ? tr("Nenhum projeto recente")
                                            : tr("Sua galeria está vazia"));
