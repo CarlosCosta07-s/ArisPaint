@@ -3,6 +3,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
+#include <QLocale>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QVBoxLayout>
