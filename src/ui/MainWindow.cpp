@@ -5548,10 +5548,16 @@ void MainWindow::updateTitle()
 bool MainWindow::confirmDiscard()
 {
     m_canvas->finishInteraction();
-    if (m_doc->undoStack()->isClean())
+    const bool documentIsClean = m_doc->undoStack()->isClean();
+    const bool hasUnsavedSpeedpaint = !m_recordingSaved;
+    if (documentIsClean && !hasUnsavedSpeedpaint)
         return true;
+
+    const QString prompt = hasUnsavedSpeedpaint
+        ? tr("Deseja salvar o desenho e o speedpaint antes de continuar?")
+        : tr("Deseja salvar o desenho antes de continuar?");
     QMessageBox box(QMessageBox::Question, tr("Alterações não salvas"),
-                    tr("Deseja salvar o desenho antes de continuar?"), QMessageBox::NoButton, this);
+                    prompt, QMessageBox::NoButton, this);
     QPushButton *saveButton = box.addButton(tr("Salvar"), QMessageBox::AcceptRole);
     QPushButton *discard = box.addButton(tr("Descartar"), QMessageBox::DestructiveRole);
     box.addButton(tr("Cancelar"), QMessageBox::RejectRole);
@@ -5886,11 +5892,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
         captureFrame();
         finishCaptureSegment();
     }
-    if (confirmDiscard()
-        && (m_recordingSaved
-            || QMessageBox::question(this, tr("Speedpaint não salvo"),
-                                     tr("O speedpaint ainda não foi exportado ou salvo junto ao projeto. Sair mesmo assim?"))
-                   == QMessageBox::Yes)) {
+    if (confirmDiscard()) {
         if (m_autoSave)
             m_autoSave->remove(); // fechamento normal: nada a recuperar
         m_settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
