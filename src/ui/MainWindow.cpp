@@ -34,6 +34,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -67,6 +68,7 @@
 #include <QDateTime>
 #include <QTabWidget>
 #include <QToolButton>
+#include <QToolBar>
 #include <QTextEdit>
 #include <QVBoxLayout>
 
@@ -309,12 +311,13 @@ MainWindow::MainWindow(QWidget *parent)
     buildTools();
     QWidget *sliders = buildSliders(); // criados antes: os pincéis prontos os atualizam
     layout->addWidget(buildTopBar());
+    layout->addWidget(sliders);
     layout->addWidget(m_canvas, 1);
     m_timeline = new Timeline(&m_doc, m_canvas);
     layout->addWidget(m_timeline);
-    layout->addWidget(sliders);
     layout->addWidget(buildBottomBar());
     buildPanels();
+    buildToolRail();
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
     buildRulerBar();
@@ -357,8 +360,18 @@ MainWindow::MainWindow(QWidget *parent)
     updateLayerCount();
     setColor(m_canvas->color());
     setSecondaryColor(m_secondary);
-    setMinimumSize(860, 620);
-    resize(1280, 820);
+    setMinimumSize(900, 640);
+    const QByteArray savedGeometry = m_settings.value(
+        QStringLiteral("ui/windowGeometry")).toByteArray();
+    if (savedGeometry.isEmpty()) {
+        resize(1440, 900);
+    } else {
+        restoreGeometry(savedGeometry);
+    }
+    const QByteArray savedLayout = m_settings.value(
+        QStringLiteral("ui/windowState")).toByteArray();
+    if (!savedLayout.isEmpty())
+        restoreState(savedLayout, 2);
 }
 
 void MainWindow::trimDialog()
@@ -1016,8 +1029,8 @@ QMenu *MainWindow::buildMenus()
             m_canvas->cancelBezierCurve();
             return;
         }
-        for (QFrame *frame : m_panels)
-            if (!frame->isHidden())
+        for (QDockWidget *dock : m_panelDocks)
+            if (dock && !dock->isHidden())
                 return closePanels();
         m_canvas->clearSelection();
     }, false);
@@ -1063,6 +1076,54 @@ void MainWindow::buildTools()
         const Canvas::Tool tool = info.tool;
         connect(a, &QAction::triggered, this, [this, tool] { m_canvas->setTool(tool); });
     }
+}
+
+void MainWindow::buildToolRail()
+{
+    m_toolRail = new QToolBar(tr("Ferramentas principais"), this);
+    m_toolRail->setObjectName(QStringLiteral("primaryToolRail"));
+    m_toolRail->setOrientation(Qt::Vertical);
+    m_toolRail->setMovable(false);
+    m_toolRail->setFloatable(false);
+    m_toolRail->setAllowedAreas(Qt::LeftToolBarArea | Qt::RightToolBarArea);
+    m_toolRail->setIconSize(QSize(22, 22));
+    m_toolRail->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_toolRail->setMinimumWidth(48);
+    m_toolRail->setMaximumWidth(54);
+    m_toolRail->setContentsMargins(2, 4, 2, 4);
+
+    const Canvas::Tool quickTools[] = {
+        Canvas::Tool::Brush, Canvas::Tool::Pencil, Canvas::Tool::Eraser,
+        Canvas::Tool::Smudge, Canvas::Tool::Fill, Canvas::Tool::Picker,
+        Canvas::Tool::Gradient, Canvas::Tool::SelectRect, Canvas::Tool::Move,
+        Canvas::Tool::Transform, Canvas::Tool::Line, Canvas::Tool::Bezier,
+        Canvas::Tool::Rectangle, Canvas::Tool::Ellipse, Canvas::Tool::Text,
+        Canvas::Tool::Hand
+    };
+
+    auto findAction = [this](Canvas::Tool tool) -> QAction * {
+        for (QAction *action : m_toolActions->actions())
+            if (action->data().toInt() == int(tool))
+                return action;
+        return nullptr;
+    };
+
+    for (int i = 0; i < int(std::size(quickTools)); ++i) {
+        if (i == 3 || i == 7 || i == 10 || i == 14)
+            m_toolRail->addSeparator();
+        if (QAction *action = findAction(quickTools[i]))
+            m_toolRail->addAction(action);
+    }
+
+    m_toolRail->addSeparator();
+    QAction *allTools = m_toolRail->addAction(
+        Icons::icon(Icons::Id::Tools), tr("Biblioteca de ferramentas"));
+    allTools->setObjectName(QStringLiteral("openToolLibraryToolbarAction"));
+    allTools->setToolTip(tr("Abrir a biblioteca completa de ferramentas (F4)"));
+    connect(allTools, &QAction::triggered, this,
+            [this] { togglePanel(Panel::Tools); });
+
+    addToolBar(Qt::LeftToolBarArea, m_toolRail);
 }
 
 QWidget *MainWindow::buildTopBar()
@@ -1374,23 +1435,32 @@ void MainWindow::updateOverlayBars()
 
 void MainWindow::togglePanel(Panel panel)
 {
-    QFrame *frame = m_panels[int(panel)];
-    const bool show = frame->isHidden();
+    QDockWidget *dock = m_panelDocks[int(panel)];
+    if (!dock)
+        return;
+    const bool show = dock->isHidden();
     closePanels();
     if (!show)
         return;
-    frame->show();
-    frame->raise();
-    m_panelButtons[int(Panel::Symmetry)]->setDown(panel == Panel::Symmetry);
-    placeOverlays();
+
+    dock->show();
+    dock->raise();
+    if (m_panelButtons[int(panel)])
+        m_panelButtons[int(panel)]->setChecked(true);
+    if (m_panelButtons[int(Panel::Symmetry)])
+        m_panelButtons[int(Panel::Symmetry)]->setDown(panel == Panel::Symmetry);
 }
 
 void MainWindow::closePanels()
 {
-    for (QFrame *frame : m_panels)
-        if (frame)
-            frame->hide();
-    m_panelButtons[int(Panel::Symmetry)]->setDown(false);
+    for (QDockWidget *dock : m_panelDocks)
+        if (dock)
+            dock->hide();
+    for (QToolButton *button : m_panelButtons)
+        if (button)
+            button->setChecked(false);
+    if (m_panelButtons[int(Panel::Symmetry)])
+        m_panelButtons[int(Panel::Symmetry)]->setDown(false);
 }
 
 void MainWindow::setWorkspace(int index)
@@ -1467,9 +1537,7 @@ void MainWindow::placeOverlays()
         m_optionsBar->move(area.center().x() - m_optionsBar->width() / 2, top);
         m_optionsBar->raise();
     }
-    for (QFrame *frame : m_panels)
-        if (frame && !frame->isHidden())
-            frame->raise();
+
 }
 
 void MainWindow::buildRulerMenu(QMenu *root)
@@ -2511,16 +2579,45 @@ void MainWindow::liquifyDialog()
 void MainWindow::buildPanels()
 {
     auto make = [this](Panel id, const QString &title, const QSize &size) {
-        auto *frame = new QFrame(centralWidget());
+        auto *dock = new QDockWidget(title, this);
+        dock->setObjectName(QStringLiteral("panelDock_%1").arg(int(id)));
+        dock->setFeatures(QDockWidget::DockWidgetClosable
+                          | QDockWidget::DockWidgetMovable
+                          | QDockWidget::DockWidgetFloatable);
+        dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+        dock->setMinimumWidth(id == Panel::Tools ? 360 : 300);
+        dock->setMinimumHeight(220);
+
+        auto *frame = new QFrame(dock);
         frame->setObjectName(QStringLiteral("panel"));
         frame->setProperty("panelSize", size);
         auto *layout = new QVBoxLayout(frame);
-        layout->setContentsMargins(12, 10, 12, 12);
-        auto *label = new QLabel(title);
+        layout->setContentsMargins(10, 8, 10, 10);
+        layout->setSpacing(7);
+        auto *label = new QLabel(title, frame);
         label->setObjectName(QStringLiteral("title"));
-        layout->addWidget(label);
-        frame->hide();
+        label->hide(); // O título do próprio painel acoplável já identifica seu conteúdo.
+
+        dock->setWidget(frame);
         m_panels[int(id)] = frame;
+        m_panelDocks[int(id)] = dock;
+
+        const Qt::DockWidgetArea area = id == Panel::Tools
+            ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
+        addDockWidget(area, dock);
+
+        if (id == Panel::Brush && m_panelDocks[int(Panel::Color)])
+            tabifyDockWidget(m_panelDocks[int(Panel::Color)], dock);
+        else if (id == Panel::Symmetry && m_panelDocks[int(Panel::Color)])
+            tabifyDockWidget(m_panelDocks[int(Panel::Color)], dock);
+        else if (id == Panel::Layers && m_panelDocks[int(Panel::Brush)])
+            splitDockWidget(m_panelDocks[int(Panel::Brush)], dock, Qt::Vertical);
+
+        dock->hide();
+        connect(dock, &QDockWidget::visibilityChanged, this, [this, id](bool visible) {
+            if (m_panelButtons[int(id)])
+                m_panelButtons[int(id)]->setChecked(visible);
+        });
         return layout;
     };
 
@@ -2697,7 +2794,7 @@ void MainWindow::buildPanels()
     colorPanelScroll->setMinimumWidth(colorContent->minimumSizeHint().width() + 14);
 
     // Ferramentas: navegação por categoria e busca com correspondência sem acentos.
-    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(720, 370));
+    auto *toolsLayout = make(Panel::Tools, tr("Ferramentas"), QSize(420, 720));
     using Tool = Canvas::Tool;
     const std::pair<QString, QVector<Tool>> groups[] = {
         {tr("Desenho"), {Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Smudge, Tool::Fill,
@@ -3913,6 +4010,16 @@ void MainWindow::buildPanels()
     for (QFrame *frame : m_panels)
         if (frame)
             UiKit::addSliderValues(frame);
+
+    QMenu *panelsMenu = m_menu->addMenu(tr("Painéis"));
+    const char *panelNames[] = {"Ferramentas", "Pincéis", "Cor", "Camadas", "Simetria"};
+    for (int i = 0; i < PanelCount; ++i) {
+        if (!m_panelDocks[i])
+            continue;
+        QAction *action = m_panelDocks[i]->toggleViewAction();
+        action->setText(tr(panelNames[i]));
+        panelsMenu->addAction(action);
+    }
 }
 
 void MainWindow::refreshBrushPreview()
@@ -4789,6 +4896,8 @@ void MainWindow::closeEvent(QCloseEvent *e)
                    == QMessageBox::Yes)) {
         if (m_autoSave)
             m_autoSave->remove(); // fechamento normal: nada a recuperar
+        m_settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
+        m_settings.setValue(QStringLiteral("ui/windowState"), saveState(2));
         e->accept();
     }
     else
