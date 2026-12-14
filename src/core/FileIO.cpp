@@ -430,8 +430,10 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             l.adjustments.posterize = posterize;
             l.adjustments.gradientStrength = strength;
         }
-        if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
+        if (in.status() != QDataStream::Ok || !std::isfinite(opacity)
+            || blend < 0 || blend > QPainter::CompositionMode_Exclusion) {
             return fail(error, invalid);
+        }
 
         QBuffer buffer(&png);
         buffer.open(QIODevice::ReadOnly);
