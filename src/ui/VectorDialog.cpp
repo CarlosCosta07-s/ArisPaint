@@ -3,6 +3,7 @@
 #include "core/Document.h"
 #include "ui/UiKit.h"
 
+#include <QCheckBox>
 #include <QColorDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -76,6 +77,17 @@ void VectorView::setColor(const QColor &color)
     if (m_selected < 0)
         return;
     m_strokes[m_selected].color = color;
+    compose();
+}
+
+void VectorView::setFilled(bool filled)
+{
+    if (m_selected < 0)
+        return;
+    VectorStroke &stroke = m_strokes[m_selected];
+    if (!stroke.closed || stroke.filled == filled)
+        return;
+    stroke.filled = filled;
     compose();
 }
 
@@ -245,8 +257,9 @@ VectorDialog::VectorDialog(const Document &doc, int layer, const QVector<VectorS
     m_view->setObjectName(QStringLiteral("vectorView"));
     layout->addWidget(m_view, 1);
     auto *hint = new QLabel(tr("Clique em um traço para escolher. Arraste um ponto ou o traço "
-                               "inteiro; dê duplo clique sobre o traço para inserir um ponto. "
-                               "O botão direito apaga um ponto."));
+                               "inteiro; dê duplo clique sobre o contorno para inserir um ponto. "
+                               "O botão direito apaga um ponto. Formas fechadas também podem ter "
+                               "o preenchimento ativado ou desativado."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
@@ -258,11 +271,14 @@ VectorDialog::VectorDialog(const Document &doc, int layer, const QVector<VectorS
     m_color = new QPushButton;
     m_color->setObjectName(QStringLiteral("vectorColor"));
     m_color->setAutoDefault(false);
+    m_fill = new QCheckBox(tr("Preencher interior"));
+    m_fill->setObjectName(QStringLiteral("vectorFill"));
     m_remove = new QPushButton(tr("Excluir traço"));
     m_remove->setObjectName(QStringLiteral("vectorRemove"));
     m_remove->setAutoDefault(false);
     form->addRow(tr("Espessura"), m_width);
     form->addRow(tr("Cor"), m_color);
+    form->addRow(QString(), m_fill);
     form->addRow(QString(), m_remove);
     layout->addLayout(form);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -288,6 +304,10 @@ VectorDialog::VectorDialog(const Document &doc, int layer, const QVector<VectorS
             refresh();
         }
     });
+    connect(m_fill, &QCheckBox::toggled, m_view, [this](bool filled) {
+        if (!m_refreshing)
+            m_view->setFilled(filled);
+    });
     connect(m_remove, &QPushButton::clicked, m_view, &VectorView::removeSelected);
     refresh();
 }
@@ -298,13 +318,18 @@ void VectorDialog::refresh()
     for (QWidget *w : {static_cast<QWidget *>(m_width), static_cast<QWidget *>(m_color),
                        static_cast<QWidget *>(m_remove)})
         w->setEnabled(index >= 0);
+    m_fill->setEnabled(false);
+    m_refreshing = true;
     if (index < 0) {
         m_color->setIcon(QIcon());
+        m_fill->setChecked(false);
+        m_refreshing = false;
         return;
     }
     const VectorStroke &stroke = m_view->strokes().at(index);
+    m_fill->setEnabled(stroke.closed);
+    m_fill->setChecked(stroke.closed && stroke.filled);
     // Escolher um traço não altera a espessura dele (que pode ter casas decimais).
-    m_refreshing = true;
     m_width->setValue(qRound(stroke.width));
     m_refreshing = false;
     QPixmap swatch(40, 16);
