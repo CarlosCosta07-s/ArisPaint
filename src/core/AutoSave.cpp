@@ -96,7 +96,12 @@ bool AutoSave::saveNow(QString *error)
                 return false;
             }
         } else {
-            QFile::remove(pendingArchivePath);
+            if (QFileInfo::exists(pendingArchivePath)
+                && !QFile::remove(pendingArchivePath)) {
+                if (error)
+                    *error = tr("Não foi possível remover o Speedpaint temporário da recuperação.");
+                return false;
+            }
             if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
                 if (error)
                     *error = tr("Não foi possível remover o Speedpaint antigo da recuperação.");
