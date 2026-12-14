@@ -3872,6 +3872,32 @@ private slots:
         QVERIFY(!recorder.frameAt(0).isNull());
     }
 
+    void processRecordingRejectsOversizedDeclaredFrameBeforeAllocating()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("oversized.speedpaint"));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x53504452) << quint32(2) << QSize(32, 32) << qint32(1)
+            << quint32(8 * 1024 * 1024 + 1);
+        file.close();
+
+        ProcessRecorder recorder;
+        QImage frame(32, 32, QImage::Format_RGB32);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+
+        QString error;
+        QVERIFY(!recorder.loadArchive(path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(recorder.frameCount(), 1);
+        QVERIFY(!recorder.frameAt(0).isNull());
+    }
+
     void processRecordingCompactsToStayWithinMemoryBudget()
     {
         constexpr qint64 Budget = 512LL * 1024;
