@@ -6,6 +6,9 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QSaveFile>
 #include <QPixmap>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -100,6 +103,30 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
         m_timeline->setValue(0);
     });
 
+    auto *saveFrameButton = new QPushButton(tr("Salvar quadro…"), this);
+    saveFrameButton->setObjectName(QStringLiteral("speedpaintSaveFrameButton"));
+    saveFrameButton->setToolTip(tr("Salvar como PNG a etapa atualmente selecionada."));
+    connect(saveFrameButton, &QPushButton::clicked, this, [this] {
+        const QString suggestedName = QStringLiteral("Speedpaint-quadro-%1.png")
+            .arg(currentFrameIndex() + 1, 4, 10, QLatin1Char('0'));
+        QString path = QFileDialog::getSaveFileName(
+            this, tr("Salvar quadro do speedpaint"),
+            suggestedName, tr("Imagem PNG (*.png)"));
+        if (path.isEmpty())
+            return;
+        if (QFileInfo(path).suffix().isEmpty())
+            path += QStringLiteral(".png");
+
+        QString error;
+        if (!saveCurrentFrame(path, &error)) {
+            QMessageBox::warning(this, tr("Não foi possível salvar o quadro"), error);
+            return;
+        }
+        QMessageBox::information(this, tr("Quadro salvo"),
+                                 tr("A imagem foi salva em %1.")
+                                     .arg(QFileInfo(path).fileName()));
+    });
+
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
     m_position->setMinimumWidth(92);
@@ -118,6 +145,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
 
     controls->addWidget(m_playButton);
     controls->addWidget(m_restartButton);
+    controls->addWidget(saveFrameButton);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
     controls->addWidget(m_speed);
@@ -156,6 +184,35 @@ int SpeedpaintDialog::currentFrameIndex() const
 bool SpeedpaintDialog::isPlaying() const
 {
     return m_timer && m_timer->isActive();
+}
+
+bool SpeedpaintDialog::saveCurrentFrame(const QString &path, QString *error) const
+{
+    const QImage frame = m_recorder.frameAt(currentFrameIndex());
+    if (frame.isNull()) {
+        if (error)
+            *error = tr("O quadro selecionado não está disponível.");
+        return false;
+    }
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error)
+            *error = file.errorString();
+        return false;
+    }
+    if (!frame.save(&file, "PNG")) {
+        file.cancelWriting();
+        if (error)
+            *error = tr("Não foi possível codificar o quadro como PNG.");
+        return false;
+    }
+    if (!file.commit()) {
+        if (error)
+            *error = file.errorString();
+        return false;
+    }
+    return true;
 }
 
 void SpeedpaintDialog::showFrame(int index)
