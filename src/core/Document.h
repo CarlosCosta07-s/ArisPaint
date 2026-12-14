@@ -236,6 +236,10 @@ public:
     void updateObjectLayer(int index, const QImage &image, const QString &name,
                            const QByteArray &object);
 
+    // Traço numa camada vetorial: guarda só a área alterada e os dados dos traços.
+    void updateVectorLayer(int layer, const QRect &area, const QImage &pixels,
+                           const QByteArray &object, const QString &text);
+
     // Substitui os pixels de uma área da camada, registrando no histórico.
     void replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text);
     void replaceMaskPixels(int layer, const QRect &area, const QImage &pixels, const QString &text);
@@ -254,6 +258,7 @@ signals:
 
 private:
     friend class PixelCommand;
+    friend class VectorCommand;
     friend class LayersCommand;
     friend class CropCommand;
     friend class RulerColorsCommand;

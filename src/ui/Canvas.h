@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/VectorLayer.h"
 #include "core/Document.h"
 #include "core/DrawingRuler.h"
 #include "core/Brush.h"
@@ -306,6 +307,11 @@ private:
     QVector<qreal> m_smartShapePressures;
     bool m_erasing = false;
     bool m_bezierCommit = false;
+    // Traço em camada vetorial: guarda o caminho em vez de só os pixels.
+    bool m_vectorStroke = false;
+    QVector<QPointF> m_vectorPath;
+    QVector<VectorStroke> m_vectorStrokes;
+    void commitVectorStroke();
     int m_layer = 0;          // camada do gesto em andamento
     QPointF m_start, m_end;   // coordenadas da imagem
     int m_rotatedRectangleStage = 0; // 0 = inativo, 1 = primeiro lado, 2 = altura

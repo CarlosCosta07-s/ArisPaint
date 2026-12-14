@@ -1,3 +1,4 @@
+#include "core/VectorLayer.h"
 #include "core/Pages.h"
 #include <QImageReader>
 #include "core/Animation.h"
@@ -2819,6 +2820,32 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(5, 5), QColor(Qt::white));
         loaded.reset(QSize(10, 10), Qt::white);
         QCOMPARE(loaded.pageCount(), 1);
+    }
+
+    void vectorStrokesStayEditableAndCanBeErased()
+    {
+        VectorStroke line;
+        line.points = VectorLayer::simplify({{5, 20}, {10, 20}, {20, 20.4}, {35, 20}});
+        line.width = 6;
+        line.color = Qt::red;
+        QCOMPARE(line.points.size(), 2);
+        VectorStroke other = line;
+        other.points = {{5, 35}, {35, 35}};
+        const QVector<VectorStroke> strokes{line, other};
+        const QImage image = VectorLayer::render(QSize(40, 40), strokes);
+        QCOMPARE(image.pixelColor(20, 20), QColor(Qt::red));
+        const LayerObject::Object object =
+            LayerObject::unpack(LayerObject::pack(strokes, image), image);
+        QCOMPARE(object.kind, LayerObject::Kind::Vector);
+        QVERIFY(object.strokes == strokes);
+
+        const QImage blank = Document::blankImage(QSize(40, 40));
+        QCOMPARE(LayerObject::unpack(LayerObject::pack(QVector<VectorStroke>(), blank), blank).kind,
+                 LayerObject::Kind::Vector);
+
+        const auto left = VectorLayer::erase(strokes, {{20, 10}, {20, 24}}, 2);
+        QCOMPARE(left.size(), 1);
+        QVERIFY(left.first() == other);
     }
 
     void animationFramesFollowLayersAndExportAsGif()

@@ -28,6 +28,7 @@ add_library(arispaint_lib STATIC
     src/core/Animation.cpp
     src/core/AutoAction.cpp
     src/core/Pages.cpp
+    src/core/VectorLayer.cpp
     src/core/Gif.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
@@ -40,6 +41,7 @@ add_library(arispaint_lib STATIC
     src/ui/LiquifyDialog.cpp
     src/ui/Timeline.cpp
     src/ui/PageDialog.cpp
+    src/ui/VectorDialog.cpp
     src/ui/UiKit.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)

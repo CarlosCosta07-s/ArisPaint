@@ -266,6 +266,31 @@ private:
     QImage m_after;
 };
 
+class VectorCommand : public PixelCommand {
+public:
+    VectorCommand(Document *doc, int layer, const QRect &area, const QImage &pixels,
+                  const QByteArray &object, const QString &text)
+        : PixelCommand(doc, layer, area, pixels, text), m_doc(doc), m_layer(layer),
+          m_before(doc->m_layers[layer].object), m_after(object) {}
+
+    void undo() override
+    {
+        m_doc->m_layers[m_layer].object = m_before;
+        PixelCommand::undo();
+    }
+    void redo() override
+    {
+        m_doc->m_layers[m_layer].object = m_after;
+        PixelCommand::redo();
+    }
+
+private:
+    Document *m_doc;
+    int m_layer;
+    QByteArray m_before;
+    QByteArray m_after;
+};
+
 // Guarda a lista de camadas antes e depois. QImage compartilha os pixels,
 // então só ocupa memória o que de fato mudou.
 class LayersCommand : public QUndoCommand {
@@ -1941,6 +1966,16 @@ void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
     next[i].blend = blend;
     changeLayers(next, m_active, tr("Modo de mesclagem"));
     emit stepDone({AutoAction::Op::Blend, int(blend)});
+}
+
+void Document::updateVectorLayer(int layer, const QRect &area, const QImage &pixels,
+                                 const QByteArray &object, const QString &text)
+{
+    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+        || m_layers.at(layer).adjustmentLayer || area.isEmpty() || !rect().contains(area)
+        || pixels.size() != area.size())
+        return;
+    m_undo.push(new VectorCommand(this, layer, area, pixels, object, text));
 }
 
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)

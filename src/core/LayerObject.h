@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Balloon.h"
+#include "core/VectorLayer.h"
 
 #include <QByteArray>
 #include <QColor>
@@ -14,7 +15,7 @@ class Document;
 // (pintar, filtrar, girar), ela passa a ser um desenho comum.
 namespace LayerObject {
 
-enum class Kind { None = 0, Text = 1, Balloon = 2 };
+enum class Kind { None = 0, Text = 1, Balloon = 2, Vector = 3 };
 
 struct Text {
     QString text;
@@ -29,6 +30,7 @@ struct Object {
     Kind kind = Kind::None;
     Text text;
     Comic::Balloon balloon;
+    QVector<VectorStroke> strokes;
 };
 
 QImage renderText(const QSize &page, const Text &text);
@@ -36,6 +38,8 @@ QImage renderText(const QSize &page, const Text &text);
 // "rendered" é a imagem da camada recém-desenhada, do tamanho da página.
 QByteArray pack(const Text &text, const QImage &rendered);
 QByteArray pack(const Comic::Balloon &balloon, const QImage &rendered);
+// Camada vetorial; pode não ter nenhum traço ainda.
+QByteArray pack(const QVector<VectorStroke> &strokes, const QImage &rendered);
 
 // Devolve o objeto, já na posição atual, ou Kind::None se o desenho mudou.
 Object unpack(const QByteArray &data, const QImage &current);

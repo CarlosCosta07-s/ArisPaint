@@ -47,7 +47,7 @@ template <typename Write>
 QByteArray packWith(Kind kind, const QImage &rendered, Write write)
 {
     const QRect bounds = contentBounds(rendered);
-    if (bounds.isEmpty())
+    if (bounds.isEmpty() && kind != Kind::Vector)
         return {};
     QByteArray data;
     QDataStream out(&data, QIODevice::WriteOnly);
@@ -90,6 +90,15 @@ QByteArray pack(const Comic::Balloon &b, const QImage &rendered)
     });
 }
 
+QByteArray pack(const QVector<VectorStroke> &strokes, const QImage &rendered)
+{
+    return packWith(Kind::Vector, rendered, [&](QDataStream &out) {
+        out << qint32(strokes.size());
+        for (const VectorStroke &s : strokes)
+            out << s.points << double(s.width) << s.color;
+    });
+}
+
 Object unpack(const QByteArray &data, const QImage &current)
 {
     Object object;
@@ -129,6 +138,20 @@ Object unpack(const QByteArray &data, const QImage &current)
         b.tailLength = qBound(0.0, tailLength, 4000.0);
         b.border = qBound(0.0, border, 200.0);
         b.fontSize = qBound<qint32>(0, fontSize, 2000);
+    } else if (kind == quint8(Kind::Vector)) {
+        qint32 count = 0;
+        in >> count;
+        if (count < 0 || count > 100000)
+            return object;
+        for (qint32 i = 0; i < count && in.status() == QDataStream::Ok; ++i) {
+            VectorStroke s;
+            double width = 0;
+            in >> s.points >> width >> s.color;
+            s.width = qBound(0.5, width, 500.0);
+            for (QPointF &point : s.points)
+                point += offset;
+            object.strokes.append(s);
+        }
     } else {
         return object;
     }

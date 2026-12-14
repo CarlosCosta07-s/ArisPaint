@@ -2157,6 +2157,28 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         brush.symmetryAngle = m_symmetryAngle;
         if (m_tool == Tool::Pencil)
             brush.antialias = false;
+        m_vectorStroke = false;
+        if (!m_editingMask && !m_doc->activeLayer().object.isEmpty()) {
+            const LayerObject::Object object = LayerObject::unpack(
+                m_doc->activeLayer().object, m_doc->activeLayer().image);
+            if (object.kind == LayerObject::Kind::Vector) {
+                m_vectorStroke = true;
+                m_vectorStrokes = object.strokes;
+                // Ponta redonda simples: a prévia fica igual ao traço que será guardado.
+                BrushSettings plain;
+                plain.size = brush.size;
+                plain.opacity = brush.opacity;
+                plain.hardness = 1.0;
+                plain.spacing = 4.0;
+                plain.pressureSize = false;
+                plain.antialias = brush.antialias;
+                plain.stabilizer = brush.stabilizer;
+                plain.constantStabilizer = brush.constantStabilizer;
+                plain.fastStabilizer = brush.fastStabilizer;
+                brush = plain;
+                m_vectorPath = {at};
+            }
+        }
         m_activeStabilizer = qBound(qreal(0.0), brush.stabilizer, qreal(0.95));
         m_activeConstantStabilizer = brush.constantStabilizer;
         m_activeFastStabilizer = brush.fastStabilizer;
@@ -2175,7 +2197,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_rulerLast = at;
         m_rulerAxis = -1;
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
-            && !m_erasing && !m_editingMask) {
+            && !m_erasing && !m_editingMask && !m_vectorStroke) {
             m_smartShapePoints.append(at);
             m_smartShapePressures.append(pressure);
         }
@@ -2374,8 +2396,12 @@ void Canvas::move(const QPointF &pos, qreal pressure,
                 changed |= m_stroke->addPoint(
                     point, pressure, stylusRotation, tiltAngle, tiltMagnitude);
             m_rulerLast = target;
+            if (m_vectorStroke)
+                m_vectorPath.append(target);
             updateImage(changed);
         } else {
+            if (m_vectorStroke)
+                m_vectorPath.append(m_smoothed);
             updateImage(m_stroke->addPoint(
                 m_smoothed, pressure, stylusRotation, tiltAngle, tiltMagnitude));
         }
@@ -2436,6 +2462,45 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     }
 }
 
+void Canvas::commitVectorStroke()
+{
+    const BrushSettings &used = m_erasing ? m_eraser : m_activeStrokeSettings;
+    const Layer &layer = m_doc->layer(m_layer);
+    QVector<VectorStroke> strokes = m_vectorStrokes;
+    QRect area;
+    QImage pixels;
+    QImage full;
+    if (m_erasing) {
+        // A borracha vetorial apaga os traços inteiros que tocar.
+        strokes = VectorLayer::erase(strokes, m_vectorPath, used.size / 2);
+        if (strokes.size() == m_vectorStrokes.size())
+            return;
+        for (const VectorStroke &old : std::as_const(m_vectorStrokes))
+            if (!strokes.contains(old))
+                area |= VectorLayer::bounds(old);
+        area &= m_doc->rect();
+        full = VectorLayer::render(m_doc->size(), strokes);
+        pixels = full.copy(area);
+    } else {
+        VectorStroke stroke;
+        stroke.points = VectorLayer::simplify(m_vectorPath);
+        stroke.width = used.size;
+        stroke.color = m_activeStrokeColor;
+        stroke.color.setAlphaF(float(m_strokeOpacity * stroke.color.alphaF()));
+        strokes.append(stroke);
+        area = VectorLayer::bounds(stroke) & m_doc->rect();
+        if (area.isEmpty())
+            return;
+        full = layer.image.copy();
+        QPainter p(&full);
+        VectorLayer::paint(p, stroke);
+        p.end();
+        pixels = full.copy(area);
+    }
+    m_doc->updateVectorLayer(m_layer, area, pixels, LayerObject::pack(strokes, full),
+                             m_erasing ? tr("Apagar traços") : tr("Traço"));
+}
+
 void Canvas::release()
 {
     if (m_tool == Tool::Bezier && m_bezierActive
@@ -2467,6 +2532,18 @@ void Canvas::release()
                 m_smartShapePressures.append(m_endPressure);
             }
         }
+        if (m_vectorStroke && !m_bezierCommit) {
+            m_vectorPath.append(m_ruler.active() ? m_rulerLast : m_end);
+            const QRect preview = m_stroke->bounds();
+            m_action = Action::None;
+            m_stroke.reset();
+            m_vectorStroke = false;
+            m_activePickupSource = QImage();
+            updateImage(preview);
+            commitVectorStroke();
+            return;
+        }
+        m_vectorStroke = false;
         m_stroke->finish();
         QRect area = m_stroke->bounds();
         if (m_smartShapesEnabled && m_tool == Tool::Brush

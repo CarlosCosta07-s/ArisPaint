@@ -120,6 +120,8 @@ private:
     bool m_recordingSteps = false;
     QVector<AutoAction::Step> m_steps;
     QMenu *m_actionsMenu = nullptr;
+    void newVectorLayer();
+    void editStrokes();
     void pageDialog();
     void turnPage(int delta);
     void afterPageChange();

@@ -3,6 +3,8 @@
 #include "core/Document.h"
 #include "core/Filters.h"
 #include <QFormLayout>
+#include "core/LayerObject.h"
+#include "ui/VectorDialog.h"
 #include "ui/UiKit.h"
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
@@ -2723,6 +2725,47 @@ private slots:
         w.findChild<QAction *>(QStringLiteral("nextPageAction"))->trigger();
         QCOMPARE(doc->currentPage(), 1);
         doc->undoStack()->setClean(); // para fechar sem perguntar
+    }
+
+    void vectorLayerKeepsStrokesEditable()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("newVectorLayerAction"))->trigger();
+        w.canvas()->settings().size = 10;
+        w.canvas()->setStabilizer(0.0);
+        drag(w.canvas(), {30, 40}, {120, 40});
+        drag(w.canvas(), {30, 90}, {120, 90});
+        auto strokes = [doc] {
+            return LayerObject::unpack(doc->activeLayer().object, doc->activeLayer().image);
+        };
+        QCOMPARE(strokes().kind, LayerObject::Kind::Vector);
+        QCOMPARE(strokes().strokes.size(), 2);
+        QVERIFY(doc->composite().pixelColor(70, 40).lightness() < 100);
+        doc->undoStack()->undo();
+        QCOMPARE(strokes().strokes.size(), 1);
+        doc->undoStack()->redo();
+
+        QTimer::singleShot(200, &w, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *view = dialog->findChild<VectorView *>(QStringLiteral("vectorView"));
+            QTest::mouseClick(view, Qt::LeftButton, {}, view->toWidget({70, 40}).toPoint());
+            QCOMPARE(view->selected(), 0);
+            dialog->findChild<QSlider *>(QStringLiteral("vectorWidth"))->setValue(30);
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("editStrokesAction"))->trigger();
+        QCOMPARE(strokes().strokes.at(0).width, 30.0);
+        QVERIFY(doc->composite().pixelColor(70, 52).lightness() < 100);
+
+        w.canvas()->setTool(Canvas::Tool::Eraser);
+        drag(w.canvas(), {70, 80}, {70, 100});
+        QCOMPARE(strokes().strokes.size(), 1);
+        QCOMPARE(doc->composite().pixelColor(40, 90), QColor(Qt::white));
     }
 
     void timelineShowsOneFrameAtATime()

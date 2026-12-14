@@ -1,6 +1,7 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
+#include "ui/VectorDialog.h"
 #include "core/Pages.h"
 #include "ui/UiKit.h"
 #include "ui/MainWindow.h"
@@ -756,6 +757,11 @@ QMenu *MainWindow::buildMenus()
     add(pages, tr("Próxima página"), QKeySequence(Qt::Key_PageDown),
         [this] { turnPage(1); })->setObjectName(QStringLiteral("nextPageAction"));
     connect(&m_doc, &Document::pagesChanged, this, [this] { updateTitle(); });
+    QMenu *vector = root->addMenu(tr("Camada vetorial"));
+    add(vector, tr("Nova camada vetorial"), QKeySequence(), [this] { newVectorLayer(); })
+        ->setObjectName(QStringLiteral("newVectorLayerAction"));
+    add(vector, tr("Editar traços…"), QKeySequence(), [this] { editStrokes(); })
+        ->setObjectName(QStringLiteral("editStrokesAction"));
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
@@ -2075,6 +2081,43 @@ void MainWindow::paste()
     const QPoint at((m_doc.size().width() - image.width()) / 2,
                     (m_doc.size().height() - image.height()) / 2);
     m_doc.addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
+}
+
+void MainWindow::newVectorLayer()
+{
+    m_canvas->finishInteraction();
+    const QImage blank = Document::blankImage(m_doc.size());
+    const int before = m_doc.layerCount();
+    m_doc.addImageLayer(blank, QPoint(), tr("Vetor %1").arg(before),
+                        LayerObject::pack(QVector<VectorStroke>(), blank));
+    if (m_doc.layerCount() == before) {
+        QMessageBox::information(this, tr("Camada vetorial"),
+                                 tr("Não há espaço para mais uma camada."));
+        return;
+    }
+    m_canvas->setTool(Canvas::Tool::Brush);
+    statusBar()->showMessage(tr("Desenhe com pincel ou lápis. A borracha apaga traços inteiros."),
+                             5000);
+}
+
+void MainWindow::editStrokes()
+{
+    m_canvas->finishInteraction();
+    const int layer = m_doc.activeIndex();
+    const Layer &active = m_doc.activeLayer();
+    const LayerObject::Object object = LayerObject::unpack(active.object, active.image);
+    if (object.kind != LayerObject::Kind::Vector || object.strokes.isEmpty() || active.locked) {
+        QMessageBox::information(
+            this, tr("Editar traços"),
+            tr("Escolha uma camada vetorial desbloqueada que já tenha traços."));
+        return;
+    }
+    VectorDialog dialog(m_doc, layer, object.strokes, this);
+    if (dialog.exec() != QDialog::Accepted || dialog.strokes() == object.strokes)
+        return;
+    const QImage image = VectorLayer::render(m_doc.size(), dialog.strokes());
+    m_doc.updateVectorLayer(layer, m_doc.rect(), image, LayerObject::pack(dialog.strokes(), image),
+                            tr("Editar traços"));
 }
 
 void MainWindow::pageDialog()
