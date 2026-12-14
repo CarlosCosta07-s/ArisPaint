@@ -2798,15 +2798,15 @@ private slots:
         QCOMPARE(doc->composite().pixelColor(115, 40), QColor(Qt::white));
     }
 
-    void applicationIconIsGeneratedAsScalableVectorArtwork()
+    void applicationIconUsesEmbeddedArtwork()
     {
         const QIcon icon = Icons::applicationIcon();
         QVERIFY(!icon.isNull());
         for (int size : {16, 24, 32, 48, 64, 128, 256}) {
-            const QImage vectorImage = Icons::applicationIconImage(size);
-            QVERIFY(!vectorImage.isNull());
-            QCOMPARE(vectorImage.size(), QSize(size, size));
-            QVERIFY(vectorImage.pixelColor(size / 2, size / 2).alpha() > 0);
+            const QImage iconImage = Icons::applicationIconImage(size);
+            QVERIFY(!iconImage.isNull());
+            QCOMPARE(iconImage.size(), QSize(size, size));
+            QVERIFY(iconImage.pixelColor(size / 2, size / 2).alpha() > 0);
 
             const QPixmap pixmap = icon.pixmap(QSize(size, size));
             QVERIFY(!pixmap.isNull());
