@@ -1,10 +1,15 @@
 name: Build
 on:
   push:
+    branches: [main]
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     strategy:
@@ -87,8 +92,76 @@ jobs:
             }
             Write-Host "Artefato validado: $artifactPath"
           }
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^project(ArisPaint VERSION \([^ )]*\).*/\1/p' CMakeLists.txt)"
+          test -n "$VERSION"
+          PACKAGE_NAME="ArisPaint-${VERSION}-Linux-x86_64"
+          PACKAGE_DIR="package/$PACKAGE_NAME"
+          mkdir -p "$PACKAGE_DIR" dist
+          install -m 755 build/ArisPaint "$PACKAGE_DIR/ArisPaint"
+          install -m 644 LICENSE "$PACKAGE_DIR/LICENSE"
+          install -m 644 assets/arispaint-icon.jpg "$PACKAGE_DIR/arispaint-icon.jpg"
+          cat > "$PACKAGE_DIR/LEIA-ME.txt" <<EOF
+          ArisPaint ${VERSION} — Linux x86_64
+
+          Pacote compilado e testado no Ubuntu 24.04 x86_64.
+          Requer as bibliotecas de execução Qt 6 (Widgets, Gui e Core) e OpenGL.
+
+          No Ubuntu 24.04, instale as dependências com:
+            sudo apt update
+            sudo apt install libqt6widgets6 libqt6gui6 libqt6core6t64 libgl1 libxcb-cursor0
+
+          Para abrir:
+            chmod +x ./ArisPaint
+            ./ArisPaint
+          EOF
+          ldd "$PACKAGE_DIR/ArisPaint" | tee "$PACKAGE_DIR/DEPENDENCIAS.txt"
+          if grep -q "not found" "$PACKAGE_DIR/DEPENDENCIAS.txt"; then
+            echo "O executável possui dependências ausentes no runner."
+            exit 1
+          fi
+          tar -C package -czf "dist/${PACKAGE_NAME}.tar.gz" "$PACKAGE_NAME"
+          test -s "dist/${PACKAGE_NAME}.tar.gz"
+      - name: Enviar pacote de distribuição
+        uses: actions/upload-artifact@v4
         with:
-          name: ArisPaint-Windows
-          path: dist
+          name: ArisPaint-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar pacotes dos dois sistemas
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ArisPaint-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validar arquivos da versão
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          test -s release-assets/ArisPaint-Setup.exe
+          test -s release-assets/ArisPaint-Portable.zip
+          test -s "release-assets/ArisPaint-${VERSION}-Linux-x86_64.tar.gz"
+          test -s "docs/releases/${GITHUB_REF_NAME}.md"
+      - name: Publicar Release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --verify-tag \
+            --title "ArisPaint ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/releases/${GITHUB_REF_NAME}.md" \
+            --prerelease

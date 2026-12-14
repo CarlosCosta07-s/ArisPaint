@@ -45,19 +45,21 @@ O ArisPaint trabalha com projetos próprios <code>.aris</code>, abre e exporta a
 ## Download
 
 <div align="center">
-  <a href="https://github.com/CarlosCosta07-s/ArisPaint/actions/workflows/build.yml">
-    <img alt="Abrir downloads do Windows" src="https://img.shields.io/badge/ABRIR%20DOWNLOADS-WINDOWS-5142a8?style=for-the-badge&logo=windows&logoColor=white">
+  <a href="https://github.com/CarlosCosta07-s/ArisPaint/releases">
+    <img alt="Baixar ArisPaint" src="https://img.shields.io/badge/BAIXAR-ARISPAINT-5142a8?style=for-the-badge&logo=github&logoColor=white">
   </a>
 </div>
 
-A versão para Windows está disponível no pacote **ArisPaint-Windows**, que contém duas opções:
+Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPaint](https://github.com/CarlosCosta07-s/ArisPaint/releases).
+
+**Windows**
 
 - **ArisPaint-Setup.exe** — instalador por usuário, sem exigir permissões de administrador.
 - **ArisPaint-Portable.zip** — versão portátil; extraia o conteúdo e execute <code>ArisPaint.exe</code>.
 
-Para baixar, abra a execução mais recente concluída com sucesso na página acima e selecione o artefato **ArisPaint-Windows**. O GitHub pode solicitar que você entre na sua conta para baixar arquivos do Actions.
+**Linux (x86_64)**
 
-O ArisPaint também é compatível com Linux, mas atualmente não há um pacote Linux pré-compilado publicado para download nesta página.
+- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — pacote para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6 libqt6gui6 libqt6core6t64 libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>.
 
 ## Atalhos do teclado
 
