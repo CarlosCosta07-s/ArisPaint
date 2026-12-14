@@ -11,6 +11,7 @@
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
+#include "ui/AnimatedToolButton.h"
 
 #include <QApplication>
 #include <QAction>
@@ -2430,6 +2431,23 @@ private slots:
         drag(w.canvas(), {100, 100}, {120, 100});
         QVERIFY(!colorDock->isHidden());
         QVERIFY(!layerDock->isHidden());
+    }
+
+    void toolButtonsAnimateHoverAndActiveStates()
+    {
+        MainWindow window;
+        const auto buttons = window.findChildren<AnimatedToolButton *>();
+        QVERIFY(!buttons.isEmpty());
+
+        AnimatedToolButton *button = buttons.first();
+        button->setMotionDuration(80);
+        QEvent enter(QEvent::Enter);
+        QCoreApplication::sendEvent(button, &enter);
+        QTRY_VERIFY(button->hoverProgress() > 0.8);
+
+        button->setCheckable(true);
+        button->setChecked(true);
+        QTRY_VERIFY(button->activeProgress() > 0.8);
     }
 
     void quickWheelMapsMouseDirectionToSixSlots()
