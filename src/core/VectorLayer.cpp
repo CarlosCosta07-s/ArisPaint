@@ -236,13 +236,14 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
     const qreal angle = std::isfinite(axisAngle) ? axisAngle : qreal(0.0);
 
     auto reflect = [&center](const QPointF &point, qreal degrees) {
-        const qreal radians = qDegreesToRadians(degrees);
+        constexpr qreal Pi = 3.14159265358979323846;
+        const qreal radians = degrees * Pi / 180.0;
         const QPointF axis(std::cos(radians), std::sin(radians));
         const QPointF delta = point - center;
         return center + axis * (2.0 * QPointF::dotProduct(delta, axis)) - delta;
     };
     auto appendUnique = [&result](VectorStroke candidate) {
-        for (const VectorStroke &existing : std::as_const(result)) {
+        for (const VectorStroke &existing : result) {
             if (existing.points.size() != candidate.points.size())
                 continue;
             bool same = true;
@@ -255,14 +256,14 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
             if (same && existing.widths == candidate.widths)
                 return;
         }
-        result.append(std::move(candidate));
+        result.append(candidate);
     };
 
     if (mirror) {
         VectorStroke reflected = stroke;
         for (QPointF &point : reflected.points)
             point = reflect(point, angle + 90.0);
-        appendUnique(std::move(reflected));
+        appendUnique(reflected);
     }
 
     if (mirrorVertical) {
@@ -279,7 +280,8 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
     if (repeats > 1) {
         const QVector<VectorStroke> current = result;
         for (int i = 1; i < repeats; ++i) {
-            const qreal radians = 2.0 * M_PI * i / repeats;
+            constexpr qreal Pi = 3.14159265358979323846;
+            const qreal radians = 2.0 * Pi * i / repeats;
             const qreal cosine = std::cos(radians);
             const qreal sine = std::sin(radians);
             for (const VectorStroke &source : current) {
@@ -289,7 +291,7 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
                     point = center + QPointF(delta.x() * cosine - delta.y() * sine,
                                              delta.x() * sine + delta.y() * cosine);
                 }
-                appendUnique(std::move(rotated));
+                appendUnique(rotated);
             }
         }
     }
