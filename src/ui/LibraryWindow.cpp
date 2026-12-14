@@ -40,6 +40,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QSettings>
@@ -408,6 +409,12 @@ void LibraryWindow::buildUi()
     newMenu->addAction(tr("Importar foto…"), this, &LibraryWindow::importImage);
     m_newButton->setMenu(newMenu);
     titleRow->addWidget(m_newButton);
+
+    auto *newShortcut = new QShortcut(QKeySequence::New, this);
+    newShortcut->setObjectName(QStringLiteral("libraryNewShortcut"));
+    connect(newShortcut, &QShortcut::activated,
+            this, &LibraryWindow::createNewDocument);
+
     contentLayout->addLayout(titleRow);
 
     auto *toolbar = new QHBoxLayout;
@@ -432,6 +439,12 @@ void LibraryWindow::buildUi()
     m_search->setClearButtonEnabled(true);
     m_search->setMinimumHeight(36);
     connect(m_search, &QLineEdit::textChanged, this, &LibraryWindow::filterProjects);
+    auto *findShortcut = new QShortcut(QKeySequence::Find, this);
+    findShortcut->setObjectName(QStringLiteral("libraryFindShortcut"));
+    connect(findShortcut, &QShortcut::activated, this, [this] {
+        m_search->setFocus(Qt::ShortcutFocusReason);
+        m_search->selectAll();
+    });
     toolbar->addWidget(m_search, 1);
 
     m_sort = new QComboBox(m_content);
