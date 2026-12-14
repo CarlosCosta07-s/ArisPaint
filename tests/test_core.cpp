@@ -2858,6 +2858,58 @@ private slots:
         QVERIFY(!QFile::exists(autoSave.path()));
     }
 
+    void recoverySnapshotKeepsSpeedpaintWhenDocumentBecomesClean()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(40, 30), Qt::white);
+        ProcessRecorder recorder;
+        AutoSave autoSave(&document, directory.path(), nullptr, &recorder);
+
+        document.addLayer();
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        autoSave.markRecordingChanged();
+        QVERIFY(autoSave.saveNow());
+
+        const QString recoveryPath = autoSave.path();
+        const QString archivePath = recoveryPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFile::exists(recoveryPath));
+        QVERIFY(QFile::exists(archivePath));
+
+        // O documento pode voltar ao estado limpo por undo enquanto a gravação
+        // continua contendo uma operação que precisa ser preservada.
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+        autoSave.markRecordingChanged();
+        document.undoStack()->setClean();
+        QVERIFY(QFile::exists(recoveryPath));
+        QVERIFY(QFile::exists(archivePath));
+        QVERIFY(autoSave.saveNow());
+
+        Document restoredDocument;
+        QString error;
+        QVERIFY2(FileIO::loadProject(restoredDocument, recoveryPath, &error),
+                 qPrintable(error));
+        QVERIFY(restoredDocument.undoStack()->isClean());
+
+        ProcessRecorder restoredRecorder;
+        QVERIFY2(restoredRecorder.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restoredRecorder.frameCount(), 3);
+        QVERIFY(restoredRecorder.frameAt(2).pixelColor(20, 15).blue()
+                > restoredRecorder.frameAt(2).pixelColor(20, 15).red());
+
+        autoSave.remove();
+        QVERIFY(!QFile::exists(recoveryPath));
+        QVERIFY(!QFile::exists(archivePath));
+        QVERIFY(!QFile::exists(archivePath + QStringLiteral(".pending")));
+    }
+
     void drawingRulersKeepPointsOnTheirShape()
     {
         DrawingRuler ruler;
