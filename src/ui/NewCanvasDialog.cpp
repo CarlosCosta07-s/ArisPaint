@@ -1,6 +1,7 @@
 #include "ui/NewCanvasDialog.h"
 
 #include "core/Document.h"
+#include "ui/AnimatedToolButton.h"
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -53,11 +54,14 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     auto addPreset = [&](int column, int row, const QString &name,
                          const QString &dimensions, int width, int height,
                          bool selected = false) {
-        auto *button = new QPushButton(
-            QStringLiteral("%1\n%2 × %3 px").arg(name, QString::number(width),
+        auto *button = new AnimatedToolButton(this);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setText(QStringLiteral("%1\n%2 × %3 px").arg(name, QString::number(width),
                                                   QString::number(height)), this);
         button->setObjectName(QStringLiteral("canvasPresetCard"));
         button->setCheckable(true);
+        button->setAutoRaise(false);
+        button->setAccentColor(QColor("#477ccc"));
         button->setMinimumHeight(78);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         button->setProperty("presetDimensions", dimensions);
