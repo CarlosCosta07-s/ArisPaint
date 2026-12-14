@@ -12,6 +12,8 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPropertyAnimation>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -149,4 +151,16 @@ QSize NewCanvasDialog::canvasSize() const
 QColor NewCanvasDialog::backgroundColor() const
 {
     return m_background->currentData().value<QColor>();
+}
+
+void NewCanvasDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    setWindowOpacity(0.0);
+    auto *fade = new QPropertyAnimation(this, "windowOpacity", this);
+    fade->setDuration(160);
+    fade->setStartValue(0.0);
+    fade->setEndValue(1.0);
+    fade->setEasingCurve(QEasingCurve::OutCubic);
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
 }
