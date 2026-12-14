@@ -7,6 +7,7 @@
 #include "ui/MainWindow.h"
 #include "ui/AnimatedToolButton.h"
 
+#include "core/AtomicFile.h"
 #include "core/Balloon.h"
 #include "core/Comic.h"
 #include "core/LayerObject.h"
@@ -5471,23 +5472,12 @@ bool MainWindow::save()
         return false;
     }
     if (hasSpeedpaint) {
-        if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+        if (!AtomicFile::replaceFromFile(pendingArchivePath, archivePath, &error)) {
             QFile::remove(pendingArchivePath);
             QMessageBox::warning(
                 this, tr("Não foi possível atualizar o Speedpaint"),
-                tr("O desenho foi salvo, mas a gravação antiga não pôde ser substituída. "
-                   "O arquivo auxiliar %1 precisa ser fechado ou liberado.")
-                    .arg(QFileInfo(archivePath).fileName()));
-            m_recordingSaved = false;
-            updateUnsavedIndicator();
-            return false;
-        }
-        if (!QFile::rename(pendingArchivePath, archivePath)) {
-            QFile::remove(pendingArchivePath);
-            QMessageBox::warning(
-                this, tr("Não foi possível finalizar o Speedpaint"),
-                tr("O desenho foi salvo, mas o arquivo auxiliar não pôde ser finalizado. "
-                   "Tente salvar o projeto novamente."));
+                tr("O desenho foi salvo, mas a gravação anterior foi preservada porque "
+                   "o novo arquivo não pôde ser confirmado: %1").arg(error));
             m_recordingSaved = false;
             updateUnsavedIndicator();
             return false;
