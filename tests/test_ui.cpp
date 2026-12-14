@@ -31,6 +31,8 @@
 #include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QMessageBox>
+#include <QAbstractButton>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QInputDialog>
@@ -3216,6 +3218,58 @@ private slots:
         QVERIFY(exportButton);
         QVERIFY(!play->isEnabled());
         QVERIFY(!exportButton->isEnabled());
+    }
+
+    void unsavedSpeedpaintIsProtectedWhenOpeningAnotherProject()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString currentPath = directory.filePath(QStringLiteral("Atual.aris"));
+        const QString nextPath = directory.filePath(QStringLiteral("Proximo.aris"));
+
+        Document source;
+        source.reset(QSize(200, 100), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, currentPath, &error), qPrintable(error));
+        source.reset(QSize(48, 36), Qt::white);
+        QVERIFY2(FileIO::saveProject(source, nextPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(currentPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->fitToWindow();
+        window.canvas()->setTool(Canvas::Tool::Brush);
+        drag(window.canvas(), QPointF(20, 30), QPointF(180, 30));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        // Desfaz o traço até o documento voltar ao estado salvo, mas a gravação
+        // ainda contém o processo que foi desfeito e continua sem ser salva.
+        window.document()->undoStack()->undo();
+        QTRY_VERIFY(window.document()->undoStack()->isClean());
+        QVERIFY(window.recordedFrames() >= 2);
+
+        bool confirmationShown = false;
+        QTimer::singleShot(0, [&confirmationShown] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *box = qobject_cast<QMessageBox *>(widget);
+                if (!box || box->windowTitle() != QStringLiteral("Alterações não salvas"))
+                    continue;
+                confirmationShown = true;
+                for (QAbstractButton *button : box->buttons()) {
+                    if (button->text() == QStringLiteral("Cancelar")) {
+                        button->click();
+                        return;
+                    }
+                }
+            }
+        });
+
+        window.openPath(nextPath);
+        QVERIFY(confirmationShown);
+        QCOMPARE(window.document()->size(), QSize(200, 100));
+        QVERIFY(window.document()->undoStack()->isClean());
+        QVERIFY(window.recordedFrames() >= 2);
     }
 
     void openingProjectRestoresItsSpeedpaintRecording()
