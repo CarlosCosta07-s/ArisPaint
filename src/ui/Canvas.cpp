@@ -911,6 +911,90 @@ QImage Canvas::activePreview(const QRect &area) const
     return result;
 }
 
+VectorStroke Canvas::vectorShapeStroke() const
+{
+    VectorStroke stroke;
+    stroke.width = qBound(qreal(0.5), m_activeStrokeSettings.size, qreal(500.0));
+    stroke.color = m_activeStrokeColor;
+    stroke.color.setAlphaF(qBound(qreal(0.0), m_activeStrokeSettings.opacity, qreal(1.0))
+                           * stroke.color.alphaF());
+
+    if (m_tool == Tool::Line) {
+        stroke.points = {m_start, m_end};
+        return stroke;
+    }
+
+    if (m_tool == Tool::RotatedRectangle) {
+        const QPolygonF polygon = rotatedRectanglePath().toSubpathPolygons().value(0);
+        stroke.points.reserve(polygon.size());
+        for (const QPointF &point : polygon)
+            stroke.points.append(point);
+    } else if (m_tool == Tool::Rectangle) {
+        const QRectF bounds = QRectF(m_start, m_end).normalized();
+        stroke.points = {bounds.topLeft(), bounds.topRight(),
+                         bounds.bottomRight(), bounds.bottomLeft()};
+    } else if (m_tool == Tool::Ellipse) {
+        const QRectF bounds = QRectF(m_start, m_end).normalized();
+        constexpr qreal Pi = 3.14159265358979323846;
+        constexpr int Samples = 96;
+        const QPointF center = bounds.center();
+        const qreal radiusX = bounds.width() / 2.0;
+        const qreal radiusY = bounds.height() / 2.0;
+        stroke.points.reserve(Samples);
+        for (int i = 0; i < Samples; ++i) {
+            const qreal angle = -Pi / 2.0 + 2.0 * Pi * i / Samples;
+            stroke.points.append(center + QPointF(std::cos(angle) * radiusX,
+                                                   std::sin(angle) * radiusY));
+        }
+    } else {
+        const QRectF bounds = QRectF(m_start, m_end).normalized();
+        const int sides = qBound(3, m_shapeSides, 12);
+        const bool star = m_tool == Tool::Star;
+        const int vertices = star ? sides * 2 : sides;
+        const QPointF center = bounds.center();
+        const qreal radiusX = bounds.width() / 2.0;
+        const qreal radiusY = bounds.height() / 2.0;
+        stroke.points.reserve(vertices);
+        constexpr qreal Pi = 3.14159265358979323846;
+        for (int i = 0; i < vertices; ++i) {
+            const qreal angle = -Pi / 2.0 + 2.0 * Pi * i / vertices;
+            const qreal factor = star && (i % 2 != 0) ? qreal(0.43) : qreal(1.0);
+            stroke.points.append(center + QPointF(std::cos(angle) * radiusX * factor,
+                                                   std::sin(angle) * radiusY * factor));
+        }
+    }
+
+    stroke.closed = stroke.points.size() >= 3;
+    stroke.filled = stroke.closed && m_fillShapes;
+    return stroke;
+}
+
+void Canvas::commitVectorShape()
+{
+    VectorStroke shape = vectorShapeStroke();
+    if (shape.points.size() < 2)
+        return;
+
+    const BrushSettings &symmetry = m_activeStrokeSettings;
+    const QVector<VectorStroke> copies = VectorLayer::symmetryCopies(
+        shape, m_doc->size(), symmetry.mirror, symmetry.mirrorVertical, symmetry.radial,
+        symmetry.symmetryCenter, symmetry.symmetryAngle);
+
+    QVector<VectorStroke> strokes = m_vectorStrokes;
+    QRect area;
+    for (const VectorStroke &copy : copies) {
+        strokes.append(copy);
+        area |= VectorLayer::bounds(copy);
+    }
+    area &= m_doc->rect();
+    if (area.isEmpty())
+        return;
+
+    const QImage full = VectorLayer::render(m_doc->size(), strokes);
+    m_doc->updateVectorLayer(m_layer, area, full.copy(area),
+                             LayerObject::pack(strokes, full), tr("Forma vetorial"));
+}
+
 void Canvas::drawShape(QPainter &p) const
 {
     QColor color = m_color;
@@ -1013,6 +1097,7 @@ void Canvas::cancelRotatedRectangle()
     if (m_action == Action::Shape && m_tool == Tool::RotatedRectangle)
         m_action = Action::None;
     m_rotatedRectangleStage = 0;
+    m_vectorShape = false;
     m_rotatedRectangleBaseEnd = QPointF();
     m_rotatedRectangleCursor = QPointF();
     update();
@@ -2030,6 +2115,20 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             return;
         if (m_rotatedRectangleStage == 0) {
             m_layer = m_doc->activeIndex();
+            m_vectorShape = false;
+            if (!m_editingMask && !m_hasSelection) {
+                const LayerObject::Object object = LayerObject::unpack(
+                    m_doc->activeLayer().object, m_doc->activeLayer().image);
+                if (object.kind == LayerObject::Kind::Vector) {
+                    m_vectorShape = true;
+                    m_vectorStrokes = object.strokes;
+                    m_activeStrokeSettings = m_settings;
+                    m_activeStrokeSettings.symmetryCenter = m_symmetryCenterNormalized;
+                    m_activeStrokeSettings.symmetryAngle = m_symmetryAngle;
+                    m_activeStrokeColor = m_color;
+                    m_strokeOpacity = m_settings.opacity;
+                }
+            }
             m_start = m_end = at;
             m_rotatedRectangleBaseEnd = at;
             m_rotatedRectangleCursor = at;
@@ -2138,6 +2237,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     }
     m_layer = m_doc->activeIndex();
     m_start = m_end = m_smoothed = at;
+    m_vectorShape = false;
     m_endPressure = pressure;
     m_endStylusRotation = stylusRotation;
     m_endTiltAngle = tiltAngle;
@@ -2233,10 +2333,24 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     case Tool::Rectangle:
     case Tool::Ellipse:
     case Tool::Polygon:
-    case Tool::Star:
+    case Tool::Star: {
+        if (!m_editingMask && !m_hasSelection) {
+            const LayerObject::Object object = LayerObject::unpack(
+                m_doc->activeLayer().object, m_doc->activeLayer().image);
+            if (object.kind == LayerObject::Kind::Vector) {
+                m_vectorShape = true;
+                m_vectorStrokes = object.strokes;
+                m_activeStrokeSettings = m_settings;
+                m_activeStrokeSettings.symmetryCenter = m_symmetryCenterNormalized;
+                m_activeStrokeSettings.symmetryAngle = m_symmetryAngle;
+                m_activeStrokeColor = m_color;
+                m_strokeOpacity = m_settings.opacity;
+            }
+        }
         m_action = Action::Shape;
         emit colorUsed(m_color);
         break;
+    }
     case Tool::Gradient:
         m_action = Action::Gradient;
         emit colorUsed(m_color);
@@ -2713,10 +2827,22 @@ void Canvas::release()
         const bool drawn = m_tool == Tool::RotatedRectangle
             ? !rotatedRectanglePath().isEmpty() && !area.isEmpty()
             : m_start != m_end && !area.isEmpty();
+        m_action = Action::None;
+        if (drawn && m_vectorShape) {
+            commitVectorShape();
+            m_vectorShape = false;
+            if (m_tool == Tool::RotatedRectangle) {
+                m_rotatedRectangleStage = 0;
+                m_rotatedRectangleBaseEnd = QPointF();
+                m_rotatedRectangleCursor = QPointF();
+            }
+            update();
+            return;
+        }
         QImage pixels = drawn ? activePreview(area) : QImage();
         if (drawn)
             applySelectionCoverage(pixels, m_doc->layer(m_layer).image.copy(area), area);
-        m_action = Action::None;
+        m_vectorShape = false;
         if (m_tool == Tool::RotatedRectangle) {
             m_rotatedRectangleStage = 0;
             m_rotatedRectangleBaseEnd = QPointF();
