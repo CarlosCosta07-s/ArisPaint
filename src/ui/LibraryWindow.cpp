@@ -362,7 +362,7 @@ void LibraryWindow::buildUi()
             const QString targetName = isFolder ? name
                 : name + QStringLiteral(".") + info.suffix();
             const QString target = info.dir().filePath(targetName);
-            const bool renamed = isFolder ? QDir().rename(path, target)
+            const bool renamed = isFolder ? info.dir().rename(info.fileName(), targetName)
                                           : QFile::rename(path, target);
             if (!renamed)
                 QMessageBox::warning(this, tr("Não foi possível renomear"),
