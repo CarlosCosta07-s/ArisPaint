@@ -4476,8 +4476,11 @@ void MainWindow::newDocument()
 }
 void MainWindow::open()
 {
+    const QString initialDirectory = !m_path.isEmpty()
+        ? QFileInfo(m_path).absolutePath() : m_defaultProjectFolder;
     const QString path = QFileDialog::getOpenFileName(
-        this, tr("Abrir"), QString(), tr("Projetos e imagens (*.aris *.psd *.png *.jpg *.jpeg *.bmp)"));
+        this, tr("Abrir"), initialDirectory,
+        tr("Projetos e imagens (*.aris *.psd *.png *.jpg *.jpeg *.bmp)"));
     if (!path.isEmpty())
         openPath(path);
 }
@@ -4554,9 +4557,17 @@ bool MainWindow::saveAs()
 void MainWindow::exportAs()
 {
     QString filter;
-    QString path = QFileDialog::getSaveFileName(this, tr("Exportar imagem"), QString(),
-                                                tr("PNG (*.png);;PSD com camadas (*.psd);;JPEG (*.jpg);;BMP (*.bmp)"),
-                                                &filter);
+    const QFileInfo currentProject(m_path);
+    const QString baseName = m_path.isEmpty()
+        ? tr("Exportação") : currentProject.completeBaseName();
+    const QString initialDirectory = !m_path.isEmpty()
+        ? currentProject.absolutePath() : m_defaultProjectFolder;
+    const QString initialPath = initialDirectory.isEmpty()
+        ? QString() : QDir(initialDirectory).filePath(baseName + QStringLiteral(".png"));
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar imagem"), initialPath,
+        tr("PNG (*.png);;PSD com camadas (*.psd);;JPEG (*.jpg);;BMP (*.bmp)"),
+        &filter);
     if (path.isEmpty())
         return;
     if (QFileInfo(path).suffix().isEmpty())
@@ -4676,8 +4687,14 @@ void MainWindow::exportRecording()
                                          12, 1, 60, 1, &accepted);
     if (!accepted)
         return;
-    QString path = QFileDialog::getSaveFileName(this, tr("Exportar vídeo do processo"),
-                                                QString(), tr("Vídeo AVI (*.avi)"));
+    const QFileInfo currentProject(m_path);
+    const QString directory = !m_path.isEmpty()
+        ? currentProject.absolutePath() : m_defaultProjectFolder;
+    const QString initialPath = directory.isEmpty()
+        ? QStringLiteral("Processo.avi")
+        : QDir(directory).filePath(QStringLiteral("Processo.avi"));
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar vídeo do processo"), initialPath, tr("Vídeo AVI (*.avi)"));
     if (path.isEmpty())
         return;
     if (!path.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
