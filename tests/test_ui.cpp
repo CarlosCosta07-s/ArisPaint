@@ -44,6 +44,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <limits>
 #include <memory>
 #include <QShortcut>
 #include <QSpinBox>
@@ -3567,6 +3568,27 @@ private slots:
         QVERIFY(summary->text().contains(QStringLiteral("2700 quadros")));
         QVERIFY(summary->text().contains(QStringLiteral("720 px no lado maior")));
         QVERIFY(summary->text().contains(QStringLiteral("equilibrada")));
+    }
+
+    void videoExportDialogClampsVeryLongRecordingDuration()
+    {
+        ProcessRecorder recorder;
+        QImage frame(32, 24, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max() / 2);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max());
+        QCOMPARE(recorder.durationMs(), std::numeric_limits<qint64>::max());
+
+        VideoExportDialog dialog(recorder);
+        auto *duration = dialog.findChild<QSpinBox *>(
+            QStringLiteral("videoExportDuration"));
+        QVERIFY(duration);
+        QCOMPARE(duration->minimum(), 5);
+        QCOMPARE(duration->maximum(), 600);
+        QCOMPARE(duration->value(), 600);
     }
 
     void speedpaintDialogSavesTheCurrentlySelectedFrame()
