@@ -95,6 +95,42 @@ void moveQuickWheelUsageSettings(QSettings &settings,
     settings.remove(oldGroup);
 }
 
+void moveLibraryPathReferences(QSettings &settings,
+                               const QString &oldPath,
+                               const QString &newPath,
+                               bool includeDescendants)
+{
+    const QString oldRoot = QDir::cleanPath(QFileInfo(oldPath).absoluteFilePath());
+    const QString newRoot = QDir::cleanPath(QFileInfo(newPath).absoluteFilePath());
+
+    for (const QString &key : {
+             QStringLiteral("library/favoriteProjects"),
+             QStringLiteral("library/recentProjects")}) {
+        QStringList paths = settings.value(key).toStringList();
+        bool changed = false;
+        for (QString &storedPath : paths) {
+            const QString normalized = QDir::cleanPath(
+                QFileInfo(storedPath).absoluteFilePath());
+            const bool exactMatch = normalized == oldRoot;
+            const bool descendant = includeDescendants
+                && normalized.startsWith(oldRoot + QLatin1Char('/'));
+            if (!exactMatch && !descendant)
+                continue;
+
+            const QString relative = exactMatch
+                ? QString() : QDir(oldRoot).relativeFilePath(normalized);
+            storedPath = relative.isEmpty()
+                ? newRoot : QDir(newRoot).filePath(relative);
+            storedPath = QDir::cleanPath(storedPath);
+            changed = true;
+        }
+        if (changed) {
+            paths.removeDuplicates();
+            settings.setValue(key, paths);
+        }
+    }
+}
+
 QPixmap projectPreview(const QString &path, QWidget *owner)
 {
     const QFileInfo source(path);
@@ -498,21 +534,10 @@ void LibraryWindow::buildUi()
                            "com o nome antigo."));
                 }
                 moveQuickWheelUsageSettings(settings, path, target);
-                const QString renamedPath = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
-                for (const QString &key : {
-                         QStringLiteral("library/favoriteProjects"),
-                         QStringLiteral("library/recentProjects")}) {
-                    QStringList paths = settings.value(key).toStringList();
-                    for (QString &storedPath : paths) {
-                        if (QDir::cleanPath(QFileInfo(storedPath).absoluteFilePath())
-                            == normalizedPath)
-                            storedPath = renamedPath;
-                    }
-                    paths.removeDuplicates();
-                    settings.setValue(key, paths);
-                }
+                moveLibraryPathReferences(settings, path, target, false);
             } else {
-                // Renomear uma pasta também atualiza o histórico dos projetos contidos nela.
+                // Renomear uma pasta preserva os históricos de uso e as listas da biblioteca.
+                moveLibraryPathReferences(settings, path, target, true);
                 QDirIterator projects(target, {QStringLiteral("*.aris")},
                                       QDir::Files, QDirIterator::Subdirectories);
                 while (projects.hasNext()) {
