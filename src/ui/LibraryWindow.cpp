@@ -47,6 +47,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSet>
 #include <QShortcut>
 #include <QShowEvent>
 #include <QSpinBox>
@@ -188,6 +189,18 @@ QSet<QString> &activeProjectPreviewJobs()
     return jobs;
 }
 
+QThreadPool &projectPreviewThreadPool()
+{
+    static QThreadPool pool;
+    static const bool configured = [] {
+        pool.setMaxThreadCount(1);
+        pool.setExpiryTimeout(30000);
+        return true;
+    }();
+    Q_UNUSED(configured);
+    return pool;
+}
+
 QImage renderProjectPreview(const QString &path)
 {
     QImage preview(144, 128, QImage::Format_ARGB32_Premultiplied);
@@ -263,7 +276,7 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
     }
 
     const QPointer<QWidget> guardedOwner(owner);
-    QThreadPool::globalInstance()->start(QRunnable::create(
+    projectPreviewThreadPool().start(QRunnable::create(
         [path, cachePath, fingerprint, guardedOwner] {
             const QImage image = renderProjectPreview(path);
             if (!image.isNull()) {
