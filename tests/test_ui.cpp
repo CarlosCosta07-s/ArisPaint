@@ -2820,6 +2820,10 @@ private slots:
         QCOMPARE(dialog.currentFrameIndex(), 2);
         QTest::keyClick(&dialog, Qt::Key_Home);
         QCOMPARE(dialog.currentFrameIndex(), 0);
+        QTest::keyClick(&dialog, Qt::Key_Space);
+        QVERIFY(dialog.isPlaying());
+        QTest::keyClick(&dialog, Qt::Key_Space);
+        QVERIFY(!dialog.isPlaying());
 
         timeline->setValue(2);
         QCOMPARE(dialog.currentFrameIndex(), 2);
