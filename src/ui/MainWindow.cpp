@@ -5526,7 +5526,9 @@ bool MainWindow::confirmDiscard()
 void MainWindow::buildRecordingMenu(QMenu *root)
 {
     m_captureTimer.setSingleShot(false);
-    m_captureTimer.setInterval(250);
+    // Captura intermediária mais frequente para preservar movimentos rápidos.
+    // O ProcessRecorder continua aplicando seu limite adaptativo de memória.
+    m_captureTimer.setInterval(125);
     connect(&m_captureTimer, &QTimer::timeout, this, [this] {
         if (!m_recordAction || !m_recordAction->isChecked()) {
             m_captureTimer.stop();

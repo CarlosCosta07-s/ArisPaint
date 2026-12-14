@@ -3555,7 +3555,7 @@ private slots:
                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(canvas, &move);
 
-        QTest::qWait(350);
+        QTest::qWait(200);
         QVERIFY(window.recordedFrames() >= 2); // captura o traço ainda pressionado
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
         QTRY_VERIFY(window.recordedFrames() >= 2);
