@@ -394,7 +394,8 @@ void LibraryWindow::buildUi()
             QStringLiteral("library/favoriteProjects")).toStringList();
         const bool isFavorite = favorites.contains(normalizedPath);
         QMenu menu(this);
-        QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Abrir"));
+        QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Visualizar"));
+        QAction *editAction = isFolder ? nullptr : menu.addAction(tr("Editar"));
         QAction *speedpaintAction = (!isFolder
             && QFileInfo::exists(path + QStringLiteral(".speedpaint")))
             ? menu.addAction(tr("Assistir speedpaint…")) : nullptr;
@@ -406,6 +407,10 @@ void LibraryWindow::buildUi()
         QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position));
         if (chosen == openAction) {
             openEntry(item);
+            return;
+        }
+        if (editAction && chosen == editAction) {
+            openInEditor(path);
             return;
         }
         if (speedpaintAction && chosen == speedpaintAction) {
