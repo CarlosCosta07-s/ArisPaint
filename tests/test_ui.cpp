@@ -3552,6 +3552,15 @@ private slots:
         })());
         QVERIFY(!recoveryPath.isEmpty());
 
+        // Um .pending também pode sobreviver a uma interrupção durante um
+        // salvamento anterior e não deve ressuscitar a gravação descartada.
+        const QString pendingArchivePath = recoveryPath
+            + QStringLiteral(".speedpaint.pending");
+        QFile stalePending(pendingArchivePath);
+        QVERIFY(stalePending.open(QIODevice::WriteOnly));
+        QCOMPARE(stalePending.write("stale pending archive"), qint64(22));
+        stalePending.close();
+
         QAction *discard = window.findChild<QAction *>(
             QStringLiteral("discardRecordingAction"));
         QVERIFY(discard);
@@ -3564,6 +3573,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(recoveryPath + QStringLiteral(".speedpaint")));
         QVERIFY(!QFileInfo::exists(
             recoveryPath + QStringLiteral(".speedpaint.pending")));
+        QVERIFY(!QFileInfo::exists(pendingArchivePath));
     }
 
     void newDocumentsStartRecordingSpeedpaintAutomatically()
