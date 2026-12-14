@@ -42,6 +42,7 @@ add_library(arispaint_lib STATIC
     src/ui/MainWindow.cpp
     src/ui/LibraryWindow.cpp
     src/ui/NewCanvasDialog.cpp
+    src/ui/QuickToolWheel.cpp
     src/ui/LiquifyDialog.cpp
     src/ui/Timeline.cpp
     src/ui/PageDialog.cpp
