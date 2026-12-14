@@ -58,8 +58,8 @@ endif()
 add_executable(ArisPaint WIN32 src/main.cpp)
 target_link_libraries(ArisPaint PRIVATE arispaint_lib)
 
-# O mesmo desenho vetorial usado na janela é rasterizado em várias resoluções
-# e incorporado como recurso nativo ao executável Windows.
+# A mesma arte incorporada ao aplicativo é rasterizada em várias resoluções
+# e incorporada como recurso nativo ao executável Windows.
 if(WIN32)
     add_executable(ArisPaintIconGenerator
         src/icon_generator.cpp
