@@ -2848,6 +2848,33 @@ private slots:
         QCOMPARE(object().strokes.size(), 2);
     }
 
+    void vectorEditorCanToggleClosedShapeFill()
+    {
+        Document doc;
+        doc.reset(QSize(100, 80), Qt::white);
+        VectorStroke shape;
+        shape.points = {{10, 10}, {90, 10}, {90, 70}, {10, 70}};
+        shape.width = 6;
+        shape.closed = true;
+        shape.filled = true;
+
+        VectorDialog dialog(doc, doc.activeIndex(), {shape});
+        auto *view = dialog.findChild<VectorView *>(QStringLiteral("vectorView"));
+        auto *fill = dialog.findChild<QCheckBox *>(QStringLiteral("vectorFill"));
+        QVERIFY(view);
+        QVERIFY(fill);
+        view->select(0);
+        QVERIFY(fill->isEnabled());
+        QVERIFY(fill->isChecked());
+
+        fill->setChecked(false);
+        QVERIFY(!dialog.strokes().first().filled);
+        fill->setChecked(true);
+        QVERIFY(dialog.strokes().first().filled);
+        QCOMPARE(dialog.strokes().first().points, shape.points);
+        QCOMPARE(dialog.strokes().first().closed, true);
+    }
+
     void vectorEditorCanInsertNodesOnClosedShapeEdges()
     {
         Document doc;
