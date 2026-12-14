@@ -2,8 +2,23 @@
 
 #include <QBuffer>
 #include <QDataStream>
+#include <QFile>
 #include <QPainter>
 #include <QSaveFile>
+
+namespace {
+constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
+constexpr quint32 ArchiveVersion = 1;
+constexpr qint64 MaxArchiveBytes = 256LL * 1024 * 1024;
+constexpr int MaxFrameBytes = 8 * 1024 * 1024;
+
+bool fail(QString *error, const QString &message)
+{
+    if (error)
+        *error = message;
+    return false;
+}
+}
 
 void ProcessRecorder::addFrame(const QImage &image)
 {
@@ -54,6 +69,94 @@ void ProcessRecorder::clear()
     m_size = QSize();
     m_stride = 1;
     m_skipped = 0;
+}
+
+QImage ProcessRecorder::frameAt(int index) const
+{
+    if (index < 0 || index >= m_frames.size())
+        return {};
+    return QImage::fromData(m_frames.at(index), "JPG");
+}
+
+bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
+{
+    if (m_frames.isEmpty())
+        return fail(error, tr("Não há quadros de speedpaint para salvar."));
+
+    qint64 payloadSize = 0;
+    for (const QByteArray &frame : m_frames) {
+        if (frame.isEmpty() || frame.size() > MaxFrameBytes)
+            return fail(error, tr("A gravação contém um quadro inválido."));
+        payloadSize += frame.size() + 4;
+        if (payloadSize > MaxArchiveBytes)
+            return fail(error, tr("A gravação excede o limite de 256 MiB."));
+    }
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return fail(error, file.errorString());
+
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_6_4);
+    out << ArchiveMagic << ArchiveVersion << m_size << qint32(m_frames.size());
+    for (const QByteArray &frame : m_frames)
+        out << frame;
+
+    if (out.status() != QDataStream::Ok || !file.commit())
+        return fail(error, file.errorString());
+    return true;
+}
+
+bool ProcessRecorder::loadArchive(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return fail(error, file.errorString());
+    if (file.size() < 20 || file.size() > MaxArchiveBytes)
+        return fail(error, tr("O arquivo de speedpaint tem um tamanho inválido."));
+
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_6_4);
+    quint32 magic = 0;
+    quint32 version = 0;
+    QSize size;
+    qint32 count = 0;
+    in >> magic >> version >> size >> count;
+
+    if (in.status() != QDataStream::Ok || magic != ArchiveMagic
+        || version != ArchiveVersion || size.width() < 2 || size.height() < 2
+        || size.width() > MaxSide || size.height() > MaxSide
+        || count < 1 || count > m_maxFrames)
+        return fail(error, tr("O arquivo de speedpaint não é válido ou é incompatível."));
+
+    QVector<QByteArray> frames;
+    frames.reserve(count);
+    qint64 totalBytes = 0;
+    for (int i = 0; i < count; ++i) {
+        QByteArray jpeg;
+        in >> jpeg;
+        if (in.status() != QDataStream::Ok || jpeg.isEmpty()
+            || jpeg.size() > MaxFrameBytes)
+            return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
+
+        totalBytes += jpeg.size();
+        if (totalBytes > MaxArchiveBytes)
+            return fail(error, tr("A gravação excede o limite de 256 MiB."));
+
+        const QImage decoded = QImage::fromData(jpeg, "JPG");
+        if (decoded.isNull() || decoded.size() != size)
+            return fail(error, tr("Não foi possível validar um quadro do speedpaint."));
+        frames.append(jpeg);
+    }
+
+    if (in.status() != QDataStream::Ok || !file.atEnd())
+        return fail(error, tr("O arquivo de speedpaint está incompleto ou contém dados extras."));
+
+    m_frames = frames;
+    m_size = size;
+    m_stride = 1;
+    m_skipped = 0;
+    return true;
 }
 
 bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error, int holdSeconds) const
