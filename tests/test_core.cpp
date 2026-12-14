@@ -4783,11 +4783,10 @@ private slots:
         QVERIFY(current.undoStack()->isClean());
     }
 
-    void projectRejectsNonFiniteLayerOpacityWithoutChangingDocument()
+    void projectRejectsInvalidLayerOpacityWithoutChangingDocument()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString path = directory.filePath(QStringLiteral("non-finite-opacity.aris"));
 
         const QSize size(2, 2);
         QImage image = Document::blankImage(size);
@@ -4798,29 +4797,70 @@ private slots:
         QVERIFY(image.save(&buffer, "PNG"));
         buffer.close();
 
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QDataStream out(&file);
-        out.setVersion(QDataStream::Qt_6_4);
-        out << quint32(0x41524953) << quint32(1) << size << qint32(1)
-            << QStringLiteral("Camada com opacidade inválida") << true
-            << std::numeric_limits<double>::quiet_NaN()
-            << qint32(QPainter::CompositionMode_SourceOver) << png;
-        QCOMPARE(out.status(), QDataStream::Ok);
-        file.close();
+        const QVector<double> invalidOpacities{
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::infinity(),
+            -0.1,
+            1.1
+        };
 
-        Document document;
-        document.reset(QSize(8, 6), Qt::yellow);
-        document.undoStack()->setClean();
-        const QSize originalSize = document.size();
-        const QImage original = document.composite();
-        QString error;
+        for (int i = 0; i < invalidOpacities.size(); ++i) {
+            const QString path = directory.filePath(
+                QStringLiteral("invalid-opacity-%1.aris").arg(i));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QDataStream out(&file);
+            out.setVersion(QDataStream::Qt_6_4);
+            out << quint32(0x41524953) << quint32(1) << size << qint32(1)
+                << QStringLiteral("Camada com opacidade inválida") << true
+                << invalidOpacities.at(i)
+                << qint32(QPainter::CompositionMode_SourceOver) << png;
+            QCOMPARE(out.status(), QDataStream::Ok);
+            file.close();
 
-        QVERIFY(!FileIO::loadProject(document, path, &error));
-        QVERIFY(!error.isEmpty());
-        QCOMPARE(document.size(), originalSize);
-        QCOMPARE(document.composite(), original);
-        QVERIFY(document.undoStack()->isClean());
+            Document document;
+            document.reset(QSize(8, 6), Qt::yellow);
+            document.undoStack()->setClean();
+            const QSize originalSize = document.size();
+            const QImage original = document.composite();
+            QString error;
+
+            QVERIFY2(!FileIO::loadProject(document, path, &error), qPrintable(error));
+            QVERIFY(!error.isEmpty());
+            QCOMPARE(document.size(), originalSize);
+            QCOMPARE(document.composite(), original);
+            QVERIFY(document.undoStack()->isClean());
+        }
+    }
+
+    void documentLoadRejectsInvalidLayerOpacityWithoutReplacingCurrentState()
+    {
+        Document source;
+        source.reset(QSize(2, 2), Qt::red);
+        QVector<Layer> layers = source.layers();
+        QVERIFY(layers.size() >= 2);
+
+        const QVector<double> invalidOpacities{
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::infinity(),
+            -0.1,
+            1.1
+        };
+
+        for (const double opacity : invalidOpacities) {
+            layers[1].opacity = opacity;
+
+            Document current;
+            current.reset(QSize(8, 6), Qt::yellow);
+            current.undoStack()->setClean();
+            const QSize originalSize = current.size();
+            const QImage original = current.composite();
+
+            current.load(source.size(), layers);
+            QCOMPARE(current.size(), originalSize);
+            QCOMPARE(current.composite(), original);
+            QVERIFY(current.undoStack()->isClean());
+        }
     }
 
     void corruptedProjectIsRejected()
