@@ -331,6 +331,11 @@ MainWindow::MainWindow(QWidget *parent)
       m_brushPresetStore(m_settings),
       m_colorPaletteStore(m_settings)
 {
+    // Document deve ser o primeiro filho QObject da janela. A limpeza do Qt
+    // destrói os filhos em ordem inversa: assim painéis, canvas e timeline
+    // desaparecem antes do documento que usam por ponteiros não proprietários.
+    m_doc->setParent(this);
+
     m_quickWheelUsageScope = QStringLiteral("session-%1")
         .arg(QUuid::createUuid().toString(QUuid::Id128));
     setDockNestingEnabled(true);
@@ -435,10 +440,6 @@ MainWindow::MainWindow(QWidget *parent)
     if (!savedLayout.isEmpty())
         restoreState(savedLayout, 2);
 
-    // Document guarda o estado usado pelo canvas, timeline e painéis. Ele é
-    // anexado por último à árvore QObject para sobreviver à destruição desses
-    // widgets, que mantêm ponteiros não proprietários para o documento.
-    m_doc->setParent(this);
 }
 
 MainWindow::~MainWindow()
