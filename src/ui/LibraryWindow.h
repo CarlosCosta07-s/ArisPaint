@@ -33,7 +33,8 @@ private:
     void refreshProjects();
     void filterProjects();
     void setStackPageAnimated(int index);
-    void setLocation(const QString &folder, bool recent = false);
+    void setLocation(const QString &folder, bool recent = false,
+                     bool favorites = false);
     void openEntry(QListWidgetItem *item);
     void createNewDocument();
     void createFolder();
@@ -44,6 +45,7 @@ private:
     QString m_rootFolder;
     QString m_currentFolder;
     bool m_recentMode = false;
+    bool m_favoritesMode = false;
 
     QWidget *m_content = nullptr;
     QToolButton *m_newButton = nullptr;
