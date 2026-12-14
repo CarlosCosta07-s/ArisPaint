@@ -5516,7 +5516,7 @@ void MainWindow::exportRecording()
         return;
     }
 
-    VideoExportDialog settings(this);
+    VideoExportDialog settings(m_recorder, this);
     if (settings.exec() != QDialog::Accepted)
         return;
     const VideoExportOptions exportOptions = settings.options();
