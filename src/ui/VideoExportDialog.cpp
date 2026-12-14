@@ -61,6 +61,21 @@ VideoExportDialog::VideoExportDialog(QWidget *parent)
 
     root->addLayout(form);
 
+    m_summary = new QLabel(this);
+    m_summary->setObjectName(QStringLiteral("videoExportSummary"));
+    m_summary->setWordWrap(true);
+    root->addWidget(m_summary);
+
+    connect(m_duration, qOverload<int>(&QSpinBox::valueChanged),
+            this, &VideoExportDialog::updateSummary);
+    connect(m_fps, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &VideoExportDialog::updateSummary);
+    connect(m_resolution, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &VideoExportDialog::updateSummary);
+    connect(m_quality, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &VideoExportDialog::updateSummary);
+    updateSummary();
+
     auto *note = new QLabel(
         tr("A proporção do desenho é preservada. A gravação original já é comprimida; "
            "a opção de qualidade não recupera detalhes que não foram capturados."),
@@ -82,6 +97,7 @@ QDialog#videoExportDialog { background: #20232b; color: #edf1f7; }
 QLabel { color: #edf1f7; }
 #videoExportDescription { color: #c8d0dc; }
 #videoExportNote { color: #aab3c2; font-size: 10px; }
+#videoExportSummary { color: #d8e4f5; background: #303744; border: 1px solid #4a5668; border-radius: 7px; padding: 10px; }
 QComboBox, QSpinBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
 QDialogButtonBox QPushButton { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 7px 16px; }
 QDialogButtonBox QPushButton:hover { background: #3d4859; }
@@ -96,4 +112,29 @@ VideoExportOptions VideoExportDialog::options() const
     result.maxDimension = m_resolution ? m_resolution->currentData().toInt() : 0;
     result.quality = m_quality ? m_quality->currentData().toInt() : 88;
     return result;
+}
+
+void VideoExportDialog::updateSummary()
+{
+    if (!m_summary)
+        return;
+    const VideoExportOptions selected = options();
+    const qint64 frameCount = qint64(selected.fps) * selected.targetDurationSeconds;
+    const QString resolution = selected.maxDimension > 0
+        ? tr("%1 px no lado maior").arg(selected.maxDimension)
+        : tr("original (até %1 px)").arg(ProcessRecorder::MaxSide);
+    QString quality;
+    if (selected.quality <= 60)
+        quality = tr("econômica");
+    else if (selected.quality <= 75)
+        quality = tr("equilibrada");
+    else
+        quality = tr("alta");
+    m_summary->setText(
+        tr("Prévia do vídeo: %1 s · %2 FPS · %3 quadros · %4 · qualidade %5.")
+            .arg(selected.targetDurationSeconds)
+            .arg(selected.fps)
+            .arg(frameCount)
+            .arg(resolution)
+            .arg(quality));
 }
