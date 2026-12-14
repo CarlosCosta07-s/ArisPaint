@@ -11,6 +11,7 @@ class QPaintEvent;
 
 class QuickToolWheel final : public QWidget
 {
+    Q_OBJECT
 public:
     struct Entry {
         int toolId = -1;
