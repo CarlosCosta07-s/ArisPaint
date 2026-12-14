@@ -2824,9 +2824,19 @@ private slots:
 
     void vectorStrokesStayEditableAndCanBeErased()
     {
+        VectorStroke profile;
+        profile.points = {{5, 20}, {10, 20}, {20, 20.4}, {35, 20}};
+        profile.width = 10;
+        profile.widths = {2, 4, 8, 10};
+        const VectorStroke simplified = VectorLayer::simplify(profile);
+        QCOMPARE(simplified.points.size(), 2);
+        const QVector<qreal> expectedWidths{2, 10};
+        QCOMPARE(simplified.widths, expectedWidths);
+
         VectorStroke line;
         line.points = VectorLayer::simplify({{5, 20}, {10, 20}, {20, 20.4}, {35, 20}});
         line.width = 6;
+        line.widths = {2, 10};
         line.color = Qt::red;
         QCOMPARE(line.points.size(), 2);
         VectorStroke other = line;
@@ -2834,10 +2844,24 @@ private slots:
         const QVector<VectorStroke> strokes{line, other};
         const QImage image = VectorLayer::render(QSize(40, 40), strokes);
         QCOMPARE(image.pixelColor(20, 20), QColor(Qt::red));
+        QVERIFY(image.pixelColor(34, 23).alpha() > 0); // ponta com mais pressão é mais larga
+        QCOMPARE(image.pixelColor(6, 23).alpha(), 0); // ponta com menos pressão é mais fina
         const LayerObject::Object object =
             LayerObject::unpack(LayerObject::pack(strokes, image), image);
         QCOMPARE(object.kind, LayerObject::Kind::Vector);
         QVERIFY(object.strokes == strokes);
+        QCOMPARE(object.strokes.first().widths, line.widths);
+
+        // Sem a extensão final, o leitor trata o vetor como um traço legado uniforme.
+        VectorStroke legacyStroke = line;
+        legacyStroke.widths.clear();
+        QByteArray legacyObject = LayerObject::pack({legacyStroke}, VectorLayer::render(
+            QSize(40, 40), {legacyStroke}));
+        legacyObject.chop(12); // marcador, quantidade e vetor de larguras vazio
+        const QImage legacyImage = VectorLayer::render(QSize(40, 40), {legacyStroke});
+        const LayerObject::Object legacyDecoded = LayerObject::unpack(legacyObject, legacyImage);
+        QCOMPARE(legacyDecoded.kind, LayerObject::Kind::Vector);
+        QVERIFY(legacyDecoded.strokes.first().widths.isEmpty());
 
         const QImage blank = Document::blankImage(QSize(40, 40));
         QCOMPARE(LayerObject::unpack(LayerObject::pack(QVector<VectorStroke>(), blank), blank).kind,
