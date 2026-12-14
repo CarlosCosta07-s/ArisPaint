@@ -2546,12 +2546,14 @@ void MainWindow::showQuickWheelSettings()
     auto *previewLayout = new QHBoxLayout(previewGroup);
     auto *preview = new QuickToolWheel(previewGroup, false);
     preview->setObjectName(QStringLiteral("quickWheelSettingsPreview"));
-    preview->setAppearance(220, opacity->value(), deadZone->value(), showLabels->isChecked());
+    preview->setAppearance(200 + (diameter->value() - 220) * 3 / 10,
+                           opacity->value(), deadZone->value(), showLabels->isChecked());
     preview->setAccentColor(accentColor);
     preview->setAdvancedAppearance(rotationOffset->value(), visualStyle->currentData().toInt(),
                                    showDividers->isChecked(), showCenterHint->isChecked(),
                                    motionDuration->value());
     previewLayout->addWidget(preview, 0, Qt::AlignCenter);
+    preview->show();
     auto *previewDescription = new QLabel(
         tr("Esta prévia acompanha as posições, o estilo e as opções visuais configuradas. "
            "Na tela de desenho, a roda aparece junto ao cursor."),
