@@ -24,9 +24,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 2. Ferramentas de desenho e precisão
 
-**Já existe (vetor):** camadas vetoriais desenhadas com pincel e lápis, com espessura variável conforme a pressão e as curvas de resposta configuradas para o pincel. Cada nó guarda sua largura, preservada pela simplificação geométrica, pelo salvamento e pela edição posterior. É possível mover nós, inserir pontos por duplo clique com interpolação da espessura, remover pontos e traços, alterar cor e redimensionar o perfil de espessura proporcionalmente. A borracha remove traços inteiros, e as alterações entram no histórico. O formato de objeto inclui uma extensão opcional: traços antigos sem perfil continuam sendo lidos com espessura uniforme. Pintar com outras ferramentas transforma a camada em desenho comum.
+**Já existe (vetor):** camadas vetoriais desenhadas com pincel e lápis, com espessura variável conforme a pressão e as curvas de resposta configuradas para o pincel. Cada nó guarda sua largura, preservada pela simplificação geométrica, pelo salvamento e pela edição posterior. É possível mover nós, inserir pontos por duplo clique com interpolação da espessura, remover pontos e traços, alterar cor e redimensionar o perfil de espessura proporcionalmente. A simetria horizontal e vertical e a repetição radial usam o mesmo centro e ângulo configurados para o pincel; a borracha replica o gesto pelos mesmos eixos e remove os traços vetoriais correspondentes. Cópias coincidentes são deduplicadas para evitar sobreposição e acúmulo de opacidade. As alterações entram no histórico. O formato de objeto inclui uma extensão opcional: traços antigos sem perfil continuam sendo lidos com espessura uniforme. Pintar com outras ferramentas transforma a camada em desenho comum.
 
-**Planejado (vetor):** simetria, formas e Bézier como vetores, e exportação SVG.
+**Planejado (vetor):** formas geométricas e curvas Bézier como vetores, e exportação SVG.
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
