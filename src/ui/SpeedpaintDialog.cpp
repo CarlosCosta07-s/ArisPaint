@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QSaveFile>
+#include <QShortcut>
+#include <QKeySequence>
 #include <QPixmap>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -91,12 +93,14 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     auto *controls = new QHBoxLayout;
     m_playButton = new QPushButton(tr("Reproduzir"), this);
     m_playButton->setObjectName(QStringLiteral("speedpaintPlayButton"));
+    m_playButton->setToolTip(tr("Reproduzir ou pausar (Espaço)."));
     m_playButton->setEnabled(m_recorder.frameCount() > 1);
     connect(m_playButton, &QPushButton::clicked,
             this, &SpeedpaintDialog::togglePlayback);
 
     m_restartButton = new QPushButton(tr("Voltar ao início"), this);
     m_restartButton->setObjectName(QStringLiteral("speedpaintRestartButton"));
+    m_restartButton->setToolTip(tr("Voltar ao primeiro quadro (Home)."));
     connect(m_restartButton, &QPushButton::clicked, this, [this] {
         if (m_timer)
             m_timer->stop();
@@ -173,6 +177,46 @@ QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; ba
 
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &SpeedpaintDialog::advanceFrame);
+
+    auto *playShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    playShortcut->setObjectName(QStringLiteral("speedpaintPlayShortcut"));
+    playShortcut->setContext(Qt::WindowShortcut);
+    connect(playShortcut, &QShortcut::activated,
+            this, &SpeedpaintDialog::togglePlayback);
+
+    auto stopAndSelect = [this](int index) {
+        if (m_timer && m_timer->isActive())
+            m_timer->stop();
+        if (m_playButton)
+            m_playButton->setText(tr("Reproduzir"));
+        if (m_timeline)
+            m_timeline->setValue(qBound(0, index, m_timeline->maximum()));
+    };
+    auto *previousShortcut = new QShortcut(QKeySequence(Qt::Key_Left), this);
+    previousShortcut->setObjectName(QStringLiteral("speedpaintPreviousFrameShortcut"));
+    previousShortcut->setContext(Qt::WindowShortcut);
+    connect(previousShortcut, &QShortcut::activated, this, [this, stopAndSelect] {
+        stopAndSelect(currentFrameIndex() - 1);
+    });
+    auto *nextShortcut = new QShortcut(QKeySequence(Qt::Key_Right), this);
+    nextShortcut->setObjectName(QStringLiteral("speedpaintNextFrameShortcut"));
+    nextShortcut->setContext(Qt::WindowShortcut);
+    connect(nextShortcut, &QShortcut::activated, this, [this, stopAndSelect] {
+        stopAndSelect(currentFrameIndex() + 1);
+    });
+    auto *homeShortcut = new QShortcut(QKeySequence(Qt::Key_Home), this);
+    homeShortcut->setObjectName(QStringLiteral("speedpaintHomeShortcut"));
+    homeShortcut->setContext(Qt::WindowShortcut);
+    connect(homeShortcut, &QShortcut::activated, this, [stopAndSelect] {
+        stopAndSelect(0);
+    });
+    auto *endShortcut = new QShortcut(QKeySequence(Qt::Key_End), this);
+    endShortcut->setObjectName(QStringLiteral("speedpaintEndShortcut"));
+    endShortcut->setContext(Qt::WindowShortcut);
+    connect(endShortcut, &QShortcut::activated, this, [this, stopAndSelect] {
+        stopAndSelect(m_recorder.frameCount() - 1);
+    });
+
     updatePlaybackInterval();
     showFrame(0);
 }
