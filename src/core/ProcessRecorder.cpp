@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QPainter>
 #include <QSaveFile>
+#include <QImageReader>
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
@@ -88,7 +89,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         if (frame.isEmpty() || frame.size() > MaxFrameBytes)
             return fail(error, tr("A gravação contém um quadro inválido."));
         payloadSize += frame.size() + 4;
-        if (payloadSize > MaxArchiveBytes)
+        if (payloadSize > MaxArchiveBytes - 20)
             return fail(error, tr("A gravação excede o limite de 256 MiB."));
     }
 
@@ -143,9 +144,16 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         if (totalBytes > MaxArchiveBytes)
             return fail(error, tr("A gravação excede o limite de 256 MiB."));
 
-        const QImage decoded = QImage::fromData(jpeg, "JPG");
-        if (decoded.isNull() || decoded.size() != size)
-            return fail(error, tr("Não foi possível validar um quadro do speedpaint."));
+        QBuffer frameBuffer(&jpeg);
+        frameBuffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&frameBuffer, "JPG");
+        const QSize decodedSize = reader.size();
+        if (!decodedSize.isValid() || decodedSize != size
+            || decodedSize.width() > MaxSide || decodedSize.height() > MaxSide)
+            return fail(error, tr("Um quadro do speedpaint tem dimensões inválidas."));
+        const QImage decoded = reader.read();
+        if (decoded.isNull())
+            return fail(error, tr("Não foi possível decodificar um quadro do speedpaint."));
         frames.append(jpeg);
     }
 
