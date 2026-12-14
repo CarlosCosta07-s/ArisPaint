@@ -124,13 +124,7 @@ private slots:
         auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("toolCategoryTabs"));
         auto *empty = w.findChild<QLabel *>(QStringLiteral("toolSearchEmptyState"));
         QAction *bezier = w.findChild<QAction *>(QStringLiteral("bezierToolAction"));
-        QAction *brush = nullptr;
-        for (QAction *action : w.findChildren<QAction *>()) {
-            if (action->data().toInt() == int(Canvas::Tool::Brush)) {
-                brush = action;
-                break;
-            }
-        }
+        QAction *brush = w.findChild<QAction *>(QStringLiteral("brushToolAction"));
         QVERIFY(search);
         QVERIFY(tabs);
         QVERIFY(empty);

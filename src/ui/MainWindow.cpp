@@ -942,7 +942,9 @@ void MainWindow::buildTools()
         a->setShortcut(QKeySequence(info.key));
         a->setToolTip(QStringLiteral("%1 (%2)").arg(tr(info.name), info.key));
         a->setData(int(info.tool));
-        if (info.tool == Canvas::Tool::Polygon)
+        if (info.tool == Canvas::Tool::Brush)
+            a->setObjectName(QStringLiteral("brushToolAction"));
+        else if (info.tool == Canvas::Tool::Polygon)
             a->setObjectName(QStringLiteral("polygonToolAction"));
         else if (info.tool == Canvas::Tool::SelectPolygon)
             a->setObjectName(QStringLiteral("polygonSelectionToolAction"));
