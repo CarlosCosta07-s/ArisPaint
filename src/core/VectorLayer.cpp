@@ -99,9 +99,24 @@ qreal distance(const VectorStroke &s, const QPointF &point)
 {
     if (s.points.isEmpty())
         return std::numeric_limits<qreal>::max();
-    qreal best = QLineF(point, s.points.first()).length();
-    for (int i = 1; i < s.points.size(); ++i)
-        best = qMin(best, toSegment(point, s.points.at(i - 1), s.points.at(i)));
+    if (s.points.size() == 1)
+        return QLineF(point, s.points.first()).length() - s.widthAt(0) / 2;
+
+    qreal best = std::numeric_limits<qreal>::max();
+    for (int i = 0; i + 1 < s.points.size(); ++i) {
+        const QPointF a = s.points.at(i);
+        const QPointF b = s.points.at(i + 1);
+        const QPointF segment = b - a;
+        const qreal lengthSquared = QPointF::dotProduct(segment, segment);
+        const qreal t = lengthSquared > 0.000001
+            ? qBound(qreal(0.0), QPointF::dotProduct(point - a, segment) / lengthSquared,
+                     qreal(1.0))
+            : qreal(0.0);
+        const QPointF projected = a + segment * t;
+        const qreal localWidth = s.widthAt(i)
+            + (s.widthAt(i + 1) - s.widthAt(i)) * t;
+        best = qMin(best, QLineF(point, projected).length() - localWidth / 2);
+    }
     return best;
 }
 
@@ -210,8 +225,7 @@ QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<
             const QPointF a = path.at(i), b = path.value(i + 1, a);
             const int steps = 1 + int(QLineF(a, b).length() / qMax(1.0, radius / 2));
             for (int s = 0; s <= steps && !touched; ++s)
-                touched = distance(stroke, a + (b - a) * (qreal(s) / steps))
-                    <= radius + stroke.maximumWidth() / 2;
+                touched = distance(stroke, a + (b - a) * (qreal(s) / steps)) <= radius;
         }
         if (!touched)
             result.append(stroke);
