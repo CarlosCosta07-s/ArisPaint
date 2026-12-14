@@ -436,6 +436,13 @@ void LibraryWindow::buildUi()
                 QMessageBox::warning(this, tr("Não foi possível renomear"),
                                      tr("O destino já existe ou não permite gravação."));
             } else if (!isFolder) {
+                const QString oldArchive = path + QStringLiteral(".speedpaint");
+                const QString newArchive = target + QStringLiteral(".speedpaint");
+                if (QFileInfo::exists(oldArchive) && !QFile::rename(oldArchive, newArchive)) {
+                    QMessageBox::warning(this, tr("Speedpaint não renomeado"),
+                        tr("O projeto foi renomeado, mas o arquivo de speedpaint permaneceu "
+                           "com o nome antigo."));
+                }
                 const QString renamedPath = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
                 for (const QString &key : {
                          QStringLiteral("library/favoriteProjects"),
@@ -462,6 +469,12 @@ void LibraryWindow::buildUi()
                 QMessageBox::warning(this, tr("Não foi possível excluir"),
                                      tr("O arquivo não pôde ser removido."));
             } else {
+                const QString archivePath = path + QStringLiteral(".speedpaint");
+                if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+                    QMessageBox::warning(this, tr("Speedpaint não removido"),
+                        tr("O projeto foi excluído, mas o arquivo de speedpaint permaneceu "
+                           "no armazenamento."));
+                }
                 for (const QString &key : {
                          QStringLiteral("library/favoriteProjects"),
                          QStringLiteral("library/recentProjects")}) {
