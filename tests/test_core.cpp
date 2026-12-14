@@ -2734,6 +2734,31 @@ private slots:
         QCOMPARE(smallerRadius.pixelColor(8, 8).alpha(), 0);
     }
 
+    void recoveryCopySurvivesUndoHistoryTrimmingWhileDocumentIsUnsaved()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        Document document;
+        document.reset(QSize(12, 12), Qt::white);
+        AutoSave autoSave(&document, directory.path());
+
+        document.addLayer();
+        QVERIFY(autoSave.saveNow());
+        const QString recoveryPath = autoSave.path();
+        QVERIFY(QFile::exists(recoveryPath));
+
+        // Descarta os comandos anteriores, mas a obra continua alterada e precisa
+        // manter a cópia de recuperação disponível.
+        document.setUndoHistoryBudget(0);
+        QVERIFY(document.undoStack()->count() == 0);
+        QVERIFY(!document.undoStack()->isClean());
+        QVERIFY(QFile::exists(recoveryPath));
+
+        // O salvamento confirmado pelo documento ainda remove a recuperação na hora.
+        document.undoStack()->setClean();
+        QVERIFY(!QFile::exists(recoveryPath));
+    }
+
     void recoveryCopyFollowsUnsavedChangesAndDetectsAbandonedFiles()
     {
         QTemporaryDir dir;
