@@ -2673,6 +2673,34 @@ private slots:
         QCOMPARE(LayerObject::unpack(QByteArray("lixo"), drawn).kind, LayerObject::Kind::None);
     }
 
+    void layerColorBalanceParametersAreBounded()
+    {
+        Document doc;
+        doc.reset(QSize(2, 2), Qt::transparent);
+        LayerAdjustments settings;
+        settings.enabled = true;
+        settings.shadowsCyanRed = 140;
+        settings.shadowsMagentaGreen = -140;
+        settings.shadowsYellowBlue = 120;
+        settings.midtonesCyanRed = -120;
+        settings.midtonesMagentaGreen = 101;
+        settings.midtonesYellowBlue = -101;
+        settings.highlightsCyanRed = 200;
+        settings.highlightsMagentaGreen = -200;
+        settings.highlightsYellowBlue = 150;
+        doc.setLayerAdjustments(1, settings);
+        const LayerAdjustments stored = doc.layer(1).adjustments;
+        QCOMPARE(stored.shadowsCyanRed, 100);
+        QCOMPARE(stored.shadowsMagentaGreen, -100);
+        QCOMPARE(stored.shadowsYellowBlue, 100);
+        QCOMPARE(stored.midtonesCyanRed, -100);
+        QCOMPARE(stored.midtonesMagentaGreen, 100);
+        QCOMPARE(stored.midtonesYellowBlue, -100);
+        QCOMPARE(stored.highlightsCyanRed, 100);
+        QCOMPARE(stored.highlightsMagentaGreen, -100);
+        QCOMPARE(stored.highlightsYellowBlue, 100);
+    }
+
     void adjustmentLayerAffectsOnlyLayersBelowAndPersists()
     {
         Document doc;

@@ -1589,6 +1589,15 @@ void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
     normalized.contrast = qBound(-100, normalized.contrast, 100);
     normalized.hue = qBound(-180, normalized.hue, 180);
     normalized.saturation = qBound(-100, normalized.saturation, 100);
+    normalized.shadowsCyanRed = qBound(-100, normalized.shadowsCyanRed, 100);
+    normalized.shadowsMagentaGreen = qBound(-100, normalized.shadowsMagentaGreen, 100);
+    normalized.shadowsYellowBlue = qBound(-100, normalized.shadowsYellowBlue, 100);
+    normalized.midtonesCyanRed = qBound(-100, normalized.midtonesCyanRed, 100);
+    normalized.midtonesMagentaGreen = qBound(-100, normalized.midtonesMagentaGreen, 100);
+    normalized.midtonesYellowBlue = qBound(-100, normalized.midtonesYellowBlue, 100);
+    normalized.highlightsCyanRed = qBound(-100, normalized.highlightsCyanRed, 100);
+    normalized.highlightsMagentaGreen = qBound(-100, normalized.highlightsMagentaGreen, 100);
+    normalized.highlightsYellowBlue = qBound(-100, normalized.highlightsYellowBlue, 100);
     if (m_layers.at(i).adjustments == normalized)
         return;
     QVector<Layer> next = m_layers;
