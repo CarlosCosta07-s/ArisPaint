@@ -889,7 +889,8 @@ void Document::enforceUndoHistoryBudget()
     for (int i = firstRetained; i < commandCount; ++i) {
         QUndoCommand *copy = entries.at(i)->cloneForHistory();
         if (!copy) {
-            qDeleteAll(retainedCommands);
+            for (QUndoCommand *retained : retainedCommands)
+                delete retained;
             return;
         }
         retainedCommands.append(copy);
