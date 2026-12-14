@@ -2,6 +2,10 @@
 
 Este documento organiza a expansão do ArisPaint por sistemas completos. Um recurso só será marcado como concluído quando tiver interface utilizável, integração com o documento, histórico consistente, persistência quando aplicável e testes automatizados.
 
+## 0. Espaços de trabalho e organização da interface
+
+**Já existe:** seletor persistente entre os espaços Essencial, Ilustração e Quadrinhos. O modo Essencial mantém à vista os controles fundamentais; Ilustração revela os atalhos de precisão e visualização; Quadrinhos acrescenta acesso direto à criação de quadros de página e balões. A mudança de espaço organiza apenas os atalhos da barra superior: ferramentas, menus, comandos e atalhos de teclado continuam disponíveis.
+
 ## 1. Motor de desenho e pincéis
 
 **Já existe:** pincel, lápis, borracha, pressão de tamanho, estabilização básica e individual por pincel, correção constante e reforço de correção conforme a velocidade do traço, pontas geométricas e personalizadas, rotação manual, espaçamento, dispersão, variação determinística de tamanho, ângulo, matiz, saturação e brilho por carimbo, afilamento ajustável no início e no fim, texturas repetíveis e próprias, simetria, biblioteca e predefinições persistentes.

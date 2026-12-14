@@ -49,6 +49,7 @@ public:
     Canvas *canvas() { return m_canvas; }
     void togglePanel(Panel panel);
     void closePanels();
+    void setWorkspace(int index);
 
 protected:
     void closeEvent(QCloseEvent *) override;
@@ -217,6 +218,9 @@ private:
     QAction *m_gridAction = nullptr;
     QFrame *m_panels[PanelCount] = {};
     QToolButton *m_panelButtons[PanelCount] = {};
+    QComboBox *m_workspaceSelector = nullptr;
+    QWidget *m_advancedWorkspaceTools = nullptr;
+    QWidget *m_comicWorkspaceTools = nullptr;
     QToolButton *m_brushButton = nullptr;
     QToolButton *m_eraserButton = nullptr;
     QFrame *m_transformBar = nullptr;

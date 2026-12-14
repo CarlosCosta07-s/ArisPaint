@@ -7,6 +7,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 ## Recursos
 
 - Interface limpa: a tela ocupa a janela, com barra inferior e painéis que abrem só quando você precisa
+- Espaços de trabalho Essencial, Ilustração e Quadrinhos: atalhos contextuais organizados por atividade, sem desativar ferramentas ou remover recursos; a escolha é salva entre sessões
 - Borrar (arrasta a tinta), varinha mágica e transformação com alças (mover, redimensionar, girar, inverter) e deformação por malha 3×3 com nove pontos
 - Cursores contextuais na transformação: rotação indicada fora da caixa e redimensionamento orientado pelo ângulo atual, além de movimentação e seleção dos pontos da malha
 - Histórico independente de desfazer/refazer dentro da ferramenta Transformar, registrando cada ajuste sem sair da ferramenta

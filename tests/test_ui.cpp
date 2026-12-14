@@ -81,6 +81,42 @@ private slots:
                   QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")).clear();
     }
 
+    void workspacesOrganizeQuickActionsAndPersistSelection()
+    {
+        {
+            MainWindow w;
+            auto *selector = w.findChild<QComboBox *>(QStringLiteral("workspaceSelector"));
+            auto *advanced = w.findChild<QWidget *>(QStringLiteral("advancedWorkspaceTools"));
+            auto *comic = w.findChild<QWidget *>(QStringLiteral("comicWorkspaceTools"));
+            QVERIFY(selector);
+            QVERIFY(advanced);
+            QVERIFY(comic);
+            QCOMPARE(selector->count(), 3);
+            QCOMPARE(selector->itemText(0), QStringLiteral("Essencial"));
+            QCOMPARE(selector->itemText(1), QStringLiteral("Ilustração"));
+            QCOMPARE(selector->itemText(2), QStringLiteral("Quadrinhos"));
+
+            selector->setCurrentIndex(0);
+            QVERIFY(advanced->isHidden());
+            QVERIFY(comic->isHidden());
+
+            selector->setCurrentIndex(1);
+            QVERIFY(!advanced->isHidden());
+            QVERIFY(comic->isHidden());
+
+            selector->setCurrentIndex(2);
+            QVERIFY(!advanced->isHidden());
+            QVERIFY(!comic->isHidden());
+            QVERIFY(w.findChild<QToolButton *>(QStringLiteral("comicFramesButton")));
+            QVERIFY(w.findChild<QToolButton *>(QStringLiteral("comicBalloonButton")));
+        }
+
+        MainWindow restored;
+        auto *selector = restored.findChild<QComboBox *>(QStringLiteral("workspaceSelector"));
+        QVERIFY(selector);
+        QCOMPARE(selector->currentIndex(), 2);
+    }
+
     void toolsDrawAndUndo_data()
     {
         QTest::addColumn<int>("tool");

@@ -969,6 +969,7 @@ QWidget *MainWindow::buildTopBar()
     QWidget *bar = barWidget();
     auto *layout = new QHBoxLayout(bar);
     layout->setContentsMargins(8, 4, 8, 4);
+    layout->setSpacing(4);
 
     auto *menuButton = iconButton(Icons::Id::Menu, tr("Menu"));
     connect(menuButton, &QToolButton::clicked, this, [this, menuButton] {
@@ -1000,15 +1001,40 @@ QWidget *MainWindow::buildTopBar()
     layout->addWidget(undo);
     layout->addWidget(redo);
 
+    m_workspaceSelector = new QComboBox(bar);
+    m_workspaceSelector->setObjectName(QStringLiteral("workspaceSelector"));
+    m_workspaceSelector->setAccessibleName(tr("Espaço de trabalho"));
+    m_workspaceSelector->setToolTip(
+        tr("Organiza os atalhos visíveis sem remover ferramentas ou recursos."));
+    m_workspaceSelector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_workspaceSelector->setMaximumWidth(145);
+    m_workspaceSelector->addItem(tr("Essencial"), 0);
+    m_workspaceSelector->addItem(tr("Ilustração"), 1);
+    m_workspaceSelector->addItem(tr("Quadrinhos"), 2);
+    const int savedWorkspace = qBound(
+        0, m_settings.value(QStringLiteral("workspace/current"), 0).toInt(), 2);
+    m_workspaceSelector->setCurrentIndex(savedWorkspace);
+    connect(m_workspaceSelector, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &MainWindow::setWorkspace);
+    layout->addWidget(m_workspaceSelector);
+
     m_title = new QLabel;
     m_title->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_title, 1);
     m_zoomLabel = new QLabel;
     layout->addWidget(m_zoomLabel);
 
+    m_advancedWorkspaceTools = new QWidget(bar);
+    m_advancedWorkspaceTools->setObjectName(QStringLiteral("advancedWorkspaceTools"));
+    auto *advancedLayout = new QHBoxLayout(m_advancedWorkspaceTools);
+    advancedLayout->setContentsMargins(0, 0, 0, 0);
+    advancedLayout->setSpacing(2);
+
     auto *symmetry = iconButton(Icons::Id::Mirror, tr("Simetria (F8)"));
     m_panelButtons[int(Panel::Symmetry)] = symmetry;
-    connect(symmetry, &QToolButton::clicked, this, [this] { togglePanel(Panel::Symmetry); });
+    connect(symmetry, &QToolButton::clicked, this, [this] {
+        togglePanel(Panel::Symmetry);
+    });
     auto *ruler = iconButton(Icons::Id::Ruler, tr("Régua de desenho"));
     ruler->setObjectName(QStringLiteral("drawingRulerButton"));
     ruler->setMenu(m_rulerMenu);
@@ -1019,21 +1045,56 @@ QWidget *MainWindow::buildTopBar()
     connect(rotate, &QToolButton::clicked, this, [this] { m_canvas->rotateView(15); });
     auto *fit = iconButton(Icons::Id::Fit, tr("Restaurar a visão (5)"));
     connect(fit, &QToolButton::clicked, this, [this] { m_canvas->resetView(); });
-    auto *gridButton = new QToolButton;
+    auto *gridButton = new QToolButton(m_advancedWorkspaceTools);
     gridButton->setDefaultAction(m_gridAction);
     gridButton->setIconSize(fit->iconSize());
     gridButton->setFocusPolicy(Qt::NoFocus);
-    auto *recordButton = new QToolButton;
+    auto *recordButton = new QToolButton(m_advancedWorkspaceTools);
     recordButton->setObjectName(QStringLiteral("recordButton"));
     recordButton->setDefaultAction(m_recordAction);
     recordButton->setFocusPolicy(Qt::NoFocus);
     recordButton->setIconSize(fit->iconSize());
+    for (QToolButton *button : {symmetry, ruler, flip, rotate, fit, gridButton, recordButton})
+        advancedLayout->addWidget(button);
+    layout->addWidget(m_advancedWorkspaceTools);
+
+    m_comicWorkspaceTools = new QWidget(bar);
+    m_comicWorkspaceTools->setObjectName(QStringLiteral("comicWorkspaceTools"));
+    auto *comicLayout = new QHBoxLayout(m_comicWorkspaceTools);
+    comicLayout->setContentsMargins(0, 0, 0, 0);
+    comicLayout->setSpacing(2);
+    auto *frames = iconButton(Icons::Id::Frames, tr("Criar quadros de página"));
+    frames->setObjectName(QStringLiteral("comicFramesButton"));
+    connect(frames, &QToolButton::clicked, this, [this] {
+        m_canvas->finishInteraction();
+        frameDialog();
+    });
+    auto *balloon = iconButton(Icons::Id::Balloon, tr("Criar balão de fala"));
+    balloon->setObjectName(QStringLiteral("comicBalloonButton"));
+    connect(balloon, &QToolButton::clicked, this, [this] {
+        m_canvas->finishInteraction();
+        m_canvas->setTool(Canvas::Tool::Balloon);
+        statusBar()->showMessage(
+            tr("Arraste na tela para definir o tamanho do balão."), 5000);
+    });
+    comicLayout->addWidget(frames);
+    comicLayout->addWidget(balloon);
+    layout->addWidget(m_comicWorkspaceTools);
+
     auto *saveButton = iconButton(Icons::Id::Save, tr("Salvar (Ctrl+S)"));
-    connect(saveButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); save(); });
+    connect(saveButton, &QToolButton::clicked, this, [this] {
+        m_canvas->finishInteraction();
+        save();
+    });
     auto *exportButton = iconButton(Icons::Id::Export, tr("Exportar imagem (Ctrl+E)"));
-    connect(exportButton, &QToolButton::clicked, this, [this] { m_canvas->finishInteraction(); exportAs(); });
-    for (QToolButton *button : {symmetry, ruler, flip, rotate, fit, gridButton, recordButton, saveButton, exportButton})
-        layout->addWidget(button);
+    connect(exportButton, &QToolButton::clicked, this, [this] {
+        m_canvas->finishInteraction();
+        exportAs();
+    });
+    layout->addWidget(saveButton);
+    layout->addWidget(exportButton);
+
+    setWorkspace(savedWorkspace);
     return bar;
 }
 
@@ -1229,6 +1290,16 @@ void MainWindow::closePanels()
         if (frame)
             frame->hide();
     m_panelButtons[int(Panel::Symmetry)]->setDown(false);
+}
+
+void MainWindow::setWorkspace(int index)
+{
+    const int workspace = qBound(0, index, 2);
+    if (m_advancedWorkspaceTools)
+        m_advancedWorkspaceTools->setVisible(workspace != 0);
+    if (m_comicWorkspaceTools)
+        m_comicWorkspaceTools->setVisible(workspace == 2);
+    m_settings.setValue(QStringLiteral("workspace/current"), workspace);
 }
 
 // Cada painel abre junto do botão correspondente, sempre dentro da área de desenho.
