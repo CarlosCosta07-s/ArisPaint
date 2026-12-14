@@ -18,6 +18,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QInputDialog>
@@ -32,6 +33,7 @@
 #include <QSpinBox>
 #include <QTextEdit>
 #include <QToolButton>
+#include <QToolBar>
 #include <QTabWidget>
 #include <QTimer>
 #include <QUuid>
@@ -2404,22 +2406,28 @@ private slots:
         QVERIFY(QLineF(c->symmetryCenter(), QPointF(100, 100)).length() < 1.0);
     }
 
-    void onlyOnePanelAndDrawingClosesIt()
+    void dockPanelsRemainAvailableWhileDrawing()
     {
         MainWindow w;
+        auto *toolRail = w.findChild<QToolBar *>(QStringLiteral("primaryToolRail"));
+        auto *colorDock = w.findChild<QDockWidget *>(QStringLiteral("panelDock_2"));
+        auto *layerDock = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
+        QVERIFY(toolRail);
+        QVERIFY(colorDock);
+        QVERIFY(layerDock);
+        QCOMPARE(toolRail->orientation(), Qt::Vertical);
+        QVERIFY(layerDock->features().testFlag(QDockWidget::DockWidgetFloatable));
+
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
-        auto visiblePanels = [&w] {
-            int n = 0;
-            for (QFrame *f : w.findChildren<QFrame *>(QStringLiteral("panel")))
-                n += f->isVisible();
-            return n;
-        };
         w.togglePanel(MainWindow::Panel::Color);
+        QVERIFY(!colorDock->isHidden());
         w.togglePanel(MainWindow::Panel::Layers);
-        QCOMPARE(visiblePanels(), 1);
+        QVERIFY(colorDock->isHidden());
+        QVERIFY(!layerDock->isHidden());
+
         drag(w.canvas(), {100, 100}, {120, 100});
-        QCOMPARE(visiblePanels(), 0);
+        QVERIFY(!layerDock->isHidden());
     }
 
     void stabilizedStrokeKeepsPressureAtTheEnd()
