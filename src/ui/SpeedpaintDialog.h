@@ -17,6 +17,7 @@ public:
 
     int currentFrameIndex() const;
     bool isPlaying() const;
+    bool saveCurrentFrame(const QString &path, QString *error = nullptr) const;
 
 private:
     void showFrame(int index);
