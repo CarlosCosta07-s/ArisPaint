@@ -959,6 +959,9 @@ void Document::enforceUndoHistoryBudget()
     }
 
     const bool wasClean = m_undo.isClean();
+    // Informa os observadores de estado limpo de que os sinais emitidos por clear()
+    // são transitórios e fazem parte da reconstrução interna do histórico.
+    m_undoHistoryTrimming = true;
     // O documento já contém o resultado final. Reaplicar a sequência recente é
     // idempotente e reconstrói somente o sufixo que cabe no orçamento.
     m_undo.clear();
@@ -972,6 +975,7 @@ void Document::enforceUndoHistoryBudget()
         m_undo.setClean();
     else
         m_undo.resetClean();
+    m_undoHistoryTrimming = false;
 
     emit undoHistoryTrimmed(m_undo.count());
 }
