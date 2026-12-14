@@ -2628,6 +2628,58 @@ private slots:
                                        .arg(int(Canvas::Tool::Line))));
     }
 
+    void libraryPreviewAddsProjectToRecentHistory()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("Estudo.aris"));
+
+        Document document;
+        document.reset(QSize(96, 72), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.remove(QStringLiteral("library/recentProjects"));
+
+        LibraryWindow library(directory.path());
+        library.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&library));
+        auto *projects = library.findChild<QListWidget *>(
+            QStringLiteral("projectGrid"));
+        QVERIFY(projects);
+
+        QListWidgetItem *projectItem = nullptr;
+        for (int i = 0; i < projects->count(); ++i) {
+            if (projects->item(i)->text() == QStringLiteral("Estudo")) {
+                projectItem = projects->item(i);
+                break;
+            }
+        }
+        QVERIFY(projectItem);
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (dialog && dialog->objectName()
+                    == QStringLiteral("artworkViewerDialog")) {
+                    dialog->reject();
+                    return;
+                }
+            }
+        });
+
+        QVERIFY(QMetaObject::invokeMethod(
+            projects, "itemActivated", Qt::DirectConnection,
+            Q_ARG(QListWidgetItem *, projectItem)));
+
+        const QString expectedPath = QDir::cleanPath(
+            QFileInfo(projectPath).absoluteFilePath());
+        QCOMPARE(settings.value(QStringLiteral("library/recentProjects")).toStringList(),
+                 QStringList{expectedPath});
+    }
+
     void librarySortPreferencePersistsBetweenWindows()
     {
         QTemporaryDir directory;
