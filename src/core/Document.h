@@ -12,6 +12,8 @@
 #include <QUndoStack>
 #include <QVector>
 
+class QUndoCommand;
+
 struct LayerAdjustments {
     bool enabled = false;
     int brightness = 0;
@@ -141,8 +143,12 @@ public:
     static constexpr int MaxLayers = 100;
     static constexpr quint64 MaxPixels = 33554432ULL;
     static constexpr quint64 MaxDocumentBytes = 512ULL * 1024ULL * 1024ULL;
+    static constexpr quint64 DefaultUndoHistoryBudget = 256ULL * 1024ULL * 1024ULL;
 
     explicit Document(QObject *parent = nullptr);
+    // Limite adicional para os dados retidos por desfazer/refazer.
+    void setUndoHistoryBudget(quint64 bytes);
+    quint64 undoHistoryBudget() const { return m_undoHistoryBudget; }
 
     // Substituem o documento inteiro e limpam o histórico.
     void reset(const QSize &size, const QColor &background);
@@ -255,6 +261,7 @@ signals:
     void animationChanged();
     void pagesChanged();
     void stepDone(const AutoAction::Step &step); // para gravar ações automáticas
+    void undoHistoryTrimmed(int retainedCommands);
 
 private:
     friend class PixelCommand;
@@ -268,6 +275,8 @@ private:
     int m_page = 0;
     void changeLayers(const QVector<Layer> &layers, int active, const QString &text,
                       int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
+    void pushUndoCommand(QUndoCommand *command);
+    void enforceUndoHistoryBudget();
 
     QSize m_size;
     QVector<Layer> m_layers;
@@ -277,5 +286,6 @@ private:
     quint32 m_nextGroupId = 1;
     int m_active = 0;
     bool m_soloMode = false; // visualização temporária; nunca altera visibilidade/histórico
+    quint64 m_undoHistoryBudget = DefaultUndoHistoryBudget;
     QUndoStack m_undo;
 };
