@@ -68,6 +68,13 @@ QLabel *makeSectionLabel(const QString &text, QWidget *parent = nullptr)
     return label;
 }
 
+QString quickWheelUsageScopeForPath(const QString &path)
+{
+    const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    return QString::fromLatin1(QCryptographicHash::hash(
+        normalizedPath.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
 QPixmap projectPreview(const QString &path, QWidget *owner)
 {
     const QFileInfo source(path);
@@ -471,6 +478,20 @@ void LibraryWindow::buildUi()
                            "com o nome antigo."));
                 }
                 const QString renamedPath = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
+                const QString oldUsageGroup = QStringLiteral("quickWheel/artworkUsage/%1")
+                    .arg(quickWheelUsageScopeForPath(path));
+                const QString newUsageGroup = QStringLiteral("quickWheel/artworkUsage/%1")
+                    .arg(quickWheelUsageScopeForPath(target));
+                const QStringList storedKeys = settings.allKeys();
+                for (const QString &storedKey : storedKeys) {
+                    const QString oldPrefix = oldUsageGroup + QLatin1Char('/');
+                    if (storedKey.startsWith(oldPrefix)) {
+                        const QString suffix = storedKey.mid(oldPrefix.size());
+                        settings.setValue(newUsageGroup + QLatin1Char('/') + suffix,
+                                          settings.value(storedKey));
+                    }
+                }
+                settings.remove(oldUsageGroup);
                 for (const QString &key : {
                          QStringLiteral("library/favoriteProjects"),
                          QStringLiteral("library/recentProjects")}) {
@@ -509,6 +530,8 @@ void LibraryWindow::buildUi()
                     paths.removeAll(normalizedPath);
                     settings.setValue(key, paths);
                 }
+                settings.remove(QStringLiteral("quickWheel/artworkUsage/%1")
+                    .arg(quickWheelUsageScopeForPath(path)));
             }
             refreshProjects();
         }
