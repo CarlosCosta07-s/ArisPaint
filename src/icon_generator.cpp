@@ -2,9 +2,7 @@
 
 #include <QDataStream>
 #include <QFile>
-#include <QGuiApplication>
 #include <QImage>
-#include <QPixmap>
 #include <QVector>
 
 namespace {
@@ -57,20 +55,18 @@ QByteArray bitmapImage(const QImage &source)
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
     if (argc != 2)
         return 2;
 
-    const QIcon icon = Icons::applicationIcon();
     const QVector<int> sizes{16, 24, 32, 48, 64, 128, 256};
     QVector<QByteArray> images;
     images.reserve(sizes.size());
 
     for (int size : sizes) {
-        const QPixmap pixmap = icon.pixmap(QSize(size, size));
-        if (pixmap.isNull())
+        const QImage image = Icons::applicationIconImage(size);
+        if (image.isNull())
             return 3;
-        images.append(bitmapImage(pixmap.toImage()));
+        images.append(bitmapImage(image));
     }
 
     QFile file(QString::fromLocal8Bit(argv[1]));
