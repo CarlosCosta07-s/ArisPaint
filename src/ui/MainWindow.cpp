@@ -5608,7 +5608,8 @@ void MainWindow::setRecording(bool on)
 {
     if (on) {
         finishCaptureSegment();
-        m_recordingActiveElapsedMs = m_recorder.durationMs();
+        m_recordingActiveElapsedMs = qMax(m_recordingActiveElapsedMs,
+                                           m_recorder.durationMs());
         // Só cria um quadro inicial quando ainda não existe uma gravação carregada.
         if (m_recorder.frameCount() == 0)
             captureFrame();
