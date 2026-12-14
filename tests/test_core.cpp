@@ -2861,7 +2861,7 @@ private slots:
         legacyStroke.widths.clear();
         QByteArray legacyObject = LayerObject::pack({legacyStroke}, VectorLayer::render(
             QSize(40, 40), {legacyStroke}));
-        legacyObject.chop(12); // marcador, quantidade e vetor de larguras vazio
+        legacyObject.chop(22); // extensões de largura e forma da camada vetorial
         const QImage legacyImage = VectorLayer::render(QSize(40, 40), {legacyStroke});
         const LayerObject::Object legacyDecoded = LayerObject::unpack(legacyObject, legacyImage);
         QCOMPARE(legacyDecoded.kind, LayerObject::Kind::Vector);
@@ -2881,6 +2881,23 @@ private slots:
         const auto touchesWideEnd = VectorLayer::erase(strokes, {{34, 23}}, 0.2);
         QCOMPARE(touchesWideEnd.size(), 1);
         QVERIFY(touchesWideEnd.first() == other);
+
+        VectorStroke rectangle;
+        rectangle.points = {{8, 8}, {32, 8}, {32, 32}, {8, 32}};
+        rectangle.width = 4;
+        rectangle.closed = true;
+        rectangle.filled = true;
+        rectangle.color = Qt::blue;
+        const QImage filledImage = VectorLayer::render(QSize(40, 40), {rectangle});
+        QCOMPARE(filledImage.pixelColor(20, 20), QColor(Qt::blue));
+        QVERIFY(VectorLayer::distance(rectangle, {20, 20}) < 0.0);
+        const LayerObject::Object filledObject = LayerObject::unpack(
+            LayerObject::pack({rectangle}, filledImage), filledImage);
+        QCOMPARE(filledObject.kind, LayerObject::Kind::Vector);
+        QCOMPARE(filledObject.strokes.first().closed, true);
+        QCOMPARE(filledObject.strokes.first().filled, true);
+        QCOMPARE(filledObject.strokes.first(), rectangle);
+        QVERIFY(VectorLayer::erase({rectangle}, {{20, 20}}, 1).isEmpty());
     }
 
     void vectorPressureProfileSurvivesProjectRoundTrip()
