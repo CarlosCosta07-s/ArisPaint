@@ -2456,6 +2456,19 @@ private slots:
         QCOMPARE(wheel.selectedToolId(), -1);
     }
 
+    void quickWheelAppearanceCanBeCustomized()
+    {
+        QuickToolWheel wheel;
+        wheel.setAppearance(380, 72, 48, false);
+        wheel.setAccentColor(QColor(220, 80, 110));
+
+        QCOMPARE(wheel.size(), QSize(380, 380));
+        QCOMPARE(wheel.diameter(), 380);
+        QCOMPARE(wheel.opacity(), 72);
+        QCOMPARE(wheel.deadZone(), 48);
+        QVERIFY(!wheel.labelsVisible());
+    }
+
     void quickWheelAutomaticModeRanksFrequentlyUsedTools()
     {
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
