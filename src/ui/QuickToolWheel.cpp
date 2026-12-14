@@ -1,6 +1,9 @@
 #include "ui/QuickToolWheel.h"
 
 #include <QFont>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
 #include <cmath>
 #include <QPaintEvent>
 #include <QPainter>
@@ -17,6 +20,23 @@ QuickToolWheel::QuickToolWheel(QWidget *parent)
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setAttribute(Qt::WA_NoSystemBackground);
     setAutoFillBackground(false);
+    m_opacityEffect = new QGraphicsOpacityEffect(this);
+    m_opacityEffect->setOpacity(0.0);
+    setGraphicsEffect(m_opacityEffect);
+    m_opacityAnimation = new QPropertyAnimation(m_opacityEffect, "opacity", this);
+    m_geometryAnimation = new QPropertyAnimation(this, "geometry", this);
+    m_revealAnimation = new QPropertyAnimation(this, "revealProgress", this);
+    m_selectionAnimation = new QPropertyAnimation(this, "selectionProgress", this);
+    for (QPropertyAnimation *animation : {m_opacityAnimation, m_geometryAnimation,
+                                          m_revealAnimation, m_selectionAnimation})
+        animation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_opacityAnimation, &QPropertyAnimation::finished, this, [this] {
+        if (m_hiding) {
+            hide();
+            m_hiding = false;
+            setRevealProgress(1.0);
+        }
+    });
     hide();
 }
 
@@ -42,6 +62,98 @@ void QuickToolWheel::setAppearance(int diameter, int opacity, int deadZone, bool
     m_showLabels = showLabels;
     setFixedSize(m_diameter, m_diameter);
     update();
+}
+
+void QuickToolWheel::setAdvancedAppearance(int rotationOffset, int visualStyle,
+                                           bool showDividers, bool showCenterHint,
+                                           int motionDuration)
+{
+    m_rotationOffset = ((rotationOffset % 360) + 360) % 360;
+    m_rotationOffset = (m_rotationOffset / 30) * 30;
+    m_visualStyle = qBound(0, visualStyle, 2);
+    m_showDividers = showDividers;
+    m_showCenterHint = showCenterHint;
+    m_motionDuration = qBound(80, motionDuration, 360);
+    update();
+}
+
+void QuickToolWheel::setRevealProgress(qreal value)
+{
+    m_revealProgress = qBound<qreal>(0.0, value, 1.0);
+    update();
+}
+
+void QuickToolWheel::setSelectionProgress(qreal value)
+{
+    m_selectionProgress = qBound<qreal>(0.0, value, 1.0);
+    update();
+}
+
+void QuickToolWheel::showAnimated(const QPoint &globalOrigin)
+{
+    m_hiding = false;
+    for (QPropertyAnimation *animation : {m_opacityAnimation, m_geometryAnimation,
+                                          m_revealAnimation})
+        animation->stop();
+
+    m_targetGeometry = QRect(
+        globalOrigin - QPoint(width() / 2, height() / 2), size());
+    const QSize initialSize(qRound(width() * 0.82), qRound(height() * 0.82));
+    const QRect initialGeometry(
+        globalOrigin - QPoint(initialSize.width() / 2, initialSize.height() / 2),
+        initialSize);
+
+    setGeometry(initialGeometry);
+    setRevealProgress(0.82);
+    m_opacityEffect->setOpacity(0.0);
+    show();
+    raise();
+
+    m_geometryAnimation->setDuration(m_motionDuration);
+    m_geometryAnimation->setStartValue(initialGeometry);
+    m_geometryAnimation->setEndValue(m_targetGeometry);
+    m_opacityAnimation->setDuration(m_motionDuration);
+    m_opacityAnimation->setStartValue(0.0);
+    m_opacityAnimation->setEndValue(qreal(m_opacity) / 100.0);
+    m_revealAnimation->setDuration(m_motionDuration);
+    m_revealAnimation->setStartValue(0.82);
+    m_revealAnimation->setEndValue(1.0);
+
+    m_geometryAnimation->start();
+    m_opacityAnimation->start();
+    m_revealAnimation->start();
+}
+
+void QuickToolWheel::hideAnimated()
+{
+    if (isHidden() || m_hiding)
+        return;
+    m_hiding = true;
+
+    for (QPropertyAnimation *animation : {m_opacityAnimation, m_geometryAnimation,
+                                          m_revealAnimation})
+        animation->stop();
+
+    const QRect current = geometry();
+    const QSize targetSize(qRound(current.width() * 0.84),
+                           qRound(current.height() * 0.84));
+    const QRect collapsed(
+        current.center() - QPoint(targetSize.width() / 2, targetSize.height() / 2),
+        targetSize);
+
+    m_geometryAnimation->setDuration(qMax(90, m_motionDuration * 2 / 3));
+    m_geometryAnimation->setStartValue(current);
+    m_geometryAnimation->setEndValue(collapsed);
+    m_opacityAnimation->setDuration(qMax(90, m_motionDuration * 2 / 3));
+    m_opacityAnimation->setStartValue(m_opacityEffect->opacity());
+    m_opacityAnimation->setEndValue(0.0);
+    m_revealAnimation->setDuration(qMax(90, m_motionDuration * 2 / 3));
+    m_revealAnimation->setStartValue(m_revealProgress);
+    m_revealAnimation->setEndValue(0.84);
+
+    m_geometryAnimation->start();
+    m_opacityAnimation->start();
+    m_revealAnimation->start();
 }
 
 int QuickToolWheel::selectedToolId() const
@@ -71,13 +183,18 @@ void QuickToolWheel::updateSelection(const QPoint &globalPosition)
     if (distance >= qreal(m_deadZone) && distance <= qreal(m_diameter) * 0.57) {
         const qreal angle = qRadiansToDegrees(
             std::atan2(qreal(delta.y()), qreal(delta.x())));
-        int slot = qRound((angle + 90.0) / 60.0);
+        int slot = qRound((angle + 90.0 - qreal(m_rotationOffset)) / 60.0);
         slot = (slot % 6 + 6) % 6;
         next = slot;
     }
 
     if (next != m_selectedIndex) {
         m_selectedIndex = next;
+        m_selectionAnimation->stop();
+        m_selectionAnimation->setDuration(130);
+        m_selectionAnimation->setStartValue(0.0);
+        m_selectionAnimation->setEndValue(1.0);
+        m_selectionAnimation->start();
         update();
     }
 }
@@ -88,6 +205,10 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
 
     QPainter painter(this);
     painter.scale(qreal(m_diameter) / 300.0, qreal(m_diameter) / 300.0);
+    const QPointF canvasCenter(width() / 2.0, height() / 2.0);
+    painter.translate(canvasCenter);
+    painter.scale(m_revealProgress, m_revealProgress);
+    painter.translate(-canvasCenter);
     painter.setOpacity(qreal(m_opacity) / 100.0);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
@@ -100,8 +221,11 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(0, 0, 0, 70));
     painter.drawEllipse(QRectF(13, 15, width() - 26, height() - 26));
-    painter.setBrush(QColor(25, 30, 40, 246));
-    painter.setPen(QPen(QColor(111, 128, 151, 210), 1.2));
+    QColor baseSurface = m_visualStyle == 1 ? QColor(20, 24, 32, 255)
+        : (m_visualStyle == 2 ? QColor(17, 21, 29, 150) : QColor(25, 30, 40, 246));
+    painter.setBrush(baseSurface);
+    painter.setPen(QPen(QColor(111, 128, 151,
+        m_visualStyle == 2 ? 95 : 210), m_visualStyle == 2 ? 0.8 : 1.2));
     painter.drawEllipse(QRectF(center.x() - outerRadius, center.y() - outerRadius,
                                outerRadius * 2, outerRadius * 2));
 
@@ -117,26 +241,32 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
         }
         selected.closeSubpath();
         QColor selectedFill = m_accentColor;
-        selectedFill.setAlpha(180);
+        selectedFill.setAlpha(qRound((m_visualStyle == 2 ? 90 : 180)
+                                     * m_selectionProgress));
         painter.fillPath(selected, selectedFill);
         QColor selectedOutline = m_accentColor.lighter(145);
-        selectedOutline.setAlpha(220);
+        selectedOutline.setAlpha(qRound(220 * m_selectionProgress));
         painter.setPen(QPen(selectedOutline, 1.4));
         painter.drawPath(selected);
     }
 
     // Divisórias dos seis setores.
-    painter.setPen(QPen(QColor(100, 113, 132, 125), 1.0));
-    for (int index = 0; index < 6; ++index) {
-        const qreal angle = qDegreesToRadians(-120.0 + qreal(index) * 60.0);
-        painter.drawLine(center,
-            QPointF(center.x() + outerRadius * qCos(angle),
-                    center.y() + outerRadius * qSin(angle)));
+    if (m_showDividers && m_visualStyle != 2) {
+        painter.setPen(QPen(QColor(100, 113, 132,
+            m_visualStyle == 1 ? 180 : 125), 1.0));
+        for (int index = 0; index < 6; ++index) {
+            const qreal angle = qDegreesToRadians(
+                -120.0 + qreal(index) * 60.0 + qreal(m_rotationOffset));
+            painter.drawLine(center,
+                QPointF(center.x() + outerRadius * qCos(angle),
+                        center.y() + outerRadius * qSin(angle)));
+        }
     }
 
     // Anel central de orientação.
     painter.setPen(QPen(QColor(93, 108, 129, 180), 1.0));
-    painter.setBrush(QColor(31, 38, 50, 245));
+    painter.setBrush(m_visualStyle == 1 ? QColor(18, 22, 30, 250)
+                                        : QColor(31, 38, 50, 245));
     painter.drawEllipse(QRectF(center.x() - 39, center.y() - 39, 78, 78));
 
     QFont centerFont = painter.font();
@@ -144,20 +274,26 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     centerFont.setPixelSize(9);
     painter.setFont(centerFont);
     painter.setPen(QColor(207, 216, 229));
+    QString centerTitle = tr("RODA RÁPIDA");
+    if (m_selectedIndex >= 0)
+        centerTitle = m_entries[size_t(m_selectedIndex)].label.toUpper();
     painter.drawText(QRectF(center.x() - 34, center.y() - 21, 68, 18),
-                     Qt::AlignCenter, tr("RODA RÁPIDA"));
-    centerFont.setBold(false);
-    centerFont.setPixelSize(8);
-    painter.setFont(centerFont);
-    painter.setPen(QColor(145, 159, 180));
-    painter.drawText(QRectF(center.x() - 34, center.y() - 3, 68, 27),
-                     Qt::AlignCenter | Qt::TextWordWrap,
-                     tr("mova para\nselecionar"));
+                     Qt::AlignCenter, centerTitle.left(14));
+    if (m_showCenterHint) {
+        centerFont.setBold(false);
+        centerFont.setPixelSize(8);
+        painter.setFont(centerFont);
+        painter.setPen(QColor(145, 159, 180));
+        painter.drawText(QRectF(center.x() - 34, center.y() - 3, 68, 27),
+                         Qt::AlignCenter | Qt::TextWordWrap,
+                         m_selectedIndex >= 0 ? tr("solte para\nativar")
+                                              : tr("mova para\nselecionar"));
+    }
 
     // Ícones e nomes ficam sempre na mesma posição, independente da ferramenta.
     for (int index = 0; index < 6; ++index) {
         const Entry &entry = m_entries[size_t(index)];
-        const qreal angle = qDegreesToRadians(-90.0 + qreal(index) * 60.0);
+        const qreal angle = qDegreesToRadians(-90.0 + qreal(index) * 60.0 + qreal(m_rotationOffset));
         const QPointF itemCenter(center.x() + itemRadius * qCos(angle),
                                  center.y() + itemRadius * qSin(angle));
         const bool selected = index == m_selectedIndex;
