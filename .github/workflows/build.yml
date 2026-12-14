@@ -74,7 +74,14 @@ jobs:
           }
           $sourceDir = (Resolve-Path package).Path
           $outputDir = (Resolve-Path dist).Path
-          & $compiler "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" installer\ArisPaint.iss
+          $projectVersion = [regex]::Match(
+            (Get-Content CMakeLists.txt -Raw),
+            'project\(ArisPaint VERSION ([^ )]+)'
+          ).Groups[1].Value
+          if (!$projectVersion) {
+            throw "Não foi possível obter a versão do CMake para o instalador."
+          }
+          & $compiler "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" "/DAppVersion=$projectVersion" installer\ArisPaint.iss
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup falhou com código $LASTEXITCODE"
           }
