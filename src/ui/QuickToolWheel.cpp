@@ -26,6 +26,14 @@ void QuickToolWheel::setEntries(const std::array<Entry, 6> &entries)
     update();
 }
 
+void QuickToolWheel::setAccentColor(const QColor &color)
+{
+    if (color.isValid()) {
+        m_accentColor = color;
+        update();
+    }
+}
+
 void QuickToolWheel::setAppearance(int diameter, int opacity, int deadZone, bool showLabels)
 {
     m_diameter = qBound(220, diameter, 420);
@@ -108,8 +116,12 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
                             center.y() + outerRadius * qSin(angle));
         }
         selected.closeSubpath();
-        painter.fillPath(selected, QColor(54, 105, 174, 180));
-        painter.setPen(QPen(QColor(116, 164, 224, 190), 1.4));
+        QColor selectedFill = m_accentColor;
+        selectedFill.setAlpha(180);
+        painter.fillPath(selected, selectedFill);
+        QColor selectedOutline = m_accentColor.lighter(145);
+        selectedOutline.setAlpha(220);
+        painter.setPen(QPen(selectedOutline, 1.4));
         painter.drawPath(selected);
     }
 
@@ -151,8 +163,10 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
         const bool selected = index == m_selectedIndex;
 
         if (selected) {
-            painter.setPen(QPen(QColor(176, 205, 245), 1.3));
-            painter.setBrush(QColor(70, 117, 185, 75));
+            painter.setPen(QPen(m_accentColor.lighter(150), 1.3));
+            QColor itemHighlight = m_accentColor;
+            itemHighlight.setAlpha(75);
+            painter.setBrush(itemHighlight);
             painter.drawEllipse(QRectF(itemCenter.x() - 27, itemCenter.y() - 27,
                                        54, 54));
         }
