@@ -2525,6 +2525,88 @@ void MainWindow::showQuickWheelSettings()
         grid->addWidget(slotCombos[i], i / 2, (i % 2) * 2 + 1);
     }
     layout->addWidget(selectionGroup);
+
+    auto *previewGroup = new QGroupBox(tr("Prévia ao vivo"), &dialog);
+    previewGroup->setObjectName(QStringLiteral("quickWheelPreviewGroup"));
+    auto *previewLayout = new QHBoxLayout(previewGroup);
+    auto *preview = new QuickToolWheel(previewGroup, false);
+    preview->setObjectName(QStringLiteral("quickWheelSettingsPreview"));
+    preview->setAppearance(220, opacity->value(), deadZone->value(), showLabels->isChecked());
+    preview->setAccentColor(accentColor);
+    preview->setAdvancedAppearance(rotationOffset->value(), visualStyle->currentData().toInt(),
+                                   showDividers->isChecked(), showCenterHint->isChecked(),
+                                   motionDuration->value());
+    previewLayout->addWidget(preview, 0, Qt::AlignCenter);
+    auto *previewDescription = new QLabel(
+        tr("Esta prévia acompanha as posições, o estilo e as opções visuais configuradas. "
+           "Na tela de desenho, a roda aparece junto ao cursor."),
+        previewGroup);
+    previewDescription->setWordWrap(true);
+    previewDescription->setObjectName(QStringLiteral("quickWheelPreviewDescription"));
+    previewLayout->addWidget(previewDescription, 1);
+    layout->addWidget(previewGroup);
+
+    auto refreshPreview = [=, &accentColor] {
+        preview->setAppearance(220, opacity->value(), deadZone->value(),
+                               showLabels->isChecked());
+        preview->setAccentColor(accentColor);
+        preview->setAdvancedAppearance(rotationOffset->value(),
+            visualStyle->currentData().toInt(), showDividers->isChecked(),
+            showCenterHint->isChecked(), motionDuration->value());
+
+        std::array<QuickToolWheel::Entry, 6> previewEntries;
+        if (mode->currentData().toBool() && m_quickToolWheel) {
+            previewEntries = m_quickToolWheel->entries();
+        } else {
+            for (int slot = 0; slot < 6; ++slot) {
+                const int toolId = slotCombos[slot]->currentData().toInt();
+                const auto info = std::find_if(std::begin(toolInfos), std::end(toolInfos),
+                    [toolId](const ToolInfo &candidate) {
+                        return int(candidate.tool) == toolId;
+                    });
+                if (info != std::end(toolInfos))
+                    previewEntries[size_t(slot)] = {
+                        toolId, Icons::icon(info->icon), tr(info->name)
+                    };
+            }
+        }
+        preview->setEntries(previewEntries);
+        const QPoint origin = preview->mapToGlobal(preview->rect().center());
+        preview->setSelectionOrigin(origin);
+        preview->updateSelection(origin + QPoint(0, -82));
+    };
+
+    for (QComboBox *slot : slotCombos)
+        connect(slot, qOverload<int>(&QComboBox::currentIndexChanged),
+                &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(mode, qOverload<int>(&QComboBox::currentIndexChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(rotationOffset, qOverload<int>(&QSpinBox::valueChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(diameter, qOverload<int>(&QSpinBox::valueChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(opacity, qOverload<int>(&QSpinBox::valueChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(deadZone, qOverload<int>(&QSpinBox::valueChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(visualStyle, qOverload<int>(&QComboBox::currentIndexChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(showDividers, &QCheckBox::toggled, &dialog, [refreshPreview](bool) {
+        refreshPreview();
+    });
+    connect(showCenterHint, &QCheckBox::toggled, &dialog, [refreshPreview](bool) {
+        refreshPreview();
+    });
+    connect(showLabels, &QCheckBox::toggled, &dialog, [refreshPreview](bool) {
+        refreshPreview();
+    });
+    connect(motionDuration, qOverload<int>(&QSpinBox::valueChanged),
+            &dialog, [refreshPreview](int) { refreshPreview(); });
+    connect(accentButton, &QPushButton::clicked, &dialog, [refreshPreview] {
+        refreshPreview();
+    });
+    refreshPreview();
+
     auto updateCustomState = [mode, selectionGroup] {
         selectionGroup->setEnabled(!mode->currentData().toBool());
     };
