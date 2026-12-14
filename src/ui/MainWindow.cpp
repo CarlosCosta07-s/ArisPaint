@@ -5,6 +5,7 @@
 #include "core/Pages.h"
 #include "ui/UiKit.h"
 #include "ui/MainWindow.h"
+#include "ui/AnimatedToolButton.h"
 
 #include "core/Balloon.h"
 #include "core/Comic.h"
