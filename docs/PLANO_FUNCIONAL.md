@@ -52,11 +52,11 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 4. Camadas e composição
 
-**Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar e operações em lote. A lista combina pesquisa por nome com filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa e etiquetas, inclusive dentro de pastas; filtrar não modifica a obra nem seu histórico.
+**Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, bloqueio independente de edição, modos de mesclagem, mesclar, duplicar, reordenar e operações em lote. A lista combina pesquisa por nome com filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa, bloqueio de edição e etiquetas, inclusive dentro de pastas; filtrar não modifica a obra nem seu histórico.
 
-**Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6.
+**Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6. O bloqueio de edição protege os pixels e a máscara sem restringir visibilidade, opacidade ou organização; o estado é persistido na versão 8 do formato.
 
-**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, modos de mesclagem por matiz e saturação, bloqueios independentes e visualizações de composição.
+**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, modos de mesclagem por matiz e saturação e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 

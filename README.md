@@ -35,9 +35,10 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Estabilização independente por pincel e borracha, combinando suavização básica com correção constante e reforço automático em movimentos rápidos; valores salvos nos presets
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
+- Bloqueio independente de edição por camada: protege pixels e máscara sem impedir visibilidade, opacidade, mesclagem ou organização; pode ser desfeito e é persistido no projeto
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
 - Modo Solo temporário: isola a camada ativa e acompanha a seleção sem alterar as visibilidades salvas ou criar passos no histórico
-- Pesquisa por nome combinada a filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa e etiquetas de cor; respeita pastas recolhidas e não altera o documento
+- Pesquisa por nome combinada a filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa, bloqueio de edição e etiquetas de cor; respeita pastas recolhidas e não altera o documento
 - Reorganização por arrastar e soltar: mova uma ou várias camadas soltas e pastas inteiras como blocos; os grupos permanecem contíguos e cada movimento pode ser desfeito em um passo
 - Visibilidade em lote: mostre ou oculte várias camadas e pastas selecionadas em uma única operação de histórico
 - Opacidade em lote: ajuste várias camadas e pastas selecionadas de uma vez, preservando a opacidade individual dos membros de pastas selecionadas
@@ -63,7 +64,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 6 com pastas, opacidade de grupo, máscaras raster e etiquetas de cor por camada; mantém compatibilidade com projetos das versões 1 a 5
+- Projeto `.aris` versão 8 com pastas, opacidade de grupo, máscaras raster, etiquetas de cor e bloqueio de edição por camada; mantém compatibilidade com projetos das versões 1 a 7
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows
