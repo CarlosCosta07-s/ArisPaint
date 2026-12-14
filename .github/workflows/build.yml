@@ -158,6 +158,10 @@ jobs:
           pattern: ArisPaint-*
           path: release-assets
           merge-multiple: true
+      - name: Gerar checksums SHA-256
+        run: |
+          set -euo pipefail
+          sha256sum release-assets/* > release-assets/SHA256SUMS.txt
       - name: Validar arquivos da versão
         env:
           RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
