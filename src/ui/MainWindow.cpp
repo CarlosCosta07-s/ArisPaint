@@ -2442,8 +2442,7 @@ void MainWindow::buildPanels()
     const auto selectedSymmetryTool = [symmetryTarget] {
         return static_cast<Canvas::Tool>(symmetryTarget->currentData().toInt());
     };
-    const auto syncSymmetryControls = [this, symmetryTarget, vertical, radial,
-                                       selectedSymmetryTool] {
+    const auto syncSymmetryControls = [this, vertical, radial, selectedSymmetryTool] {
         const Canvas::ToolSymmetry options =
             m_canvas->symmetryForTool(selectedSymmetryTool());
         const QSignalBlocker horizontalBlock(m_mirror);
