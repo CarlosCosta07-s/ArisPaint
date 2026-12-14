@@ -157,11 +157,25 @@ VectorStroke simplify(const VectorStroke &stroke, qreal tolerance)
         const int last = range.second;
         qreal worst = tolerance;
         int index = -1;
+        const QPointF a = stroke.points.at(first);
+        const QPointF b = stroke.points.at(last);
+        const QPointF segment = b - a;
+        const qreal lengthSquared = QPointF::dotProduct(segment, segment);
         for (int i = first + 1; i < last; ++i) {
-            const qreal d = toSegment(stroke.points.at(i), stroke.points.at(first),
-                                      stroke.points.at(last));
-            if (d > worst) {
-                worst = d;
+            const qreal t = lengthSquared > 0.000001
+                ? qBound(qreal(0.0),
+                    QPointF::dotProduct(stroke.points.at(i) - a, segment) / lengthSquared,
+                    qreal(1.0))
+                : qreal(0.0);
+            const QPointF projected = a + segment * t;
+            const qreal positionError = QLineF(stroke.points.at(i), projected).length();
+            const qreal expectedWidth = stroke.widthAt(first)
+                + (stroke.widthAt(last) - stroke.widthAt(first)) * t;
+            const qreal widthError = qAbs(stroke.widthAt(i) - expectedWidth) / 2.0;
+            // A simplificação precisa conservar tanto a curva quanto a pressão.
+            const qreal error = qMax(positionError, widthError);
+            if (error > worst) {
+                worst = error;
                 index = i;
             }
         }
