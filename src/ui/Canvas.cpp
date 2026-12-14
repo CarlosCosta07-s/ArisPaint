@@ -1770,7 +1770,6 @@ void Canvas::drawOverlays(QPainter &p) const
     }
 
     // Guias de simetria: origem móvel e eixos de espelho rotacionáveis.
-    const BrushSettings &symmetry = m_tool == Tool::Eraser ? m_eraser : m_settings;
     const ToolSymmetry symmetryOptions = symmetryForTool(m_tool);
     const qreal w = m_doc->size().width(), h = m_doc->size().height();
     const QPointF center = symmetryCenter();
@@ -2225,8 +2224,8 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     if (m_action == Action::None)
         updateContextCursor(pos);
     update(QRect(pos.toPoint(), QSize()).adjusted(-radius, -radius, radius, radius));
-    const BrushSettings &symmetry = m_settings;
-    if (symmetry.mirror || symmetry.mirrorVertical || symmetry.radial > 1)
+    const ToolSymmetry symmetry = symmetryForTool(m_tool);
+    if (symmetry.horizontal || symmetry.vertical || symmetry.radial > 1)
         update(); // há cursores espelhados em outros pontos da tela
 
     const QPointF rawAt = toImage(pos);
