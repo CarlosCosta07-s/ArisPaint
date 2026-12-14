@@ -2798,6 +2798,18 @@ private slots:
         QCOMPARE(doc->composite().pixelColor(115, 40), QColor(Qt::white));
     }
 
+    void applicationIconIsGeneratedAsScalableVectorArtwork()
+    {
+        const QIcon icon = Icons::applicationIcon();
+        QVERIFY(!icon.isNull());
+        for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+            const QPixmap pixmap = icon.pixmap(QSize(size, size));
+            QVERIFY(!pixmap.isNull());
+            QCOMPARE(pixmap.size(), QSize(size, size));
+            QVERIFY(pixmap.toImage().pixelColor(size / 2, size / 2).alpha() > 0);
+        }
+    }
+
     void vectorShapeToolsRemainEditableOnVectorLayers()
     {
         MainWindow w;
