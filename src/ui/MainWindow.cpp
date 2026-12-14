@@ -2246,12 +2246,9 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
-    QWidget *targetWidget = qobject_cast<QWidget *>(object);
-    const bool belongsToWindow = targetWidget
-        && (targetWidget == this || isAncestorOf(targetWidget));
-
-    if (belongsToWindow && event->type() == QEvent::KeyRelease
-        && m_quickWheelActive) {
+    // O filtro é global: a tecla também pode ser solta em outro widget ou
+    // janela do mesmo processo depois que o foco muda.
+    if (event->type() == QEvent::KeyRelease && m_quickWheelActive) {
         auto *keyEvent = static_cast<QKeyEvent *>(event);
         const int activationKey = m_settings.value(
             QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
