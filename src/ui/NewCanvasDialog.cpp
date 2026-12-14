@@ -80,6 +80,8 @@ protected:
 
         if (m_background.alpha() == 0) {
             constexpr int tile = 8;
+            painter.save();
+            painter.setClipRect(canvasRect);
             for (int y = int(canvasRect.top()); y < int(canvasRect.bottom()); y += tile) {
                 for (int x = int(canvasRect.left()); x < int(canvasRect.right()); x += tile) {
                     const int column = (x - int(canvasRect.left())) / tile;
@@ -89,9 +91,7 @@ protected:
                                                   : QColor("#c7cbd2"));
                 }
             }
-            painter.save();
-            painter.setClipRect(canvasRect);
-            painter.setPen(QPen(QColor("#f0f1f3"), 1));
+            painter.setPen(QPen(QColor("#8e98a9"), 1));
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(canvasRect);
             painter.restore();
