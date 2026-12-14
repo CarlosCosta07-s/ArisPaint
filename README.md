@@ -69,8 +69,11 @@ Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPa
 | Atalho | Ação |
 |---|---|
 | **Espaço** | Reproduzir / pausar |
+| **Botões “◀ Quadro” / “Quadro ▶”** | Quadro anterior / próximo |
 | **← / →** | Quadro anterior / próximo |
 | **Home / End** | Primeiro / último quadro |
+
+Os botões de navegação ficam desativados automaticamente nos limites da gravação. Usar um deles durante a reprodução pausa o vídeo antes de selecionar o quadro solicitado.
 
 ## Atalhos do teclado
 
