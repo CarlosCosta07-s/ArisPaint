@@ -8,6 +8,7 @@
 #include "ui/UiKit.h"
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/LibraryWindow.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
@@ -2527,6 +2528,103 @@ private slots:
         QCOMPARE(wheel.opacity(), 72);
         QCOMPARE(wheel.deadZone(), 48);
         QVERIFY(!wheel.labelsVisible());
+    }
+
+    void libraryFolderRenamePreservesFavoritesRecentsAndToolLearning()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString oldFolder = directory.filePath(QStringLiteral("Estudos"));
+        const QString newFolder = directory.filePath(QStringLiteral("Rascunhos"));
+        QVERIFY(QDir().mkpath(oldFolder));
+        const QString oldProject = QDir(oldFolder).filePath(QStringLiteral("Personagem.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, oldProject, &error), qPrintable(error));
+
+        const QString oldAbsolute = QDir::cleanPath(QFileInfo(oldProject).absoluteFilePath());
+        const QString newAbsolute = QDir::cleanPath(
+            QDir(newFolder).filePath(QStringLiteral("Personagem.aris")));
+        const auto usageScope = [](const QString &path) {
+            const QString normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+            return QString::fromLatin1(QCryptographicHash::hash(
+                normalized.toUtf8(), QCryptographicHash::Sha256).toHex());
+        };
+
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("library/favoriteProjects"),
+                          QStringList{oldAbsolute});
+        settings.setValue(QStringLiteral("library/recentProjects"),
+                          QStringList{oldAbsolute});
+        settings.setValue(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                              .arg(usageScope(oldProject))
+                              .arg(int(Canvas::Tool::Line)), 12);
+        settings.sync();
+
+        LibraryWindow library(directory.path());
+        library.show();
+        auto *projects = library.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        QVERIFY(projects);
+
+        QListWidgetItem *folderItem = nullptr;
+        for (int i = 0; i < projects->count(); ++i) {
+            if (projects->item(i)->text() == QStringLiteral("Estudos")) {
+                folderItem = projects->item(i);
+                break;
+            }
+        }
+        QVERIFY(folderItem);
+        const QPoint contextPosition = projects->visualItemRect(folderItem).center();
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *menu = qobject_cast<QMenu *>(widget);
+                if (!menu || !menu->isVisible())
+                    continue;
+                QAction *rename = nullptr;
+                for (QAction *action : menu->actions()) {
+                    if (action->text() == QStringLiteral("Renomear")) {
+                        rename = action;
+                        break;
+                    }
+                }
+                if (!rename)
+                    continue;
+
+                QTimer::singleShot(0, [] {
+                    for (QWidget *dialogWidget : QApplication::topLevelWidgets()) {
+                        auto *dialog = qobject_cast<QInputDialog *>(dialogWidget);
+                        if (!dialog || dialog->windowTitle() != QStringLiteral("Renomear"))
+                            continue;
+                        dialog->setTextValue(QStringLiteral("Rascunhos"));
+                        dialog->accept();
+                        return;
+                    }
+                });
+                menu->setActiveAction(rename);
+                QTest::keyClick(menu, Qt::Key_Return);
+                return;
+            }
+        });
+
+        QVERIFY(QMetaObject::invokeMethod(
+            projects, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+        QTRY_VERIFY(QDir(newFolder).exists());
+        QCOMPARE(settings.value(QStringLiteral("library/favoriteProjects")).toStringList(),
+                 QStringList{newAbsolute});
+        QCOMPARE(settings.value(QStringLiteral("library/recentProjects")).toStringList(),
+                 QStringList{newAbsolute});
+        QCOMPARE(settings.value(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                                    .arg(usageScope(newAbsolute))
+                                    .arg(int(Canvas::Tool::Line))).toInt(), 12);
+        QVERIFY(!settings.contains(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                                       .arg(usageScope(oldProject))
+                                       .arg(int(Canvas::Tool::Line))));
     }
 
     void quickWheelAutomaticModeRanksToolsUsedInTheCurrentArtwork()
