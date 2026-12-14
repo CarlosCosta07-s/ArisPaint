@@ -1,5 +1,7 @@
 #include "ui/Icons.h"
 
+#include <QBrush>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
