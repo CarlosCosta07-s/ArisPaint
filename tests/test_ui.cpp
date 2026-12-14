@@ -2838,7 +2838,9 @@ private slots:
         const QPoint start = canvas->toWidget(QPointF(30, 60)).toPoint();
         const QPoint end = canvas->toWidget(QPointF(150, 60)).toPoint();
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(canvas, end, 100);
+        QMouseEvent move(QEvent::MouseMove, end, canvas->mapToGlobal(end),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &move);
 
         const QImage liveFrame = canvas->speedpaintFrame();
         QVERIFY(!liveFrame.isNull());
