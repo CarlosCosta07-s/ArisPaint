@@ -348,8 +348,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
     buildRulerBar();
-    central->installEventFilter(this);
-    m_canvas->installEventFilter(this);
+    // The application-wide filter covers window children too, including dock widgets.
 
     connect(m_canvas, &Canvas::zoomChanged, this,
             [this](qreal z) { m_zoomLabel->setText(QStringLiteral("%1%").arg(qRound(z * 100))); });
@@ -2136,35 +2135,38 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == qApp) {
-        if (event->type() == QEvent::KeyPress) {
-            auto *keyEvent = static_cast<QKeyEvent *>(event);
-            const int activationKey = m_settings.value(
-                QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
-            if (keyEvent->key() == activationKey
-                && keyEvent->modifiers() == Qt::NoModifier) {
-                if (m_quickWheelActive)
-                    return true; // Não deixa o auto-repeat chegar às ferramentas.
-                if (!keyEvent->isAutoRepeat() && canOpenQuickWheel()) {
-                    beginQuickWheel();
-                    return true;
-                }
-            }
-        } else if (event->type() == QEvent::KeyRelease && m_quickWheelActive) {
-            auto *keyEvent = static_cast<QKeyEvent *>(event);
-            const int activationKey = m_settings.value(
-                QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
-            if (keyEvent->key() == activationKey) {
-                if (!keyEvent->isAutoRepeat()) {
-                    if (m_quickToolWheel)
-                        m_quickToolWheel->updateSelection(QCursor::pos());
-                    endQuickWheel(true);
-                }
+    QWidget *targetWidget = qobject_cast<QWidget *>(object);
+    const bool belongsToWindow = targetWidget
+        && (targetWidget == this || isAncestorOf(targetWidget));
+
+    if (belongsToWindow && event->type() == QEvent::KeyPress) {
+        auto *keyEvent = static_cast<QKeyEvent *>(event);
+        const int activationKey = m_settings.value(
+            QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+        if (keyEvent->key() == activationKey
+            && keyEvent->modifiers() == Qt::NoModifier) {
+            if (m_quickWheelActive)
+                return true; // Não deixa o auto-repeat chegar às ferramentas.
+            if (!keyEvent->isAutoRepeat() && canOpenQuickWheel()) {
+                beginQuickWheel();
                 return true;
             }
-        } else if (event->type() == QEvent::ApplicationDeactivate && m_quickWheelActive) {
-            endQuickWheel(false);
         }
+    } else if (belongsToWindow && event->type() == QEvent::KeyRelease
+               && m_quickWheelActive) {
+        auto *keyEvent = static_cast<QKeyEvent *>(event);
+        const int activationKey = m_settings.value(
+            QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+        if (keyEvent->key() == activationKey) {
+            if (!keyEvent->isAutoRepeat()) {
+                if (m_quickToolWheel)
+                    m_quickToolWheel->updateSelection(QCursor::pos());
+                endQuickWheel(true);
+            }
+            return true;
+        }
+    } else if (event->type() == QEvent::ApplicationDeactivate && m_quickWheelActive) {
+        endQuickWheel(false);
     }
 
     if ((object == centralWidget() || object == m_canvas)
@@ -2176,7 +2178,10 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
 
 bool MainWindow::canOpenQuickWheel() const
 {
-    if (!isActiveWindow() || QApplication::activeModalWidget())
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget())
+        return false;
+    QWidget *active = QApplication::activeWindow();
+    if (active && active != this && !isAncestorOf(active))
         return false;
 
     QWidget *focus = QApplication::focusWidget();
