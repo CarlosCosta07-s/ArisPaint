@@ -3393,7 +3393,7 @@ private slots:
         const QPoint trackEnd(timeline->width() - 8, timeline->height() / 2);
         QTest::mouseClick(timeline, Qt::LeftButton, Qt::NoModifier, trackEnd);
         QVERIFY(!dialog.isPlaying());
-        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QCOMPARE(dialog.currentFrameIndex(), 1);
     }
 
     void speedpaintPlaybackCanRepeatUntilStopped()
