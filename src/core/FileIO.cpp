@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <cmath>
+#include <utility>
 
 namespace {
 
