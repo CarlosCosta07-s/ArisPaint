@@ -4148,6 +4148,37 @@ private slots:
         QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
+    void processRecordingRejectsFramesAfterTimestampLimit()
+    {
+        ProcessRecorder recorder;
+        QImage frame(32, 24, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max());
+        QCOMPARE(recorder.frameCount(), 2);
+        QCOMPARE(recorder.timestampAt(1), std::numeric_limits<qint64>::max());
+
+        // Uma captura adicional não pode duplicar o timestamp máximo nem
+        // tornar o arquivo incompatível com a validação de leitura.
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+        QCOMPARE(recorder.frameCount(), 2);
+        QCOMPARE(recorder.timestampAt(1), std::numeric_limits<qint64>::max());
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("timestamp-limit.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        QCOMPARE(restored.timestampAt(1), std::numeric_limits<qint64>::max());
+    }
+
     void processRecordingExportHandlesVeryLongTimestampsWithoutOverflow()
     {
         ProcessRecorder recorder;
