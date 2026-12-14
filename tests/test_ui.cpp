@@ -2823,6 +2823,30 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void canvasSpeedpaintFrameIncludesAnUnfinishedBrushStroke()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(200, 120), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->setColor(Qt::black);
+
+        const QPoint start = canvas->toWidget(QPointF(30, 60)).toPoint();
+        const QPoint end = canvas->toWidget(QPointF(150, 60)).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, end, 100);
+
+        const QImage liveFrame = canvas->speedpaintFrame();
+        QVERIFY(!liveFrame.isNull());
+        QVERIFY(liveFrame.pixelColor(90, 60) != QColor(Qt::white));
+
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+    }
+
     void processRecordingCapturesStrokesOnlyWhileActive()
     {
         MainWindow w;
