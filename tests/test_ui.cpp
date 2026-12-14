@@ -9,6 +9,7 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/LibraryWindow.h"
+#include "ui/NewCanvasDialog.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
@@ -2625,6 +2626,35 @@ private slots:
         QVERIFY(!settings.contains(QStringLiteral("quickWheel/artworkUsage/%1/%2")
                                        .arg(usageScope(oldProject))
                                        .arg(int(Canvas::Tool::Line))));
+    }
+
+    void newCanvasDialogPreviewTracksDimensionsAndBackground()
+    {
+        NewCanvasDialog dialog;
+        auto *preview = dialog.findChild<QWidget *>(QStringLiteral("newCanvasPreview"));
+        auto *width = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasWidth"));
+        auto *height = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasHeight"));
+        auto *background = dialog.findChild<QComboBox *>(
+            QStringLiteral("newCanvasBackground"));
+        QVERIFY(preview);
+        QVERIFY(width);
+        QVERIFY(height);
+        QVERIFY(background);
+
+        QCOMPARE(preview->property("previewWidth").toInt(), 1920);
+        QCOMPARE(preview->property("previewHeight").toInt(), 1080);
+        QVERIFY(qAbs(preview->property("previewAspectRatio").toDouble()
+                     - (16.0 / 9.0)) < 0.001);
+
+        width->setValue(1024);
+        height->setValue(2048);
+        QCOMPARE(preview->property("previewWidth").toInt(), 1024);
+        QCOMPARE(preview->property("previewHeight").toInt(), 2048);
+        QCOMPARE(preview->property("previewAspectRatio").toDouble(), 0.5);
+
+        background->setCurrentIndex(1);
+        QCOMPARE(preview->property("previewBackground").toString(),
+                 QStringLiteral("transparent"));
     }
 
     void quickWheelAutomaticModeRanksToolsUsedInTheCurrentArtwork()
