@@ -29,12 +29,36 @@ void paint(QPainter &p, const VectorStroke &s)
         return;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(s.color);
+
     if (s.points.size() == 1) {
-        p.setPen(Qt::NoPen);
-        p.setBrush(s.color);
-        p.drawEllipse(s.points.first(), s.width / 2, s.width / 2);
+        const qreal diameter = s.widthAt(0);
+        p.drawEllipse(s.points.first(), diameter / 2, diameter / 2);
+    } else if (s.widths.size() == s.points.size()) {
+        // Cada segmento é um trapézio entre dois discos. A sobreposição mantém
+        // juntas arredondadas mesmo quando a pressão muda rapidamente.
+        for (int i = 0; i + 1 < s.points.size(); ++i) {
+            const QPointF a = s.points.at(i);
+            const QPointF b = s.points.at(i + 1);
+            const QPointF delta = b - a;
+            const qreal length = QLineF(QPointF(), delta).length();
+            if (length < 0.001)
+                continue;
+            const QPointF normal(-delta.y() / length, delta.x() / length);
+            const qreal radiusA = s.widthAt(i) / 2;
+            const qreal radiusB = s.widthAt(i + 1) / 2;
+            QPolygonF segment;
+            segment << a + normal * radiusA << b + normal * radiusB
+                    << b - normal * radiusB << a - normal * radiusA;
+            p.drawPolygon(segment);
+        }
+        for (int i = 0; i < s.points.size(); ++i) {
+            const qreal radius = s.widthAt(i) / 2;
+            p.drawEllipse(s.points.at(i), radius, radius);
+        }
     } else {
-        // Curvas entre os meios dos segmentos, para a linha não ficar quebrada.
+        // Curvas entre os meios dos segmentos para traços uniformes legados.
         QPainterPath path(s.points.first());
         for (int i = 1; i + 1 < s.points.size(); ++i)
             path.quadTo(s.points.at(i), (s.points.at(i) + s.points.at(i + 1)) / 2);
@@ -66,7 +90,7 @@ QRect bounds(const VectorStroke &s)
         top = qMin(top, point.y());
         bottom = qMax(bottom, point.y());
     }
-    const qreal pad = s.width / 2 + 2;
+    const qreal pad = s.maximumWidth() / 2 + 2;
     return QRectF(QPointF(left - pad, top - pad), QPointF(right + pad, bottom + pad))
         .toAlignedRect();
 }
@@ -113,6 +137,54 @@ QVector<QPointF> simplify(const QVector<QPointF> &points, qreal tolerance)
     return result;
 }
 
+VectorStroke simplify(const VectorStroke &stroke, qreal tolerance)
+{
+    VectorStroke result = stroke;
+    if (stroke.widths.size() != stroke.points.size()) {
+        result.points = simplify(stroke.points, tolerance);
+        result.widths.clear();
+        return result;
+    }
+    if (stroke.points.size() < 3)
+        return result;
+
+    QVector<bool> keep(stroke.points.size(), false);
+    keep.first() = keep.last() = true;
+    QVector<QPair<int, int>> pending{{0, int(stroke.points.size()) - 1}};
+    while (!pending.isEmpty()) {
+        const auto range = pending.takeLast();
+        const int first = range.first;
+        const int last = range.second;
+        qreal worst = tolerance;
+        int index = -1;
+        for (int i = first + 1; i < last; ++i) {
+            const qreal d = toSegment(stroke.points.at(i), stroke.points.at(first),
+                                      stroke.points.at(last));
+            if (d > worst) {
+                worst = d;
+                index = i;
+            }
+        }
+        if (index >= 0) {
+            keep[index] = true;
+            pending.append({first, index});
+            pending.append({index, last});
+        }
+    }
+
+    result.points.clear();
+    result.widths.clear();
+    result.points.reserve(stroke.points.size());
+    result.widths.reserve(stroke.widths.size());
+    for (int i = 0; i < stroke.points.size(); ++i) {
+        if (!keep.at(i))
+            continue;
+        result.points.append(stroke.points.at(i));
+        result.widths.append(stroke.widthAt(i));
+    }
+    return result;
+}
+
 QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<QPointF> &path,
                             qreal radius)
 {
@@ -125,7 +197,7 @@ QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<
             const int steps = 1 + int(QLineF(a, b).length() / qMax(1.0, radius / 2));
             for (int s = 0; s <= steps && !touched; ++s)
                 touched = distance(stroke, a + (b - a) * (qreal(s) / steps))
-                    <= radius + stroke.width / 2;
+                    <= radius + stroke.maximumWidth() / 2;
         }
         if (!touched)
             result.append(stroke);
