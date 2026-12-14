@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <iterator>
 #include <QTimer>
+#include <QUuid>
 #include <QKeyEvent>
 #include <QCursor>
 #include <QAbstractSpinBox>
@@ -32,6 +33,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QSet>
 #include <QStandardPaths>
 #include <QListWidget>
@@ -327,6 +329,8 @@ MainWindow::MainWindow(QWidget *parent)
       m_brushPresetStore(m_settings),
       m_colorPaletteStore(m_settings)
 {
+    m_quickWheelUsageScope = QStringLiteral("session-%1")
+        .arg(QUuid::createUuid().toString(QUuid::Id128));
     setDockNestingEnabled(true);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
 
@@ -2291,9 +2295,54 @@ void MainWindow::endQuickWheel(bool commitSelection)
 
 void MainWindow::recordToolUsage(Canvas::Tool tool)
 {
-    const QString key = QStringLiteral("quickWheel/usage/%1").arg(int(tool));
+    if (m_quickWheelUsageScope.isEmpty())
+        return;
+    const QString key = QStringLiteral("quickWheel/artworkUsage/%1/%2")
+        .arg(m_quickWheelUsageScope).arg(int(tool));
     const int previous = qMax(0, m_settings.value(key, 0).toInt());
     m_settings.setValue(key, qMin(previous + 1, 1000000));
+}
+
+void MainWindow::setQuickWheelUsageScope(const QString &projectPath, bool inheritCurrent)
+{
+    const QString previousScope = m_quickWheelUsageScope;
+    QString nextScope;
+    if (projectPath.trimmed().isEmpty()) {
+        nextScope = QStringLiteral("session-%1")
+            .arg(QUuid::createUuid().toString(QUuid::Id128));
+    } else {
+        const QString normalizedPath = QDir::cleanPath(
+            QFileInfo(projectPath).absoluteFilePath());
+        nextScope = QString::fromLatin1(QCryptographicHash::hash(
+            normalizedPath.toUtf8(), QCryptographicHash::Sha256).toHex());
+    }
+
+    if (nextScope == previousScope)
+        return;
+
+    const QString usageRoot = QStringLiteral("quickWheel/artworkUsage/");
+    const QString previousGroup = usageRoot + previousScope;
+    const QString nextGroup = usageRoot + nextScope;
+
+    if (inheritCurrent && !previousScope.isEmpty()) {
+        // Salvar como transfere o aprendizado do documento sem nome para o novo projeto.
+        m_settings.remove(nextGroup);
+        for (const ToolInfo &info : toolInfos) {
+            const QString oldKey = previousGroup + QLatin1Char('/') + QString::number(int(info.tool));
+            if (m_settings.contains(oldKey)) {
+                const QString newKey = nextGroup + QLatin1Char('/') + QString::number(int(info.tool));
+                m_settings.setValue(newKey, m_settings.value(oldKey));
+            }
+        }
+        if (previousScope.startsWith(QStringLiteral("session-")))
+            m_settings.remove(previousGroup);
+    } else if (previousScope.startsWith(QStringLiteral("session-"))) {
+        // Não mistura o histórico temporário com um arquivo que está sendo aberto.
+        m_settings.remove(previousGroup);
+    }
+
+    m_quickWheelUsageScope = nextScope;
+    updateQuickWheelEntries();
 }
 
 void MainWindow::updateQuickWheelEntries()
@@ -2339,10 +2388,12 @@ void MainWindow::updateQuickWheelEntries()
         };
         std::stable_sort(candidates.begin(), candidates.end(),
             [this, &fallbackRank](Canvas::Tool a, Canvas::Tool b) {
+                const QString usagePrefix = QStringLiteral("quickWheel/artworkUsage/%1/")
+                    .arg(m_quickWheelUsageScope);
                 const int usesA = m_settings.value(
-                    QStringLiteral("quickWheel/usage/%1").arg(int(a)), 0).toInt();
+                    usagePrefix + QString::number(int(a)), 0).toInt();
                 const int usesB = m_settings.value(
-                    QStringLiteral("quickWheel/usage/%1").arg(int(b)), 0).toInt();
+                    usagePrefix + QString::number(int(b)), 0).toInt();
                 if (usesA != usesB)
                     return usesA > usesB;
                 return fallbackRank(a) < fallbackRank(b);
@@ -2646,19 +2697,18 @@ void MainWindow::showQuickWheelSettings()
                 tr("Apagar o histórico de uso das ferramentas?"),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
-        m_settings.beginGroup(QStringLiteral("quickWheel/usage"));
-        const QStringList keys = m_settings.childKeys();
-        for (const QString &key : keys)
-            m_settings.remove(key);
-        m_settings.endGroup();
-        statusBar()->showMessage(tr("Histórico da roda rápida zerado."), 3000);
+        m_settings.remove(QStringLiteral("quickWheel/artworkUsage"));
+        m_settings.remove(QStringLiteral("quickWheel/usage")); // remove dados globais de versões anteriores
+        updateQuickWheelEntries();
+        statusBar()->showMessage(tr("Histórico da roda rápida zerado em todos os projetos."), 3000);
     });
     layout->addWidget(resetLearning);
 
     auto *hint = new QLabel(
-        tr("No modo automático, o ArisPaint aprende quais ferramentas você usa e "
-           "mantém as seis mais frequentes na roda. No modo personalizado, você define "
-           "cada posição. Segure a tecla, mova o cursor e solte para selecionar."),
+        tr("No modo automático, o ArisPaint aprende quais ferramentas você usa em cada "
+           "ilustração e mantém as seis mais frequentes daquele projeto na roda. No modo "
+           "personalizado, você define cada posição. Segure a tecla, mova o cursor e solte "
+           "para selecionar."),
         &dialog);
     hint->setObjectName(QStringLiteral("quickWheelSettingsHint"));
     hint->setWordWrap(true);
