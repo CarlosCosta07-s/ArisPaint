@@ -2800,15 +2800,23 @@ private slots:
             QStringLiteral("speedpaintFramePosition"));
         auto *play = dialog.findChild<QPushButton *>(
             QStringLiteral("speedpaintPlayButton"));
+        auto *previous = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPreviousFrameButton"));
+        auto *next = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintNextFrameButton"));
         auto *speed = dialog.findChild<QComboBox *>(
             QStringLiteral("speedpaintSpeedCombo"));
         QVERIFY(timeline);
         QVERIFY(position);
         QVERIFY(play);
+        QVERIFY(previous);
+        QVERIFY(next);
         QVERIFY(speed);
         QCOMPARE(timeline->maximum(), 2);
         QCOMPARE(dialog.currentFrameIndex(), 0);
         QCOMPARE(position->text(), QStringLiteral("1 / 3"));
+        QVERIFY(!previous->isEnabled());
+        QVERIFY(next->isEnabled());
 
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -2820,6 +2828,27 @@ private slots:
         QCOMPARE(dialog.currentFrameIndex(), 2);
         QTest::keyClick(&dialog, Qt::Key_Home);
         QCOMPARE(dialog.currentFrameIndex(), 0);
+
+        next->click();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(previous->isEnabled());
+        previous->click();
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(!previous->isEnabled());
+
+        timeline->setValue(2);
+        QVERIFY(!next->isEnabled());
+        play->click();
+        QVERIFY(dialog.isPlaying());
+        previous->click();
+        QVERIFY(!dialog.isPlaying());
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(next->isEnabled());
+        next->click();
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QVERIFY(!next->isEnabled());
+        timeline->setValue(0);
+
         QTest::keyClick(&dialog, Qt::Key_Space);
         QVERIFY(dialog.isPlaying());
         QTest::keyClick(&dialog, Qt::Key_Space);
