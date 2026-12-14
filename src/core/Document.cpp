@@ -240,11 +240,13 @@ public:
 
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
                  const QString &text, bool mask)
-        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_mask(mask)
+        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_mask(mask),
+          m_changedArea(area)
     {
         const QImage &source = mask ? doc->m_layers[layer].mask
                                     : doc->m_layers[layer].image;
         constexpr int TileSide = 128;
+        bool hasChangedTile = false;
 
         // Guarda somente blocos que realmente mudaram. Um traço fino e comprido
         // não precisa manter todo o retângulo vazio entre seus pontos extremos.
@@ -261,8 +263,9 @@ public:
                     continue;
                 }
 
-                m_changedArea = m_changedArea.isEmpty()
-                    ? documentArea : m_changedArea.united(documentArea);
+                m_changedArea = hasChangedTile
+                    ? m_changedArea.united(documentArea) : documentArea;
+                hasChangedTile = true;
                 m_tiles.append({documentArea, std::move(beforeTile),
                                 std::move(afterTile)});
             }
@@ -285,8 +288,11 @@ private:
 
     void write(bool before)
     {
-        if (m_tiles.isEmpty())
+        if (m_tiles.isEmpty()) {
+            // Comandos vetoriais podem alterar apenas os metadados do objeto.
+            emit m_doc->pixelsChanged(m_changedArea);
             return;
+        }
 
         QImage &target = m_mask ? m_doc->m_layers[m_layer].mask
                                 : m_doc->m_layers[m_layer].image;
