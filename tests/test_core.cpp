@@ -3682,6 +3682,8 @@ private slots:
                 append32(extra, width);  // right
                 extra.append(char(255)); // máscara padrão
                 extra.append(char(0));   // máscara habilitada
+                extra.append(char(0));
+                extra.append(char(0));   // bytes reservados da máscara
             }
             append32(extra, 0); // faixas de mesclagem
             extra.append(char(1));
