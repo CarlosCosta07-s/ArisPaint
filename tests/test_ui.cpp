@@ -17,6 +17,8 @@
 #include "ui/AnimatedToolButton.h"
 
 #include <QApplication>
+#include <QCryptographicHash>
+#include <QDir>
 #include <QAction>
 #include <QMenu>
 #include <QMouseEvent>
@@ -2527,16 +2529,34 @@ private slots:
         QVERIFY(!wheel.labelsVisible());
     }
 
-    void quickWheelAutomaticModeRanksFrequentlyUsedTools()
+    void quickWheelAutomaticModeRanksToolsUsedInTheCurrentArtwork()
     {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("Ranking.aris"));
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QString scope = QString::fromLatin1(QCryptographicHash::hash(
+            QDir::cleanPath(QFileInfo(projectPath).absoluteFilePath()).toUtf8(),
+            QCryptographicHash::Sha256).toHex());
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
         settings.setValue(QStringLiteral("quickWheel/automatic"), true);
-        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Text)), 80);
-        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Smudge)), 60);
-        settings.setValue(QStringLiteral("quickWheel/usage/%1").arg(int(Canvas::Tool::Fill)), 40);
+        settings.setValue(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                              .arg(scope).arg(int(Canvas::Tool::Text)), 80);
+        settings.setValue(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                              .arg(scope).arg(int(Canvas::Tool::Smudge)), 60);
+        settings.setValue(QStringLiteral("quickWheel/artworkUsage/%1/%2")
+                              .arg(scope).arg(int(Canvas::Tool::Fill)), 40);
+        // Dados globais legados não devem contaminar as sugestões deste projeto.
+        settings.setValue(QStringLiteral("quickWheel/usage/%1")
+                              .arg(int(Canvas::Tool::Eraser)), 1000);
 
         MainWindow window;
+        window.openPath(projectPath);
         auto *wheel = window.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(wheel);
@@ -2546,27 +2566,48 @@ private slots:
         QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool::Brush));
     }
 
-    void quickWheelUsageLearnsFromCanvasInteraction()
+    void quickWheelUsageBelongsToOneArtworkAndSurvivesReopening()
     {
-        MainWindow window;
-        window.document()->reset(QSize(120, 80), Qt::white);
-        window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
-        window.canvas()->fitToWindow();
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString firstProject = directory.filePath(QStringLiteral("Primeiro.aris"));
+        const QString secondProject = directory.filePath(QStringLiteral("Segundo.aris"));
+        Document document;
+        document.reset(QSize(120, 80), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, firstProject, &error), qPrintable(error));
+        QVERIFY2(FileIO::saveProject(document, secondProject, &error), qPrintable(error));
 
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
-        const QString key = QStringLiteral("quickWheel/usage/%1")
-            .arg(int(Canvas::Tool::Brush));
-        QCOMPARE(settings.value(key, 0).toInt(), 0);
+        settings.setValue(QStringLiteral("quickWheel/automatic"), true);
 
-        drag(window.canvas(), {15, 20}, {70, 40});
+        MainWindow first;
+        first.openPath(firstProject);
+        first.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&first));
+        first.canvas()->fitToWindow();
+        first.canvas()->setTool(Canvas::Tool::Line);
+        drag(first.canvas(), {12, 12}, {95, 55});
 
-        QCOMPARE(settings.value(key, 0).toInt(), 1);
-        auto *wheel = window.findChild<QuickToolWheel *>(
+        auto *firstWheel = first.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
-        QVERIFY(wheel);
-        QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Brush));
+        QVERIFY(firstWheel);
+        QCOMPARE(firstWheel->entries()[0].toolId, int(Canvas::Tool::Line));
+
+        MainWindow unrelated;
+        unrelated.openPath(secondProject);
+        auto *unrelatedWheel = unrelated.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(unrelatedWheel);
+        QCOMPARE(unrelatedWheel->entries()[0].toolId, int(Canvas::Tool::Brush));
+
+        MainWindow reopened;
+        reopened.openPath(firstProject);
+        auto *reopenedWheel = reopened.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(reopenedWheel);
+        QCOMPARE(reopenedWheel->entries()[0].toolId, int(Canvas::Tool::Line));
     }
 
     void quickWheelCustomModeUsesSavedToolOrder()
