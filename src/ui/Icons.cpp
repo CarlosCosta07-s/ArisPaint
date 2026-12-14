@@ -5,6 +5,12 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QResource>
+
+void initializeArisPaintIconResource()
+{
+    Q_INIT_RESOURCE(arispaint_icon);
+}
 
 namespace {
 
@@ -301,113 +307,19 @@ void draw(QPainter &p, Icons::Id id)
     }
 }
 
-void drawApplicationMark(QPainter &p)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing, true);
-    const qreal extent = qMax(1, qMin(p.device()->width(), p.device()->height()));
-    p.scale(extent / 24.0, extent / 24.0);
-
-    QPainterPath background;
-    background.addRoundedRect(QRectF(0.5, 0.5, 23, 23), 5.3, 5.3);
-    QLinearGradient base(0.0, 0.0, 24.0, 24.0);
-    base.setColorAt(0.0, QColor("#13c9ed"));
-    base.setColorAt(0.46, QColor("#0875f5"));
-    base.setColorAt(1.0, QColor("#4728ee"));
-    p.fillPath(background, base);
-
-    QPainterPath glow;
-    glow.moveTo(0.5, 0.5);
-    glow.lineTo(13.5, 0.5);
-    glow.cubicTo(12.4, 5.7, 7.2, 9.2, 0.5, 13.6);
-    glow.closeSubpath();
-    p.fillPath(glow, QColor(112, 255, 244, 62));
-
-    // Faixa de tinta colorida ao fundo, com movimento ascendente.
-    QPainterPath paintRibbon;
-    paintRibbon.moveTo(2.8, 18.5);
-    paintRibbon.cubicTo(5.6, 20.7, 9.5, 19.0, 13.5, 17.0);
-    paintRibbon.cubicTo(17.5, 15.1, 19.5, 13.0, 21.1, 10.3);
-    paintRibbon.cubicTo(21.9, 14.0, 19.2, 17.1, 15.7, 19.0);
-    paintRibbon.cubicTo(10.4, 21.8, 5.2, 21.7, 2.8, 18.5);
-    paintRibbon.closeSubpath();
-    QLinearGradient ribbonGradient(3.0, 19.0, 21.0, 12.0);
-    ribbonGradient.setColorAt(0.0, QColor("#ff319d"));
-    ribbonGradient.setColorAt(0.48, QColor("#b52df0"));
-    ribbonGradient.setColorAt(0.78, QColor("#ff794f"));
-    ribbonGradient.setColorAt(1.0, QColor("#ffe34e"));
-    p.fillPath(paintRibbon, ribbonGradient);
-
-    QPainterPath ribbonHighlight;
-    ribbonHighlight.moveTo(4.0, 19.0);
-    ribbonHighlight.cubicTo(8.0, 20.0, 12.0, 17.8, 16.5, 15.2);
-    p.setPen(QPen(QColor(255, 255, 255, 65), 0.42, Qt::SolidLine, Qt::RoundCap));
-    p.drawPath(ribbonHighlight);
-
-    // Cerdas do pincel: a ponta colorida se conecta visualmente à tinta.
-    QPainterPath bristles;
-    bristles.moveTo(9.7, 13.7);
-    bristles.cubicTo(7.6, 15.7, 4.8, 18.7, 2.9, 20.8);
-    bristles.cubicTo(5.8, 20.9, 8.5, 19.3, 11.6, 16.5);
-    bristles.cubicTo(11.4, 15.2, 10.7, 14.2, 9.7, 13.7);
-    bristles.closeSubpath();
-    QLinearGradient bristleGradient(3.0, 20.0, 11.0, 14.0);
-    bristleGradient.setColorAt(0.0, QColor("#ff70c5"));
-    bristleGradient.setColorAt(0.58, QColor("#f4a9ff"));
-    bristleGradient.setColorAt(1.0, QColor("#ffffff"));
-    p.fillPath(bristles, bristleGradient);
-
-    // Corpo branco do pincel, inclinado para o canto superior direito.
-    QPainterPath handle;
-    handle.moveTo(9.8, 14.1);
-    handle.cubicTo(12.5, 11.0, 17.1, 5.7, 19.6, 3.6);
-    handle.cubicTo(20.7, 2.7, 21.6, 3.5, 21.0, 4.9);
-    handle.cubicTo(18.9, 9.0, 14.5, 14.0, 12.1, 16.3);
-    handle.cubicTo(11.0, 17.2, 9.2, 15.7, 9.8, 14.1);
-    handle.closeSubpath();
-    QLinearGradient handleGradient(12.0, 5.0, 18.0, 16.0);
-    handleGradient.setColorAt(0.0, QColor("#ffffff"));
-    handleGradient.setColorAt(0.72, QColor("#f1f4ff"));
-    handleGradient.setColorAt(1.0, QColor("#cbd7ff"));
-    p.fillPath(handle, handleGradient);
-
-    // Virola metálica separando o cabo das cerdas.
-    QPainterPath ferrule;
-    ferrule.moveTo(8.8, 13.3);
-    ferrule.cubicTo(9.5, 12.7, 10.2, 13.0, 11.0, 13.7);
-    ferrule.lineTo(13.0, 15.5);
-    ferrule.cubicTo(12.8, 16.5, 11.7, 17.3, 10.9, 17.2);
-    ferrule.cubicTo(9.8, 16.4, 8.9, 15.5, 8.4, 14.5);
-    ferrule.cubicTo(8.3, 14.0, 8.5, 13.6, 8.8, 13.3);
-    ferrule.closeSubpath();
-    QLinearGradient metal(8.5, 13.0, 13.2, 17.0);
-    metal.setColorAt(0.0, QColor("#ffffff"));
-    metal.setColorAt(0.52, QColor("#dfe5f7"));
-    metal.setColorAt(1.0, QColor("#aab8e9"));
-    p.fillPath(ferrule, metal);
-    p.setPen(QPen(QColor(117, 139, 211, 145), 0.35));
-    p.drawLine(QPointF(9.1, 13.5), QPointF(12.3, 16.4));
-
-    // Pequenas gotas completam a assinatura cromática.
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#ffe15a"));
-    p.drawEllipse(QPointF(18.1, 19.0), 0.85, 0.85);
-    p.setBrush(QColor("#ff9b43"));
-    p.drawEllipse(QPointF(21.0, 9.6), 0.42, 0.42);
-
-    p.restore();
-}
-
 QImage renderApplicationIconImage(int size)
 {
     if (size <= 0)
         return {};
-    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::transparent);
-    QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    drawApplicationMark(painter);
-    return image;
+
+    initializeArisPaintIconResource();
+    const QImage source(QStringLiteral(":/assets/arispaint-icon.jpg"));
+    if (source.isNull())
+        return {};
+
+    return source.scaled(size, size, Qt::IgnoreAspectRatio,
+                         Qt::SmoothTransformation)
+                 .convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 QPixmap renderApplicationIcon(int size)

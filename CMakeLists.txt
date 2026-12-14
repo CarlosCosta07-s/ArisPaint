@@ -4,6 +4,7 @@ project(ArisPaint VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets)
 
@@ -36,6 +37,7 @@ add_library(arispaint_lib STATIC
     src/ui/ColorPicker.cpp
     src/ui/CurveEditor.cpp
     src/ui/Icons.cpp
+    resources/arispaint_icon.qrc
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
     src/ui/LiquifyDialog.cpp
@@ -62,6 +64,7 @@ if(WIN32)
     add_executable(ArisPaintIconGenerator
         src/icon_generator.cpp
         src/ui/Icons.cpp
+        resources/arispaint_icon.qrc
     )
     target_include_directories(ArisPaintIconGenerator PRIVATE src)
     target_link_libraries(ArisPaintIconGenerator PRIVATE Qt6::Gui)

@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/assets">
+    <file alias="arispaint-icon.jpg">../assets/arispaint-icon.jpg</file>
+  </qresource>
+</RCC>
