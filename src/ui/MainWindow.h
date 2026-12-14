@@ -21,6 +21,8 @@ class QComboBox;
 class QFrame;
 class QListView;
 class QMenu;
+class QDockWidget;
+class QToolBar;
 class QToolButton;
 class QActionGroup;
 class QHBoxLayout;
@@ -61,6 +63,7 @@ protected:
 private:
     QMenu *buildMenus();
     void buildTools();
+    void buildToolRail();
     QWidget *buildTopBar();
     QWidget *buildSliders();
     QWidget *buildBottomBar();
@@ -236,6 +239,8 @@ private:
     QActionGroup *m_toolActions = nullptr;
     QAction *m_gridAction = nullptr;
     QFrame *m_panels[PanelCount] = {};
+    QDockWidget *m_panelDocks[PanelCount] = {};
+    QToolBar *m_toolRail = nullptr;
     QToolButton *m_panelButtons[PanelCount] = {};
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
