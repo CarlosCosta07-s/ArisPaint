@@ -2474,6 +2474,25 @@ private slots:
         QCOMPARE(wheel.selectedToolId(), -1);
     }
 
+    void quickWheelSelectionMatchesVisualCenterWhenClamped()
+    {
+        QuickToolWheel wheel;
+        wheel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&wheel));
+
+        const QPoint center = wheel.mapToGlobal(wheel.rect().center());
+        const QPoint activationOrigin = center + QPoint(120, 0);
+        wheel.setSelectionOrigin(activationOrigin);
+
+        wheel.updateSelection(activationOrigin);
+        QCOMPARE(wheel.selectedIndex(), -1);
+
+        // A borda do monitor pode deslocar a roda para longe do cursor.
+        // O movimento deve destacar o setor que realmente está sob o cursor.
+        wheel.updateSelection(activationOrigin + QPoint(0, -80));
+        QCOMPARE(wheel.selectedIndex(), 1);
+    }
+
     void quickWheelAnimatesOpenAndClose()
     {
         QuickToolWheel wheel;
