@@ -1,5 +1,7 @@
 #include "core/AutoSave.h"
 
+#include "core/AtomicFile.h"
+
 #include "core/Document.h"
 #include "core/FileIO.h"
 #include "core/ProcessRecorder.h"
@@ -89,16 +91,8 @@ bool AutoSave::saveNow(QString *error)
 
     if (m_recorder) {
         if (hasSpeedpaint) {
-            if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+            if (!AtomicFile::replaceFromFile(pendingArchivePath, archivePath, error)) {
                 QFile::remove(pendingArchivePath);
-                if (error)
-                    *error = tr("Não foi possível substituir o arquivo de recuperação do Speedpaint.");
-                return false;
-            }
-            if (!QFile::rename(pendingArchivePath, archivePath)) {
-                QFile::remove(pendingArchivePath);
-                if (error)
-                    *error = tr("Não foi possível finalizar o arquivo de recuperação do Speedpaint.");
                 return false;
             }
         } else {
