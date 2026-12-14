@@ -2712,11 +2712,31 @@ private slots:
 
         MainWindow window;
         window.openPath(projectPath);
-        QCOMPARE(window.recordedFrames(), 2);
+        QCOMPARE(window.recordedFrames(), 3); // dois quadros salvos + estado ao reabrir
         auto *play = window.findChild<QAction *>(
             QStringLiteral("viewSpeedpaintAction"));
         QVERIFY(play);
         QVERIFY(play->isEnabled());
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        QVERIFY(record->isChecked());
+    }
+
+    void newDocumentsStartRecordingSpeedpaintAutomatically()
+    {
+        MainWindow window;
+        window.initializeNewDocument(QSize(120, 80), Qt::white);
+
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        auto *play = window.findChild<QAction *>(
+            QStringLiteral("viewSpeedpaintAction"));
+        QVERIFY(record);
+        QVERIFY(play);
+        QVERIFY(record->isChecked());
+        QCOMPARE(window.recordedFrames(), 1);
+        QVERIFY(!play->isEnabled());
     }
 
     void speedpaintDialogSupportsScrubbingAndPlayback()
