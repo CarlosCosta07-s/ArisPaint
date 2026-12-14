@@ -2028,6 +2028,41 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
     }
 
+    void projectVersionSixLoadsWithDefaultRulerColors()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("versao-6.aris"));
+        const QSize size(2, 2);
+        QImage image = Document::blankImage(size);
+        image.fill(Qt::red);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        buffer.close();
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(6) << size << qint32(1);
+        out << QStringLiteral("Camada versão 6") << true << double(1.0)
+            << qint32(QPainter::CompositionMode_SourceOver) << png
+            << false << false << quint32(0) // clipping, alpha lock, group
+            << false << true << QColor(); // sem máscara, máscara ativa, sem etiqueta
+        out << qint32(0); // sem pastas
+        file.close();
+        QCOMPARE(out.status(), QDataStream::Ok);
+
+        Document loaded;
+        QString error;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.rulerColor(), QColor(150, 90, 230));
+        QCOMPARE(loaded.symmetryRulerColor(), QColor(0, 150, 255));
+        QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
+    }
+
     void layerLabelColorsAreUndoableAndDoNotChangePixels()
     {
         Document doc;
