@@ -3777,10 +3777,15 @@ private slots:
             const QPoint start = canvas->toWidget(QPointF(25, y)).toPoint();
             const QPoint end = canvas->toWidget(QPointF(175, y)).toPoint();
             QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
-            QMouseEvent move(QEvent::MouseMove, end, canvas->mapToGlobal(end),
-                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(canvas, &move);
-            QTest::qWait(180);
+            for (int step = 1; step <= 6; ++step) {
+                const QPoint point(
+                    start.x() + (end.x() - start.x()) * step / 6,
+                    start.y() + (end.y() - start.y()) * step / 6);
+                QMouseEvent move(QEvent::MouseMove, point, canvas->mapToGlobal(point),
+                                 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(canvas, &move);
+                QTest::qWait(30);
+            }
             QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
         };
 
