@@ -2861,7 +2861,10 @@ private slots:
         QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Text));
         QCOMPARE(wheel->entries()[1].toolId, int(Canvas::Tool::Smudge));
         QCOMPARE(wheel->entries()[2].toolId, int(Canvas::Tool::Fill));
-        QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool    void quickWheelUsageBelongsToOneArtworkAndSurvivesReopening()
+        QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool::Brush));
+    }
+
+    void quickWheelUsageBelongsToOneArtworkAndSurvivesReopening()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2883,7 +2886,7 @@ private slots:
         first->openPath(firstProject);
         qInfo() << "quickwheel-stage: first opened";
         first->show();
-        QVERIFY(QTest::qWaitForWindowExposed(&first));
+        QVERIFY(QTest::qWaitForWindowExposed(first.get()));
         first->canvas()->fitToWindow();
         first->canvas()->setTool(Canvas::Tool::Line);
         drag(first->canvas(), {12, 12}, {95, 55});
@@ -2917,9 +2920,6 @@ private slots:
         qInfo() << "quickwheel-stage: unrelated destroyed";
         first.reset();
         qInfo() << "quickwheel-stage: first destroyed";
-    }
-
-complete";
     }
 
     void quickWheelCustomModeUsesSavedToolOrder()
