@@ -1,11 +1,14 @@
 #include "ui/QuickToolWheel.h"
 
 #include <QFont>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
 #include <QEasingCurve>
 #include <cmath>
 #include <QPaintEvent>
+#include <QLineF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QtMath>
@@ -101,11 +104,19 @@ void QuickToolWheel::showAnimated(const QPoint &globalOrigin)
                                           m_revealAnimation})
         animation->stop();
 
-    m_targetGeometry = QRect(
-        globalOrigin - QPoint(width() / 2, height() / 2), size());
+    QPoint targetTopLeft = globalOrigin - QPoint(width() / 2, height() / 2);
+    if (QScreen *screen = QGuiApplication::screenAt(globalOrigin)) {
+        const QRect safeArea = screen->availableGeometry().adjusted(8, 8, -8, -8);
+        const int maxX = qMax(safeArea.left(), safeArea.right() - width() + 1);
+        const int maxY = qMax(safeArea.top(), safeArea.bottom() - height() + 1);
+        targetTopLeft.setX(qBound(safeArea.left(), targetTopLeft.x(), maxX));
+        targetTopLeft.setY(qBound(safeArea.top(), targetTopLeft.y(), maxY));
+    }
+    m_targetGeometry = QRect(targetTopLeft, size());
     const QSize initialSize(qRound(width() * 0.82), qRound(height() * 0.82));
+    const QPoint visualCenter = m_targetGeometry.center();
     const QRect initialGeometry(
-        globalOrigin - QPoint(initialSize.width() / 2, initialSize.height() / 2),
+        visualCenter - QPoint(initialSize.width() / 2, initialSize.height() / 2),
         initialSize);
 
     setGeometry(initialGeometry);
@@ -264,6 +275,23 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
                 QPointF(center.x() + outerRadius * qCos(angle),
                         center.y() + outerRadius * qSin(angle)));
         }
+    }
+
+    // Quando a roda precisa se deslocar para caber no monitor, mostra a
+    // origem real do cursor e uma ligação discreta até o centro visual.
+    const QPoint localOrigin = mapFromGlobal(m_selectionOrigin);
+    const QPointF originInDesign(
+        qreal(localOrigin.x()) * 300.0 / qreal(m_diameter),
+        qreal(localOrigin.y()) * 300.0 / qreal(m_diameter));
+    if (m_hasSelectionOrigin && QLineF(originInDesign, center).length() > 18.0) {
+        painter.setPen(QPen(m_accentColor, 1.3, Qt::DashLine));
+        painter.drawLine(originInDesign, center);
+        painter.setPen(QPen(m_accentColor.lighter(150), 1.5));
+        painter.setBrush(QColor(m_accentColor.red(), m_accentColor.green(),
+                                m_accentColor.blue(), 60));
+        painter.drawEllipse(originInDesign, 7.0, 7.0);
+        painter.setBrush(m_accentColor);
+        painter.drawEllipse(originInDesign, 2.3, 2.3);
     }
 
     // Anel central de orientação.
