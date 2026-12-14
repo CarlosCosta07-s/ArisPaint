@@ -3598,7 +3598,7 @@ private slots:
         QCOMPARE(number(48), quint32(13)); // 3 quadros + 1 s do último
 
         const QString timedPath = dir.filePath(QStringLiteral("processo-30s.avi"));
-        QVERIFY2(recorder.saveAvi(timedPath, 10, &error, 0, 3), qPrintable(error));
+        QVERIFY2(recorder.saveVideo(timedPath, 10, &error, 3), qPrintable(error));
         QFile timedFile(timedPath);
         QVERIFY(timedFile.open(QIODevice::ReadOnly));
         const QByteArray timedData = timedFile.readAll();
