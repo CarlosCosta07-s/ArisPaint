@@ -6,6 +6,8 @@
 #include "ui/Icons.h"
 #include "ui/AnimatedToolButton.h"
 #include "ui/MainWindow.h"
+#include "ui/SpeedpaintDialog.h"
+#include "core/ProcessRecorder.h"
 
 #include <algorithm>
 
@@ -391,6 +393,9 @@ void LibraryWindow::buildUi()
         const bool isFavorite = favorites.contains(normalizedPath);
         QMenu menu(this);
         QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Abrir"));
+        QAction *speedpaintAction = (!isFolder
+            && QFileInfo::exists(path + QStringLiteral(".speedpaint")))
+            ? menu.addAction(tr("Assistir speedpaint…")) : nullptr;
         QAction *favoriteAction = isFolder ? nullptr
             : menu.addAction(isFavorite ? tr("Remover dos favoritos")
                                         : tr("Adicionar aos favoritos"));
@@ -399,6 +404,19 @@ void LibraryWindow::buildUi()
         QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position));
         if (chosen == openAction) {
             openEntry(item);
+            return;
+        }
+        if (speedpaintAction && chosen == speedpaintAction) {
+            ProcessRecorder recorder;
+            QString recordingError;
+            const QString archivePath = path + QStringLiteral(".speedpaint");
+            if (!recorder.loadArchive(archivePath, &recordingError)) {
+                QMessageBox::warning(this, tr("Não foi possível abrir o speedpaint"),
+                                     recordingError);
+            } else {
+                SpeedpaintDialog dialog(recorder, this);
+                dialog.exec();
+            }
             return;
         }
         if (favoriteAction && chosen == favoriteAction) {
