@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QPixmap>
