@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "ui/UiKit.h"
+#include "ui/Icons.h"
 
 #include <QApplication>
 #include <QLibraryInfo>
@@ -11,6 +12,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QApplication::setApplicationName("ArisPaint");
     QApplication::setApplicationVersion(ARISPAINT_VERSION);
+    QApplication::setWindowIcon(Icons::applicationIcon());
 
     // Traduz os diálogos padrão do Qt (abrir, salvar, escolher cor).
     QTranslator translator;
