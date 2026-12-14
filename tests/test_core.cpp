@@ -3596,6 +3596,13 @@ private slots:
         auto number = [&data](int at) { return qFromLittleEndian<quint32>(data.constData() + at); };
         QCOMPARE(number(4), quint32(data.size() - 8));
         QCOMPARE(number(48), quint32(13)); // 3 quadros + 1 s do último
+
+        const QString timedPath = dir.filePath(QStringLiteral("processo-30s.avi"));
+        QVERIFY2(recorder.saveAvi(timedPath, 10, &error, 0, 3), qPrintable(error));
+        QFile timedFile(timedPath);
+        QVERIFY(timedFile.open(QIODevice::ReadOnly));
+        const QByteArray timedData = timedFile.readAll();
+        QCOMPARE(qFromLittleEndian<quint32>(timedData.constData() + 48), quint32(30));
     }
 
     void processRecordingArchiveCanBeSavedAndReopened()
