@@ -76,6 +76,44 @@ bool readBoundedByteArray(QDataStream &in, QIODevice &device,
     return true;
 }
 
+bool readBoundedString(QDataStream &in, QIODevice &device,
+                       QString *value, quint32 maximumBytes)
+{
+    if (!value)
+        return false;
+
+    quint32 byteLength = 0;
+    in >> byteLength;
+    if (in.status() != QDataStream::Ok)
+        return false;
+
+    // QString serializa a quantidade de bytes UTF-16; 0xffffffff representa null.
+    if (byteLength == 0xffffffffU) {
+        *value = QString();
+        return true;
+    }
+
+    if (byteLength > maximumBytes || (byteLength % 2U) != 0U)
+        return false;
+
+    const qint64 available = device.bytesAvailable();
+    if (available < 0 || quint64(available) < quint64(byteLength))
+        return false;
+
+    QString candidate;
+    candidate.reserve(int(byteLength / 2U));
+    for (quint32 i = 0; i < byteLength / 2U; ++i) {
+        quint16 codeUnit = 0;
+        in >> codeUnit;
+        if (in.status() != QDataStream::Ok)
+            return false;
+        candidate.append(QChar(codeUnit));
+    }
+
+    *value = std::move(candidate);
+    return true;
+}
+
 }
 
 namespace {
@@ -229,7 +267,9 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         double opacity = 1;
         qint32 blend = 0;
         QByteArray png;
-        in >> l.name >> l.visible >> opacity >> blend;
+        if (!readBoundedString(in, file, &l.name, 64U * 1024U))
+            return fail(error, invalid);
+        in >> l.visible >> opacity >> blend;
         if (in.status() != QDataStream::Ok
             || !readBoundedByteArray(in, file, &png, Document::MaxDocumentBytes)
             || png.isEmpty()) {
@@ -420,7 +460,12 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         QSet<quint32> ids;
         for (int i = 0; i < groupCount; ++i) {
             LayerGroup group;
-            in >> group.id >> group.name >> group.visible;
+            in >> group.id;
+            if (in.status() != QDataStream::Ok
+                || !readBoundedString(in, file, &group.name, 64U * 1024U)) {
+                return fail(error, invalid);
+            }
+            in >> group.visible;
             double opacity = 1.0;
             if (version >= 4)
                 in >> opacity;
