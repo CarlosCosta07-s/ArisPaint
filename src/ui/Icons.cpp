@@ -372,7 +372,7 @@ void drawApplicationMark(QPainter &p)
     p.restore();
 }
 
-QImage applicationIconImage(int size)
+QImage renderApplicationIconImage(int size)
 {
     if (size <= 0)
         return {};
@@ -386,7 +386,7 @@ QImage applicationIconImage(int size)
 
 QPixmap renderApplicationIcon(int size)
 {
-    return QPixmap::fromImage(applicationIconImage(size));
+    return QPixmap::fromImage(renderApplicationIconImage(size));
 }
 
 QPixmap render(Icons::Id id, const QColor &color)
@@ -404,6 +404,11 @@ QPixmap render(Icons::Id id, const QColor &color)
 }
 
 namespace Icons {
+
+QImage applicationIconImage(int size)
+{
+    return renderApplicationIconImage(size);
+}
 
 QIcon icon(Id id)
 {
