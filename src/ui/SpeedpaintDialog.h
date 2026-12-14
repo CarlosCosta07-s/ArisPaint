@@ -21,6 +21,8 @@ public:
 
 private:
     void showFrame(int index);
+    void stepFrame(int delta);
+    void updateFrameNavigationButtons();
     void updatePlaybackInterval();
     void togglePlayback();
     void advanceFrame();
@@ -31,6 +33,8 @@ private:
     QSlider *m_timeline = nullptr;
     QPushButton *m_playButton = nullptr;
     QPushButton *m_restartButton = nullptr;
+    QPushButton *m_previousFrameButton = nullptr;
+    QPushButton *m_nextFrameButton = nullptr;
     QComboBox *m_speed = nullptr;
     QTimer *m_timer = nullptr;
 };
