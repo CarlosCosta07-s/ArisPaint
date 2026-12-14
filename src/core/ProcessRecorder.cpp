@@ -49,6 +49,9 @@ void ProcessRecorder::addFrame(const QImage &image)
     buffer.open(QIODevice::WriteOnly);
     if (!frame.save(&buffer, "JPG", 88))
         return;
+    // Evita quadros repetidos durante pausas curtas ou movimentos sem alteração visual.
+    if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
+        return;
     m_frames.append(jpeg);
 
     if (m_frames.size() >= m_maxFrames) {
