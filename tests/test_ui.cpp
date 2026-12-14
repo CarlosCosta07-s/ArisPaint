@@ -2646,6 +2646,16 @@ private slots:
         QTest::qWait(220);
         const QImage before = list->item(0)->icon().pixmap(QSize(160, 112)).toImage();
 
+        LayerAdjustments balance;
+        balance.enabled = true;
+        balance.midtonesMagentaGreen = 100;
+        balance.preserveLuminosity = false;
+        doc->setLayerAdjustments(1, balance);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            list->item(0)->icon().pixmap(QSize(160, 112)).toImage() != before, 2000);
+        const QImage afterBalance =
+            list->item(0)->icon().pixmap(QSize(160, 112)).toImage();
+
         LayerEffects effects;
         effects.glowEnabled = true;
         effects.glowColor = QColor(255, 40, 190, 255);
@@ -2662,7 +2672,7 @@ private slots:
         effects.outlineSize = 4;
         doc->setLayerEffects(1, effects);
         QTRY_VERIFY_WITH_TIMEOUT(
-            list->item(0)->icon().pixmap(QSize(160, 112)).toImage() != before, 2000);
+            list->item(0)->icon().pixmap(QSize(160, 112)).toImage() != afterBalance, 2000);
     }
 
     void timelineShowsOneFrameAtATime()
