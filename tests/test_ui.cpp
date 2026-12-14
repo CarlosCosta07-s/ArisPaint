@@ -12,6 +12,7 @@
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
 #include "ui/SpeedpaintDialog.h"
+#include "ui/ArtworkViewerDialog.h"
 #include "ui/AnimatedToolButton.h"
 
 #include <QApplication>
@@ -2688,6 +2689,46 @@ private slots:
         QCOMPARE(w.document()->size(), QSize(40, 30));
         QCOMPARE(w.document()->groups().size(), 1);
         QCOMPARE(w.document()->layer(0).groupId, w.document()->groups().first().id);
+    }
+
+    void artworkViewerOffersPlaybackExportAndEditing()
+    {
+        QImage artwork(200, 120, QImage::Format_RGB32);
+        artwork.fill(Qt::white);
+        ArtworkViewerDialog viewer(QStringLiteral("Ilustração"), artwork,
+                                   QSize(200, 120), QDateTime::currentDateTime(),
+                                   true);
+        auto *play = viewer.findChild<QPushButton *>(
+            QStringLiteral("artworkViewerPlayButton"));
+        auto *exportButton = viewer.findChild<QPushButton *>(
+            QStringLiteral("artworkViewerExportButton"));
+        auto *edit = viewer.findChild<QPushButton *>(
+            QStringLiteral("artworkViewerEditButton"));
+        QVERIFY(play);
+        QVERIFY(exportButton);
+        QVERIFY(edit);
+        QVERIFY(play->isEnabled());
+        QVERIFY(exportButton->isEnabled());
+
+        play->click();
+        QCOMPARE(viewer.requestedAction(), ArtworkViewerDialog::Action::PlaySpeedpaint);
+    }
+
+    void artworkViewerDisablesPlaybackWithoutARecording()
+    {
+        QImage artwork(200, 120, QImage::Format_RGB32);
+        artwork.fill(Qt::white);
+        ArtworkViewerDialog viewer(QStringLiteral("Ilustração"), artwork,
+                                   QSize(200, 120), QDateTime::currentDateTime(),
+                                   false);
+        auto *play = viewer.findChild<QPushButton *>(
+            QStringLiteral("artworkViewerPlayButton"));
+        auto *exportButton = viewer.findChild<QPushButton *>(
+            QStringLiteral("artworkViewerExportButton"));
+        QVERIFY(play);
+        QVERIFY(exportButton);
+        QVERIFY(!play->isEnabled());
+        QVERIFY(!exportButton->isEnabled());
     }
 
     void openingProjectRestoresItsSpeedpaintRecording()
