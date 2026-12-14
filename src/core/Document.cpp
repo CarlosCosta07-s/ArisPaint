@@ -650,6 +650,8 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
     m_soloMode = false;
     m_groups = groups;
     m_animation = AnimationSettings();
+    m_pages = {QByteArray()};
+    m_page = 0;
     m_rulerColor = rulerColor.isValid() ? rulerColor : QColor(150, 90, 230);
     m_symmetryRulerColor = symmetryRulerColor.isValid()
         ? symmetryRulerColor : QColor(0, 150, 255);
@@ -756,6 +758,23 @@ bool Document::setRulerColors(const QColor &ruler, const QColor &symmetry)
         return false;
     m_undo.push(new RulerColorsCommand(this, ruler, symmetry));
     return true;
+}
+
+void Document::setPages(const QVector<QByteArray> &pages, int current)
+{
+    if (pages.isEmpty() || current < 0 || current >= pages.size())
+        return;
+    m_pages = pages;
+    m_page = current;
+    emit pagesChanged();
+}
+
+void Document::adopt(const Document &other)
+{
+    load(other.m_size, other.m_layers, other.m_groups, other.m_rulerColor,
+         other.m_symmetryRulerColor);
+    loadAnimation(other.m_animation);
+    setPages(other.m_pages, other.m_page);
 }
 
 void Document::setAnimation(const AnimationSettings &settings)

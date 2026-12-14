@@ -102,7 +102,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** divisão da página em quadros (linhas e colunas) como camada com contorno, retícula de pontos como filtro, e balões de fala e caixas de narração com texto ajustado automaticamente.
 
-**Planejado:** quadros de formato livre, balões editáveis, fontes e estilos de texto, modelos de página, projetos multipágina e tiras verticais com pré-visualização.
+**Já existe:** projetos com várias páginas (até 200), com gerenciador de miniaturas, criar, duplicar, excluir, reordenar, navegar por PageUp/PageDown e exportar todas em PNG; salvos no `.aris` versão 18. O histórico de desfazer é da página aberta e recomeça ao trocar de página.
+
+**Planejado:** quadros de formato livre, fontes e estilos de texto, modelos de página, páginas duplas e tiras verticais com pré-visualização.
 
 ## 9. Animação e gravação
 

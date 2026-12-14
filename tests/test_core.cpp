@@ -1,3 +1,4 @@
+#include "core/Pages.h"
 #include <QImageReader>
 #include "core/Animation.h"
 #include "core/Gif.h"
@@ -2786,6 +2787,38 @@ private slots:
         QCOMPARE(other.undoStack()->index(), before + 1);
         other.undoStack()->undo();
         QCOMPARE(other.layerCount(), 2);
+    }
+
+    void pagesKeepTheirOwnArtThroughSaveAndReorder()
+    {
+        Document doc;
+        doc.reset(QSize(30, 30), Qt::red);
+        QString error;
+        QVERIFY2(Pages::add(doc, false, &error), qPrintable(error));
+        QCOMPARE(doc.pageCount(), 2);
+        QCOMPARE(doc.currentPage(), 1);
+        QVERIFY(!doc.undoStack()->isClean());
+        QCOMPARE(doc.composite().pixelColor(5, 5), QColor(Qt::white));
+        QVERIFY(Pages::add(doc, true));
+        QVERIFY(Pages::goTo(doc, 0));
+        QCOMPARE(doc.composite().pixelColor(5, 5), QColor(Qt::red));
+        QVERIFY(Pages::move(doc, 2));
+        QCOMPARE(doc.currentPage(), 2);
+
+        QTemporaryDir dir;
+        const QString project = dir.filePath(QStringLiteral("p.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QCOMPARE(loaded.pageCount(), 3);
+        QCOMPARE(loaded.currentPage(), 2);
+        QCOMPARE(Pages::render(loaded, 0).pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(Pages::render(loaded, 2).pixelColor(5, 5), QColor(Qt::red));
+        QVERIFY(Pages::remove(loaded));
+        QCOMPARE(loaded.pageCount(), 2);
+        QCOMPARE(loaded.composite().pixelColor(5, 5), QColor(Qt::white));
+        loaded.reset(QSize(10, 10), Qt::white);
+        QCOMPARE(loaded.pageCount(), 1);
     }
 
     void animationFramesFollowLayersAndExportAsGif()

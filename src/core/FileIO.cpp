@@ -1,6 +1,7 @@
 #include "core/FileIO.h"
 
 #include "core/Document.h"
+#include "core/Pages.h"
 #include "core/Psd.h"
 
 #include <QBuffer>
@@ -16,7 +17,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 17; // 17: níveis, posterizar e mapa de degradê nos ajustes
+constexpr quint32 Version = 18; // 18: várias páginas
 
 bool fail(QString *error, const QString &message)
 {
@@ -39,16 +40,11 @@ bool validSize(const QSize &s)
 
 }
 
-namespace FileIO {
+namespace {
 
-bool saveProject(const Document &doc, const QString &path, QString *error)
+bool writeProject(const Document &doc, QIODevice &device, bool withPages, QString *error)
 {
-    // QSaveFile só substitui o arquivo antigo se a gravação inteira der certo.
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly))
-        return fail(error, file.errorString());
-
-    QDataStream out(&file);
+    QDataStream out(&device);
     out.setVersion(QDataStream::Qt_6_4);
     out << Magic << Version << doc.size() << qint32(doc.layerCount());
     for (const Layer &l : doc.layers()) {
@@ -103,17 +99,62 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << group.id << group.name << group.visible << double(group.opacity);
     out << doc.rulerColor() << doc.symmetryRulerColor();
     out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
+    if (withPages) {
+        out << qint32(doc.pageCount()) << qint32(doc.currentPage());
+        for (int i = 0; i < doc.pageCount(); ++i)
+            if (i != doc.currentPage())
+                out << doc.pages().at(i);
+    } else {
+        out << qint32(1) << qint32(0);
+    }
 
-    if (out.status() != QDataStream::Ok || !file.commit())
+    return out.status() == QDataStream::Ok || fail(error, device.errorString());
+}
+
+}
+
+namespace FileIO {
+
+bool saveProject(const Document &doc, const QString &path, QString *error)
+{
+    // QSaveFile só substitui o arquivo antigo se a gravação inteira der certo.
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return fail(error, file.errorString());
+    if (!writeProject(doc, file, true, error))
+        return false;
+    if (!file.commit())
         return fail(error, file.errorString());
     return true;
 }
+
+QByteArray projectData(const Document &doc, bool withPages, QString *error)
+{
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    return writeProject(doc, buffer, withPages, error) ? buffer.data() : QByteArray();
+}
+
+static bool readProject(Document &doc, QIODevice &file, QString *error);
 
 bool loadProject(Document &doc, const QString &path, QString *error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return fail(error, file.errorString());
+    return readProject(doc, file, error);
+}
+
+bool loadData(Document &doc, const QByteArray &data, QString *error)
+{
+    QBuffer buffer;
+    buffer.setData(data);
+    buffer.open(QIODevice::ReadOnly);
+    return readProject(doc, buffer, error);
+}
+
+static bool readProject(Document &doc, QIODevice &file, QString *error)
+{
     if (file.size() < 0
         || static_cast<quint64>(file.size()) > Document::MaxDocumentBytes) {
         return fail(error, Document::tr("Arquivo de projeto excede o limite de 512 MiB."));
@@ -382,8 +423,27 @@ bool loadProject(Document &doc, const QString &path, QString *error)
         || !rulerColor.isValid() || !symmetryRulerColor.isValid())
         return fail(error, invalid);
 
+    QVector<QByteArray> pages{QByteArray()};
+    qint32 current = 0;
+    if (version >= 18) {
+        qint32 pageCount = 0;
+        in >> pageCount >> current;
+        if (in.status() != QDataStream::Ok || pageCount < 1 || pageCount > Pages::Max
+            || current < 0 || current >= pageCount)
+            return fail(error, invalid);
+        pages.resize(pageCount);
+        for (int i = 0; i < pageCount; ++i) {
+            if (i == current)
+                continue;
+            in >> pages[i];
+            if (in.status() != QDataStream::Ok || pages.at(i).isEmpty())
+                return fail(error, invalid);
+        }
+    }
+
     doc.load(size, layers, groups, rulerColor, symmetryRulerColor);
     doc.loadAnimation(animation);
+    doc.setPages(pages, current);
     return true;
 }
 

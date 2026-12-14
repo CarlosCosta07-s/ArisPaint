@@ -1,5 +1,7 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/Timeline.h"
+#include "ui/PageDialog.h"
+#include "core/Pages.h"
 #include "ui/UiKit.h"
 #include "ui/MainWindow.h"
 
@@ -746,6 +748,14 @@ QMenu *MainWindow::buildMenus()
     connect(&m_doc, &Document::replaced, animate,
             [this, animate] { animate->setChecked(m_doc.animation().enabled); });
     buildActionsMenu(root);
+    QMenu *pages = root->addMenu(tr("Páginas"));
+    add(pages, tr("Gerenciar páginas…"), QKeySequence(), [this] { pageDialog(); })
+        ->setObjectName(QStringLiteral("managePagesAction"));
+    add(pages, tr("Página anterior"), QKeySequence(Qt::Key_PageUp),
+        [this] { turnPage(-1); })->setObjectName(QStringLiteral("previousPageAction"));
+    add(pages, tr("Próxima página"), QKeySequence(Qt::Key_PageDown),
+        [this] { turnPage(1); })->setObjectName(QStringLiteral("nextPageAction"));
+    connect(&m_doc, &Document::pagesChanged, this, [this] { updateTitle(); });
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
@@ -2065,6 +2075,38 @@ void MainWindow::paste()
     const QPoint at((m_doc.size().width() - image.width()) / 2,
                     (m_doc.size().height() - image.height()) / 2);
     m_doc.addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
+}
+
+void MainWindow::pageDialog()
+{
+    m_canvas->finishInteraction();
+    m_timeline->setPlaying(false);
+    PageDialog dialog(m_doc, this);
+    connect(&dialog, &PageDialog::pageChanged, this, &MainWindow::afterPageChange);
+    dialog.exec();
+}
+
+void MainWindow::turnPage(int delta)
+{
+    m_canvas->finishInteraction();
+    const int page = m_doc.currentPage() + delta;
+    if (page < 0 || page >= m_doc.pageCount())
+        return;
+    QString error;
+    if (!Pages::goTo(m_doc, page, &error))
+        QMessageBox::warning(this, tr("Páginas"), error);
+    else
+        afterPageChange();
+}
+
+void MainWindow::afterPageChange()
+{
+    m_canvas->clearSelection();
+    m_canvas->fitToWindow();
+    setWindowModified(!m_doc.undoStack()->isClean());
+    updateTitle();
+    if (m_autoSave)
+        m_autoSave->saveNow(); // a troca de página descarta a cópia anterior
 }
 
 namespace {
@@ -4445,9 +4487,7 @@ void MainWindow::openPath(const QString &path)
         return;
 
     m_timeline->setPlaying(false);
-    m_doc.load(candidate.size(), candidate.layers(), candidate.groups(),
-                candidate.rulerColor(), candidate.symmetryRulerColor());
-    m_doc.loadAnimation(candidate.animation());
+    m_doc.adopt(candidate);
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
@@ -4516,7 +4556,10 @@ void MainWindow::setProjectPath(const QString &path)
 void MainWindow::updateTitle()
 {
     const QString name = m_path.isEmpty() ? tr("Sem título") : QFileInfo(m_path).fileName();
-    m_title->setText(m_doc.undoStack()->isClean() ? name : name + QStringLiteral(" •"));
+    const QString page = m_doc.pageCount() > 1
+        ? tr(" — página %1/%2").arg(m_doc.currentPage() + 1).arg(m_doc.pageCount()) : QString();
+    m_title->setText(name + page + (m_doc.undoStack()->isClean() ? QString()
+                                                                 : QStringLiteral(" •")));
 }
 
 bool MainWindow::confirmDiscard()
@@ -4681,8 +4724,7 @@ bool MainWindow::recover(const QString &recoveryPath)
         QMessageBox::warning(this, tr("Não foi possível recuperar"), error);
         return false;
     }
-    m_doc.load(candidate.size(), candidate.layers(), candidate.groups(),
-                candidate.rulerColor(), candidate.symmetryRulerColor());
+    m_doc.adopt(candidate);
     m_canvas->clearSelection();
     setProjectPath(QString());
     m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo

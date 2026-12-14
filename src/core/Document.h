@@ -172,6 +172,13 @@ public:
     void removeRange(int first, int last);
     void swapRanges(int first, int middle, int last); // [first,middle] <-> (middle,last]
     const LayerGroup *group(quint32 id) const;
+    // Páginas da obra; a entrada da página aberta fica vazia (ver Pages).
+    const QVector<QByteArray> &pages() const { return m_pages; }
+    int pageCount() const { return m_pages.size(); }
+    int currentPage() const { return m_page; }
+    void setPages(const QVector<QByteArray> &pages, int current);
+    // Assume o conteúdo de um documento recém-lido (limpa o histórico).
+    void adopt(const Document &other);
     int activeIndex() const { return m_active; }
     bool soloMode() const { return m_soloMode; }
     void setSoloMode(bool enabled);
@@ -242,6 +249,7 @@ signals:
     void replaced(); // o documento inteiro foi trocado
     void rulerColorsChanged();
     void animationChanged();
+    void pagesChanged();
     void stepDone(const AutoAction::Step &step); // para gravar ações automáticas
 
 private:
@@ -251,6 +259,8 @@ private:
     friend class RulerColorsCommand;
     friend class AnimationCommand;
     AnimationSettings m_animation;
+    QVector<QByteArray> m_pages{QByteArray()};
+    int m_page = 0;
     void changeLayers(const QVector<Layer> &layers, int active, const QString &text,
                       int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
 

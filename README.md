@@ -67,12 +67,13 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Camadas de ajuste também com níveis, posterizar e mapa de degradê, em janela organizada por abas
 - Animação: cada camada raster ou pasta é um quadro, com linha do tempo, papel de seda, fundo fixo, reprodução e exportação em GIF, AVI ou sequência PNG; camadas de ajuste afetam o conteúdo do quadro sem criar quadros extras
 - Ações automáticas: grave uma sequência (camadas e filtros) e repita com um clique, como uma única etapa de desfazer
+- Várias páginas no mesmo projeto, com gerenciador de miniaturas (criar, duplicar, excluir, reordenar) e exportação de todas em PNG
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 17 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 16
+- Projeto `.aris` versão 18 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 17
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows

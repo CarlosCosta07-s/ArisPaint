@@ -2700,6 +2700,31 @@ private slots:
         QSettings().remove(QStringLiteral("autoActions"));
     }
 
+    void pageManagerAddsAndSwitchesPages()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(100, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QTimer::singleShot(200, &w, [doc] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QPushButton *>(QStringLiteral("addPageButton"))->click();
+            auto *list = dialog->findChild<QListWidget *>(QStringLiteral("pageList"));
+            QCOMPARE(list->count(), 2);
+            QCOMPARE(doc->currentPage(), 1);
+            list->setCurrentRow(0);
+            QCOMPARE(doc->currentPage(), 0);
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("managePagesAction"))->trigger();
+        QCOMPARE(doc->pageCount(), 2);
+        w.findChild<QAction *>(QStringLiteral("nextPageAction"))->trigger();
+        QCOMPARE(doc->currentPage(), 1);
+        doc->undoStack()->setClean(); // para fechar sem perguntar
+    }
+
     void timelineShowsOneFrameAtATime()
     {
         MainWindow w;
