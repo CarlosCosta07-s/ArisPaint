@@ -144,6 +144,16 @@ QToolBar#primaryToolRail QToolButton:hover {
 QToolBar#primaryToolRail QToolButton:checked {
     background: #2f4d77; border: 1px solid #648ac0;
 }
+QToolButton#animatedToolButton {
+    background: transparent; border: 1px solid transparent;
+    border-radius: 8px; padding: 6px;
+}
+QToolButton#animatedToolButton:hover,
+QToolButton#animatedToolButton:pressed,
+QToolButton#animatedToolButton:checked {
+    background: transparent; border-color: transparent;
+}
+
 QToolBar#primaryToolRail::separator {
     background: #424a58; height: 1px; margin: 4px 8px;
 }
