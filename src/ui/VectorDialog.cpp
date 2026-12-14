@@ -190,7 +190,7 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
         }
     }
 
-    qreal bestDistance = reach + m_strokes.at(m_selected).width / 2;
+    qreal bestDistance = reach + m_strokes.at(m_selected).maximumWidth() / 2;
     int insertAt = -1;
     QPointF projected;
     qreal projectedWidth = m_strokes.at(m_selected).width;
