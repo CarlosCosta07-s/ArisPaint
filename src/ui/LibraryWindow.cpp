@@ -836,25 +836,42 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
             if (!accepted)
                 break;
 
+            const bool hasFfmpeg = !ProcessRecorder::ffmpegExecutable().isEmpty();
+            const QString defaultExtension = hasFfmpeg
+                ? QStringLiteral("mp4") : QStringLiteral("avi");
             const QString suggestedName = info.completeBaseName()
-                + QStringLiteral("-Speedpaint.avi");
+                + QStringLiteral("-Speedpaint.") + defaultExtension;
+            QStringList filters;
+            if (hasFfmpeg) {
+                filters << tr("Vídeo MP4 (H.264) (*.mp4)")
+                        << tr("Vídeo MOV (H.264) (*.mov)");
+            }
+            filters << tr("Vídeo AVI (Motion JPEG) (*.avi)");
+            QString selectedFilter = hasFfmpeg ? filters.first() : filters.last();
             const QString output = QFileDialog::getSaveFileName(
                 this, tr("Salvar vídeo do processo"),
                 QDir(m_currentFolder).filePath(suggestedName),
-                tr("Vídeo AVI (*.avi)"));
+                filters.join(QStringLiteral(";;")), &selectedFilter);
             if (output.isEmpty())
                 break;
 
             QString videoPath = output;
-            if (!videoPath.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
-                videoPath += QStringLiteral(".avi");
-            if (!recorder.saveAvi(videoPath, 30, &error, 0, duration)) {
+            if (QFileInfo(videoPath).suffix().isEmpty()) {
+                if (selectedFilter.contains(QStringLiteral("*.mp4")))
+                    videoPath += QStringLiteral(".mp4");
+                else if (selectedFilter.contains(QStringLiteral("*.mov")))
+                    videoPath += QStringLiteral(".mov");
+                else
+                    videoPath += QStringLiteral(".avi");
+            }
+            if (!recorder.saveVideo(videoPath, 30, &error, duration)) {
                 QMessageBox::warning(this, tr("Falha ao salvar o vídeo"), error);
                 break;
             }
-            QMessageBox::information(this, tr("Vídeo salvo"),
-                                     tr("O vídeo do processo foi salvo com duração de %1 segundos.")
-                                         .arg(duration));
+            QMessageBox::information(
+                this, tr("Vídeo salvo"),
+                tr("O vídeo do processo foi salvo em %1 com duração de %2 segundos.")
+                    .arg(QFileInfo(videoPath).suffix().toUpper()).arg(duration));
             break;
         }
         case ArtworkViewerDialog::Action::None:
