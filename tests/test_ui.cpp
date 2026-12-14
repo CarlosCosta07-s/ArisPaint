@@ -2850,6 +2850,38 @@ private slots:
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
     }
 
+    void processRecordingCapturesAnActiveStrokeBeforeRelease()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(200, 120), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto *record = window.findChild<QAction *>(QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        record->setChecked(true);
+        QCOMPARE(window.recordedFrames(), 1);
+
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->setColor(Qt::black);
+
+        const QPoint start = canvas->toWidget(QPointF(30, 60)).toPoint();
+        const QPoint end = canvas->toWidget(QPointF(150, 60)).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QMouseEvent move(QEvent::MouseMove, end, canvas->mapToGlobal(end),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &move);
+
+        QTest::qWait(350);
+        QVERIFY(window.recordedFrames() >= 2); // captura o traço ainda pressionado
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        record->setChecked(false);
+    }
+
     void processRecordingCapturesStrokesOnlyWhileActive()
     {
         MainWindow w;
