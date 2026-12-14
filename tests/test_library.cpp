@@ -1,7 +1,11 @@
 #include "ui/LibraryWindow.h"
 #include "ui/NewCanvasDialog.h"
+#include "core/Document.h"
+#include "core/FileIO.h"
 
 #include <QDir>
+#include <QStandardPaths>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
@@ -48,6 +52,52 @@ private slots:
 
         LibraryWindow window(library);
         QVERIFY(QDir(library).exists());
+    }
+
+    void projectThumbnailsAreGeneratedInBackgroundAndCached()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString projectPath = folder.filePath(QStringLiteral("Thumbnail.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::red);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QFileInfo source(projectPath);
+        const QString fingerprint = QStringLiteral("%1|%2|%3")
+            .arg(QDir::cleanPath(source.absoluteFilePath()))
+            .arg(source.lastModified().toMSecsSinceEpoch())
+            .arg(source.size());
+        const QByteArray key = QCryptographicHash::hash(
+            fingerprint.toUtf8(), QCryptographicHash::Sha256).toHex();
+        const QString cachePath = QDir(
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+            .filePath(QStringLiteral("thumbnails/%1.png").arg(QString::fromLatin1(key)));
+        QFile::remove(cachePath);
+
+        LibraryWindow window(folder.path());
+        auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        QVERIFY(grid);
+        QCOMPARE(grid->count(), 1);
+        QListWidgetItem *item = grid->item(0);
+
+        // A miniatura começa como placeholder e só muda após a decodificação em segundo plano.
+        const QImage placeholder = item->icon().pixmap(QSize(144, 128)).toImage();
+        QVERIFY(!placeholder.isNull());
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(cachePath), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            item->icon().pixmap(QSize(144, 128)).toImage().pixelColor(72, 64),
+            QColor(Qt::red), 10000);
+
+        LibraryWindow reopened(folder.path());
+        auto *reopenedGrid = reopened.findChild<QListWidget *>(
+            QStringLiteral("projectGrid"));
+        QVERIFY(reopenedGrid);
+        QCOMPARE(reopenedGrid->count(), 1);
+        QCOMPARE(reopenedGrid->item(0)->icon().pixmap(QSize(144, 128))
+                     .toImage().pixelColor(72, 64), QColor(Qt::red));
     }
 
     void recentProjectsFollowLastOpenedOrderAndIgnoreMissingFiles()
