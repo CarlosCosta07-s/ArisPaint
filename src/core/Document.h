@@ -55,7 +55,9 @@ public:
     // Substituem o documento inteiro e limpam o histórico.
     void reset(const QSize &size, const QColor &background);
     void load(const QSize &size, const QVector<Layer> &layers,
-              const QVector<LayerGroup> &groups = {});
+              const QVector<LayerGroup> &groups = {},
+              const QColor &rulerColor = QColor(150, 90, 230),
+              const QColor &symmetryRulerColor = QColor(0, 150, 255));
     bool cropToRect(const QRect &area);
     // Ajusta a tela a uma área numérica que pode ultrapassar os limites atuais.
     bool trimCanvas(const QRect &area, qreal angleDegrees = 0.0);
@@ -66,6 +68,9 @@ public:
     const Layer &layer(int i) const { return m_layers.at(i); }
     const QVector<Layer> &layers() const { return m_layers; }
     const QVector<LayerGroup> &groups() const { return m_groups; }
+    const QColor &rulerColor() const { return m_rulerColor; }
+    const QColor &symmetryRulerColor() const { return m_symmetryRulerColor; }
+    bool setRulerColors(const QColor &ruler, const QColor &symmetry);
     const LayerGroup *group(quint32 id) const;
     int activeIndex() const { return m_active; }
     bool soloMode() const { return m_soloMode; }
@@ -127,17 +132,21 @@ signals:
     void pixelsChanged(const QRect &area);
     void layersChanged();
     void replaced(); // o documento inteiro foi trocado
+    void rulerColorsChanged();
 
 private:
     friend class PixelCommand;
     friend class LayersCommand;
     friend class CropCommand;
+    friend class RulerColorsCommand;
     void changeLayers(const QVector<Layer> &layers, int active, const QString &text,
                       int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
 
     QSize m_size;
     QVector<Layer> m_layers;
     QVector<LayerGroup> m_groups;
+    QColor m_rulerColor = QColor(150, 90, 230);
+    QColor m_symmetryRulerColor = QColor(0, 150, 255);
     quint32 m_nextGroupId = 1;
     int m_active = 0;
     bool m_soloMode = false; // visualização temporária; nunca altera visibilidade/histórico
