@@ -24,6 +24,7 @@ public:
     qreal activeProgress() const { return m_activeProgress; }
     void setActiveProgress(qreal value);
     void setAccentColor(const QColor &color);
+    void setPrimary(bool primary);
     void setMotionDuration(int milliseconds);
 
 protected:
@@ -38,6 +39,7 @@ private:
     qreal m_pressProgress = 0.0;
     qreal m_activeProgress = 0.0;
     QColor m_accentColor = QColor(74, 126, 202);
+    bool m_primary = false;
     int m_motionDuration = 140;
     QPropertyAnimation *m_hoverAnimation = nullptr;
     QPropertyAnimation *m_pressAnimation = nullptr;
