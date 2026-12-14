@@ -23,6 +23,7 @@
 #include <QInputDialog>
 #include <QListWidget>
 #include <QMenu>
+#include <QTabWidget>
 #include <QPainter>
 #include <QPixmap>
 #include <QLineEdit>
@@ -819,7 +820,14 @@ void LayerPanel::editLayerEffects()
     dialog.setWindowTitle(tr("Efeitos não destrutivos da camada"));
     dialog.setMinimumWidth(430);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
+    auto *tabs = new QTabWidget(&dialog);
+    tabs->setObjectName(QStringLiteral("layerEffectsTabs"));
+    QFormLayout *form = nullptr;
+    auto addPage = [&](const QString &title) {
+        auto *page = new QWidget;
+        form = new QFormLayout(page);
+        tabs->addTab(page, title);
+    };
 
     auto addCheck = [&](const QString &label, const QString &name, bool checked) {
         auto *check = new QCheckBox(label, &dialog);
@@ -859,6 +867,7 @@ void LayerPanel::editLayerEffects()
         return button;
     };
 
+    addPage(tr("Contorno"));
     auto *outlineEnabled = addCheck(tr("Ativar contorno"), QStringLiteral("layerOutlineEnabledCheck"),
                                     initial.outlineEnabled);
     auto *outlineSize = addSpin(tr("Espessura do contorno"), QStringLiteral("layerOutlineSizeSpin"),
@@ -866,6 +875,7 @@ void LayerPanel::editLayerEffects()
     auto *outlineColor = addColor(tr("Cor do contorno"), QStringLiteral("layerOutlineColorButton"),
                                   initial.outlineColor);
 
+    addPage(tr("Sombra"));
     auto *shadowEnabled = addCheck(tr("Ativar sombra"), QStringLiteral("layerShadowEnabledCheck"),
                                    initial.shadowEnabled);
     auto *shadowX = addSpin(tr("Deslocamento horizontal"), QStringLiteral("layerShadowOffsetXSpin"),
@@ -880,6 +890,7 @@ void LayerPanel::editLayerEffects()
     auto *shadowColor = addColor(tr("Cor da sombra"), QStringLiteral("layerShadowColorButton"),
                                  initial.shadowColor);
 
+    addPage(tr("Brilho"));
     auto *glowEnabled = addCheck(tr("Ativar brilho"), QStringLiteral("layerGlowEnabledCheck"),
                                  initial.glowEnabled);
     auto *glowSize = addSpin(tr("Raio do brilho"), QStringLiteral("layerGlowSizeSpin"),
@@ -890,7 +901,18 @@ void LayerPanel::editLayerEffects()
     auto *glowColor = addColor(tr("Cor do brilho"), QStringLiteral("layerGlowColorButton"),
                                initial.glowColor);
 
-    layout->addLayout(form);
+    addPage(tr("Retícula e cor"));
+    auto *toneEnabled = addCheck(tr("Retícula: os tons viram pontos"),
+                                 QStringLiteral("layerToneEnabledCheck"), initial.toneEnabled);
+    auto *toneSpacing = addSpin(tr("Espaçamento dos pontos"),
+                                QStringLiteral("layerToneSpacingSpin"), 3, 64, initial.toneSpacing);
+    auto *toneAngle = addSpin(tr("Ângulo da trama"), QStringLiteral("layerToneAngleSpin"),
+                              0, 90, initial.toneAngle);
+    auto *tintEnabled = addCheck(tr("Cor da camada"), QStringLiteral("layerTintEnabledCheck"),
+                                 initial.tintEnabled);
+    auto *tintColor = addColor(tr("Cor do traço"), QStringLiteral("layerTintColorButton"),
+                               initial.tintColor);
+    layout->addWidget(tabs);
     auto *note = new QLabel(
         tr("Os efeitos são calculados na composição e podem ser reeditados ou desativados. "
            "Os pixels da camada permanecem intactos."), &dialog);
@@ -921,6 +943,11 @@ void LayerPanel::editLayerEffects()
         glowSize->setValue(defaults.glowSize);
         glowOpacity->setValue(defaults.glowOpacity);
         setColor(glowColor, defaults.glowColor);
+        toneEnabled->setChecked(false);
+        toneSpacing->setValue(defaults.toneSpacing);
+        toneAngle->setValue(defaults.toneAngle);
+        tintEnabled->setChecked(false);
+        setColor(tintColor, defaults.tintColor);
     });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -944,6 +971,11 @@ void LayerPanel::editLayerEffects()
     result.glowSize = glowSize->value();
     result.glowOpacity = glowOpacity->value();
     result.glowColor = glowColor->property("selectedColor").value<QColor>();
+    result.toneEnabled = toneEnabled->isChecked();
+    result.toneSpacing = toneSpacing->value();
+    result.toneAngle = toneAngle->value();
+    result.tintEnabled = tintEnabled->isChecked();
+    result.tintColor = tintColor->property("selectedColor").value<QColor>();
     m_doc->setLayerEffects(index, result);
 }
 

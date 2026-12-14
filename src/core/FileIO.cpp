@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 15; // 15: brilho difuso nos efeitos de camada
+constexpr quint32 Version = 16; // 16: retícula e cor da camada
 
 bool fail(QString *error, const QString &message)
 {
@@ -91,6 +91,8 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
             << qint32(l.effects.shadowBlur) << qint32(l.effects.shadowOpacity)
             << l.effects.glowEnabled << l.effects.glowColor
             << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
+        out << l.effects.toneEnabled << qint32(l.effects.toneSpacing)
+            << qint32(l.effects.toneAngle) << l.effects.tintEnabled << l.effects.tintColor;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -269,6 +271,16 @@ bool loadProject(Document &doc, const QString &path, QString *error)
                 l.effects.shadowOpacity = shadowOpacity;
                 l.effects.outlineSize = outlineSize;
             }
+        }
+        if (version >= 16) {
+            qint32 spacing = 0, angle = 0;
+            in >> l.effects.toneEnabled >> spacing >> angle
+               >> l.effects.tintEnabled >> l.effects.tintColor;
+            if (in.status() != QDataStream::Ok || spacing < 3 || spacing > 64 || angle < 0
+                || angle > 90 || !l.effects.tintColor.isValid())
+                return fail(error, invalid);
+            l.effects.toneSpacing = spacing;
+            l.effects.toneAngle = angle;
         }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);

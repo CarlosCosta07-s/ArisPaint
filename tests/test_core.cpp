@@ -2688,6 +2688,41 @@ private slots:
         QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
     }
 
+    void toneAndTintEffectsKeepThePixels()
+    {
+        Document doc;
+        doc.reset(QSize(60, 40), Qt::white);
+        QImage gray(20, 20, QImage::Format_ARGB32_Premultiplied);
+        gray.fill(QColor(128, 128, 128));
+        doc.addImageLayer(gray, {20, 10}, QStringLiteral("a"));
+        const int art = doc.activeIndex();
+        const QImage original = doc.layer(art).image;
+
+        LayerEffects effects;
+        effects.toneEnabled = true;
+        effects.tintEnabled = true;
+        effects.tintColor = Qt::blue;
+        doc.setLayerEffects(art, effects);
+        const QImage result = doc.composite();
+        int blue = 0, white = 0;
+        for (int y = 10; y < 30; ++y)
+            for (int x = 20; x < 40; ++x) {
+                blue += result.pixelColor(x, y) == QColor(Qt::blue);
+                white += result.pixelColor(x, y) == QColor(Qt::white);
+            }
+        QVERIFY(blue > 80 && white > 80); // cinza médio: pontos e vãos
+        QCOMPARE(doc.layer(art).image, original);
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("t.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QVERIFY(loaded.layer(art).effects == doc.layer(art).effects);
+        QCOMPARE(loaded.composite(), result);
+    }
+
     void animationFramesFollowLayersAndExportAsGif()
     {
         Document doc;

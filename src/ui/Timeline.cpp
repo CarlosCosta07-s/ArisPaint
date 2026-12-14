@@ -210,7 +210,9 @@ void Timeline::rebuild()
                 << l.effects.outlineEnabled << l.effects.outlineColor
                 << qint32(l.effects.outlineSize)
                 << l.effects.glowEnabled << l.effects.glowColor
-                << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
+                << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity)
+                << l.effects.toneEnabled << l.effects.toneSpacing << l.effects.toneAngle
+                << l.effects.tintEnabled << l.effects.tintColor;
         }
         for (const LayerGroup &g : m_doc->groups())
             out << g.id << g.visible << double(g.opacity);

@@ -63,13 +63,14 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Régua de perspectiva com 1, 2 ou 3 pontos de fuga arrastáveis: o traço segue a direção em que você começa
 - Abre e exporta PSD (8 bits) com camadas, pastas, máscaras e modos de mesclagem; ajustes de cor por camada são aplicados aos pixels exportados, enquanto camadas de ajuste independentes e efeitos não representáveis são exportados como composição achatada
 - Texto e balões continuam editáveis: toque neles com a mesma ferramenta, mesmo depois de mover ou reabrir o projeto
+- Retícula e cor da camada como efeitos reeditáveis, sem alterar os pixels
 - Animação: cada camada raster ou pasta é um quadro, com linha do tempo, papel de seda, fundo fixo, reprodução e exportação em GIF, AVI ou sequência PNG; camadas de ajuste afetam o conteúdo do quadro sem criar quadros extras
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 15 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 14
+- Projeto `.aris` versão 16 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 15
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows

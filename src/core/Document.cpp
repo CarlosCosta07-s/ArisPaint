@@ -1,6 +1,7 @@
 #include "core/Document.h"
 #include "core/Filters.h"
 
+#include <QtMath>
 #include <QUndoCommand>
 
 #include <algorithm>
@@ -100,6 +101,46 @@ QImage colorizeAlpha(const QImage &source, const QColor &color, int opacity)
     return result;
 }
 
+// Retícula e cor da camada: trocam a aparência dos pixels, mantendo a forma.
+void applyToneAndTint(QImage &image, const LayerEffects &effects)
+{
+    const double cell = effects.toneSpacing;
+    const double angle = qDegreesToRadians(double(effects.toneAngle));
+    const double cosine = std::cos(angle), sine = std::sin(angle);
+    const double frequency = 2.0 * M_PI / cell;
+    for (int y = 0; y < image.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const int alpha = qAlpha(line[x]);
+            if (alpha == 0)
+                continue;
+            const QRgb color = qUnpremultiply(line[x]);
+            int r = qRed(color), g = qGreen(color), b = qBlue(color), a = alpha;
+            if (effects.toneEnabled) {
+                const double darkness = 1.0 - qGray(color) / 255.0;
+                const double u = x * cosine + y * sine;
+                const double v = y * cosine - x * sine;
+                const double distance =
+                    0.5 - (std::cos(u * frequency) + std::cos(v * frequency)) / 4.0;
+                double coverage = qBound(0.0, (darkness - distance) * cell / 2.0 + 0.5, 1.0);
+                if (darkness < 0.004)
+                    coverage = 0.0;
+                else if (darkness > 0.996)
+                    coverage = 1.0;
+                r = g = b = 0;
+                a = qRound(alpha * coverage);
+            }
+            if (effects.tintEnabled) {
+                const int light = qGray(r, g, b);
+                r = effects.tintColor.red() + (255 - effects.tintColor.red()) * light / 255;
+                g = effects.tintColor.green() + (255 - effects.tintColor.green()) * light / 255;
+                b = effects.tintColor.blue() + (255 - effects.tintColor.blue()) * light / 255;
+            }
+            line[x] = qPremultiply(qRgba(r, g, b, a));
+        }
+    }
+}
+
 QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
 {
     if (source.isNull() || !effects.hasEffects())
@@ -110,6 +151,11 @@ QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
     QImage result = Document::blankImage(input.size());
     if (result.isNull())
         return {};
+
+    // Sombra, brilho e contorno seguem a forma original; "art" é o que se vê.
+    QImage art = input;
+    if (effects.toneEnabled || effects.tintEnabled)
+        applyToneAndTint(art, effects);
 
     QPainter painter(&result);
     if (effects.shadowEnabled) {
@@ -124,13 +170,26 @@ QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
             glow = Filters::apply(glow, Filters::Type::Blur, effects.glowSize);
         painter.drawImage(0, 0, glow);
     }
-    if (effects.outlineEnabled && effects.outlineSize > 0) {
-        const QImage outlined = Filters::apply(input, Filters::Type::Outline,
+    if (effects.outlineEnabled && effects.outlineSize > 0 && effects.toneEnabled) {
+        // Com retícula, o contorno fica só por fora: os vãos entre os pontos seguem vazados.
+        QImage ring = Filters::apply(input, Filters::Type::Outline, effects.outlineSize, 0, 1.0,
+                                     effects.outlineColor);
+        for (int y = 0; y < ring.height(); ++y) {
+            QRgb *line = reinterpret_cast<QRgb *>(ring.scanLine(y));
+            const QRgb *inside = reinterpret_cast<const QRgb *>(input.constScanLine(y));
+            for (int x = 0; x < ring.width(); ++x)
+                if (qAlpha(inside[x]) >= 250)
+                    line[x] = 0;
+        }
+        painter.drawImage(0, 0, ring);
+        painter.drawImage(0, 0, art);
+    } else if (effects.outlineEnabled && effects.outlineSize > 0) {
+        const QImage outlined = Filters::apply(art, Filters::Type::Outline,
                                                effects.outlineSize, 0, 1.0,
                                                effects.outlineColor);
         painter.drawImage(0, 0, outlined);
     } else {
-        painter.drawImage(0, 0, input);
+        painter.drawImage(0, 0, art);
     }
     painter.end();
     return result;
@@ -1687,6 +1746,10 @@ void Document::setLayerEffects(int i, const LayerEffects &effects)
     normalized.shadowOpacity = qBound(0, normalized.shadowOpacity, 100);
     normalized.glowSize = qBound(0, normalized.glowSize, 64);
     normalized.glowOpacity = qBound(0, normalized.glowOpacity, 100);
+    if (!normalized.tintColor.isValid())
+        normalized.tintColor = defaults.tintColor;
+    normalized.toneSpacing = qBound(3, normalized.toneSpacing, 64);
+    normalized.toneAngle = qBound(0, normalized.toneAngle, 90);
     if (m_layers.at(i).effects == normalized)
         return;
     QVector<Layer> next = m_layers;

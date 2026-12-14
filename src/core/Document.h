@@ -59,8 +59,13 @@ struct LayerEffects {
     QColor glowColor = QColor(255, 255, 255, 180);
     int glowSize = 12;
     int glowOpacity = 45;
+    bool toneEnabled = false; // os tons viram retícula de pontos
+    int toneSpacing = 8;
+    int toneAngle = 45;
+    bool tintEnabled = false; // cor da camada: o traço escuro assume a cor
+    QColor tintColor = QColor(40, 90, 220);
 
-    bool hasEffects() const { return outlineEnabled || shadowEnabled || glowEnabled; }
+    bool hasEffects() const { return outlineEnabled || shadowEnabled || glowEnabled || toneEnabled || tintEnabled; }
     bool operator==(const LayerEffects &other) const
     {
         return outlineEnabled == other.outlineEnabled
@@ -69,7 +74,10 @@ struct LayerEffects {
             && shadowOffsetX == other.shadowOffsetX && shadowOffsetY == other.shadowOffsetY
             && shadowBlur == other.shadowBlur && shadowOpacity == other.shadowOpacity
             && glowEnabled == other.glowEnabled && glowColor == other.glowColor
-            && glowSize == other.glowSize && glowOpacity == other.glowOpacity;
+            && glowSize == other.glowSize && glowOpacity == other.glowOpacity
+            && toneEnabled == other.toneEnabled && toneSpacing == other.toneSpacing
+            && toneAngle == other.toneAngle && tintEnabled == other.tintEnabled
+            && tintColor == other.tintColor;
     }
 };
 
