@@ -12,6 +12,7 @@
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
 #include "ui/SpeedpaintDialog.h"
+#include "ui/VideoExportDialog.h"
 #include "ui/ArtworkViewerDialog.h"
 #include "ui/AnimatedToolButton.h"
 
@@ -2866,6 +2867,40 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(dialog.currentFrameIndex() > 0, 1000);
         play->click();
         QVERIFY(!dialog.isPlaying());
+    }
+
+    void videoExportDialogReturnsSelectedSettings()
+    {
+        VideoExportDialog dialog;
+        auto *duration = dialog.findChild<QSpinBox *>(
+            QStringLiteral("videoExportDuration"));
+        auto *fps = dialog.findChild<QComboBox *>(
+            QStringLiteral("videoExportFps"));
+        auto *resolution = dialog.findChild<QComboBox *>(
+            QStringLiteral("videoExportResolution"));
+        auto *quality = dialog.findChild<QComboBox *>(
+            QStringLiteral("videoExportQuality"));
+        QVERIFY(duration);
+        QVERIFY(fps);
+        QVERIFY(resolution);
+        QVERIFY(quality);
+
+        const VideoExportOptions defaults = dialog.options();
+        QCOMPARE(defaults.targetDurationSeconds, 30);
+        QCOMPARE(defaults.fps, 30);
+        QCOMPARE(defaults.maxDimension, 0);
+        QCOMPARE(defaults.quality, 88);
+
+        duration->setValue(45);
+        fps->setCurrentIndex(fps->findData(60));
+        resolution->setCurrentIndex(resolution->findData(720));
+        quality->setCurrentIndex(quality->findData(75));
+
+        const VideoExportOptions selected = dialog.options();
+        QCOMPARE(selected.targetDurationSeconds, 45);
+        QCOMPARE(selected.fps, 60);
+        QCOMPARE(selected.maxDimension, 720);
+        QCOMPARE(selected.quality, 75);
     }
 
     void speedpaintDialogSavesTheCurrentlySelectedFrame()
