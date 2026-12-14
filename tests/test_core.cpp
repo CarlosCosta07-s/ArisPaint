@@ -1957,6 +1957,41 @@ private slots:
 
     }
 
+    void rulerColorsAreUndoableAndPersistWithTheProject()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        Document doc;
+        doc.reset(QSize(24, 18), Qt::white);
+        const QImage pixelsBefore = doc.composite();
+        const int undoCount = doc.undoStack()->count();
+        const QColor rulerColor(QStringLiteral("#e36a79"));
+        const QColor symmetryColor(QStringLiteral("#37a8c8"));
+
+        QVERIFY(doc.setRulerColors(rulerColor, symmetryColor));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QCOMPARE(doc.rulerColor(), rulerColor);
+        QCOMPARE(doc.symmetryRulerColor(), symmetryColor);
+        QCOMPARE(doc.composite(), pixelsBefore);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.rulerColor(), QColor(150, 90, 230));
+        QCOMPARE(doc.symmetryRulerColor(), QColor(0, 150, 255));
+        doc.undoStack()->redo();
+        QCOMPARE(doc.rulerColor(), rulerColor);
+        QCOMPARE(doc.symmetryRulerColor(), symmetryColor);
+
+        const QString path = dir.filePath(QStringLiteral("cores-das-reguas.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.rulerColor(), rulerColor);
+        QCOMPARE(loaded.symmetryRulerColor(), symmetryColor);
+        QCOMPARE(loaded.composite(), pixelsBefore);
+    }
+
     void projectVersionFiveLoadsWithoutColorLabels()
     {
         QTemporaryDir dir;
@@ -1988,6 +2023,8 @@ private slots:
         QCOMPARE(loaded.layerCount(), 1);
         QCOMPARE(loaded.layer(0).name, QStringLiteral("Camada antiga"));
         QVERIFY(!loaded.layer(0).labelColor.isValid());
+        QCOMPARE(loaded.rulerColor(), QColor(150, 90, 230));
+        QCOMPARE(loaded.symmetryRulerColor(), QColor(0, 150, 255));
         QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
     }
 
