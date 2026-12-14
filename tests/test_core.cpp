@@ -2000,6 +2000,30 @@ private slots:
         QVERIFY(Filters::apply(image, Filters::Type::Blur, 1).pixelColor(1, 0).alpha() > 0);
     }
 
+    void zeroStrengthFiltersReuseSourceImageStorage()
+    {
+        QImage source(24, 16, QImage::Format_ARGB32_Premultiplied);
+        source.fill(QColor(90, 120, 150, 180));
+        source.setPixelColor(3, 4, Qt::transparent);
+        const quint64 sourceKey = source.cacheKey();
+
+        const auto verifySharedNoOp = [&](const QImage &result) {
+            QCOMPARE(result, source);
+            QCOMPARE(result.cacheKey(), sourceKey);
+        };
+
+        verifySharedNoOp(Filters::apply(source, Filters::Type::Sharpen, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::Pixelate, 1));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::BrightnessContrast, 0, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::HueSaturation, 0, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::GradientMap, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::Noise, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::ChromaticAberration, 0));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::Outline, 8, 0, 1.0,
+                                        QColor(255, 0, 0, 0)));
+        verifySharedNoOp(Filters::apply(source, Filters::Type::Glow, 8, 0));
+    }
+
     void colorBalanceAdjustsTonalRangesAndKeepsAlpha()
     {
         QImage source = Document::blankImage(QSize(4, 1));
