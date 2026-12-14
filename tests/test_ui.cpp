@@ -42,6 +42,8 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QStyle>
+#include <QStyleOptionSlider>
 #include <QShortcut>
 #include <QSpinBox>
 #include <QTextEdit>
@@ -3372,10 +3374,26 @@ private slots:
         timeline->setValue(0);
         play->click();
         QVERIFY(dialog.isPlaying());
-        QVERIFY(QMetaObject::invokeMethod(timeline, "sliderPressed", Qt::DirectConnection));
+
+        // Simula o usuário segurando e arrastando o controle, em vez de
+        // invocar artificialmente o sinal sliderPressed por reflexão.
+        QStyleOptionSlider sliderOption;
+        sliderOption.initFrom(timeline);
+        sliderOption.orientation = timeline->orientation();
+        sliderOption.minimum = timeline->minimum();
+        sliderOption.maximum = timeline->maximum();
+        sliderOption.sliderPosition = timeline->sliderPosition();
+        sliderOption.sliderValue = timeline->value();
+        sliderOption.singleStep = timeline->singleStep();
+        sliderOption.pageStep = timeline->pageStep();
+        sliderOption.subControls = QStyle::SC_SliderGroove | QStyle::SC_SliderHandle;
+        const QPoint handleCenter = timeline->style()->subControlRect(
+            QStyle::CC_Slider, &sliderOption, QStyle::SC_SliderHandle, timeline).center();
+        const QPoint finalPosition(timeline->width() - 8, timeline->height() / 2);
+        QTest::mousePress(timeline, Qt::LeftButton, Qt::NoModifier, handleCenter);
         QVERIFY(!dialog.isPlaying());
-        timeline->setValue(2);
-        QTest::qWait(60);
+        QTest::mouseMove(timeline, finalPosition, 20);
+        QTest::mouseRelease(timeline, Qt::LeftButton, Qt::NoModifier, finalPosition);
         QCOMPARE(dialog.currentFrameIndex(), 2);
     }
 
