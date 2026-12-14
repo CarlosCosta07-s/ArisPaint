@@ -663,9 +663,24 @@ bool load(Document &doc, const QString &path, QString *error)
             // Limite de memória antes de criar as imagens.
             const qint64 images = std::count_if(sources.cbegin(), sources.cend(),
                                                 [](const Source &s) { return s.section == 0; });
+            quint64 rasterCount = quint64(images);
+            for (const Source &source : std::as_const(sources)) {
+                const bool hasMask = !source.maskBounds.isEmpty()
+                    && std::any_of(source.channels.cbegin(), source.channels.cend(),
+                                   [](const auto &channel) {
+                                       return channel.first == -2 && channel.second >= 2;
+                                   });
+                if (hasMask)
+                    ++rasterCount;
+            }
+            const quint64 bytesPerRaster = quint64(canvas.width())
+                * quint64(canvas.height()) * 4ULL;
             if (images > Document::MaxLayers
-                || images * canvas.width() * canvas.height() * 4 > MaxFileBytes)
-                return fail(error, Document::tr("O PSD tem camadas demais para este tamanho."));
+                || bytesPerRaster == 0
+                || rasterCount > Document::MaxDocumentBytes / bytesPerRaster) {
+                return fail(error, Document::tr(
+                    "As camadas e máscaras do PSD excedem o limite de memória de 512 MiB."));
+            }
             for (Source &layer : sources)
                 if (!readPixels(in, canvas, layer))
                     return fail(error, Document::tr("Não foi possível ler uma camada do PSD."));
