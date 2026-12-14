@@ -417,7 +417,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::transformingChanged, this, &MainWindow::updateOverlayBars);
     connect(m_doc, &Document::layersChanged, this, &MainWindow::updateLayerCount);
     connect(m_doc->undoStack(), &QUndoStack::cleanChanged, this,
-            [this](bool clean) { setWindowModified(!clean); updateTitle(); });
+            [this](bool) { updateUnsavedIndicator(); });
     connect(statusBar(), &QStatusBar::messageChanged, this,
             [this](const QString &text) { statusBar()->setVisible(!text.isEmpty()); });
     statusBar()->setSizeGripEnabled(false);
@@ -2970,8 +2970,7 @@ void MainWindow::afterPageChange()
 {
     m_canvas->clearSelection();
     m_canvas->fitToWindow();
-    setWindowModified(!m_doc->undoStack()->isClean());
-    updateTitle();
+    updateUnsavedIndicator();
     if (m_autoSave)
         m_autoSave->saveNow(); // a troca de página descarta a cópia anterior
 }
@@ -5468,10 +5467,12 @@ bool MainWindow::save()
                "Feche o programa e remova o arquivo auxiliar %1 antes de reutilizar este projeto.")
                 .arg(QFileInfo(archivePath).fileName()));
         m_recordingSaved = false;
+        updateUnsavedIndicator();
         return false;
     }
     m_recordingSaved = true;
     m_doc->undoStack()->setClean();
+    updateUnsavedIndicator();
     statusBar()->showMessage(hasSpeedpaint
         ? tr("Projeto e speedpaint salvos") : tr("Projeto salvo"), 3000);
     return true;
@@ -5532,7 +5533,13 @@ void MainWindow::setProjectPath(const QString &path)
     m_path = path;
     const QString name = path.isEmpty() ? tr("Sem título") : QFileInfo(path).fileName();
     setWindowTitle(name + QStringLiteral("[*] — ArisPaint"));
-    setWindowModified(!m_doc->undoStack()->isClean());
+    updateUnsavedIndicator();
+}
+
+void MainWindow::updateUnsavedIndicator()
+{
+    const bool modified = !m_doc->undoStack()->isClean() || !m_recordingSaved;
+    setWindowModified(modified);
     updateTitle();
 }
 
@@ -5541,8 +5548,8 @@ void MainWindow::updateTitle()
     const QString name = m_path.isEmpty() ? tr("Sem título") : QFileInfo(m_path).fileName();
     const QString page = m_doc->pageCount() > 1
         ? tr(" — página %1/%2").arg(m_doc->currentPage() + 1).arg(m_doc->pageCount()) : QString();
-    m_title->setText(name + page + (m_doc->undoStack()->isClean() ? QString()
-                                                                 : QStringLiteral(" •")));
+    const bool modified = !m_doc->undoStack()->isClean() || !m_recordingSaved;
+    m_title->setText(name + page + (modified ? QStringLiteral(" •") : QString()));
 }
 
 bool MainWindow::confirmDiscard()
@@ -5679,8 +5686,10 @@ void MainWindow::captureFrame()
     const int before = m_recorder.frameCount();
     m_recorder.addFrame(m_canvas->speedpaintFrame(), recordingTimelineMs());
     // Só o quadro inicial não é um processo que valha a pena proteger.
-    if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1)
+    if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1) {
         m_recordingSaved = false;
+        updateUnsavedIndicator();
+    }
     refreshRecordingActions();
 }
 
@@ -5785,6 +5794,7 @@ void MainWindow::exportRecording()
         return;
     }
     m_recordingSaved = true;
+    updateUnsavedIndicator();
     statusBar()->showMessage(
         tr("Speedpaint exportado em %1.").arg(QFileInfo(path).suffix().toUpper()), 4000);
 }
@@ -5806,6 +5816,7 @@ void MainWindow::discardRecording()
     refreshRecordingActions();
     if (m_recordAction->isChecked())
         captureFrame();
+    updateUnsavedIndicator();
     statusBar()->showMessage(archiveRemoved ? tr("Gravação descartada.")
                                              : tr("A gravação em disco não pôde ser removida."),
                              4000);
@@ -5872,8 +5883,7 @@ bool MainWindow::recover(const QString &recoveryPath)
     setQuickWheelUsageScope(QString(), false);
     refreshRecordingActions();
     m_doc->undoStack()->resetClean(); // continua sendo um desenho não salvo
-    setWindowModified(true);
-    updateTitle();
+    updateUnsavedIndicator();
     m_canvas->fitToWindow();
     if (m_recordAction)
         m_recordAction->setChecked(true);
