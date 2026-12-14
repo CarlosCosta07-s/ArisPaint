@@ -6,17 +6,36 @@
 #include <QRect>
 #include <QVector>
 
+#include <cmath>
+
 class QPainter;
 
 // Traços que continuam editáveis: cada um é uma linha de pontos com espessura e cor.
 struct VectorStroke {
     QVector<QPointF> points;
-    qreal width = 4;
+    qreal width = 4; // largura nominal; também é a largura de traços legados
+    QVector<qreal> widths; // diâmetro por ponto; vazio significa largura uniforme
     QColor color = Qt::black; // o alfa guarda a opacidade
+
+    qreal widthAt(int index) const
+    {
+        return widths.size() == points.size() && index >= 0 && index < widths.size()
+            ? qBound(qreal(0.5), widths.at(index), qreal(500.0)) : width;
+    }
+
+    qreal maximumWidth() const
+    {
+        qreal result = width;
+        for (qreal value : widths)
+            if (std::isfinite(value))
+                result = qMax(result, value);
+        return qBound(qreal(0.5), result, qreal(500.0));
+    }
 
     bool operator==(const VectorStroke &o) const
     {
-        return points == o.points && width == o.width && color == o.color;
+        return points == o.points && width == o.width && widths == o.widths
+            && color == o.color;
     }
 };
 
