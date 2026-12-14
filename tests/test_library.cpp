@@ -246,6 +246,25 @@ private slots:
         QVERIFY(grid->item(1)->isHidden());
     }
 
+    void newPanelOffersLibraryActionsAndRotation()
+    {
+        NewCanvasDialog dialog;
+        QVERIFY(!dialog.findChild<QToolButton *>(QStringLiteral("newCanvasFolder")));
+        dialog.addLibraryActions();
+
+        const QSize before = dialog.canvasSize();
+        auto *swap = dialog.findChild<QToolButton *>(QStringLiteral("newCanvasSwap"));
+        QVERIFY(swap);
+        swap->click();
+        QCOMPARE(dialog.canvasSize(), before.transposed());
+
+        auto *folder = dialog.findChild<QToolButton *>(QStringLiteral("newCanvasFolder"));
+        QVERIFY(folder);
+        folder->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QCOMPARE(dialog.libraryAction(), NewCanvasDialog::LibraryAction::NewFolder);
+    }
+
     void newCanvasDialogUsesPresetDimensions()
     {
         NewCanvasDialog dialog;

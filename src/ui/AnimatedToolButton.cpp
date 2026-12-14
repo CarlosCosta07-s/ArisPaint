@@ -1,6 +1,7 @@
 #include "ui/AnimatedToolButton.h"
 
 #include <QEvent>
+#include <QMenu>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QStyle>
@@ -142,5 +143,22 @@ void AnimatedToolButton::paintEvent(QPaintEvent *event)
     initStyleOption(&option);
     option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken
                       | QStyle::State_On);
+
+    // O botão dividido precisa mostrar onde abrir o menu; sem a seta, as
+    // opções extras ficam escondidas.
+    if (popupMode() == QToolButton::MenuButtonPopup && menu()) {
+        const QRect arrowArea = style()->subControlRect(
+            QStyle::CC_ToolButton, &option, QStyle::SC_ToolButtonMenu, this);
+        option.rect.setRight(arrowArea.left() - 1);
+        const QColor ink = option.palette.color(QPalette::ButtonText);
+        QColor divider = ink;
+        divider.setAlpha(90);
+        painter.setPen(QPen(divider, 1.0));
+        painter.drawLine(QPointF(arrowArea.left(), 9), QPointF(arrowArea.left(), height() - 9));
+        const QPointF middle = QRectF(arrowArea).center();
+        painter.setPen(QPen(ink, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPolyline(QPolygonF({middle + QPointF(-4, -2), middle + QPointF(0, 2),
+                                        middle + QPointF(4, -2)}));
+    }
     style()->drawControl(QStyle::CE_ToolButtonLabel, &option, &painter, this);
 }

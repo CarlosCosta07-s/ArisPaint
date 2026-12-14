@@ -200,21 +200,40 @@ QThreadPool &projectPreviewThreadPool()
     return pool;
 }
 
+void paintCheckerboard(QPainter &painter, const QRect &area)
+{
+    constexpr int cell = 8;
+    painter.save();
+    painter.setClipRect(area);
+    for (int y = area.top(); y <= area.bottom(); y += cell) {
+        for (int x = area.left(); x <= area.right(); x += cell) {
+            const bool alternate = ((x - area.left()) / cell + (y - area.top()) / cell) % 2 == 0;
+            painter.fillRect(QRect(x, y, cell, cell),
+                             alternate ? QColor("#f0f1f4") : QColor("#dfe2e7"));
+        }
+    }
+    painter.restore();
+}
+
+QPixmap folderPixmap()
+{
+    QPixmap pixmap(144, 128);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor("#2f5fae"));
+    painter.drawRoundedRect(QRectF(20, 24, 52, 24), 8, 8);
+    painter.drawRoundedRect(QRectF(20, 34, 104, 72), 9, 9);
+    painter.setBrush(QColor("#5b8bd6"));
+    painter.drawRoundedRect(QRectF(20, 46, 104, 62), 9, 9);
+    return pixmap;
+}
+
 QImage renderProjectPreview(const QString &path)
 {
     QImage preview(144, 128, QImage::Format_ARGB32_Premultiplied);
-    preview.fill(QColor("#ffffff"));
-
-    QPainter painter(&preview);
-    constexpr int cell = 12;
-    const QColor light("#f0f1f4");
-    const QColor dark("#e3e5e9");
-    for (int y = 0; y < preview.height(); y += cell) {
-        for (int x = 0; x < preview.width(); x += cell) {
-            const bool alternate = ((x / cell) + (y / cell)) % 2 == 0;
-            painter.fillRect(QRect(x, y, cell, cell), alternate ? light : dark);
-        }
-    }
+    preview.fill(Qt::transparent);
 
     Document document;
     QString error;
@@ -229,8 +248,16 @@ QImage renderProjectPreview(const QString &path)
                                            Qt::KeepAspectRatio);
     const QRect target(QPoint((preview.width() - fitted.width()) / 2,
                               (preview.height() - fitted.height()) / 2), fitted);
+    QPainter painter(&preview);
+    // O quadriculado fica somente sob a página: assim a miniatura mostra a
+    // proporção real e o que é transparente no desenho.
+    paintCheckerboard(painter, target);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.drawImage(target, art);
+    // Contorno fino: uma página branca não pode sumir no cartão branco.
+    painter.setPen(QPen(QColor("#c5cbd5"), 1));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(target.adjusted(0, 0, -1, -1));
     painter.end();
     return preview;
 }
@@ -240,22 +267,16 @@ QPixmap projectPreview(const QString &path)
     const QFileInfo source(path);
     const QString cachePath = projectPreviewCachePath(source);
     QPixmap cached;
-    if (cached.load(cachePath))
+    // Miniaturas antigas preenchiam o quadro inteiro; o canto opaco as identifica.
+    if (cached.load(cachePath) && cached.toImage().pixelColor(0, 0).alpha() == 0)
         return cached;
 
     // A grade fica disponível imediatamente; a composição do projeto é feita em segundo plano.
     QPixmap placeholder(144, 128);
-    placeholder.fill(QColor("#f0f1f4"));
+    placeholder.fill(Qt::transparent);
     {
         QPainter painter(&placeholder);
-        constexpr int cell = 12;
-        for (int y = 0; y < placeholder.height(); y += cell) {
-            for (int x = 0; x < placeholder.width(); x += cell) {
-                const bool alternate = ((x / cell) + (y / cell)) % 2 == 0;
-                painter.fillRect(QRect(x, y, cell, cell),
-                    alternate ? QColor("#f0f1f4") : QColor("#e3e5e9"));
-            }
-        }
+        painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(QColor("#b8c0cc"), 2));
         painter.setBrush(QColor("#ffffff"));
         const QRect page(50, 31, 44, 62);
@@ -457,7 +478,7 @@ void LibraryWindow::buildUi()
     auto *folderButton = new AnimatedToolButton(sidebar);
     folderButton->setAccentColor(QColor("#376cc0"));
     folderButton->setObjectName(QStringLiteral("openLibraryFolderButton"));
-    folderButton->setText(tr("Escolher pasta da biblioteca…"));
+    folderButton->setText(tr("Alterar pasta…"));
     folderButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
     folderButton->setMinimumHeight(36);
     connect(folderButton, &QToolButton::clicked, this,
@@ -742,8 +763,8 @@ void LibraryWindow::buildUi()
     emptyLayout->setAlignment(Qt::AlignCenter);
     emptyLayout->setSpacing(12);
     auto *emptyIcon = new QLabel(empty);
-    emptyIcon->setPixmap(style()->standardIcon(QStyle::SP_FileDialogNewFolder)
-                             .pixmap(QSize(58, 58)));
+    emptyIcon->setPixmap(folderPixmap().scaled(QSize(88, 78), Qt::KeepAspectRatio,
+                                              Qt::SmoothTransformation));
     emptyIcon->setAlignment(Qt::AlignCenter);
     emptyLayout->addWidget(emptyIcon);
     m_emptyTitle = new QLabel(tr("Sua galeria está vazia"), empty);
@@ -798,7 +819,9 @@ QToolButton:hover, QPushButton:hover { background: #f0f3f8; border-color: #bdc8d
 QToolButton:checked { background: #e1e9f8; color: #315b9e; border-color: #bdcce6; }
 QToolButton[primary="true"], QPushButton[primary="true"] { background: #376cc0; color: #ffffff; border: 1px solid #376cc0; }
 QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: #2f5fae; }
-#newProjectButton { padding-left: 18px; padding-right: 18px; }
+#newProjectButton { padding-left: 18px; padding-right: 18px; min-width: 112px; }
+#openProjectButton { color: #f4f5f8; }
+#newProjectButton::menu-button { width: 32px; border: none; }
 QLineEdit, QComboBox { color: #303744; background: #ffffff; border: 1px solid #d9dee7; border-radius: 8px; padding: 7px 10px; }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #6793d0; }
 #libraryItemCount { color: #8992a0; font-size: 11px; font-weight: 600; }
@@ -812,6 +835,7 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #6793d0; }
 #dialogSubheading, #dialogHint { color: #aeb6c4; font-size: 11px; }
 #canvasPresetCard { background: #292d37; color: #e7eaf0; border: 1px solid #414957; border-radius: 10px; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; }
 #canvasPresetCard:hover { background: #343b49; border-color: #6e89b4; }
+#newCanvasFolder, #newCanvasImport, #newCanvasSwap { color: #e7eaf0; background: #292d37; border: 1px solid #414957; border-radius: 9px; padding: 5px 10px; }
 #canvasPresetCard:checked { background: #2e4568; border: 2px solid #6d99d8; color: #ffffff; }
 #dimensionSeparator { color: #8e98a9; font-size: 16px; font-weight: 700; }
 QDialog#newCanvasDialog { background: #20232b; }
@@ -888,7 +912,7 @@ void LibraryWindow::refreshProjects()
     if (!m_recentMode && !m_favoritesMode) {
         for (const QFileInfo &folder : folders) {
             auto *item = new QListWidgetItem(
-                style()->standardIcon(QStyle::SP_DirIcon), folder.fileName(), m_projects);
+                QIcon(folderPixmap()), folder.fileName(), m_projects);
             item->setData(Qt::UserRole, folder.absoluteFilePath());
             item->setData(Qt::UserRole + 1, true);
             item->setToolTip(QDir::toNativeSeparators(folder.absoluteFilePath()));
@@ -1126,8 +1150,19 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
 void LibraryWindow::createNewDocument()
 {
     NewCanvasDialog dialog(this);
+    dialog.addLibraryActions();
     if (dialog.exec() != QDialog::Accepted)
         return;
+    switch (dialog.libraryAction()) {
+    case NewCanvasDialog::LibraryAction::NewFolder:
+        createFolder();
+        return;
+    case NewCanvasDialog::LibraryAction::ImportPhoto:
+        importImage();
+        return;
+    case NewCanvasDialog::LibraryAction::None:
+        break;
+    }
     openInEditor(QString(), true, dialog.canvasSize(), dialog.backgroundColor());
 }
 
