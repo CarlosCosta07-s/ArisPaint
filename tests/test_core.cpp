@@ -3765,6 +3765,56 @@ private slots:
         QVERIFY(!recorder.frameAt(0).isNull());
     }
 
+    void processRecordingCompactsToStayWithinMemoryBudget()
+    {
+        constexpr qint64 Budget = 512LL * 1024;
+        ProcessRecorder recorder(400, Budget);
+        QImage noisyFrame(256, 256, QImage::Format_RGB32);
+
+        for (int frameIndex = 0; frameIndex < 120; ++frameIndex) {
+            for (int y = 0; y < noisyFrame.height(); ++y) {
+                for (int x = 0; x < noisyFrame.width(); ++x) {
+                    quint32 value = quint32(x)
+                        + 0x9e3779b9U * quint32(y + 1)
+                        + 0x85ebca6bU * quint32(frameIndex + 1);
+                    value ^= value >> 16;
+                    value *= 0x7feb352dU;
+                    value ^= value >> 15;
+                    value *= 0x846ca68bU;
+                    value ^= value >> 16;
+                    noisyFrame.setPixel(x, y, qRgb(
+                        int(value & 0xffU),
+                        int((value >> 8) & 0xffU),
+                        int((value >> 16) & 0xffU)));
+                }
+            }
+            recorder.addFrame(noisyFrame);
+        }
+
+        QVERIFY(recorder.frameCount() > 1);
+        QVERIFY(recorder.frameCount() < 120);
+        QVERIFY(recorder.recordedBytes() <= Budget);
+
+        // O quadro mais recente continua visível mesmo depois de várias compactações.
+        QImage finalFrame(256, 256, QImage::Format_RGB32);
+        finalFrame.fill(QColor(255, 0, 255));
+        for (int i = 0; i < 256; ++i)
+            recorder.addFrame(finalFrame);
+        const QImage latest = recorder.frameAt(recorder.frameCount() - 1);
+        QVERIFY(!latest.isNull());
+        const QColor latestColor = latest.pixelColor(128, 128);
+        QVERIFY(latestColor.red() > 200);
+        QVERIFY(latestColor.green() < 50);
+        QVERIFY(latestColor.blue() > 200);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QString error;
+        const QString archivePath = directory.filePath(
+            QStringLiteral("bounded-speedpaint.speedpaint"));
+        QVERIFY2(recorder.saveArchive(archivePath, &error), qPrintable(error));
+    }
+
     void longRecordingIsThinnedInsteadOfGrowingForever()
     {
         ProcessRecorder recorder(8);
