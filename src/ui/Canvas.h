@@ -228,6 +228,8 @@ private:
     QImage activePreview(const QRect &area) const;
     QImage activeMaskPreview(const QRect &area) const;
     void drawShape(QPainter &p) const;
+    VectorStroke vectorShapeStroke() const;
+    void commitVectorShape();
     QPainterPath rotatedRectanglePath() const;
     QPainterPath bezierPath(bool includeCursor = false) const;
     void finishBezierCurve();
@@ -309,6 +311,7 @@ private:
     bool m_bezierCommit = false;
     // Traço em camada vetorial: guarda o caminho em vez de só os pixels.
     bool m_vectorStroke = false;
+    bool m_vectorShape = false;
     QVector<QPointF> m_vectorPath;
     QVector<qreal> m_vectorPressures;
     QVector<VectorStroke> m_vectorStrokes;
