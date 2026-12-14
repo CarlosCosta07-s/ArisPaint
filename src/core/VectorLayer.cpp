@@ -228,6 +228,9 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
     if (stroke.points.isEmpty() || canvas.isEmpty())
         return result;
 
+    const int repeats = qBound(1, radial, 32);
+    result.reserve(4 * repeats);
+
     const qreal nx = std::isfinite(centerNormalized.x())
         ? qBound(qreal(0.0), centerNormalized.x(), qreal(1.0)) : qreal(0.5);
     const qreal ny = std::isfinite(centerNormalized.y())
@@ -276,11 +279,10 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
             VectorStroke reflected = source;
             for (QPointF &point : reflected.points)
                 point = reflect(point, angle);
-            appendUnique(std::move(reflected));
+            appendUnique(reflected);
         }
     }
 
-    const int repeats = qBound(1, radial, 32);
     if (repeats > 1) {
         const QVector<VectorStroke> current = result;
         for (int i = 1; i < repeats; ++i) {
