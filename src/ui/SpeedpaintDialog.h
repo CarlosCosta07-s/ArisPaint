@@ -28,6 +28,7 @@ private:
     void updatePlaybackInterval();
     void togglePlayback();
     void advanceFrame();
+    void setTimelineFrame(int index);
 
     const ProcessRecorder &m_recorder;
     QLabel *m_preview = nullptr;
@@ -44,4 +45,5 @@ private:
     qint64 m_playbackStartMs = 0;
     int m_playbackSpeedPercent = 200;
     bool m_loopResetPending = false;
+    bool m_syncingTimeline = false;
 };

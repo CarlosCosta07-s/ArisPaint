@@ -89,7 +89,14 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_timeline->setRange(0, qMax(0, m_recorder.frameCount() - 1));
     m_timeline->setSingleStep(1);
     m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 10));
-    connect(m_timeline, &QSlider::valueChanged, this, &SpeedpaintDialog::showFrame);
+    connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
+        if (m_timer && m_timer->isActive() && !m_syncingTimeline) {
+            m_timer->stop();
+            m_loopResetPending = false;
+            m_playButton->setText(tr("Reproduzir"));
+        }
+        showFrame(index);
+    });
     connect(m_timeline, &QSlider::sliderPressed, this, [this] {
         if (m_timer && m_timer->isActive()) {
             m_timer->stop();
@@ -375,6 +382,13 @@ void SpeedpaintDialog::togglePlayback()
     m_timer->start();
 }
 
+void SpeedpaintDialog::setTimelineFrame(int index)
+{
+    m_syncingTimeline = true;
+    m_timeline->setValue(index);
+    m_syncingTimeline = false;
+}
+
 void SpeedpaintDialog::advanceFrame()
 {
     if (!m_timer || !m_timer->isActive() || !m_playbackClock.isValid())
@@ -383,7 +397,7 @@ void SpeedpaintDialog::advanceFrame()
         // Mantém o último quadro visível por um instante antes de reiniciar.
         if (m_playbackClock.elapsed() < 100)
             return;
-        m_timeline->setValue(0);
+        setTimelineFrame(0);
         m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(0));
         m_playbackClock.restart();
         m_loopResetPending = false;
@@ -395,15 +409,15 @@ void SpeedpaintDialog::advanceFrame()
         m_recorder.timestampAt(m_recorder.frameCount() - 1));
     if (targetTime >= endTime) {
         if (m_loop && m_loop->isChecked()) {
-            m_timeline->setValue(m_recorder.frameCount() - 1);
+            setTimelineFrame(m_recorder.frameCount() - 1);
             m_playbackClock.restart();
             m_loopResetPending = true;
             return;
         }
-        m_timeline->setValue(m_recorder.frameCount() - 1);
+        setTimelineFrame(m_recorder.frameCount() - 1);
         m_timer->stop();
         m_playButton->setText(tr("Reproduzir"));
         return;
     }
-    m_timeline->setValue(m_recorder.frameIndexAtTime(targetTime));
+    setTimelineFrame(m_recorder.frameIndexAtTime(targetTime));
 }
