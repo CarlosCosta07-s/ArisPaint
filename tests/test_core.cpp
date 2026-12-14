@@ -4093,6 +4093,59 @@ private slots:
         QCOMPARE(bounded.frameCount(), 1);
         QVERIFY(bounded.frameAt(0).pixelColor(4, 4).red() > 200);
         QVERIFY(bounded.recordedBytes() <= 1024);
+
+        QImage secondDetailed(320, 240, QImage::Format_RGB32);
+        state = 0x87654321;
+        for (int y = 0; y < secondDetailed.height(); ++y) {
+            for (int x = 0; x < secondDetailed.width(); ++x) {
+                state = state * 1664525U + 1013904223U;
+                secondDetailed.setPixel(x, y, qRgb((state >> 24) & 0xff,
+                                                   (state >> 16) & 0xff,
+                                                   (state >> 8) & 0xff));
+            }
+        }
+        const auto jpegSize = [](const QImage &candidate) {
+            QByteArray data;
+            QBuffer buffer(&data);
+            if (!buffer.open(QIODevice::WriteOnly)
+                || !candidate.save(&buffer, "JPG", 88))
+                return qint64(0);
+            return qint64(data.size());
+        };
+        const qint64 pairBudget = jpegSize(detailed) + jpegSize(secondDetailed) - 1;
+        QVERIFY(pairBudget > 1024);
+
+        // Quando os dois quadros não cabem juntos, o mais recente é mantido
+        // e sua linha do tempo é normalizada para continuar exportável.
+        ProcessRecorder compacted(1200, pairBudget);
+        compacted.addFrame(detailed, 1000);
+        compacted.addFrame(secondDetailed, 1100);
+        QCOMPARE(compacted.frameCount(), 1);
+        QCOMPARE(compacted.timestampAt(0), qint64(0));
+        QVERIFY(compacted.recordedBytes() <= pairBudget);
+
+        // A origem do relógio também precisa acompanhar a compactação.
+        QImage nextStep(320, 240, QImage::Format_RGB32);
+        nextStep.fill(Qt::white);
+        for (int y = 100; y < 120; ++y) {
+            for (int x = 150; x < 170; ++x)
+                nextStep.setPixel(x, y, qRgb(0, 80, 255));
+        }
+        compacted.addFrame(nextStep, 1200); // descartado pela nova cadência
+        compacted.addFrame(nextStep, 1300);
+        QCOMPARE(compacted.frameCount(), 2);
+        QCOMPARE(compacted.timestampAt(0), qint64(0));
+        QCOMPARE(compacted.timestampAt(1), qint64(200));
+        QVERIFY(compacted.recordedBytes() <= pairBudget);
+
+        const QString compactedArchivePath = directory.filePath(
+            QStringLiteral("compacted.speedpaint"));
+        QVERIFY2(compacted.saveArchive(compactedArchivePath, &error), qPrintable(error));
+        ProcessRecorder restoredCompacted;
+        QVERIFY2(restoredCompacted.loadArchive(compactedArchivePath, &error),
+                 qPrintable(error));
+        QCOMPARE(restoredCompacted.timestampAt(0), qint64(0));
+        QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
     void processRecordingExportsAviVideo()
