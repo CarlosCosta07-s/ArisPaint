@@ -3251,7 +3251,7 @@ private slots:
         QVERIFY(window.isWindowModified());
 
         bool confirmationShown = false;
-        QTimer::singleShot(0, [&confirmationShown] {
+        QTimer::singleShot(0, &window, [&confirmationShown] {
             for (QWidget *widget : QApplication::topLevelWidgets()) {
                 auto *box = qobject_cast<QMessageBox *>(widget);
                 if (!box || box->windowTitle() != QStringLiteral("Alterações não salvas"))
