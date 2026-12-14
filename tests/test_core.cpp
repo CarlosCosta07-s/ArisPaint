@@ -32,6 +32,7 @@
 #include <QFile>
 #include <limits>
 #include <QSettings>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QtMath>
 #include <QtTest>
@@ -3603,6 +3604,41 @@ private slots:
         QVERIFY(timedFile.open(QIODevice::ReadOnly));
         const QByteArray timedData = timedFile.readAll();
         QCOMPARE(qFromLittleEndian<quint32>(timedData.constData() + 48), quint32(30));
+    }
+
+    void processRecordingExportsMp4WhenH264EncoderIsAvailable()
+    {
+        const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
+        if (ffmpeg.isEmpty())
+            QSKIP("FFmpeg não está instalado neste ambiente.");
+
+        QProcess probe;
+        probe.start(ffmpeg, {QStringLiteral("-hide_banner"), QStringLiteral("-encoders")});
+        if (!probe.waitForFinished(10000) || probe.exitCode() != 0)
+            QSKIP("Não foi possível consultar os codificadores do FFmpeg.");
+        const QByteArray encoders = probe.readAllStandardOutput()
+            + probe.readAllStandardError();
+        if (!encoders.contains("libx264"))
+            QSKIP("Este FFmpeg não disponibiliza o codificador H.264 libx264.");
+
+        ProcessRecorder recorder;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("speedpaint.mp4"));
+        QString error;
+        QVERIFY2(recorder.saveVideo(path, 5, &error, 1), qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.size() > 32);
+        QVERIFY(file.seek(4));
+        QCOMPARE(file.read(4), QByteArray("ftyp"));
     }
 
     void processRecordingArchiveCanBeSavedAndReopened()
