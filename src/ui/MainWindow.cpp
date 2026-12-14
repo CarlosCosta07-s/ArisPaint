@@ -5430,7 +5430,9 @@ void MainWindow::buildRecordingMenu(QMenu *root)
 void MainWindow::setRecording(bool on)
 {
     if (on) {
-        captureFrame();
+        // Só cria um quadro inicial quando ainda não existe uma gravação carregada.
+        if (m_recorder.frameCount() == 0)
+            captureFrame();
         statusBar()->showMessage(tr("Gravando o processo do desenho."), 4000);
     } else if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
