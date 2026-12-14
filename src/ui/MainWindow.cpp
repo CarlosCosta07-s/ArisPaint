@@ -16,10 +16,14 @@
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/NewCanvasDialog.h"
+#include "ui/QuickToolWheel.h"
 
 #include <algorithm>
 #include <iterator>
 #include <QTimer>
+#include <QKeyEvent>
+#include <QCursor>
+#include <QAbstractSpinBox>
 #include <QSettings>
 #include <QActionGroup>
 #include <QApplication>
@@ -322,6 +326,24 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(buildBottomBar());
     buildPanels();
     buildToolRail();
+    m_quickToolWheel = new QuickToolWheel(this);
+    updateQuickToolWheelEntries();
+    m_quickWheelTrackingTimer.setInterval(16);
+    connect(&m_quickWheelTrackingTimer, &QTimer::timeout, this, [this] {
+        if (m_quickWheelActive && m_quickToolWheel)
+            m_quickToolWheel->updateSelection(QCursor::pos());
+    });
+    m_lastTrackedTool = int(m_canvas->tool());
+    connect(m_canvas, &Canvas::toolChanged, this, [this](Canvas::Tool tool) {
+        const int toolId = int(tool);
+        if (toolId == m_lastTrackedTool)
+            return;
+        m_lastTrackedTool = toolId;
+        recordToolUsage(tool);
+        if (!m_quickWheelActive)
+            updateQuickToolWheelEntries();
+    });
+    qApp->installEventFilter(this);
     setWorkspace(m_workspaceSelector ? m_workspaceSelector->currentIndex() : 0);
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
@@ -1002,6 +1024,15 @@ QMenu *MainWindow::buildMenus()
     add(view, tr("Girar a tela à direita"), QKeySequence(tr("6")), [this] { m_canvas->rotateView(15); }, false);
     add(view, tr("Espelhar a visão"), QKeySequence(tr("M")), [this] { m_canvas->flipView(); }, false);
     add(view, tr("Restaurar a visão"), QKeySequence(tr("5")), [this] { m_canvas->resetView(); }, false);
+
+    QMenu *settingsMenu = root->addMenu(tr("Configurações"));
+    QAction *quickWheelSettings = settingsMenu->addAction(
+        tr("Roda rápida de ferramentas…"));
+    quickWheelSettings->setObjectName(QStringLiteral("quickWheelSettingsAction"));
+    quickWheelSettings->setToolTip(
+        tr("Escolha até seis ferramentas e configure a tecla de acesso rápido."));
+    connect(quickWheelSettings, &QAction::triggered,
+            this, &MainWindow::showQuickWheelSettings);
 
     root->addSeparator();
     add(root, tr("Sobre o ArisPaint"), QKeySequence(), [this] {
@@ -2105,8 +2136,41 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
-    if (event->type() == QEvent::Resize || event->type() == QEvent::Move)
+    if (object == qApp) {
+        if (event->type() == QEvent::KeyPress) {
+            auto *keyEvent = static_cast<QKeyEvent *>(event);
+            const int activationKey = m_settings.value(
+                QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+            if (keyEvent->key() == activationKey
+                && keyEvent->modifiers() == Qt::NoModifier) {
+                if (m_quickWheelActive)
+                    return true; // Não deixa o auto-repeat chegar às ferramentas.
+                if (!keyEvent->isAutoRepeat() && canOpenQuickWheel()) {
+                    beginQuickWheel();
+                    return true;
+                }
+            }
+        } else if (event->type() == QEvent::KeyRelease && m_quickWheelActive) {
+            auto *keyEvent = static_cast<QKeyEvent *>(event);
+            const int activationKey = m_settings.value(
+                QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+            if (keyEvent->key() == activationKey) {
+                if (!keyEvent->isAutoRepeat()) {
+                    if (m_quickToolWheel)
+                        m_quickToolWheel->updateSelection(QCursor::pos());
+                    endQuickWheel(true);
+                }
+                return true;
+            }
+        } else if (event->type() == QEvent::ApplicationDeactivate && m_quickWheelActive) {
+            endQuickWheel(false);
+        }
+    }
+
+    if ((object == centralWidget() || object == m_canvas)
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
         placeOverlays();
+    }
     return QMainWindow::eventFilter(object, event);
 }
 
