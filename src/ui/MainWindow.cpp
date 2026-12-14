@@ -5454,17 +5454,42 @@ bool MainWindow::save()
     if (m_path.isEmpty())
         return saveAs();
     QString error;
+    const QString archivePath = m_path + QStringLiteral(".speedpaint");
+    const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
+    const bool hasSpeedpaint = m_recorder.frameCount() > 1;
+    // Prepara o auxiliar antes de gravar o projeto. Se a exportação interna
+    // falhar, nenhum dos dois arquivos do projeto atual é substituído.
+    if (hasSpeedpaint && !m_recorder.saveArchive(pendingArchivePath, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível salvar o Speedpaint"),
+                             tr("O projeto não foi substituído porque a gravação "
+                                "não pôde ser preparada: %1").arg(error));
+        return false;
+    }
     if (!FileIO::saveProject(*m_doc, m_path, &error)) {
+        QFile::remove(pendingArchivePath);
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }
-    const QString archivePath = m_path + QStringLiteral(".speedpaint");
-    const bool hasSpeedpaint = m_recorder.frameCount() > 1;
     if (hasSpeedpaint) {
-        if (!m_recorder.saveArchive(archivePath, &error)) {
-            QMessageBox::warning(this, tr("Projeto salvo sem o speedpaint"),
-                                 tr("O desenho foi salvo, mas a gravação não pôde ser "
-                                    "armazenada junto ao projeto: %1").arg(error));
+        if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+            QFile::remove(pendingArchivePath);
+            QMessageBox::warning(
+                this, tr("Não foi possível atualizar o Speedpaint"),
+                tr("O desenho foi salvo, mas a gravação antiga não pôde ser substituída. "
+                   "O arquivo auxiliar %1 precisa ser fechado ou liberado.")
+                    .arg(QFileInfo(archivePath).fileName()));
+            m_recordingSaved = false;
+            updateUnsavedIndicator();
+            return false;
+        }
+        if (!QFile::rename(pendingArchivePath, archivePath)) {
+            QFile::remove(pendingArchivePath);
+            QMessageBox::warning(
+                this, tr("Não foi possível finalizar o Speedpaint"),
+                tr("O desenho foi salvo, mas o arquivo auxiliar não pôde ser finalizado. "
+                   "Tente salvar o projeto novamente."));
+            m_recordingSaved = false;
+            updateUnsavedIndicator();
             return false;
         }
     } else if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
