@@ -212,39 +212,44 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
             order.append(m_frames.size() - 1);
     }
 
-    // Prepara os quadros antes de escrever o cabeçalho, pois a compressão
-    // e a redução de resolução alteram o tamanho de cada imagem.
-    QVector<QByteArray> encodedFrames;
-    encodedFrames.reserve(order.size());
+    auto encodeFrame = [this, &outputSize, quality](int index, QByteArray *jpeg) {
+        if (outputSize == m_size && quality >= 88) {
+            *jpeg = m_frames.at(index);
+            return true;
+        }
+        const QImage source = QImage::fromData(m_frames.at(index), "JPG");
+        if (source.isNull())
+            return false;
+        const QImage scaled = source.scaled(
+            outputSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        QImage frame(outputSize, QImage::Format_RGB32);
+        frame.fill(Qt::white);
+        QPainter painter(&frame);
+        painter.drawImage((outputSize.width() - scaled.width()) / 2,
+                          (outputSize.height() - scaled.height()) / 2, scaled);
+        painter.end();
+
+        QBuffer buffer(jpeg);
+        return buffer.open(QIODevice::WriteOnly) && frame.save(&buffer, "JPG", quality);
+    };
+
+    // Só guarda os tamanhos no primeiro passe. Os quadros são codificados
+    // novamente durante a escrita para não manter o vídeo inteiro na RAM.
+    QVector<quint32> frameSizes;
+    frameSizes.reserve(order.size());
     quint32 largest = 0;
     qint64 movieSize = 4; // "movi"
     for (int index : order) {
         QByteArray jpeg;
-        if (outputSize == m_size && quality >= 88) {
-            jpeg = m_frames.at(index);
-        } else {
-            const QImage source = QImage::fromData(m_frames.at(index), "JPG");
-            if (source.isNull())
-                return fail(error, tr("Um quadro da gravação não pôde ser decodificado."));
-            const QImage scaled = source.scaled(
-                outputSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            QImage frame(outputSize, QImage::Format_RGB32);
-            frame.fill(Qt::white);
-            QPainter painter(&frame);
-            painter.drawImage((outputSize.width() - scaled.width()) / 2,
-                              (outputSize.height() - scaled.height()) / 2, scaled);
-            painter.end();
-
-            QBuffer buffer(&jpeg);
-            if (!buffer.open(QIODevice::WriteOnly) || !frame.save(&buffer, "JPG", quality))
-                return fail(error, tr("Não foi possível codificar um quadro do vídeo."));
-        }
-        largest = qMax(largest, quint32(jpeg.size()));
-        movieSize += 8 + jpeg.size() + (jpeg.size() & 1);
-        encodedFrames.append(jpeg);
+        if (!encodeFrame(index, &jpeg))
+            return fail(error, tr("Um quadro da gravação não pôde ser preparado para exportação."));
+        const quint32 frameSize = quint32(jpeg.size());
+        frameSizes.append(frameSize);
+        largest = qMax(largest, frameSize);
+        movieSize += 8 + frameSize + (frameSize & 1);
     }
 
-    const quint32 count = encodedFrames.size();
+    const quint32 count = frameSizes.size();
     constexpr quint32 HeaderList = 192;
     const qint64 riffSize = 4 + (8 + HeaderList) + (8 + movieSize) + (8 + 16 * qint64(count));
     if (riffSize > 0x7fffffff)
@@ -280,7 +285,12 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
     out << quint32(width * height * 3) << quint32(0) << quint32(0) << quint32(0) << quint32(0);
 
     tag("LIST"); out << quint32(movieSize); tag("movi");
-    for (const QByteArray &jpeg : encodedFrames) {
+    for (int i = 0; i < order.size(); ++i) {
+        QByteArray jpeg;
+        if (!encodeFrame(order.at(i), &jpeg)) {
+            file.cancelWriting();
+            return fail(error, tr("Um quadro da gravação não pôde ser codificado."));
+        }
         tag("00dc"); out << quint32(jpeg.size());
         out.writeRawData(jpeg.constData(), jpeg.size());
         if (jpeg.size() & 1)
@@ -289,9 +299,9 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
 
     tag("idx1"); out << quint32(16 * count);
     quint32 offset = 4;
-    for (const QByteArray &jpeg : encodedFrames) {
-        tag("00dc"); out << quint32(0x10) << offset << quint32(jpeg.size());
-        offset += 8 + jpeg.size() + (jpeg.size() & 1);
+    for (quint32 frameSize : frameSizes) {
+        tag("00dc"); out << quint32(0x10) << offset << frameSize;
+        offset += 8 + frameSize + (frameSize & 1);
     }
 
     if (out.status() != QDataStream::Ok || !file.commit())
