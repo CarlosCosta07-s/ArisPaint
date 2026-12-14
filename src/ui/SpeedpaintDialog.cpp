@@ -90,6 +90,13 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_timeline->setSingleStep(1);
     m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 10));
     connect(m_timeline, &QSlider::valueChanged, this, &SpeedpaintDialog::showFrame);
+    connect(m_timeline, &QSlider::sliderPressed, this, [this] {
+        if (m_timer && m_timer->isActive()) {
+            m_timer->stop();
+            m_loopResetPending = false;
+            m_playButton->setText(tr("Reproduzir"));
+        }
+    });
 
     auto *controls = new QHBoxLayout;
     m_playButton = new QPushButton(tr("Reproduzir"), this);

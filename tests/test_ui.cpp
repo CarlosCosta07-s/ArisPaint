@@ -3360,6 +3360,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(dialog.currentFrameIndex() > 0, 1000);
         play->click();
         QVERIFY(!dialog.isPlaying());
+
+        speed->setCurrentIndex(speed->findData(50));
+        timeline->setValue(0);
+        play->click();
+        QVERIFY(dialog.isPlaying());
+        QVERIFY(QMetaObject::invokeMethod(timeline, "sliderPressed", Qt::DirectConnection));
+        QVERIFY(!dialog.isPlaying());
+        timeline->setValue(2);
+        QTest::qWait(60);
+        QCOMPARE(dialog.currentFrameIndex(), 2);
     }
 
     void speedpaintPlaybackCanRepeatUntilStopped()
