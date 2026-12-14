@@ -12,6 +12,7 @@ class QListWidgetItem;
 class QComboBox;
 class QStackedWidget;
 class QToolButton;
+class AnimatedToolButton;
 class QCloseEvent;
 class QGraphicsOpacityEffect;
 class QPropertyAnimation;
@@ -46,7 +47,7 @@ private:
 
     QWidget *m_content = nullptr;
     QToolButton *m_newButton = nullptr;
-    QToolButton *m_upButton = nullptr;
+    AnimatedToolButton *m_upButton = nullptr;
     QLabel *m_locationLabel = nullptr;
     QLabel *m_countLabel = nullptr;
     QLabel *m_storagePath = nullptr;
