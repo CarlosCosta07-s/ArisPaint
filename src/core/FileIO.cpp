@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 6; // 6: etiquetas de cor por camada
+constexpr quint32 Version = 7; // 7: cores da régua comum e da régua de simetria
 
 bool fail(QString *error, const QString &message)
 {
@@ -75,6 +75,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
         out << group.id << group.name << group.visible << double(group.opacity);
+    out << doc.rulerColor() << doc.symmetryRulerColor();
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -219,7 +220,15 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             layer.groupId = 0;
     }
 
-    doc.load(size, layers, groups);
+    QColor rulerColor(150, 90, 230);
+    QColor symmetryRulerColor(0, 150, 255);
+    if (version >= 7)
+        in >> rulerColor >> symmetryRulerColor;
+    if (in.status() != QDataStream::Ok
+        || !rulerColor.isValid() || !symmetryRulerColor.isValid())
+        return fail(error, invalid);
+
+    doc.load(size, layers, groups, rulerColor, symmetryRulerColor);
     return true;
 }
 
