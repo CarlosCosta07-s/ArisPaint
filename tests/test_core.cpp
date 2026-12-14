@@ -4783,6 +4783,46 @@ private slots:
         QVERIFY(current.undoStack()->isClean());
     }
 
+    void projectRejectsNonFiniteLayerOpacityWithoutChangingDocument()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("non-finite-opacity.aris"));
+
+        const QSize size(2, 2);
+        QImage image = Document::blankImage(size);
+        image.fill(Qt::red);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        buffer.close();
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(1) << size << qint32(1)
+            << QStringLiteral("Camada com opacidade inválida") << true
+            << std::numeric_limits<double>::quiet_NaN()
+            << qint32(QPainter::CompositionMode_SourceOver) << png;
+        QCOMPARE(out.status(), QDataStream::Ok);
+        file.close();
+
+        Document document;
+        document.reset(QSize(8, 6), Qt::yellow);
+        document.undoStack()->setClean();
+        const QSize originalSize = document.size();
+        const QImage original = document.composite();
+        QString error;
+
+        QVERIFY(!FileIO::loadProject(document, path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(document.size(), originalSize);
+        QCOMPARE(document.composite(), original);
+        QVERIFY(document.undoStack()->isClean());
+    }
+
     void corruptedProjectIsRejected()
     {
         QTemporaryDir dir;
