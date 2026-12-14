@@ -2024,6 +2024,36 @@ private slots:
         QVERIFY(loaded.layer(1).locked);
     }
 
+    void sparsePixelEditUndoAndRedoPreserveUntouchedRegions()
+    {
+        Document document;
+        const QSize size(2048, 2048);
+        document.reset(size, Qt::white);
+        const QImage before = document.composite();
+
+        QImage after = document.layer(1).image.copy();
+        QVERIFY(!after.isNull());
+        {
+            QPainter painter(&after);
+            painter.setPen(QPen(Qt::red, 4));
+            painter.drawLine(QPoint(8, 8), QPoint(2038, 2038));
+        }
+
+        document.replacePixels(1, document.rect(), after,
+                               QStringLiteral("Linha diagonal extensa"));
+        const QImage changed = document.composite();
+        QVERIFY(changed != before);
+        QCOMPARE(changed.pixelColor(8, 8), QColor(Qt::red));
+        QCOMPARE(changed.pixelColor(1024, 1024), QColor(Qt::red));
+        QCOMPARE(changed.pixelColor(2038, 2038), QColor(Qt::red));
+
+        document.undoStack()->undo();
+        QCOMPARE(document.composite(), before);
+
+        document.undoStack()->redo();
+        QCOMPARE(document.composite(), changed);
+    }
+
     void partialCompositionMatchesFullComposite()
     {
         Document document;
