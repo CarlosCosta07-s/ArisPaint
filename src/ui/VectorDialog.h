@@ -6,10 +6,11 @@
 #include <QWidget>
 
 class Document;
+class QMouseEvent;
 class QPushButton;
 class QSlider;
 
-// Edição dos traços: escolher, mover pontos ou o traço inteiro, espessura e cor.
+// Edição dos traços: escolher, mover e inserir pontos, espessura e cor.
 class VectorView : public QWidget {
     Q_OBJECT
 public:
@@ -32,6 +33,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
     QRectF pageRect() const;
