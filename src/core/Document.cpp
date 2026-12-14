@@ -825,6 +825,94 @@ Document::Document(QObject *parent) : QObject(parent)
     reset(QSize(1600, 1200), Qt::white);
 }
 
+void Document::setUndoHistoryBudget(quint64 bytes)
+{
+    m_undoHistoryBudget = bytes;
+    enforceUndoHistoryBudget();
+}
+
+void Document::pushUndoCommand(QUndoCommand *command)
+{
+    if (!command)
+        return;
+    m_undo.push(command);
+    enforceUndoHistoryBudget();
+}
+
+void Document::enforceUndoHistoryBudget()
+{
+    const int commandCount = m_undo.count();
+    // Reconstruir o histórico enquanto há comandos para refazer mudaria o estado
+    // visível. Nesse caso, o novo orçamento será aplicado na próxima edição.
+    if (commandCount == 0 || m_undo.index() != commandCount)
+        return;
+
+    QSet<qint64> liveImages;
+    for (const Layer &layer : m_layers) {
+        if (!layer.image.isNull())
+            liveImages.insert(layer.image.cacheKey());
+        if (!layer.mask.isNull())
+            liveImages.insert(layer.mask.cacheKey());
+    }
+
+    QVector<const UndoHistoryEntry *> entries;
+    entries.reserve(commandCount);
+    for (int i = 0; i < commandCount; ++i) {
+        const auto *entry = dynamic_cast<const UndoHistoryEntry *>(m_undo.command(i));
+        // Não descartamos comandos desconhecidos sem saber como cloná-los.
+        if (!entry)
+            return;
+        entries.append(entry);
+    }
+
+    // Conta buffers compartilhados apenas uma vez e exclui os pixels que já
+    // pertencem ao documento atual. O custo é, portanto, memória adicional do histórico.
+    QSet<qint64> countedImages;
+    quint64 retainedBytes = 0;
+    int firstRetained = commandCount;
+    for (int i = commandCount - 1; i >= 0; --i) {
+        const quint64 commandBytes = entries.at(i)->retainedBytes(
+            liveImages, countedImages);
+        if (retainedBytes > m_undoHistoryBudget
+            || commandBytes > m_undoHistoryBudget - retainedBytes) {
+            break;
+        }
+        retainedBytes += commandBytes;
+        firstRetained = i;
+    }
+
+    if (firstRetained == 0)
+        return;
+
+    QVector<QUndoCommand *> retainedCommands;
+    retainedCommands.reserve(commandCount - firstRetained);
+    for (int i = firstRetained; i < commandCount; ++i) {
+        QUndoCommand *copy = entries.at(i)->cloneForHistory();
+        if (!copy) {
+            qDeleteAll(retainedCommands);
+            return;
+        }
+        retainedCommands.append(copy);
+    }
+
+    const bool wasClean = m_undo.isClean();
+    // O documento já contém o resultado final. Reaplicar a sequência recente é
+    // idempotente e reconstrói somente o sufixo que cabe no orçamento.
+    m_undo.clear();
+    m_undo.resetClean();
+    for (QUndoCommand *historyCommand : retainedCommands)
+        m_undo.push(historyCommand);
+
+    // O ponto salvo pode ter sido removido junto dos comandos antigos. Não marque
+    // um desenho alterado como salvo só porque o histórico foi limitado.
+    if (wasClean)
+        m_undo.setClean();
+    else
+        m_undo.resetClean();
+
+    emit undoHistoryTrimmed(m_undo.count());
+}
+
 QImage Document::blankImage(const QSize &size)
 {
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
@@ -941,7 +1029,7 @@ bool Document::cropToRect(const QRect &area)
         }
     }
 
-    m_undo.push(new CropCommand(this, area.size(), croppedLayers));
+    pushUndoCommand(new CropCommand(this, area.size(), croppedLayers));
     return true;
 }
 
@@ -998,7 +1086,7 @@ bool Document::trimCanvas(const QRect &area, qreal angleDegrees)
         }
     }
 
-    m_undo.push(new CropCommand(this, area.size(), trimmedLayers,
+    pushUndoCommand(new CropCommand(this, area.size(), trimmedLayers,
                                 tr("Cortar e ajustar tela")));
     return true;
 }
@@ -1008,7 +1096,7 @@ bool Document::setRulerColors(const QColor &ruler, const QColor &symmetry)
     if (!ruler.isValid() || !symmetry.isValid()
         || (ruler == m_rulerColor && symmetry == m_symmetryRulerColor))
         return false;
-    m_undo.push(new RulerColorsCommand(this, ruler, symmetry));
+    pushUndoCommand(new RulerColorsCommand(this, ruler, symmetry));
     return true;
 }
 
@@ -1034,7 +1122,7 @@ void Document::setAnimation(const AnimationSettings &settings)
     AnimationSettings next = settings;
     next.fps = qBound(1, next.fps, 30);
     if (!(next == m_animation))
-        m_undo.push(new AnimationCommand(this, next));
+        pushUndoCommand(new AnimationCommand(this, next));
 }
 
 void Document::loadAnimation(const AnimationSettings &settings)
@@ -1139,7 +1227,7 @@ void Document::changeLayers(const QVector<Layer> &layers, int active, const QStr
                             int mergeKey, const QVector<LayerGroup> *groups)
 {
     const QVector<LayerGroup> afterGroups = groups ? *groups : m_groups;
-    m_undo.push(new LayersCommand(this, layers, afterGroups, active, text, mergeKey));
+    pushUndoCommand(new LayersCommand(this, layers, afterGroups, active, text, mergeKey));
 }
 
 const LayerGroup *Document::group(quint32 id) const
@@ -2202,7 +2290,7 @@ void Document::updateVectorLayer(int layer, const QRect &area, const QImage &pix
         || m_layers.at(layer).adjustmentLayer || area.isEmpty() || !rect().contains(area)
         || pixels.size() != area.size())
         return;
-    m_undo.push(new VectorCommand(this, layer, area, pixels, object, text));
+    pushUndoCommand(new VectorCommand(this, layer, area, pixels, object, text));
 }
 
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)
@@ -2211,7 +2299,7 @@ void Document::replacePixels(int layer, const QRect &area, const QImage &pixels,
         || m_layers.at(layer).adjustmentLayer || area.isEmpty())
         return;
     Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
-    m_undo.push(new PixelCommand(this, layer, area, pixels, text));
+    pushUndoCommand(new PixelCommand(this, layer, area, pixels, text));
 }
 
 void Document::replaceMaskPixels(int layer, const QRect &area, const QImage &pixels,
@@ -2224,7 +2312,7 @@ void Document::replaceMaskPixels(int layer, const QRect &area, const QImage &pix
     QImage prepared = pixels.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (prepared.isNull())
         return;
-    m_undo.push(new PixelCommand(this, layer, area, prepared, text, true));
+    pushUndoCommand(new PixelCommand(this, layer, area, prepared, text, true));
 }
 
 QImage Document::composite() const
