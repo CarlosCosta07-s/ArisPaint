@@ -100,6 +100,33 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(
             secondGrid->item(0)->icon().pixmap(QSize(144, 128)).toImage()
                 .pixelColor(72, 64), QColor(Qt::red), 10000);
+
+        // A alteração do projeto cria uma nova chave e não reutiliza a miniatura antiga.
+        QTest::qWait(20);
+        document.reset(QSize(120, 80), Qt::blue);
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+        const QFileInfo updatedSource(projectPath);
+        const QString updatedFingerprint = QStringLiteral("%1|%2|%3")
+            .arg(QDir::cleanPath(updatedSource.absoluteFilePath()))
+            .arg(updatedSource.lastModified().toMSecsSinceEpoch())
+            .arg(updatedSource.size());
+        const QByteArray updatedKey = QCryptographicHash::hash(
+            updatedFingerprint.toUtf8(), QCryptographicHash::Sha256).toHex();
+        const QString updatedCachePath = QDir(
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+            .filePath(QStringLiteral("thumbnails/%1.png")
+                .arg(QString::fromLatin1(updatedKey)));
+        QVERIFY(updatedCachePath != cachePath);
+
+        LibraryWindow updatedWindow(folder.path());
+        auto *updatedGrid = updatedWindow.findChild<QListWidget *>(
+            QStringLiteral("projectGrid"));
+        QVERIFY(updatedGrid);
+        QCOMPARE(updatedGrid->count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(updatedCachePath), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            updatedGrid->item(0)->icon().pixmap(QSize(144, 128)).toImage()
+                .pixelColor(72, 64), QColor(Qt::blue), 10000);
     }
 
     void recentProjectsFollowLastOpenedOrderAndIgnoreMissingFiles()
