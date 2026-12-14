@@ -2268,6 +2268,45 @@ private slots:
         QCOMPARE(w.canvas()->symmetryForTool(Canvas::Tool::Pencil).radial, 5);
     }
 
+    void pencilStrokeUsesItsOwnSymmetryWithoutChangingBrushProfile()
+    {
+        MainWindow w;
+        w.resize(900, 700);
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *canvas = w.canvas();
+        canvas->fitToWindow();
+
+        BrushSettings &settings = canvas->brushSettings();
+        settings.size = 8.0;
+        settings.hardness = 1.0;
+        settings.opacity = 1.0;
+        settings.pressureSize = false;
+        settings.stabilizer = 0.0;
+        settings.antialias = false;
+        canvas->setSymmetryCenter(QPointF(100, 75));
+        canvas->setSymmetryAngle(0.0);
+        canvas->setSymmetryForTool(Canvas::Tool::Brush, true, false, 1);
+        canvas->setSymmetryForTool(Canvas::Tool::Pencil, false, true, 1);
+        canvas->setSymmetryForTool(Canvas::Tool::Eraser, false, false, 1);
+
+        canvas->setColor(Qt::black);
+        canvas->setTool(Canvas::Tool::Brush);
+        drag(canvas, QPointF(40, 30), QPointF(40, 30));
+        QVERIFY(pixel(w, 40, 30).lightness() < 80);
+        QVERIFY(pixel(w, 160, 30).lightness() < 80);
+
+        canvas->setTool(Canvas::Tool::Pencil);
+        drag(canvas, QPointF(40, 40), QPointF(40, 40));
+        QVERIFY(pixel(w, 40, 40).lightness() < 80);
+        QVERIFY(pixel(w, 40, 110).lightness() < 80);
+        QCOMPARE(pixel(w, 160, 40), QColor(Qt::white));
+        QCOMPARE(canvas->symmetryForTool(Canvas::Tool::Brush).horizontal, true);
+        QCOMPARE(canvas->symmetryForTool(Canvas::Tool::Pencil).horizontal, false);
+        QCOMPARE(canvas->symmetryForTool(Canvas::Tool::Pencil).vertical, true);
+    }
+
     void symmetryOriginCanBeDraggedAndMirrorAxesRotated()
     {
         MainWindow w;
