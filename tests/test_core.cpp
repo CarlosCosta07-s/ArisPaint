@@ -2932,6 +2932,30 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(5, 5), result);
     }
 
+    void documentUndoMacrosAreOneBudgetedCommand()
+    {
+        Document document;
+        document.reset(QSize(8, 8), Qt::white);
+        document.setUndoHistoryBudget(16 * 1024);
+
+        document.beginUndoMacro(QStringLiteral("Ação composta"));
+        document.addLayer();
+        document.setLayerOpacity(document.activeIndex(), 0.4);
+        document.endUndoMacro();
+
+        QCOMPARE(document.layerCount(), 3);
+        QCOMPARE(document.activeLayer().opacity, 0.4);
+        QCOMPARE(document.undoStack()->count(), 1);
+
+        document.undoStack()->undo();
+        QCOMPARE(document.layerCount(), 2);
+        QCOMPARE(document.layer(1).opacity, 1.0);
+
+        document.undoStack()->redo();
+        QCOMPARE(document.layerCount(), 3);
+        QCOMPARE(document.activeLayer().opacity, 0.4);
+    }
+
     void autoActionReplaysStepsAsOneUndo()
     {
         QImage red(20, 20, QImage::Format_ARGB32_Premultiplied);
