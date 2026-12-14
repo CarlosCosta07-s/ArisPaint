@@ -32,7 +32,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** simetria com origem reposicionável por arraste, rotação dos eixos de espelho, reinício rápido ao centro da página e repetição radial configurável de 1 a 32.
 
-**Planejado:** ampliar a simetria com controles específicos por ferramenta.
+**Já existe:** cores independentes para a régua comum e a régua de simetria, ajustáveis no menu da régua, registradas no histórico e persistidas por obra no formato `.aris` versão 7. Projetos anteriores continuam abrindo com as cores padrão.
 
 ## 3. Seleção e transformação
 
