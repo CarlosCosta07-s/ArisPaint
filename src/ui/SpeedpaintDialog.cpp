@@ -108,6 +108,18 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
         m_timeline->setValue(0);
     });
 
+    m_previousFrameButton = new QPushButton(tr("◀ Quadro"), this);
+    m_previousFrameButton->setObjectName(QStringLiteral("speedpaintPreviousFrameButton"));
+    m_previousFrameButton->setToolTip(tr("Ir para o quadro anterior (←)."));
+    connect(m_previousFrameButton, &QPushButton::clicked, this,
+            [this] { stepFrame(-1); });
+
+    m_nextFrameButton = new QPushButton(tr("Quadro ▶"), this);
+    m_nextFrameButton->setObjectName(QStringLiteral("speedpaintNextFrameButton"));
+    m_nextFrameButton->setToolTip(tr("Ir para o próximo quadro (→)."));
+    connect(m_nextFrameButton, &QPushButton::clicked, this,
+            [this] { stepFrame(1); });
+
     auto *saveFrameButton = new QPushButton(tr("Salvar quadro…"), this);
     saveFrameButton->setObjectName(QStringLiteral("speedpaintSaveFrameButton"));
     saveFrameButton->setToolTip(tr("Salvar como PNG a etapa atualmente selecionada."));
@@ -149,6 +161,8 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
             this, &SpeedpaintDialog::updatePlaybackInterval);
 
     controls->addWidget(m_playButton);
+    controls->addWidget(m_previousFrameButton);
+    controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
     controls->addWidget(saveFrameButton);
     controls->addStretch();
@@ -191,6 +205,7 @@ QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; ba
             m_playButton->setText(tr("Reproduzir"));
         if (m_timeline)
             m_timeline->setValue(qBound(0, index, m_timeline->maximum()));
+        updateFrameNavigationButtons();
     };
     auto *previousShortcut = new QShortcut(QKeySequence(Qt::Key_Left), this);
     previousShortcut->setObjectName(QStringLiteral("speedpaintPreviousFrameShortcut"));
@@ -269,6 +284,30 @@ void SpeedpaintDialog::showFrame(int index)
         preview->setFrame(frame);
     m_position->setText(tr("%1 / %2")
         .arg(index + 1).arg(m_recorder.frameCount()));
+    updateFrameNavigationButtons();
+}
+
+void SpeedpaintDialog::stepFrame(int delta)
+{
+    if (!m_timeline)
+        return;
+    if (m_timer && m_timer->isActive())
+        m_timer->stop();
+    if (m_playButton)
+        m_playButton->setText(tr("Reproduzir"));
+    m_timeline->setValue(qBound(0, currentFrameIndex() + delta,
+                                m_timeline->maximum()));
+    updateFrameNavigationButtons();
+}
+
+void SpeedpaintDialog::updateFrameNavigationButtons()
+{
+    const int index = currentFrameIndex();
+    const int lastIndex = m_recorder.frameCount() - 1;
+    if (m_previousFrameButton)
+        m_previousFrameButton->setEnabled(index > 0);
+    if (m_nextFrameButton)
+        m_nextFrameButton->setEnabled(index < lastIndex);
 }
 
 void SpeedpaintDialog::updatePlaybackInterval()
