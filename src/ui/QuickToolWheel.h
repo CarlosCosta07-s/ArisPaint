@@ -26,6 +26,7 @@ public:
     };
 
     explicit QuickToolWheel(QWidget *parent = nullptr, bool popupWindow = true);
+    ~QuickToolWheel() override;
 
     void setEntries(const std::array<Entry, 6> &entries);
     void setAppearance(int diameter, int opacity, int deadZone, bool showLabels);

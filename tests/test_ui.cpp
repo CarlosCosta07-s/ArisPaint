@@ -2459,6 +2459,15 @@ private slots:
         QTRY_VERIFY(button->activeProgress() > 0.8);
     }
 
+    void quickWheelCanBeDestroyedDuringAnimations()
+    {
+        auto *wheel = new QuickToolWheel(nullptr, false);
+        wheel->showAnimated(QPoint(140, 120));
+        QVERIFY(!wheel->isHidden());
+        wheel->hideAnimated();
+        delete wheel;
+    }
+
     void quickWheelMapsMouseDirectionToSixSlots()
     {
         QuickToolWheel wheel;
