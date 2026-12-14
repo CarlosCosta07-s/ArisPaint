@@ -36,6 +36,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDir>
 #include <QFontComboBox>
 #include <QInputDialog>
 #include <QIcon>
@@ -4513,6 +4514,14 @@ void MainWindow::open()
         openPath(path);
 }
 
+void MainWindow::initializeNewDocument(const QSize &size, const QColor &background)
+{
+    m_doc.reset(size, background);
+    m_canvas->clearSelection();
+    setProjectPath(QString());
+    m_canvas->fitToWindow();
+}
+
 void MainWindow::openPath(const QString &path)
 {
     // Valida e carrega em um documento temporário. O documento atual só é
@@ -4553,7 +4562,12 @@ bool MainWindow::save()
 
 bool MainWindow::saveAs()
 {
-    QString path = QFileDialog::getSaveFileName(this, tr("Salvar projeto"), m_path,
+    QString initialPath = m_path;
+    if (initialPath.isEmpty() && !m_defaultProjectFolder.isEmpty()) {
+        QDir().mkpath(m_defaultProjectFolder);
+        initialPath = QDir(m_defaultProjectFolder).filePath(tr("Sem título.aris"));
+    }
+    QString path = QFileDialog::getSaveFileName(this, tr("Salvar projeto"), initialPath,
                                                 tr("Projeto ArisPaint (*.aris)"));
     if (path.isEmpty())
         return false;
