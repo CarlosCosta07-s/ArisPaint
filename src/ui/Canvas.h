@@ -21,6 +21,11 @@ public:
                       Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference, Balloon };
     enum class GradientType { Linear, Radial };
+    struct ToolSymmetry {
+        bool horizontal = false;
+        bool vertical = false;
+        int radial = 1;
+    };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -29,7 +34,11 @@ public:
     // A borracha tem ajustes próprios, separados dos do pincel.
     BrushSettings &settings() { return m_tool == Tool::Eraser ? m_eraser : m_settings; }
     BrushSettings &brushSettings() { return m_settings; }
+    // Compatibilidade: aplica a configuração aos três perfis de desenho.
     void setSymmetry(bool horizontal, bool vertical, int radial);
+    // Perfis independentes para pincel, lápis e borracha.
+    ToolSymmetry symmetryForTool(Tool tool) const;
+    void setSymmetryForTool(Tool tool, bool horizontal, bool vertical, int radial);
     void setSymmetryCenter(const QPointF &imagePoint);
     QPointF symmetryCenter() const;
     void setSymmetryAngle(qreal degrees);
@@ -341,6 +350,7 @@ private:
     bool m_viewFlipped = false;
 
     BrushSettings m_eraser;
+    ToolSymmetry m_pencilSymmetry;
     bool m_fillShapes = false;
     int m_shapeSides = 5;
     qreal m_strokeOpacity = 1;
