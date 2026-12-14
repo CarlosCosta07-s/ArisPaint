@@ -24,9 +24,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 2. Ferramentas de desenho e precisão
 
-**Já existe (vetor):** camadas vetoriais desenhadas com pincel e lápis, com traços redondos de espessura constante; edição posterior de pontos, posição, espessura e cor, exclusão de traços e pontos, borracha por traço, desfazer e persistência no projeto. Pintar com outras ferramentas transforma a camada em desenho comum.
+**Já existe (vetor):** camadas vetoriais desenhadas com pincel e lápis, com traços redondos de espessura constante; edição posterior de pontos, posição, espessura e cor, inserção de pontos por duplo clique no segmento, exclusão de pontos e traços, borracha por traço, desfazer e persistência no projeto. Pintar com outras ferramentas transforma a camada em desenho comum. A inserção evita criar pontos duplicados quando o duplo clique ocorre sobre um nó existente.
 
-**Planejado (vetor):** espessura por pressão, adicionar pontos, simetria, formas e Bézier como vetores, e exportação SVG.
+**Planejado (vetor):** espessura por pressão, simetria, formas e Bézier como vetores, e exportação SVG.
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
