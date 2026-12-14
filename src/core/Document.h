@@ -27,6 +27,13 @@ struct LayerAdjustments {
     int highlightsMagentaGreen = 0;
     int highlightsYellowBlue = 0;
     bool preserveLuminosity = true;
+    int levelsBlack = 0; // níveis: 0 / 255 / 100 não mudam nada
+    int levelsWhite = 255;
+    int levelsGamma = 100; // em %
+    int posterize = 0; // tons por canal; 0 = desligado
+    int gradientStrength = 0; // mapa de degradê em %; 0 = desligado
+    QColor gradientFrom = QColor(Qt::black);
+    QColor gradientTo = QColor(Qt::white);
     bool operator==(const LayerAdjustments &other) const
     {
         return enabled == other.enabled && brightness == other.brightness
@@ -41,9 +48,16 @@ struct LayerAdjustments {
             && highlightsCyanRed == other.highlightsCyanRed
             && highlightsMagentaGreen == other.highlightsMagentaGreen
             && highlightsYellowBlue == other.highlightsYellowBlue
-            && preserveLuminosity == other.preserveLuminosity;
+            && preserveLuminosity == other.preserveLuminosity
+            && levelsBlack == other.levelsBlack && levelsWhite == other.levelsWhite
+            && levelsGamma == other.levelsGamma && posterize == other.posterize
+            && gradientStrength == other.gradientStrength
+            && gradientFrom == other.gradientFrom && gradientTo == other.gradientTo;
     }
 };
+
+// Níveis, posterizar e mapa de degradê de um ajuste (depois das correções de cor).
+QImage applyToneAdjustments(QImage image, const LayerAdjustments &adjustments);
 
 struct LayerEffects {
     bool outlineEnabled = false;

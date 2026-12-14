@@ -2723,6 +2723,39 @@ private slots:
         QCOMPARE(loaded.composite(), result);
     }
 
+    void toneAdjustmentLayersChangeOnlyTheComposite()
+    {
+        Document doc;
+        doc.reset(QSize(20, 20), QColor(100, 100, 100));
+        doc.addAdjustmentLayer();
+        const int node = doc.activeIndex();
+        LayerAdjustments levels;
+        levels.enabled = true;
+        levels.levelsWhite = 100;
+        doc.setLayerAdjustments(node, levels);
+        QCOMPARE(doc.composite().pixelColor(5, 5), QColor(Qt::white));
+
+        LayerAdjustments tones;
+        tones.enabled = true;
+        tones.posterize = 2;
+        tones.gradientStrength = 100;
+        tones.gradientFrom = Qt::red;
+        tones.gradientTo = Qt::blue;
+        doc.setLayerAdjustments(node, tones);
+        const QColor result = doc.composite().pixelColor(5, 5);
+        QCOMPARE(result, QColor(Qt::red));
+        QCOMPARE(doc.layer(0).image.pixelColor(5, 5), QColor(100, 100, 100));
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("n.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QVERIFY(loaded.layer(node).adjustments == doc.layer(node).adjustments);
+        QCOMPARE(loaded.composite().pixelColor(5, 5), result);
+    }
+
     void animationFramesFollowLayersAndExportAsGif()
     {
         Document doc;

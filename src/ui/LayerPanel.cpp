@@ -105,6 +105,7 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
             || balance.highlightsMagentaGreen != 0 || balance.highlightsYellowBlue != 0;
         if (hasBalance)
             small = Filters::applyColorBalance(small, balance);
+        small = applyToneAdjustments(small, adjustments);
     }
     p.drawImage(area, small);
     p.setPen(QColor(95, 100, 112));
@@ -657,15 +658,24 @@ void LayerPanel::editLayerAdjustments()
     dialog.setMinimumSize(430, 520);
     dialog.resize(470, 690);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *scroll = new QScrollArea(&dialog);
-    scroll->setObjectName(QStringLiteral("layerAdjustmentsScrollArea"));
-    scroll->setWidgetResizable(true);
-    auto *controls = new QWidget(scroll);
-    auto *form = new QFormLayout(controls);
-    auto *enabled = new QCheckBox(tr("Ativar ajustes"), controls);
+    auto *enabled = new QCheckBox(tr("Ativar ajustes"), &dialog);
     enabled->setObjectName(QStringLiteral("layerAdjustmentsEnabledCheck"));
     enabled->setChecked(initial.enabled);
-    form->addRow(QString(), enabled);
+    layout->addWidget(enabled);
+    auto *tabs = new QTabWidget(&dialog);
+    tabs->setObjectName(QStringLiteral("layerAdjustmentsTabs"));
+    QWidget *controls = nullptr;
+    QFormLayout *form = nullptr;
+    auto addPage = [&](const QString &title) {
+        auto *scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        controls = new QWidget;
+        form = new QFormLayout(controls);
+        scroll->setWidget(controls);
+        tabs->addTab(scroll, title);
+    };
+    layout->addWidget(tabs, 1);
 
     auto addControl = [&](const QString &label, const QString &name,
                           int minimum, int maximum, int value) {
@@ -698,6 +708,7 @@ void LayerPanel::editLayerAdjustments()
         form->addRow(heading);
     };
 
+    addPage(tr("Cor"));
     QSlider *brightness = addControl(tr("Brilho"), QStringLiteral("layerAdjustmentBrightness"),
                                      -100, 100, initial.brightness);
     QSlider *contrast = addControl(tr("Contraste"), QStringLiteral("layerAdjustmentContrast"),
@@ -708,6 +719,7 @@ void LayerPanel::editLayerAdjustments()
                                      QStringLiteral("layerAdjustmentSaturation"),
                                      -100, 100, initial.saturation);
 
+    addPage(tr("Balanço"));
     addSection(tr("Sombras"));
     QSlider *shadowsCyanRed = addControl(tr("Ciano ↔ Vermelho"),
         QStringLiteral("layerAdjustmentShadowsCyanRed"), -100, 100, initial.shadowsCyanRed);
@@ -744,8 +756,56 @@ void LayerPanel::editLayerAdjustments()
     preserveLuminosity->setChecked(initial.preserveLuminosity);
     form->addRow(QString(), preserveLuminosity);
 
-    scroll->setWidget(controls);
-    layout->addWidget(scroll, 1);
+    addPage(tr("Tons"));
+    addSection(tr("Níveis"));
+    QSlider *levelsBlack = addControl(tr("Ponto preto"),
+        QStringLiteral("layerAdjustmentLevelsBlack"), 0, 254, initial.levelsBlack);
+    QSlider *levelsWhite = addControl(tr("Ponto branco"),
+        QStringLiteral("layerAdjustmentLevelsWhite"), 1, 255, initial.levelsWhite);
+    QSlider *levelsGamma = addControl(tr("Gama (%)"),
+        QStringLiteral("layerAdjustmentLevelsGamma"), 10, 300, initial.levelsGamma);
+    auto *posterizeOn = new QCheckBox(tr("Posterizar"), controls);
+    posterizeOn->setObjectName(QStringLiteral("layerAdjustmentPosterizeCheck"));
+    posterizeOn->setChecked(initial.posterize > 0);
+    form->addRow(posterizeOn);
+    QSlider *posterize = addControl(tr("Tons por canal"),
+        QStringLiteral("layerAdjustmentPosterize"), 2, 16,
+        initial.posterize > 0 ? initial.posterize : 4);
+    addSection(tr("Mapa de degradê (0 = desligado)"));
+    QSlider *gradientStrength = addControl(tr("Intensidade"),
+        QStringLiteral("layerAdjustmentGradientStrength"), 0, 100, initial.gradientStrength);
+    auto setSwatch = [](QPushButton *button, const QColor &color) {
+        button->setProperty("selectedColor", color);
+        QPixmap swatch(40, 16);
+        swatch.fill(color);
+        button->setIcon(QIcon(swatch));
+        button->setIconSize(swatch.size());
+    };
+    auto addColor = [&](const QString &label, const QString &name, const QColor &value) {
+        auto *button = new QPushButton(controls);
+        button->setObjectName(name);
+        button->setAutoDefault(false);
+        setSwatch(button, value);
+        connect(button, &QPushButton::clicked, &dialog, [button, &dialog, enabled, setSwatch] {
+            const QColor picked = QColorDialog::getColor(
+                button->property("selectedColor").value<QColor>(), &dialog);
+            if (picked.isValid()) {
+                setSwatch(button, picked);
+                enabled->setChecked(true);
+            }
+        });
+        form->addRow(label, button);
+        return button;
+    };
+    auto *gradientFrom = addColor(tr("Cor dos escuros"),
+        QStringLiteral("layerAdjustmentGradientFromButton"), initial.gradientFrom);
+    auto *gradientTo = addColor(tr("Cor dos claros"),
+        QStringLiteral("layerAdjustmentGradientToButton"), initial.gradientTo);
+    // Mexer em qualquer controle já liga os ajustes.
+    const auto sliders = tabs->findChildren<QSlider *>();
+    for (QSlider *slider : sliders)
+        connect(slider, &QSlider::valueChanged, &dialog, [enabled] { enabled->setChecked(true); });
+    connect(posterizeOn, &QCheckBox::toggled, &dialog, [enabled] { enabled->setChecked(true); });
     auto *note = new QLabel(
         tr("Os pixels originais permanecem intactos. Os parâmetros podem ser reeditados, "
            "desativados ou desfeitos a qualquer momento."), &dialog);
@@ -762,7 +822,14 @@ void LayerPanel::editLayerAdjustments()
     buttons->setObjectName(QStringLiteral("layerAdjustmentsDialogButtons"));
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
     connect(reset, &QPushButton::clicked, &dialog, [=] {
-        enabled->setChecked(false);
+        levelsBlack->setValue(0);
+        levelsWhite->setValue(255);
+        levelsGamma->setValue(100);
+        posterizeOn->setChecked(false);
+        posterize->setValue(4);
+        gradientStrength->setValue(0);
+        setSwatch(gradientFrom, Qt::black);
+        setSwatch(gradientTo, Qt::white);
         brightness->setValue(0);
         contrast->setValue(0);
         hue->setValue(0);
@@ -777,6 +844,7 @@ void LayerPanel::editLayerAdjustments()
         highlightsMagentaGreen->setValue(0);
         highlightsYellowBlue->setValue(0);
         preserveLuminosity->setChecked(true);
+        enabled->setChecked(false); // por último: os controles acima religam
     });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -802,6 +870,13 @@ void LayerPanel::editLayerAdjustments()
     result.highlightsMagentaGreen = highlightsMagentaGreen->value();
     result.highlightsYellowBlue = highlightsYellowBlue->value();
     result.preserveLuminosity = preserveLuminosity->isChecked();
+    result.levelsBlack = levelsBlack->value();
+    result.levelsWhite = levelsWhite->value();
+    result.levelsGamma = levelsGamma->value();
+    result.posterize = posterizeOn->isChecked() ? posterize->value() : 0;
+    result.gradientStrength = gradientStrength->value();
+    result.gradientFrom = gradientFrom->property("selectedColor").value<QColor>();
+    result.gradientTo = gradientTo->property("selectedColor").value<QColor>();
     m_doc->setLayerAdjustments(index, result);
 }
 

@@ -11,6 +11,22 @@
 #include <QHash>
 #include <QTransform>
 
+QImage applyToneAdjustments(QImage image, const LayerAdjustments &adjustments)
+{
+    if (!adjustments.enabled)
+        return image;
+    if (adjustments.levelsBlack != 0 || adjustments.levelsWhite != 255
+        || adjustments.levelsGamma != 100)
+        image = Filters::apply(image, Filters::Type::Levels, adjustments.levelsBlack,
+                               adjustments.levelsWhite, adjustments.levelsGamma / 100.0);
+    if (adjustments.posterize > 0)
+        image = Filters::apply(image, Filters::Type::Posterize, adjustments.posterize);
+    if (adjustments.gradientStrength > 0)
+        image = Filters::apply(image, Filters::Type::GradientMap, adjustments.gradientStrength, 0,
+                               1.0, adjustments.gradientFrom, adjustments.gradientTo);
+    return image;
+}
+
 namespace {
 
 bool validDocumentSize(const QSize &size)
@@ -79,7 +95,7 @@ QImage applyLayerAdjustments(QImage image, const LayerAdjustments &adjustments)
         balance.preserveLuminosity = adjustments.preserveLuminosity;
         image = Filters::applyColorBalance(image, balance);
     }
-    return image;
+    return applyToneAdjustments(image, adjustments);
 }
 
 QImage colorizeAlpha(const QImage &source, const QColor &color, int opacity)
@@ -1720,6 +1736,15 @@ void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
     normalized.highlightsCyanRed = qBound(-100, normalized.highlightsCyanRed, 100);
     normalized.highlightsMagentaGreen = qBound(-100, normalized.highlightsMagentaGreen, 100);
     normalized.highlightsYellowBlue = qBound(-100, normalized.highlightsYellowBlue, 100);
+    normalized.levelsBlack = qBound(0, normalized.levelsBlack, 254);
+    normalized.levelsWhite = qBound(normalized.levelsBlack + 1, normalized.levelsWhite, 255);
+    normalized.levelsGamma = qBound(10, normalized.levelsGamma, 300);
+    normalized.posterize = normalized.posterize <= 0 ? 0 : qBound(2, normalized.posterize, 16);
+    normalized.gradientStrength = qBound(0, normalized.gradientStrength, 100);
+    if (!normalized.gradientFrom.isValid())
+        normalized.gradientFrom = Qt::black;
+    if (!normalized.gradientTo.isValid())
+        normalized.gradientTo = Qt::white;
     if (m_layers.at(i).adjustments == normalized)
         return;
     QVector<Layer> next = m_layers;

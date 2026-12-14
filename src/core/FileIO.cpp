@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 16; // 16: retícula e cor da camada
+constexpr quint32 Version = 17; // 17: níveis, posterizar e mapa de degradê nos ajustes
 
 bool fail(QString *error, const QString &message)
 {
@@ -93,6 +93,10 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
             << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
         out << l.effects.toneEnabled << qint32(l.effects.toneSpacing)
             << qint32(l.effects.toneAngle) << l.effects.tintEnabled << l.effects.tintColor;
+        out << qint32(l.adjustments.levelsBlack) << qint32(l.adjustments.levelsWhite)
+            << qint32(l.adjustments.levelsGamma) << qint32(l.adjustments.posterize)
+            << qint32(l.adjustments.gradientStrength) << l.adjustments.gradientFrom
+            << l.adjustments.gradientTo;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -281,6 +285,21 @@ bool loadProject(Document &doc, const QString &path, QString *error)
                 return fail(error, invalid);
             l.effects.toneSpacing = spacing;
             l.effects.toneAngle = angle;
+        }
+        if (version >= 17) {
+            qint32 black = 0, white = 0, gamma = 0, posterize = 0, strength = 0;
+            in >> black >> white >> gamma >> posterize >> strength
+               >> l.adjustments.gradientFrom >> l.adjustments.gradientTo;
+            if (in.status() != QDataStream::Ok || black < 0 || white > 255 || black >= white
+                || gamma < 10 || gamma > 300 || posterize < 0 || posterize == 1 || posterize > 16
+                || strength < 0 || strength > 100 || !l.adjustments.gradientFrom.isValid()
+                || !l.adjustments.gradientTo.isValid())
+                return fail(error, invalid);
+            l.adjustments.levelsBlack = black;
+            l.adjustments.levelsWhite = white;
+            l.adjustments.levelsGamma = gamma;
+            l.adjustments.posterize = posterize;
+            l.adjustments.gradientStrength = strength;
         }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);

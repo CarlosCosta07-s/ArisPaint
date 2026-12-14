@@ -554,6 +554,7 @@ bool save(const Document &doc, const QString &path, QString *error)
                 balance.preserveLuminosity = balanceAdjustment.preserveLuminosity;
                 exported.image = Filters::applyColorBalance(exported.image, balance);
             }
+            exported.image = applyToneAdjustments(exported.image, layer.adjustments);
             records.append(record(exported.name, &exported, blendKey(exported.blend),
                                   exported.opacity, exported.visible, 0));
             const bool last = i + 1 == doc.layerCount()
