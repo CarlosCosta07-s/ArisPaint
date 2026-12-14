@@ -129,6 +129,47 @@ private slots:
                 .pixelColor(72, 64), QColor(Qt::blue), 10000);
     }
 
+    void oversizedProjectThumbnailCacheIsRejectedAndRegenerated()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString projectPath = folder.filePath(QStringLiteral("Cache.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::red);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QFileInfo source(projectPath);
+        const QString fingerprint = QStringLiteral("%1|%2|%3")
+            .arg(QDir::cleanPath(source.absoluteFilePath()))
+            .arg(source.lastModified().toMSecsSinceEpoch())
+            .arg(source.size());
+        const QByteArray key = QCryptographicHash::hash(
+            fingerprint.toUtf8(), QCryptographicHash::Sha256).toHex();
+        const QString cachePath = QDir(
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+            .filePath(QStringLiteral("thumbnails/%1.png").arg(QString::fromLatin1(key)));
+        QVERIFY(QDir().mkpath(QFileInfo(cachePath).absolutePath()));
+
+        // Um cache válido precisa ser 144x128. Este PNG grande tem o marcador
+        // transparente esperado, mas não pode ser carregado como miniatura.
+        QImage malformedCache(1024, 1024, QImage::Format_ARGB32_Premultiplied);
+        malformedCache.fill(Qt::transparent);
+        QVERIFY(malformedCache.save(cachePath, "PNG"));
+        QCOMPARE(QImage(cachePath).size(), QSize(1024, 1024));
+
+        LibraryWindow window(folder.path());
+        auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        QVERIFY(grid);
+        QCOMPARE(grid->count(), 1);
+
+        // O cache inválido é substituído por uma miniatura gerada do projeto.
+        QTRY_COMPARE_WITH_TIMEOUT(QImage(cachePath).size(), QSize(144, 128), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            QImage(cachePath).pixelColor(72, 64), QColor(Qt::red), 10000);
+    }
+
     void recentProjectsFollowLastOpenedOrderAndIgnoreMissingFiles()
     {
         QTemporaryDir folder;
