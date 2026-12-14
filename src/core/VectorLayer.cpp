@@ -246,14 +246,18 @@ QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &ca
         for (const VectorStroke &existing : result) {
             if (existing.points.size() != candidate.points.size())
                 continue;
-            bool same = true;
+            bool sameForward = true;
+            bool sameReverse = true;
             for (int i = 0; i < existing.points.size(); ++i) {
-                if (QLineF(existing.points.at(i), candidate.points.at(i)).length() > 0.001) {
-                    same = false;
-                    break;
-                }
+                const int reverseIndex = existing.points.size() - 1 - i;
+                sameForward &= QLineF(existing.points.at(i), candidate.points.at(i)).length()
+                    <= 0.001
+                    && qAbs(existing.widthAt(i) - candidate.widthAt(i)) <= 0.001;
+                sameReverse &= QLineF(existing.points.at(i),
+                                      candidate.points.at(reverseIndex)).length() <= 0.001
+                    && qAbs(existing.widthAt(i) - candidate.widthAt(reverseIndex)) <= 0.001;
             }
-            if (same && existing.widths == candidate.widths)
+            if (sameForward || sameReverse)
                 return;
         }
         result.append(candidate);
