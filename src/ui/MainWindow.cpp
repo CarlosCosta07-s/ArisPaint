@@ -5461,7 +5461,7 @@ void MainWindow::viewSpeedpaint()
     if (m_recorder.frameCount() < 2) {
         QMessageBox::information(this, tr("Speedpaint"),
             tr("Este projeto ainda não tem uma gravação suficiente. Ative "
-               "\"Gravar o processo\" e faça seu desenho."));
+               "\"Gravar speedpaint\" e faça seu desenho."));
         return;
     }
 
