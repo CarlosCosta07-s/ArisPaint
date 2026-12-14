@@ -2940,6 +2940,8 @@ private slots:
             QVERIFY(!iconImage.isNull());
             QCOMPARE(iconImage.size(), QSize(size, size));
             QVERIFY(iconImage.pixelColor(size / 2, size / 2).alpha() > 0);
+            QCOMPARE(iconImage.pixelColor(0, 0).alpha(), 0);
+            QVERIFY(iconImage.pixelColor(size / 2, 0).alpha() > 0);
 
             const QPixmap pixmap = icon.pixmap(QSize(size, size));
             QVERIFY(!pixmap.isNull());
