@@ -2362,13 +2362,13 @@ void MainWindow::showQuickWheelSettings()
         Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
         Canvas::Tool::Fill, Canvas::Tool::Picker, Canvas::Tool::Line
     };
-    QComboBox *slots[6] = {};
+    QComboBox *slotCombos[6] = {};
     for (int i = 0; i < 6; ++i) {
         auto *label = new QLabel(tr("Posição %1").arg(i + 1), selectionGroup);
-        slots[i] = new QComboBox(selectionGroup);
-        slots[i]->setObjectName(QStringLiteral("quickWheelSlot%1Combo").arg(i + 1));
+        slotCombos[i] = new QComboBox(selectionGroup);
+        slotCombos[i]->setObjectName(QStringLiteral("quickWheelSlot%1Combo").arg(i + 1));
         for (const ToolInfo &info : toolInfos)
-            slots[i]->addItem(Icons::icon(info.icon), tr(info.name), int(info.tool));
+            slotCombos[i]->addItem(Icons::icon(info.icon), tr(info.name), int(info.tool));
 
         int requested = int(defaults[size_t(i)]);
         if (i < savedTools.size()) {
@@ -2377,10 +2377,10 @@ void MainWindow::showQuickWheelSettings()
             if (valid)
                 requested = parsed;
         }
-        const int option = slots[i]->findData(requested);
-        slots[i]->setCurrentIndex(option >= 0 ? option : 0);
+        const int option = slotCombos[i]->findData(requested);
+        slotCombos[i]->setCurrentIndex(option >= 0 ? option : 0);
         grid->addWidget(label, i / 2, (i % 2) * 2);
-        grid->addWidget(slots[i], i / 2, (i % 2) * 2 + 1);
+        grid->addWidget(slotCombos[i], i / 2, (i % 2) * 2 + 1);
     }
     layout->addWidget(selectionGroup);
     auto updateCustomState = [mode, selectionGroup] {
@@ -2411,7 +2411,7 @@ void MainWindow::showQuickWheelSettings()
 
     QStringList chosen;
     QSet<int> unique;
-    for (QComboBox *slot : slots) {
+    for (QComboBox *slot : slotCombos) {
         const int id = slot->currentData().toInt();
         if (unique.contains(id)) {
             QMessageBox::warning(
