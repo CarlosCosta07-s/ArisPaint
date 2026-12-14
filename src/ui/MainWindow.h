@@ -39,6 +39,7 @@ public:
     static constexpr int PanelCount = 5;
 
     explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
     void openPath(const QString &path);
     void initializeNewDocument(const QSize &size, const QColor &background);
     void setDefaultProjectFolder(const QString &folder) { m_defaultProjectFolder = folder; }

@@ -423,6 +423,18 @@ MainWindow::MainWindow(QWidget *parent)
         restoreState(savedLayout, 2);
 }
 
+MainWindow::~MainWindow()
+{
+    // O filtro é global (qApp). Remova-o antes de os membros e widgets filhos
+    // começarem a ser destruídos; caso contrário, eventos de encerramento podem
+    // chamar eventFilter() quando o estado de MainWindow já não está válido.
+    qApp->removeEventFilter(this);
+    m_quickWheelTrackingTimer.stop();
+    m_quickWheelActive = false;
+    if (m_quickToolWheel)
+        m_quickToolWheel->hide();
+}
+
 void MainWindow::trimDialog()
 {
     m_canvas->finishInteraction();
