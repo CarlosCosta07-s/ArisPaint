@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QIcon>
+#include <QImage>
 
 // Ícones próprios, desenhados em código (grade 24x24), sem arquivos externos.
 namespace Icons {
@@ -15,4 +16,5 @@ enum class Id {
 QIcon icon(Id id);
 // Ícone principal do aplicativo: arte vetorial montada em QPainterPath.
 QIcon applicationIcon();
+QImage applicationIconImage(int size);
 }
