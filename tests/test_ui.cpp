@@ -3558,7 +3558,7 @@ private slots:
             + QStringLiteral(".speedpaint.pending");
         QFile stalePending(pendingArchivePath);
         QVERIFY(stalePending.open(QIODevice::WriteOnly));
-        QCOMPARE(stalePending.write("stale pending archive"), qint64(22));
+        QCOMPARE(stalePending.write("stale pending archive"), qint64(21));
         stalePending.close();
 
         QAction *discard = window.findChild<QAction *>(
