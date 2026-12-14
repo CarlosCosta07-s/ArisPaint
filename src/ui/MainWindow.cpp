@@ -2200,15 +2200,17 @@ void MainWindow::beginQuickWheel()
 
     updateQuickToolWheelEntries();
 
-    const QPoint cursor = mapFromGlobal(QCursor::pos());
+    const QPoint globalCursor = QCursor::pos();
+    const QPoint cursor = mapFromGlobal(globalCursor);
     const int x = qBound(0, cursor.x() - m_quickToolWheel->width() / 2,
                          qMax(0, width() - m_quickToolWheel->width()));
     const int y = qBound(0, cursor.y() - m_quickToolWheel->height() / 2,
                          qMax(0, height() - m_quickToolWheel->height()));
     m_quickToolWheel->move(x, y);
+    m_quickToolWheel->setSelectionOrigin(globalCursor);
     m_quickToolWheel->show();
     m_quickToolWheel->raise();
-    m_quickToolWheel->updateSelection(QCursor::pos());
+    m_quickToolWheel->updateSelection(globalCursor);
 
     m_quickWheelActive = true;
     m_quickWheelTrackingTimer.start();
