@@ -18,24 +18,6 @@ QuickToolWheel::QuickToolWheel(QWidget *parent, bool popupWindow)
         ? (Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
         : Qt::Widget)
 {
-QuickToolWheel::~QuickToolWheel()
-{
-    // O efeito de opacidade é propriedade do QWidget; pare e destrua as
-    // animações antes de o destrutor da classe-base remover esse efeito.
-    const std::array<QPropertyAnimation **, 4> animations = {
-        &m_opacityAnimation, &m_geometryAnimation,
-        &m_revealAnimation, &m_selectionAnimation
-    };
-    for (QPropertyAnimation **animation : animations) {
-        if (!animation || !*animation)
-            continue;
-        (*animation)->stop();
-        (*animation)->setTargetObject(nullptr);
-        delete *animation;
-        *animation = nullptr;
-    }
-}
-
     setObjectName(QStringLiteral("quickToolWheel"));
     setFixedSize(300, 300);
     setAttribute(Qt::WA_TranslucentBackground);
@@ -62,6 +44,24 @@ QuickToolWheel::~QuickToolWheel()
         }
     });
     hide();
+}
+
+QuickToolWheel::~QuickToolWheel()
+{
+    // O efeito de opacidade é propriedade do QWidget; pare e destrua as
+    // animações antes de o destrutor da classe-base remover esse efeito.
+    const std::array<QPropertyAnimation **, 4> animations = {
+        &m_opacityAnimation, &m_geometryAnimation,
+        &m_revealAnimation, &m_selectionAnimation
+    };
+    for (QPropertyAnimation **animation : animations) {
+        if (!animation || !*animation)
+            continue;
+        (*animation)->stop();
+        (*animation)->setTargetObject(nullptr);
+        delete *animation;
+        *animation = nullptr;
+    }
 }
 
 void QuickToolWheel::setEntries(const std::array<Entry, 6> &entries)
