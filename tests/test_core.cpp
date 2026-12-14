@@ -3608,18 +3608,8 @@ private slots:
 
     void processRecordingExportsMp4WhenH264EncoderIsAvailable()
     {
-        const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
-        if (ffmpeg.isEmpty())
-            QSKIP("FFmpeg não está instalado neste ambiente.");
-
-        QProcess probe;
-        probe.start(ffmpeg, {QStringLiteral("-hide_banner"), QStringLiteral("-encoders")});
-        if (!probe.waitForFinished(10000) || probe.exitCode() != 0)
-            QSKIP("Não foi possível consultar os codificadores do FFmpeg.");
-        const QByteArray encoders = probe.readAllStandardOutput()
-            + probe.readAllStandardError();
-        if (!encoders.contains("libx264"))
-            QSKIP("Este FFmpeg não disponibiliza o codificador H.264 libx264.");
+        if (!ProcessRecorder::supportsH264Export())
+            QSKIP("FFmpeg com suporte a libx264 não está disponível neste ambiente.");
 
         ProcessRecorder recorder;
         QImage frame(64, 48, QImage::Format_RGB32);
