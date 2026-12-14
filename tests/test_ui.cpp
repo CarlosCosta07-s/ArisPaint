@@ -2624,6 +2624,47 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void timelineThumbnailCacheTracksEveryNonDestructiveEffect()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(64, 48), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("frameList"));
+        QTRY_COMPARE(list->count(), 1);
+
+        QImage art(doc->size(), QImage::Format_ARGB32_Premultiplied);
+        art.fill(Qt::transparent);
+        {
+            QPainter painter(&art);
+            painter.fillRect(QRect(22, 15, 20, 18), QColor(35, 65, 110, 255));
+        }
+        doc->replacePixels(1, doc->rect(), art, QStringLiteral("Arte"));
+        QTRY_VERIFY(!list->item(0)->icon().isNull());
+        QTest::qWait(220);
+        const QImage before = list->item(0)->icon().pixmap(QSize(160, 112)).toImage();
+
+        LayerEffects effects;
+        effects.glowEnabled = true;
+        effects.glowColor = QColor(255, 40, 190, 255);
+        effects.glowSize = 18;
+        effects.glowOpacity = 100;
+        effects.shadowEnabled = true;
+        effects.shadowColor = QColor(20, 30, 50, 255);
+        effects.shadowOffsetX = 6;
+        effects.shadowOffsetY = 5;
+        effects.shadowBlur = 4;
+        effects.shadowOpacity = 85;
+        effects.outlineEnabled = true;
+        effects.outlineColor = QColor(20, 220, 180, 255);
+        effects.outlineSize = 4;
+        doc->setLayerEffects(1, effects);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            list->item(0)->icon().pixmap(QSize(160, 112)).toImage() != before, 2000);
+    }
+
     void timelineShowsOneFrameAtATime()
     {
         MainWindow w;
