@@ -2905,6 +2905,38 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void videoExportDialogShowsRealRecordingFrames()
+    {
+        ProcessRecorder recorder;
+        QImage frame(96, 64, QImage::Format_RGB32);
+        for (const Qt::GlobalColor color : {
+                 Qt::red, Qt::yellow, Qt::green, Qt::cyan, Qt::blue}) {
+            frame.fill(color);
+            recorder.addFrame(frame);
+        }
+
+        VideoExportDialog dialog(recorder);
+        auto *stage = dialog.findChild<QComboBox *>(
+            QStringLiteral("videoExportPreviewStage"));
+        auto *preview = dialog.findChild<QLabel *>(
+            QStringLiteral("videoExportPreviewImage"));
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("videoExportPreviewPosition"));
+        QVERIFY(stage);
+        QVERIFY(preview);
+        QVERIFY(position);
+        QCOMPARE(stage->count(), 3);
+        QCOMPARE(preview->property("sourceFrameIndex").toInt(), 0);
+        QVERIFY(position->text().contains(QStringLiteral("Quadro 1 de 5")));
+
+        stage->setCurrentIndex(1);
+        QCOMPARE(preview->property("sourceFrameIndex").toInt(), 2);
+        stage->setCurrentIndex(2);
+        QCOMPARE(preview->property("sourceFrameIndex").toInt(), 4);
+        QVERIFY(position->text().contains(QStringLiteral("Quadro 5 de 5")));
+        QCOMPARE(preview->property("sourceFrameSize").toSize(), QSize(96, 64));
+    }
+
     void videoExportDialogReturnsSelectedSettings()
     {
         VideoExportDialog dialog;
