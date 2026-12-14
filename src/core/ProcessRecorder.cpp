@@ -82,14 +82,18 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
         m_timestampOriginMs = timestampMs >= 0 ? timestampMs : 0;
         timestampMs = 0;
     } else if (timestampMs < 0) {
-        timestampMs = m_timestampsMs.constLast() + LegacyFrameIntervalMs;
+        const qint64 previous = m_timestampsMs.constLast();
+        if (previous > std::numeric_limits<qint64>::max() - LegacyFrameIntervalMs)
+            return;
+        timestampMs = previous + LegacyFrameIntervalMs;
     } else {
         timestampMs = qMax<qint64>(0, timestampMs - m_timestampOriginMs);
     }
     if (!m_timestampsMs.isEmpty() && timestampMs <= m_timestampsMs.constLast()) {
         const qint64 previous = m_timestampsMs.constLast();
-        timestampMs = previous < std::numeric_limits<qint64>::max()
-            ? previous + 1 : previous;
+        if (previous == std::numeric_limits<qint64>::max())
+            return;
+        timestampMs = previous + 1;
     }
 
     m_frames.append(jpeg);
