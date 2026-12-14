@@ -64,6 +64,14 @@ Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPa
 
 - **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — pacote para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>.
 
+## Controles do Speedpaint
+
+| Atalho | Ação |
+|---|---|
+| **Espaço** | Reproduzir / pausar |
+| **← / →** | Quadro anterior / próximo |
+| **Home / End** | Primeiro / último quadro |
+
 ## Atalhos do teclado
 
 | Atalho | Ação |
