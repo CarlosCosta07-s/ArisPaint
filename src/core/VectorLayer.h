@@ -47,6 +47,8 @@ QRect bounds(const VectorStroke &stroke); // área que o traço ocupa
 qreal distance(const VectorStroke &stroke, const QPointF &point); // até a linha central
 // Reduz os pontos sem afastar a linha mais que "tolerance" pixels.
 QVector<QPointF> simplify(const QVector<QPointF> &points, qreal tolerance = 1.5);
+// Simplifica a geometria mantendo alinhado o perfil de espessura por ponto.
+VectorStroke simplify(const VectorStroke &stroke, qreal tolerance = 1.5);
 // Remove os traços que o caminho da borracha toca.
 QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<QPointF> &path,
                             qreal radius);
