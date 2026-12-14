@@ -36,11 +36,14 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 | **Camadas** | Grupos, máscaras, modos de mesclagem, bloqueios, efeitos e ajustes não destrutivos. |
 | **Vetor** | Traços com largura variável pela pressão, formas fechadas editáveis por nós e preenchimento configurável. |
 | **Quadrinhos** | Quadros de página e balões de fala com diferentes formatos. |
+| **Speedpaint** | Gravação automática do processo, reprodução na biblioteca ou no editor, controle de velocidade e exportação em vídeo. |
 | **Animação** | Linha do tempo, papel de seda, reprodução e exportação de animações. |
 
 ## Arquivos e formatos
 
 O ArisPaint trabalha com projetos próprios <code>.aris</code>, abre e exporta arquivos PSD de 8 bits e permite exportar imagens em PNG, animações em GIF e vídeos em AVI. Também oferece exportação de sequências PNG.
+
+As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris.speedpaint</code> ao lado do projeto. Esse arquivo acompanha o projeto quando ele é renomeado pela biblioteca.
 
 ## Download
 
