@@ -3646,6 +3646,39 @@ private slots:
         QCOMPARE(number(68), quint32(30));
     }
 
+    void processRecordingExportCanBeCancelledWithoutLeavingPartialFile()
+    {
+        ProcessRecorder recorder;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        for (const Qt::GlobalColor color : {Qt::red, Qt::green, Qt::blue}) {
+            frame.fill(color);
+            recorder.addFrame(frame);
+        }
+
+        VideoExportOptions options;
+        options.fps = 30;
+        options.targetDurationSeconds = 5;
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("cancelled-speedpaint.avi"));
+        QString error;
+        QVector<int> progressValues;
+        const bool saved = recorder.saveVideo(
+            path, options, &error, [&progressValues](int value) {
+                progressValues.append(value);
+                return value < 70;
+            });
+
+        QVERIFY(!saved);
+        QCOMPARE(error, QStringLiteral("Exportação cancelada pelo usuário."));
+        QVERIFY(!progressValues.isEmpty());
+        QVERIFY(progressValues.last() >= 70);
+        for (int i = 1; i < progressValues.size(); ++i)
+            QVERIFY(progressValues.at(i) >= progressValues.at(i - 1));
+        QVERIFY(!QFile::exists(path));
+    }
+
     void processRecordingExportsMp4WhenH264EncoderIsAvailable()
     {
         if (!ProcessRecorder::supportsH264Export())
