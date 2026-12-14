@@ -21,7 +21,7 @@ QuickToolWheel::QuickToolWheel(QWidget *parent)
     setAttribute(Qt::WA_NoSystemBackground);
     setAutoFillBackground(false);
     m_opacityEffect = new QGraphicsOpacityEffect(this);
-    m_opacityEffect->setOpacity(0.0);
+    m_opacityEffect->setOpacity(1.0);
     setGraphicsEffect(m_opacityEffect);
     m_opacityAnimation = new QPropertyAnimation(m_opacityEffect, "opacity", this);
     m_geometryAnimation = new QPropertyAnimation(this, "geometry", this);
@@ -61,6 +61,8 @@ void QuickToolWheel::setAppearance(int diameter, int opacity, int deadZone, bool
     m_deadZone = qBound(20, deadZone, 80);
     m_showLabels = showLabels;
     setFixedSize(m_diameter, m_diameter);
+    if (m_opacityEffect && isHidden())
+        m_opacityEffect->setOpacity(qreal(m_opacity) / 100.0);
     update();
 }
 
@@ -209,7 +211,6 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     painter.translate(canvasCenter);
     painter.scale(m_revealProgress, m_revealProgress);
     painter.translate(-canvasCenter);
-    painter.setOpacity(qreal(m_opacity) / 100.0);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
 
@@ -233,7 +234,7 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     if (m_selectedIndex >= 0 && m_selectedIndex < 6) {
         QPainterPath selected;
         selected.moveTo(center);
-        const qreal start = -120.0 + qreal(m_selectedIndex) * 60.0;
+        const qreal start = -120.0 + qreal(m_selectedIndex) * 60.0 + qreal(m_rotationOffset);
         for (int step = 0; step <= 24; ++step) {
             const qreal angle = qDegreesToRadians(start + qreal(step) * 2.5);
             selected.lineTo(center.x() + outerRadius * qCos(angle),
