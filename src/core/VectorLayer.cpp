@@ -35,6 +35,15 @@ void paint(QPainter &p, const VectorStroke &s)
     if (s.points.size() == 1) {
         const qreal diameter = s.widthAt(0);
         p.drawEllipse(s.points.first(), diameter / 2, diameter / 2);
+    } else if (s.closed) {
+        QPainterPath path(s.points.first());
+        for (int i = 1; i < s.points.size(); ++i)
+            path.lineTo(s.points.at(i));
+        path.closeSubpath();
+        p.setPen(QPen(s.color, qMax(qreal(0.5), s.width),
+                      Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(s.filled ? QBrush(s.color) : QBrush(Qt::NoBrush));
+        p.drawPath(path);
     } else if (s.widths.size() == s.points.size()) {
         // Uma silhueta única evita acumular opacidade nas junções sobrepostas.
         QPainterPath silhouette;
@@ -104,10 +113,20 @@ qreal distance(const VectorStroke &s, const QPointF &point)
     if (s.points.size() == 1)
         return QLineF(point, s.points.first()).length() - s.widthAt(0) / 2;
 
+    if (s.closed && s.filled) {
+        QPainterPath fillPath(s.points.first());
+        for (int i = 1; i < s.points.size(); ++i)
+            fillPath.lineTo(s.points.at(i));
+        fillPath.closeSubpath();
+        if (fillPath.contains(point))
+            return -qMax(qreal(0.5), s.width / 2);
+    }
+
     qreal best = std::numeric_limits<qreal>::max();
-    for (int i = 0; i + 1 < s.points.size(); ++i) {
+    const int segmentCount = s.points.size() - 1 + (s.closed ? 1 : 0);
+    for (int i = 0; i < segmentCount; ++i) {
         const QPointF a = s.points.at(i);
-        const QPointF b = s.points.at(i + 1);
+        const QPointF b = s.points.at((i + 1) % s.points.size());
         const QPointF segment = b - a;
         const qreal lengthSquared = QPointF::dotProduct(segment, segment);
         if (lengthSquared <= 0.000001) {
