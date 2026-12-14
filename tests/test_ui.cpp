@@ -2507,6 +2507,7 @@ private slots:
         MainWindow window;
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->setFocus();
         auto *wheel = window.findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(wheel);
