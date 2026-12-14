@@ -33,6 +33,11 @@ public:
     bool saveAvi(const QString &path, int fps, QString *error = nullptr,
                  int holdSeconds = 2, int targetDurationSeconds = 0) const;
 
+    // MP4/MOV usam FFmpeg quando disponível; AVI continua funcionando sem dependências externas.
+    static QString ffmpegExecutable();
+    bool saveVideo(const QString &path, int fps, QString *error = nullptr,
+                   int targetDurationSeconds = 0) const;
+
 private:
     QVector<QByteArray> m_frames;
     QSize m_size;
