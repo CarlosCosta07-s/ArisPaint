@@ -2782,6 +2782,8 @@ private slots:
         VectorView view(doc, doc.activeIndex(), {stroke});
         view.resize(500, 400);
         view.select(0);
+        view.show();
+        QApplication::processEvents();
         const QPoint middle = view.toWidget({50, 40}).toPoint();
         QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, middle);
         QCOMPARE(view.strokes().first().points.size(), 3);
