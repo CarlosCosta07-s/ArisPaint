@@ -2798,6 +2798,44 @@ private slots:
         QCOMPARE(doc->composite().pixelColor(115, 40), QColor(Qt::white));
     }
 
+    void vectorShapeToolsRemainEditableOnVectorLayers()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(160, 120), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("newVectorLayerAction"))->trigger();
+
+        w.canvas()->settings().size = 6;
+        w.canvas()->setFillShapes(true);
+        w.canvas()->setTool(Canvas::Tool::Rectangle);
+        drag(w.canvas(), {25, 20}, {85, 75});
+
+        auto object = [doc] {
+            return LayerObject::unpack(doc->activeLayer().object, doc->activeLayer().image);
+        };
+        QCOMPARE(object().kind, LayerObject::Kind::Vector);
+        QCOMPARE(object().strokes.size(), 1);
+        QVERIFY(object().strokes.first().closed);
+        QVERIFY(object().strokes.first().filled);
+        QCOMPARE(doc->composite().pixelColor(55, 45), QColor(Qt::black));
+
+        w.canvas()->setFillShapes(false);
+        w.canvas()->setTool(Canvas::Tool::Ellipse);
+        drag(w.canvas(), {95, 20}, {145, 75});
+        QCOMPARE(object().kind, LayerObject::Kind::Vector);
+        QCOMPARE(object().strokes.size(), 2);
+        QVERIFY(object().strokes.at(1).closed);
+        QVERIFY(!object().strokes.at(1).filled);
+        QVERIFY(doc->composite().pixelColor(120, 45).alpha() > 0);
+
+        doc->undoStack()->undo();
+        QCOMPARE(object().strokes.size(), 1);
+        doc->undoStack()->redo();
+        QCOMPARE(object().strokes.size(), 2);
+    }
+
     void vectorEditorKeepsPressureProfileWhenEditingNodes()
     {
         Document doc;
