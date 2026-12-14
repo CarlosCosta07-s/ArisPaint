@@ -2880,10 +2880,13 @@ private slots:
             QStringLiteral("videoExportResolution"));
         auto *quality = dialog.findChild<QComboBox *>(
             QStringLiteral("videoExportQuality"));
+        auto *summary = dialog.findChild<QLabel *>(
+            QStringLiteral("videoExportSummary"));
         QVERIFY(duration);
         QVERIFY(fps);
         QVERIFY(resolution);
         QVERIFY(quality);
+        QVERIFY(summary);
 
         const VideoExportOptions defaults = dialog.options();
         QCOMPARE(defaults.targetDurationSeconds, 30);
@@ -2901,6 +2904,11 @@ private slots:
         QCOMPARE(selected.fps, 60);
         QCOMPARE(selected.maxDimension, 720);
         QCOMPARE(selected.quality, 75);
+        QVERIFY(summary->text().contains(QStringLiteral("45 s")));
+        QVERIFY(summary->text().contains(QStringLiteral("60 FPS")));
+        QVERIFY(summary->text().contains(QStringLiteral("2700 quadros")));
+        QVERIFY(summary->text().contains(QStringLiteral("720 px no lado maior")));
+        QVERIFY(summary->text().contains(QStringLiteral("equilibrada")));
     }
 
     void speedpaintDialogSavesTheCurrentlySelectedFrame()
