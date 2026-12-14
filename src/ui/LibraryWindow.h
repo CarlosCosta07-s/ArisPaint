@@ -13,6 +13,8 @@ class QComboBox;
 class QStackedWidget;
 class QToolButton;
 class QCloseEvent;
+class QGraphicsOpacityEffect;
+class QPropertyAnimation;
 
 class LibraryWindow final : public QMainWindow
 {
@@ -27,6 +29,7 @@ private:
     void buildUi();
     void refreshProjects();
     void filterProjects();
+    void setStackPageAnimated(int index);
     void setLocation(const QString &folder, bool recent = false);
     void openEntry(QListWidgetItem *item);
     void createNewDocument();
@@ -49,6 +52,8 @@ private:
     QComboBox *m_sort = nullptr;
     QListWidget *m_projects = nullptr;
     QStackedWidget *m_stack = nullptr;
+    QGraphicsOpacityEffect *m_stackOpacityEffect = nullptr;
+    QPropertyAnimation *m_stackAnimation = nullptr;
     QLabel *m_emptyTitle = nullptr;
     QLabel *m_emptyDescription = nullptr;
 };
