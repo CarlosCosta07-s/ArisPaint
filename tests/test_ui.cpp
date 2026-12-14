@@ -3747,6 +3747,83 @@ private slots:
         QCOMPARE(w.recordedFrames(), 0);
     }
 
+    void processRecordingCapturesUndoAndRedoStates()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("undo-redo-speedpaint.aris"));
+
+        Document source;
+        source.reset(QSize(200, 100), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        QVERIFY(record->isChecked());
+
+        window.canvas()->setTool(Canvas::Tool::Brush);
+        window.canvas()->settings().size = 18;
+        window.canvas()->settings().hardness = 1.0;
+        window.canvas()->setColor(Qt::black);
+        drag(window.canvas(), QPointF(20, 50), QPointF(180, 50));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        const int afterStroke = window.recordedFrames();
+        window.document()->undoStack()->undo();
+        QTRY_VERIFY(window.recordedFrames() > afterStroke);
+        const int afterUndo = window.recordedFrames();
+
+        window.document()->undoStack()->redo();
+        QTRY_VERIFY(window.recordedFrames() > afterUndo);
+        record->setChecked(false);
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+        saveAction->trigger();
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(projectPath + QStringLiteral(".speedpaint"),
+                                      &error), qPrintable(error));
+        QVERIFY(restored.frameCount() >= 4);
+
+        bool sawPaintedState = false;
+        bool sawUndoneState = false;
+        bool sawRedoneState = false;
+        for (int i = 0; i < restored.frameCount(); ++i) {
+            const QImage frame = restored.frameAt(i);
+            QVERIFY(!frame.isNull());
+            const QColor sample = frame.pixelColor(
+                frame.width() / 2, frame.height() / 2);
+            const bool painted = sample.red() < 100
+                && sample.green() < 100 && sample.blue() < 100;
+            const bool blank = sample.red() > 220
+                && sample.green() > 220 && sample.blue() > 220;
+
+            if (painted)
+                sawPaintedState = true;
+            else if (sawPaintedState && blank)
+                sawUndoneState = true;
+            else if (sawUndoneState && painted)
+                sawRedoneState = true;
+        }
+        QVERIFY(sawPaintedState);
+        QVERIFY(sawUndoneState);
+        QVERIFY(sawRedoneState);
+    }
+
     void processRecordingResumeExcludesTimeSpentPaused()
     {
         QTemporaryDir directory;
