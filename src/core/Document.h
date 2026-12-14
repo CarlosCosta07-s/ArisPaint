@@ -45,6 +45,26 @@ struct LayerAdjustments {
     }
 };
 
+struct LayerEffects {
+    bool shadowEnabled = false;
+    QColor shadowColor = QColor(0, 0, 0, 210);
+    int shadowOffsetX = 4;
+    int shadowOffsetY = 4;
+    int shadowBlur = 8;
+    int shadowOpacity = 70;
+    bool outlineEnabled = false;
+    QColor outlineColor = Qt::white;
+    int outlineSize = 2;
+    bool operator==(const LayerEffects &other) const
+    {
+        return shadowEnabled == other.shadowEnabled && shadowColor == other.shadowColor
+            && shadowOffsetX == other.shadowOffsetX && shadowOffsetY == other.shadowOffsetY
+            && shadowBlur == other.shadowBlur && shadowOpacity == other.shadowOpacity
+            && outlineEnabled == other.outlineEnabled && outlineColor == other.outlineColor
+            && outlineSize == other.outlineSize;
+    }
+};
+
 struct Layer {
     QString name;
     QImage image; // sempre Format_ARGB32_Premultiplied, do tamanho da tela
@@ -61,6 +81,7 @@ struct Layer {
     QByteArray object; // texto ou balão editável (ver LayerObject)
     LayerAdjustments adjustments;
     bool adjustmentLayer = false; // afeta a composição abaixo, sem armazenar pixels de arte
+    LayerEffects effects;
 };
 
 struct LayerGroup {
@@ -160,6 +181,7 @@ public:
     void setLayerAlphaLock(int i, bool lock);
     void setLayerLocked(int i, bool locked);
     void setLayerAdjustments(int i, const LayerAdjustments &adjustments);
+    void setLayerEffects(int i, const LayerEffects &effects);
     bool addLayerMask(int i);
     bool removeLayerMask(int i);
     void setLayerMaskEnabled(int i, bool enabled);

@@ -81,6 +81,47 @@ QImage applyLayerAdjustments(QImage image, const LayerAdjustments &adjustments)
     return image;
 }
 
+QImage renderLayerEffects(const QImage &source, const LayerEffects &effects)
+{
+    if (source.isNull() || (!effects.shadowEnabled && !effects.outlineEnabled))
+        return source;
+    QImage result = Document::blankImage(source.size());
+    if (result.isNull())
+        return source;
+
+    if (effects.shadowEnabled && effects.shadowOpacity > 0 && effects.shadowColor.isValid()) {
+        QImage shadow = Document::blankImage(source.size());
+        if (!shadow.isNull()) {
+            shadow.fill(Qt::transparent);
+            const QColor color = effects.shadowColor;
+            const int strength = qBound(0, effects.shadowOpacity, 100);
+            for (int y = 0; y < source.height(); ++y) {
+                const QRgb *input = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+                QRgb *output = reinterpret_cast<QRgb *>(shadow.scanLine(y));
+                for (int x = 0; x < source.width(); ++x) {
+                    const int alpha = qAlpha(input[x]) * color.alpha() * strength / 25500;
+                    output[x] = qPremultiply(qRgba(color.red(), color.green(),
+                                                   color.blue(), alpha));
+                }
+            }
+            const int blur = qBound(0, effects.shadowBlur, 50);
+            if (blur > 0)
+                shadow = Filters::apply(shadow, Filters::Type::Blur, blur);
+            QPainter shadowPainter(&result);
+            shadowPainter.drawImage(QPoint(effects.shadowOffsetX, effects.shadowOffsetY), shadow);
+        }
+    }
+
+    QImage styled = source;
+    if (effects.outlineEnabled && effects.outlineSize > 0 && effects.outlineColor.isValid())
+        styled = Filters::apply(source, Filters::Type::Outline,
+                                qBound(1, effects.outlineSize, 100), 0, 1.0,
+                                effects.outlineColor);
+    QPainter painter(&result);
+    painter.drawImage(0, 0, styled);
+    return result;
+}
+
 }
 
 class PixelCommand : public QUndoCommand {
@@ -264,6 +305,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         QImage image = (i == replaced && replacement)
             ? *replacement : sourceLayer.image.copy(area);
         image = applyLayerAdjustments(image, sourceLayer.adjustments);
+        image = renderLayerEffects(image, sourceLayer.effects);
         if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
             const QImage maskImage = sourceLayer.mask.copy(area);
             for (int y = 0; y < image.height(); ++y) {
@@ -1465,15 +1507,8 @@ void Document::mergeDown()
     Layer &bottom = next[m_active - 1];
 
     auto layerPixels = [](const Layer &layer) {
-        QImage image = layer.image.copy();
-        if (layer.adjustments.enabled) {
-            if (layer.adjustments.brightness != 0 || layer.adjustments.contrast != 0)
-                image = Filters::apply(image, Filters::Type::BrightnessContrast,
-                                       layer.adjustments.brightness, layer.adjustments.contrast);
-            if (layer.adjustments.hue != 0 || layer.adjustments.saturation != 0)
-                image = Filters::apply(image, Filters::Type::HueSaturation,
-                                       layer.adjustments.hue, layer.adjustments.saturation);
-        }
+        QImage image = applyLayerAdjustments(layer.image.copy(), layer.adjustments);
+        image = renderLayerEffects(image, layer.effects);
         if (!layer.mask.isNull() && layer.maskEnabled) {
             for (int y = 0; y < image.height(); ++y) {
                 QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -1525,6 +1560,7 @@ void Document::mergeDown()
     bottom.mask = QImage(); // as máscaras de ambas as camadas já foram aplicadas
     bottom.maskEnabled = true;
     bottom.adjustments = {}; // os ajustes já foram aplicados aos pixels mesclados
+    bottom.effects = {}; // os efeitos já foram incorporados aos pixels mesclados
     bottom.opacity = 1.0;
     bottom.visible = true;
 
@@ -1603,6 +1639,27 @@ void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
     QVector<Layer> next = m_layers;
     next[i].adjustments = normalized;
     changeLayers(next, m_active, tr("Ajustes não destrutivos da camada"));
+}
+
+void Document::setLayerEffects(int i, const LayerEffects &effects)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).adjustmentLayer)
+        return;
+    LayerEffects normalized = effects;
+    normalized.shadowOffsetX = qBound(-200, normalized.shadowOffsetX, 200);
+    normalized.shadowOffsetY = qBound(-200, normalized.shadowOffsetY, 200);
+    normalized.shadowBlur = qBound(0, normalized.shadowBlur, 50);
+    normalized.shadowOpacity = qBound(0, normalized.shadowOpacity, 100);
+    normalized.outlineSize = qBound(0, normalized.outlineSize, 100);
+    if (!normalized.shadowColor.isValid())
+        normalized.shadowColor = QColor(0, 0, 0, 210);
+    if (!normalized.outlineColor.isValid())
+        normalized.outlineColor = Qt::white;
+    if (m_layers.at(i).effects == normalized)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].effects = normalized;
+    changeLayers(next, m_active, tr("Efeitos não destrutivos da camada"));
 }
 
 bool Document::addLayerMask(int i)

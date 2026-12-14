@@ -499,12 +499,21 @@ bool save(const Document &doc, const QString &path, QString *error)
 {
     const QSize size = doc.size();
     QVector<Record> records; // de baixo para cima
-    bool hasAdjustmentLayer = false;
-    for (const Layer &layer : doc.layers())
-        hasAdjustmentLayer = hasAdjustmentLayer || layer.adjustmentLayer;
+    bool mustFlatten = false;
+    for (const Layer &layer : doc.layers()) {
+        const LayerAdjustments &a = layer.adjustments;
+        const bool hasColorBalance = a.shadowsCyanRed != 0 || a.shadowsMagentaGreen != 0
+            || a.shadowsYellowBlue != 0 || a.midtonesCyanRed != 0
+            || a.midtonesMagentaGreen != 0 || a.midtonesYellowBlue != 0
+            || a.highlightsCyanRed != 0 || a.highlightsMagentaGreen != 0
+            || a.highlightsYellowBlue != 0;
+        mustFlatten = mustFlatten || layer.adjustmentLayer
+            || layer.effects.shadowEnabled || layer.effects.outlineEnabled
+            || (a.enabled && hasColorBalance);
+    }
 
-    if (hasAdjustmentLayer) {
-        // PSD não representa o nó de ajuste deste documento; achata para manter a aparência.
+    if (mustFlatten) {
+        // PSD não preserva estes nós/estilos como dados editáveis; achata para manter a aparência.
         Layer flattened;
         flattened.name = Document::tr("Composição");
         flattened.image = doc.composite();

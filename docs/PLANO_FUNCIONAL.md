@@ -64,7 +64,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** ajustes não destrutivos por camada para brilho, contraste, matiz, saturação e equilíbrio de cores separado para sombras, meios-tons e realces, com preservação opcional da luminosidade. Camadas de ajuste independentes aplicam os mesmos parâmetros à composição abaixo de sua posição. Os nós de ajuste têm opacidade e máscara próprias, não aceitam pintura direta, entram no histórico e são persistidos no formato .aris versão 13, mantendo a leitura de projetos anteriores. Não contam como quadros separados na animação; cada quadro inclui apenas os ajustes que afetam o conteúdo selecionado. A exportação PSD com esses nós achata a composição para preservar a aparência.
 
-**Planejado:** máscaras de recorte independentes, efeitos de camada editáveis, modos de mesclagem por matiz e saturação e visualizações de composição.
+**Já existe:** efeitos de camada não destrutivos para sombra projetada e contorno, com cor, posição, desfoque, opacidade e espessura editáveis. Os efeitos não alteram a imagem original, entram no histórico, são preservados no formato .aris versão 14 (com leitura das versões anteriores) e são incorporados à composição exportada em PSD para manter a aparência.
+
+**Planejado:** máscaras de recorte independentes, modos de mesclagem por matiz e saturação e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 

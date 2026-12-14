@@ -193,7 +193,12 @@ void Timeline::rebuild()
                 << double(l.opacity) << qint32(l.blend) << l.clipping
                 << l.adjustments.enabled << qint32(l.adjustments.brightness)
                 << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
-                << qint32(l.adjustments.saturation) << l.adjustmentLayer;
+                << qint32(l.adjustments.saturation) << l.adjustmentLayer
+                << l.effects.shadowEnabled << l.effects.shadowColor
+                << qint32(l.effects.shadowOffsetX) << qint32(l.effects.shadowOffsetY)
+                << qint32(l.effects.shadowBlur) << qint32(l.effects.shadowOpacity)
+                << l.effects.outlineEnabled << l.effects.outlineColor
+                << qint32(l.effects.outlineSize);
         }
         for (const LayerGroup &g : m_doc->groups())
             out << g.id << g.visible << double(g.opacity);

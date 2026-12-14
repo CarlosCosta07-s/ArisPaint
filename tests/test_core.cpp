@@ -2701,8 +2701,60 @@ private slots:
         QCOMPARE(stored.highlightsYellowBlue, 100);
     }
 
-    void adjustmentLayerAffectsOnlyLayersBelowAndPersists()
+    void layerEffectsRemainNonDestructiveAndPersist()
     {
+        Document doc;
+        doc.reset(QSize(8, 4), Qt::transparent);
+        QImage art(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        art.fill(Qt::transparent);
+        art.setPixelColor(2, 1, Qt::red);
+        doc.replacePixels(1, doc.rect(), art, QStringLiteral("Arte"));
+        const QImage original = doc.layer(1).image.copy();
+
+        LayerEffects effects;
+        effects.shadowEnabled = true;
+        effects.shadowColor = QColor(20, 20, 20, 255);
+        effects.shadowOffsetX = 3;
+        effects.shadowOffsetY = 0;
+        effects.shadowBlur = 0;
+        effects.shadowOpacity = 100;
+        effects.outlineEnabled = true;
+        effects.outlineColor = Qt::blue;
+        effects.outlineSize = 2;
+        doc.setLayerEffects(1, effects);
+
+        const QImage composite = doc.composite();
+        QCOMPARE(doc.layer(1).image, original);
+        QCOMPARE(composite.pixelColor(2, 1), QColor(Qt::red));
+        QVERIFY(composite.pixelColor(1, 1).alpha() > 0);
+        QVERIFY(composite.pixelColor(5, 1).alpha() > 0);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("layer-effects.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QVERIFY(loaded.layer(1).effects == effects);
+        QCOMPARE(loaded.composite(), composite);
+
+        doc.mergeDown();
+        QCOMPARE(doc.layerCount(), 1);
+        QVERIFY(!doc.layer(0).effects.shadowEnabled);
+        QVERIFY(!doc.layer(0).effects.outlineEnabled);
+        QCOMPARE(doc.composite(), composite);
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(1).effects == effects);
+        QCOMPARE(doc.composite(), composite);
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).effects.shadowEnabled);
+        QVERIFY(!doc.layer(1).effects.outlineEnabled);
+        QCOMPARE(doc.composite(), art);
+    }
+
+    void adjustmentLayerAffectsOnlyLayersBelowAndPersists()
+{
         Document doc;
         doc.reset(QSize(4, 1), Qt::transparent);
         QImage lower(doc.size(), QImage::Format_ARGB32_Premultiplied);
@@ -2816,8 +2868,40 @@ private slots:
         QCOMPARE(loaded.composite(), expected);
     }
 
-    void mergingAdjustedLayerPreservesItsCompositeAppearance()
+    void psdExportFlattensNonDestructiveLayerEffects()
     {
+        Document doc;
+        doc.reset(QSize(8, 4), Qt::transparent);
+        QImage art(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        art.fill(Qt::transparent);
+        art.setPixelColor(2, 1, Qt::red);
+        doc.replacePixels(1, doc.rect(), art, QStringLiteral("Arte"));
+        LayerEffects effects;
+        effects.shadowEnabled = true;
+        effects.shadowColor = Qt::black;
+        effects.shadowOffsetX = 3;
+        effects.shadowOffsetY = 0;
+        effects.shadowBlur = 0;
+        effects.shadowOpacity = 100;
+        effects.outlineEnabled = true;
+        effects.outlineColor = Qt::blue;
+        effects.outlineSize = 2;
+        doc.setLayerEffects(1, effects);
+        const QImage expected = doc.composite();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("layer-effects.psd"));
+        QString error;
+        QVERIFY2(Psd::save(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(Psd::load(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 1);
+        QCOMPARE(loaded.composite(), expected);
+    }
+
+    void mergingAdjustedLayerPreservesItsCompositeAppearance()
+{
         Document doc;
         doc.reset(QSize(8, 6), Qt::transparent);
         QImage paint(doc.size(), QImage::Format_ARGB32_Premultiplied);

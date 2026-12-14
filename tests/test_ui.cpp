@@ -3394,8 +3394,56 @@ private slots:
         QVERIFY(!w.document()->layer(1).adjustments.enabled);
     }
 
-    void layerContentLockCanBeToggledWithoutBlockingLayerProperties()
+    void layerEffectsDialogStoresEditableParameters()
     {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *button = w.findChild<QToolButton *>(QStringLiteral("layerEffectsButton"));
+        QVERIFY(button && button->isEnabled());
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *shadow = dialog->findChild<QCheckBox *>(QStringLiteral("layerShadowEnabledCheck"));
+            auto *outline = dialog->findChild<QCheckBox *>(QStringLiteral("layerOutlineEnabledCheck"));
+            auto *x = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOffsetXSlider"));
+            auto *y = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOffsetYSlider"));
+            auto *blur = dialog->findChild<QSlider *>(QStringLiteral("layerShadowBlurSlider"));
+            auto *opacity = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOpacitySlider"));
+            auto *size = dialog->findChild<QSlider *>(QStringLiteral("layerOutlineSizeSlider"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>(
+                QStringLiteral("layerEffectsDialogButtons"));
+            if (shadow && outline && x && y && blur && opacity && size && buttons) {
+                shadow->setChecked(true);
+                outline->setChecked(true);
+                x->setValue(5);
+                y->setValue(-3);
+                blur->setValue(6);
+                opacity->setValue(80);
+                size->setValue(4);
+                buttons->button(QDialogButtonBox::Ok)->click();
+            } else {
+                dialog->reject();
+            }
+        });
+        button->click();
+        const LayerEffects effects = w.document()->activeLayer().effects;
+        QVERIFY(effects.shadowEnabled);
+        QVERIFY(effects.outlineEnabled);
+        QCOMPARE(effects.shadowOffsetX, 5);
+        QCOMPARE(effects.shadowOffsetY, -3);
+        QCOMPARE(effects.shadowBlur, 6);
+        QCOMPARE(effects.shadowOpacity, 80);
+        QCOMPARE(effects.outlineSize, 4);
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->activeLayer().effects.shadowEnabled);
+        QVERIFY(!w.document()->activeLayer().effects.outlineEnabled);
+    }
+
+    void layerContentLockCanBeToggledWithoutBlockingLayerProperties()
+{
         MainWindow w;
         w.document()->reset(QSize(16, 12), Qt::white);
         w.show();
