@@ -155,6 +155,8 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         button->setMinimumHeight(78);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         button->setProperty("presetDimensions", dimensions);
+        button->setProperty("presetWidth", width);
+        button->setProperty("presetHeight", height);
         group->addButton(button);
         grid->addWidget(button, row, column);
         connect(button, &QToolButton::clicked, this, [this, width, height] {
@@ -166,7 +168,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     };
 
     addPreset(0, 0, tr("Personalizado"), QStringLiteral("custom"), 1920, 1080, true);
-    addPreset(1, 0, tr("HD · Paisagem"), QStringLiteral("hd"), 3208, 1440);
+    addPreset(1, 0, tr("QHD · Paisagem"), QStringLiteral("qhd"), 2560, 1440);
     addPreset(0, 1, tr("Quadrado · 2K"), QStringLiteral("square"), 2048, 2048);
     addPreset(1, 1, tr("A4 · Retrato"), QStringLiteral("a4"), 2480, 3508);
     root->addLayout(grid);
@@ -221,6 +223,29 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
             this, [updatePreview](int) { updatePreview(); });
     connect(m_background, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [updatePreview](int) { updatePreview(); });
+
+    const auto updatePresetSelection = [this, group] {
+        const int width = m_width->value();
+        const int height = m_height->value();
+        for (QAbstractButton *button : group->buttons()) {
+            if (button->property("presetWidth").toInt() == width
+                && button->property("presetHeight").toInt() == height) {
+                button->setChecked(true);
+                return;
+            }
+        }
+        for (QAbstractButton *button : group->buttons()) {
+            if (button->property("presetDimensions").toString()
+                == QStringLiteral("custom")) {
+                button->setChecked(true);
+                return;
+            }
+        }
+    };
+    connect(m_width, qOverload<int>(&QSpinBox::valueChanged),
+            this, [updatePresetSelection](int) { updatePresetSelection(); });
+    connect(m_height, qOverload<int>(&QSpinBox::valueChanged),
+            this, [updatePresetSelection](int) { updatePresetSelection(); });
 
     auto *hint = new QLabel(tr("Limite desta versão: 32 milhões de pixels."), this);
     hint->setObjectName(QStringLiteral("dialogHint"));
