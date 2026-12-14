@@ -5481,7 +5481,7 @@ void MainWindow::exportRecording()
         captureFrame();
     }
     if (m_recorder.frameCount() == 0) {
-        QMessageBox::information(this, tr("Gravação do processo"),
+        QMessageBox::information(this, tr("Speedpaint"),
                                  tr("Nada foi gravado ainda. Ative \"Gravar o processo\" e desenhe."));
         return;
     }
@@ -5497,7 +5497,7 @@ void MainWindow::exportRecording()
         ? QStringLiteral("Processo.avi")
         : QDir(directory).filePath(QStringLiteral("Processo.avi"));
     QString path = QFileDialog::getSaveFileName(
-        this, tr("Exportar vídeo do processo"), initialPath, tr("Vídeo AVI (*.avi)"));
+        this, tr("Exportar speedpaint"), initialPath, tr("Vídeo AVI (*.avi)"));
     if (path.isEmpty())
         return;
     if (!path.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
@@ -5508,7 +5508,7 @@ void MainWindow::exportRecording()
         return;
     }
     m_recordingSaved = true;
-    statusBar()->showMessage(tr("Vídeo exportado."), 4000);
+    statusBar()->showMessage(tr("Speedpaint exportado."), 4000);
 }
 
 void MainWindow::discardRecording()
