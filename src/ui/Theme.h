@@ -110,6 +110,44 @@ QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #68788f; }
 QStatusBar { background: #242830; color: #aeb8c8; border-top: 1px solid #3a404b; }
 QToolTip { border-radius: 5px; }
+/* Desktop workspace: tool rail and movable dock panels. */
+QMainWindow::separator {
+    background: #343a46;
+    width: 4px;
+    height: 4px;
+}
+QMainWindow::separator:hover { background: #5b82bd; }
+QDockWidget { color: #e6eaf2; titlebar-close-icon: none; }
+QDockWidget::title {
+    background: #292e38; color: #dfe5ef;
+    padding: 8px 10px; border-bottom: 1px solid #414957;
+    font-size: 12px; font-weight: 700;
+}
+QDockWidget::close-button, QDockWidget::float-button {
+    background: transparent; border: none; border-radius: 4px;
+    padding: 3px; subcontrol-position: right;
+}
+QDockWidget::close-button:hover, QDockWidget::float-button:hover {
+    background: #3d4656;
+}
+QToolBar#primaryToolRail {
+    background: #222731; border: none; border-right: 1px solid #3b4350;
+    spacing: 3px; padding: 5px 3px;
+}
+QToolBar#primaryToolRail QToolButton {
+    background: transparent; border: 1px solid transparent;
+    border-radius: 7px; padding: 5px; margin: 1px;
+}
+QToolBar#primaryToolRail QToolButton:hover {
+    background: #303a49; border-color: #46566e;
+}
+QToolBar#primaryToolRail QToolButton:checked {
+    background: #2f4d77; border: 1px solid #648ac0;
+}
+QToolBar#primaryToolRail::separator {
+    background: #424a58; height: 1px; margin: 4px 8px;
+}
+
 QDialog#newCanvasDialog { background: #20242c; }
 QDialog#newCanvasDialog QLabel#dialogHeading { color: #f2f4f8; font-size: 22px; font-weight: 700; }
 QDialog#newCanvasDialog QLabel#dialogSubheading,
