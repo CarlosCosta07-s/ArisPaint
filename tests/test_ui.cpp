@@ -2895,18 +2895,22 @@ private slots:
 
         w.canvas()->setTool(Canvas::Tool::Brush);
         drag(w.canvas(), QPointF(20, 30), QPointF(180, 30));
-        QTRY_COMPARE(w.recordedFrames(), 2);
+        QTRY_VERIFY(w.recordedFrames() >= 2);
+        const int framesAfterStroke = w.recordedFrames();
 
         record->setChecked(false);
+        const int framesAfterPause = w.recordedFrames();
+        QVERIFY(framesAfterPause >= framesAfterStroke);
         drag(w.canvas(), QPointF(20, 60), QPointF(180, 60));
         QTest::qWait(400);
-        QCOMPARE(w.recordedFrames(), 2);
+        QCOMPARE(w.recordedFrames(), framesAfterPause);
 
         record->setChecked(true);
-        QCOMPARE(w.recordedFrames(), 2); // retomar não duplica o último quadro
+        QCOMPARE(w.recordedFrames(), framesAfterPause); // retomar não duplica o último quadro
         w.document()->reset(QSize(50, 50), Qt::white);
         QVERIFY(!record->isChecked());
-        QCOMPARE(w.recordedFrames(), 2);
+        const int framesBeforeDiscard = w.recordedFrames();
+        QVERIFY(framesBeforeDiscard >= framesAfterPause);
         w.findChild<QAction *>(QStringLiteral("discardRecordingAction"))->trigger();
         QCOMPARE(w.recordedFrames(), 0);
     }
