@@ -2916,6 +2916,34 @@ private slots:
         QCOMPARE(decoded.strokes.first().widths, stroke.widths);
     }
 
+    void vectorSymmetryCopiesUseIndependentReflectionsAndRadialRepeats()
+    {
+        VectorStroke stroke;
+        stroke.points = {{25, 10}, {30, 10}};
+        stroke.width = 6;
+        stroke.widths = {2, 6};
+        stroke.color = Qt::red;
+
+        const auto mirrored = VectorLayer::symmetryCopies(
+            stroke, QSize(40, 40), true, true, 1, QPointF(0.5, 0.5), 0.0);
+        QCOMPARE(mirrored.size(), 4);
+        QCOMPARE(mirrored.at(0).points, stroke.points);
+        QCOMPARE(mirrored.at(1).points.first(), QPointF(15, 10));
+        QCOMPARE(mirrored.at(2).points.first(), QPointF(25, 30));
+        QCOMPARE(mirrored.at(3).points.first(), QPointF(15, 30));
+        QCOMPARE(mirrored.at(3).widths, stroke.widths);
+
+        const auto radial = VectorLayer::symmetryCopies(
+            stroke, QSize(40, 40), false, false, 4, QPointF(0.5, 0.5), 0.0);
+        QCOMPARE(radial.size(), 4);
+
+        VectorStroke onAxis;
+        onAxis.points = {{20, 8}, {20, 14}};
+        const auto deduplicated = VectorLayer::symmetryCopies(
+            onAxis, QSize(40, 40), true, false, 1, QPointF(0.5, 0.5), 0.0);
+        QCOMPARE(deduplicated.size(), 1);
+    }
+
     void animationFramesFollowLayersAndExportAsGif()
     {
         Document doc;
