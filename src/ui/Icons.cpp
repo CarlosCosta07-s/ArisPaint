@@ -299,6 +299,86 @@ void draw(QPainter &p, Icons::Id id)
     }
 }
 
+void drawApplicationMark(QPainter &p)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.scale(256.0 / 24.0, 256.0 / 24.0);
+
+    QPainterPath background;
+    background.addRoundedRect(QRectF(0.5, 0.5, 23, 23), 5.3, 5.3);
+    QLinearGradient base(1, 1, 23, 23);
+    base.setColorAt(0.0, QColor("#25346e"));
+    base.setColorAt(0.52, QColor("#5142a8"));
+    base.setColorAt(1.0, QColor("#18254f"));
+    p.fillPath(background, base);
+
+    // Painel de desenho inclinado, com sombra curta para separar os planos.
+    p.save();
+    p.translate(0.0, 0.35);
+    QPainterPath page;
+    page.moveTo(6.0, 4.1);
+    page.cubicTo(5.45, 4.1, 5.1, 4.48, 5.1, 5.0);
+    page.lineTo(5.1, 18.8);
+    page.cubicTo(5.1, 19.35, 5.5, 19.75, 6.05, 19.75);
+    page.lineTo(17.85, 19.75);
+    page.cubicTo(18.42, 19.75, 18.85, 19.35, 18.85, 18.8);
+    page.lineTo(18.85, 7.0);
+    page.lineTo(15.9, 4.1);
+    page.closeSubpath();
+    p.fillPath(page.translated(0.0, 0.55), QColor(10, 13, 35, 90));
+
+    QLinearGradient paper(5, 4, 19, 20);
+    paper.setColorAt(0.0, QColor("#ffffff"));
+    paper.setColorAt(1.0, QColor("#dfe7ff"));
+    p.fillPath(page, paper);
+
+    QPainterPath foldedCorner;
+    foldedCorner.moveTo(15.85, 4.1);
+    foldedCorner.lineTo(15.85, 6.4);
+    foldedCorner.quadTo(15.85, 7.0, 16.5, 7.0);
+    foldedCorner.lineTo(18.85, 7.0);
+    foldedCorner.closeSubpath();
+    p.fillPath(foldedCorner, QColor("#c5d1f2"));
+    p.setPen(QPen(QColor("#b1bee5"), 0.45));
+    p.drawLine(QPointF(15.85, 4.2), QPointF(18.65, 6.95));
+    p.restore();
+
+    // Pincelada em forma de A: uma curva fluida com ponta de tinta luminosa.
+    QPainterPath stroke;
+    stroke.moveTo(7.0, 16.5);
+    stroke.cubicTo(8.8, 12.9, 10.1, 8.3, 12.25, 7.2);
+    stroke.cubicTo(13.1, 6.8, 13.65, 8.0, 13.95, 9.0);
+    stroke.cubicTo(15.0, 12.15, 15.75, 14.3, 17.35, 16.2);
+    p.setPen(QPen(QColor("#25346e"), 3.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(stroke);
+    QLinearGradient ink(7, 7, 18, 17);
+    ink.setColorAt(0.0, QColor("#50e0cb"));
+    ink.setColorAt(0.48, QColor("#58b9ff"));
+    ink.setColorAt(1.0, QColor("#ff9b78"));
+    p.setPen(QPen(QBrush(ink), 2.05, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(stroke);
+
+    // Pequeno acento que continua legível em tamanhos de ícone reduzidos.
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#ffbd75"));
+    p.drawEllipse(QPointF(17.3, 16.15), 1.05, 1.05);
+    p.setBrush(QColor("#ffffff"));
+    p.drawEllipse(QPointF(7.0, 16.5), 0.55, 0.55);
+
+    p.restore();
+}
+
+QPixmap renderApplicationIcon(int size)
+{
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    drawApplicationMark(painter);
+    return pixmap;
+}
+
 QPixmap render(Icons::Id id, const QColor &color)
 {
     QPixmap pixmap(96, 96);
@@ -321,6 +401,14 @@ QIcon icon(Id id)
     result.addPixmap(render(id, QColor(225, 225, 230)));
     result.addPixmap(render(id, QColor(105, 105, 112)), QIcon::Disabled);
     result.addPixmap(render(id, Qt::white), QIcon::Normal, QIcon::On);
+    return result;
+}
+
+QIcon applicationIcon()
+{
+    QIcon result;
+    for (int size : {16, 24, 32, 48, 64, 128, 256})
+        result.addPixmap(renderApplicationIcon(size));
     return result;
 }
 
