@@ -5,6 +5,7 @@
 #include <QDialog>
 
 class QComboBox;
+class QLabel;
 class QSpinBox;
 
 class VideoExportDialog final : public QDialog
@@ -16,8 +17,10 @@ public:
     VideoExportOptions options() const;
 
 private:
+    void updateSummary();
     QSpinBox *m_duration = nullptr;
     QComboBox *m_fps = nullptr;
     QComboBox *m_resolution = nullptr;
     QComboBox *m_quality = nullptr;
+    QLabel *m_summary = nullptr;
 };
