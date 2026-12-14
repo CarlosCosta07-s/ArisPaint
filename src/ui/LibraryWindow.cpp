@@ -35,6 +35,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QSettings>
 #include <QStandardPaths>
@@ -172,7 +173,8 @@ void LibraryWindow::buildUi()
     headerLayout->addLayout(brand);
     headerLayout->addStretch();
 
-    auto *openButton = new QToolButton(header);
+    auto *openButton = new AnimatedToolButton(header);
+    openButton->setAccentColor(QColor("#376cc0"));
     openButton->setObjectName(QStringLiteral("openProjectButton"));
     openButton->setText(tr("Abrir projeto"));
     openButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -236,7 +238,8 @@ void LibraryWindow::buildUi()
     sideLayout->addWidget(m_storagePath);
     sideLayout->addStretch();
 
-    auto *folderButton = new QToolButton(sidebar);
+    auto *folderButton = new AnimatedToolButton(sidebar);
+    folderButton->setAccentColor(QColor("#376cc0"));
     folderButton->setObjectName(QStringLiteral("openLibraryFolderButton"));
     folderButton->setText(tr("Escolher pasta da biblioteca…"));
     folderButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -301,7 +304,8 @@ void LibraryWindow::buildUi()
     contentLayout->addLayout(titleRow);
 
     auto *toolbar = new QHBoxLayout;
-    m_upButton = new QToolButton(m_content);
+    m_upButton = new AnimatedToolButton(m_content);
+    m_upButton->setAccentColor(QColor("#376cc0"));
     m_upButton->setObjectName(QStringLiteral("libraryUpButton"));
     m_upButton->setText(tr("← Voltar"));
     m_upButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -727,6 +731,18 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
     else
         editor->openPath(path);
     editor->offerRecovery();
+}
+
+void LibraryWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    setWindowOpacity(0.0);
+    auto *fade = new QPropertyAnimation(this, "windowOpacity", this);
+    fade->setDuration(170);
+    fade->setStartValue(0.0);
+    fade->setEndValue(1.0);
+    fade->setEasingCurve(QEasingCurve::OutCubic);
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void LibraryWindow::closeEvent(QCloseEvent *event)
