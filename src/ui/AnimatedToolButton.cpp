@@ -59,6 +59,12 @@ void AnimatedToolButton::setActiveProgress(qreal value)
     update();
 }
 
+void AnimatedToolButton::setPrimary(bool primary)
+{
+    m_primary = primary;
+    update();
+}
+
 void AnimatedToolButton::setAccentColor(const QColor &color)
 {
     if (color.isValid()) {
@@ -109,16 +115,24 @@ void AnimatedToolButton::paintEvent(QPaintEvent *event)
     const qreal pressed = m_pressProgress * 0.75;
     const qreal intensity = qBound<qreal>(0.0, selected + hover + pressed, 1.0);
 
-    QColor fill = selected > 0.01 ? m_accentColor : QColor(105, 121, 144);
-    fill.setAlpha(qRound(16 + intensity * (selected > 0.01 ? 98 : 52)));
+    QColor fill = (m_primary || selected > 0.01)
+        ? m_accentColor : QColor(105, 121, 144);
+    const int baseAlpha = m_primary ? 210 : 16;
+    const int hoverAlpha = m_primary ? 35 : 52;
+    const int activeAlpha = m_primary ? 0 : 98;
+    fill.setAlpha(qBound(0, qRound(baseAlpha + hover * hoverAlpha
+                                  + selected * activeAlpha
+                                  + pressed * 30), 255));
+    if (m_primary && hover > 0.1)
+        fill = fill.lighter(105 + qRound(hover * 12));
     painter.setPen(Qt::NoPen);
     painter.setBrush(fill);
     painter.drawRoundedRect(surface, 8.0, 8.0);
 
-    if (selected > 0.01 || hover > 0.1) {
-        QColor outline = selected > 0.01 ? m_accentColor.lighter(145)
-                                         : QColor(135, 158, 190);
-        outline.setAlpha(qRound(selected * 135 + hover * 58));
+    if (m_primary || selected > 0.01 || hover > 0.1) {
+        QColor outline = m_accentColor.lighter(145);
+        outline.setAlpha(qBound(0, qRound((m_primary ? 150 : 0)
+                                          + selected * 135 + hover * 58), 255));
         painter.setPen(QPen(outline, 1.0));
         painter.setBrush(Qt::NoBrush);
         painter.drawRoundedRect(surface, 8.0, 8.0);
