@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QColor>
 #include <QMainWindow>
+#include <QSize>
 #include <QString>
 
 class QLabel;
