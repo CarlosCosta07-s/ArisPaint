@@ -22,7 +22,7 @@ void play(Document &doc, const QVector<Step> &steps, const std::function<void(co
 {
     if (steps.isEmpty())
         return;
-    doc.undoStack()->beginMacro(QCoreApplication::translate("AutoAction", "Ação automática"));
+    doc.beginUndoMacro(QCoreApplication::translate("AutoAction", "Ação automática"));
     for (const Step &step : steps) {
         const int layer = doc.activeIndex();
         switch (step.op) {
@@ -52,7 +52,7 @@ void play(Document &doc, const QVector<Step> &steps, const std::function<void(co
             break;
         }
     }
-    doc.undoStack()->endMacro();
+    doc.endUndoMacro();
 }
 
 QString describe(const Step &step)
