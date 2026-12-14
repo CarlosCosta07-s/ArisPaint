@@ -6,6 +6,13 @@
 #include <QPainter>
 #include <QSaveFile>
 #include <QImageReader>
+#include <QCoreApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
@@ -266,3 +273,111 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
         return fail(file.errorString());
     return true;
 }
+
+QString ProcessRecorder::ffmpegExecutable()
+{
+#ifdef Q_OS_WIN
+    const QString bundledName = QStringLiteral("ffmpeg.exe");
+#else
+    const QString bundledName = QStringLiteral("ffmpeg");
+#endif
+    const QString bundled = QDir(QCoreApplication::applicationDirPath())
+        .filePath(bundledName);
+    if (QFileInfo::exists(bundled) && QFileInfo(bundled).isExecutable())
+        return bundled;
+
+    QString executable = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+#ifdef Q_OS_WIN
+    if (executable.isEmpty())
+        executable = QStandardPaths::findExecutable(QStringLiteral("ffmpeg.exe"));
+#endif
+    return executable;
+}
+
+bool ProcessRecorder::saveVideo(const QString &path, int fps, QString *error,
+                                int targetDurationSeconds) const
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == QStringLiteral("avi"))
+        return saveAvi(path, fps, error, 0, targetDurationSeconds);
+
+    if (suffix != QStringLiteral("mp4") && suffix != QStringLiteral("mov"))
+        return fail(error, tr("Formato de vídeo não suportado. Use AVI, MP4 ou MOV."));
+
+    if (m_frames.isEmpty())
+        return fail(error, tr("Nada foi gravado ainda."));
+
+    const QString ffmpeg = ffmpegExecutable();
+    if (ffmpeg.isEmpty())
+        return fail(error, tr("Para exportar em MP4 ou MOV, instale o FFmpeg ou coloque ffmpeg ao lado do ArisPaint. A exportação AVI continua disponível sem ele."));
+
+    QTemporaryDir temporaryDirectory;
+    if (!temporaryDirectory.isValid())
+        return fail(error, tr("Não foi possível criar a pasta temporária para a exportação."));
+
+    const QString inputPath = temporaryDirectory.filePath(QStringLiteral("speedpaint.avi"));
+    if (!saveAvi(inputPath, fps, error, 0, targetDurationSeconds))
+        return false;
+
+    const QString encodedPath = temporaryDirectory.filePath(
+        QStringLiteral("speedpaint.") + suffix);
+    QProcess process;
+    process.setProgram(ffmpeg);
+    process.setArguments({
+        QStringLiteral("-hide_banner"),
+        QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-nostdin"), QStringLiteral("-y"),
+        QStringLiteral("-i"), inputPath,
+        QStringLiteral("-an"),
+        QStringLiteral("-c:v"), QStringLiteral("libx264"),
+        QStringLiteral("-preset"), QStringLiteral("medium"),
+        QStringLiteral("-crf"), QStringLiteral("18"),
+        QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+        QStringLiteral("-movflags"), QStringLiteral("+faststart"),
+        QStringLiteral("-f"), suffix,
+        encodedPath
+    });
+    process.setProcessChannelMode(QProcess::SeparateChannels);
+
+    QEventLoop eventLoop;
+    QObject::connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+                     &eventLoop, &QEventLoop::quit);
+    QObject::connect(&process, &QProcess::errorOccurred, &eventLoop,
+                     [&eventLoop](QProcess::ProcessError) { eventLoop.quit(); });
+    process.start();
+    if (!process.waitForStarted(5000))
+        return fail(error, tr("Não foi possível iniciar o FFmpeg: %1").arg(process.errorString()));
+
+    if (process.state() != QProcess::NotRunning)
+        eventLoop.exec();
+
+    const QString diagnostic = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString reason = diagnostic.isEmpty()
+            ? process.errorString() : diagnostic;
+        return fail(error, tr("O FFmpeg não conseguiu gerar o vídeo: %1").arg(reason));
+    }
+
+    QFile encodedFile(encodedPath);
+    if (!encodedFile.open(QIODevice::ReadOnly) || encodedFile.size() <= 0)
+        return fail(error, tr("O FFmpeg terminou sem produzir um arquivo de vídeo válido."));
+
+    QSaveFile destination(path);
+    if (!destination.open(QIODevice::WriteOnly))
+        return fail(error, destination.errorString());
+    while (!encodedFile.atEnd()) {
+        const QByteArray chunk = encodedFile.read(1024 * 1024);
+        if (chunk.isEmpty() && encodedFile.error() != QFile::NoError) {
+            destination.cancelWriting();
+            return fail(error, encodedFile.errorString());
+        }
+        if (destination.write(chunk) != chunk.size()) {
+            destination.cancelWriting();
+            return fail(error, destination.errorString());
+        }
+    }
+    if (!destination.commit())
+        return fail(error, destination.errorString());
+    return true;
+}
+
