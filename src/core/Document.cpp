@@ -310,7 +310,13 @@ public:
     VectorCommand(Document *doc, int layer, const QRect &area, const QImage &pixels,
                   const QByteArray &object, const QString &text)
         : PixelCommand(doc, layer, area, pixels, text), m_doc(doc), m_layer(layer),
-          m_before(doc->m_layers[layer].object), m_after(object) {}
+          m_before(doc->m_layers[layer].object), m_after(object)
+    {
+        // Uma edição vetorial também pode alterar apenas os dados editáveis,
+        // sem mudar a rasterização atual da camada.
+        if (m_before != m_after)
+            setObsolete(false);
+    }
 
     void undo() override
     {
