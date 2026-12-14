@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 14; // 14: efeitos editáveis por camada
+constexpr quint32 Version = 14; // 14: efeitos visuais não destrutivos por camada
 
 bool fail(QString *error, const QString &message)
 {
@@ -83,12 +83,14 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
             << qint32(l.adjustments.highlightsCyanRed)
             << qint32(l.adjustments.highlightsMagentaGreen)
             << qint32(l.adjustments.highlightsYellowBlue)
-            << l.adjustments.preserveLuminosity
+            << l.adjustments.preserveLuminosity;
+        out << l.effects.outlineEnabled << l.effects.outlineColor
+            << qint32(l.effects.outlineSize)
             << l.effects.shadowEnabled << l.effects.shadowColor
             << qint32(l.effects.shadowOffsetX) << qint32(l.effects.shadowOffsetY)
             << qint32(l.effects.shadowBlur) << qint32(l.effects.shadowOpacity)
-            << l.effects.outlineEnabled << l.effects.outlineColor
-            << qint32(l.effects.outlineSize);
+            << l.effects.glowEnabled << l.effects.glowColor
+            << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -215,22 +217,25 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             l.adjustments.highlightsYellowBlue = highlightsYellowBlue;
         }
         if (version >= 14) {
-            qint32 shadowX = 0, shadowY = 0, shadowBlur = 0;
-            qint32 shadowOpacity = 0, outlineSize = 0;
-            in >> l.effects.shadowEnabled >> l.effects.shadowColor
+            qint32 outlineSize = 0, shadowX = 0, shadowY = 0;
+            qint32 shadowBlur = 0, shadowOpacity = 0, glowSize = 0, glowOpacity = 0;
+            in >> l.effects.outlineEnabled >> l.effects.outlineColor >> outlineSize
+               >> l.effects.shadowEnabled >> l.effects.shadowColor
                >> shadowX >> shadowY >> shadowBlur >> shadowOpacity
-               >> l.effects.outlineEnabled >> l.effects.outlineColor >> outlineSize;
-            if (!l.effects.shadowColor.isValid() || !l.effects.outlineColor.isValid()
-                || shadowX < -200 || shadowX > 200 || shadowY < -200 || shadowY > 200
-                || shadowBlur < 0 || shadowBlur > 50
-                || shadowOpacity < 0 || shadowOpacity > 100
-                || outlineSize < 0 || outlineSize > 100)
+               >> l.effects.glowEnabled >> l.effects.glowColor >> glowSize >> glowOpacity;
+            if (!l.effects.outlineColor.isValid() || !l.effects.shadowColor.isValid()
+                || !l.effects.glowColor.isValid() || outlineSize < 1 || outlineSize > 64
+                || shadowX < -256 || shadowX > 256 || shadowY < -256 || shadowY > 256
+                || shadowBlur < 0 || shadowBlur > 64 || shadowOpacity < 0 || shadowOpacity > 100
+                || glowSize < 0 || glowSize > 64 || glowOpacity < 0 || glowOpacity > 100)
                 return fail(error, invalid);
+            l.effects.outlineSize = outlineSize;
             l.effects.shadowOffsetX = shadowX;
             l.effects.shadowOffsetY = shadowY;
             l.effects.shadowBlur = shadowBlur;
             l.effects.shadowOpacity = shadowOpacity;
-            l.effects.outlineSize = outlineSize;
+            l.effects.glowSize = glowSize;
+            l.effects.glowOpacity = glowOpacity;
         }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);

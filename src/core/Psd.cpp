@@ -499,21 +499,13 @@ bool save(const Document &doc, const QString &path, QString *error)
 {
     const QSize size = doc.size();
     QVector<Record> records; // de baixo para cima
-    bool mustFlatten = false;
-    for (const Layer &layer : doc.layers()) {
-        const LayerAdjustments &a = layer.adjustments;
-        const bool hasColorBalance = a.shadowsCyanRed != 0 || a.shadowsMagentaGreen != 0
-            || a.shadowsYellowBlue != 0 || a.midtonesCyanRed != 0
-            || a.midtonesMagentaGreen != 0 || a.midtonesYellowBlue != 0
-            || a.highlightsCyanRed != 0 || a.highlightsMagentaGreen != 0
-            || a.highlightsYellowBlue != 0;
-        mustFlatten = mustFlatten || layer.adjustmentLayer
-            || layer.effects.shadowEnabled || layer.effects.outlineEnabled
-            || (a.enabled && hasColorBalance);
-    }
+    bool requiresFlattening = false;
+    for (const Layer &layer : doc.layers())
+        requiresFlattening = requiresFlattening
+            || layer.adjustmentLayer || layer.effects.hasEffects();
 
-    if (mustFlatten) {
-        // PSD não preserva estes nós/estilos como dados editáveis; achata para manter a aparência.
+    if (requiresFlattening) {
+        // PSD não representa os nós de ajuste nem os efeitos editáveis; achata para manter a aparência.
         Layer flattened;
         flattened.name = Document::tr("Composição");
         flattened.image = doc.composite();
@@ -537,6 +529,30 @@ bool save(const Document &doc, const QString &path, QString *error)
                                                     exported.adjustments.hue,
                                                     exported.adjustments.saturation);
                 exported.adjustments = {};
+            }
+            const LayerAdjustments &balanceAdjustment = layer.adjustments;
+            const bool hasBalance = balanceAdjustment.shadowsCyanRed != 0
+                || balanceAdjustment.shadowsMagentaGreen != 0
+                || balanceAdjustment.shadowsYellowBlue != 0
+                || balanceAdjustment.midtonesCyanRed != 0
+                || balanceAdjustment.midtonesMagentaGreen != 0
+                || balanceAdjustment.midtonesYellowBlue != 0
+                || balanceAdjustment.highlightsCyanRed != 0
+                || balanceAdjustment.highlightsMagentaGreen != 0
+                || balanceAdjustment.highlightsYellowBlue != 0;
+            if (balanceAdjustment.enabled && hasBalance) {
+                Filters::ColorBalanceSettings balance;
+                balance.shadowsCyanRed = balanceAdjustment.shadowsCyanRed;
+                balance.shadowsMagentaGreen = balanceAdjustment.shadowsMagentaGreen;
+                balance.shadowsYellowBlue = balanceAdjustment.shadowsYellowBlue;
+                balance.midtonesCyanRed = balanceAdjustment.midtonesCyanRed;
+                balance.midtonesMagentaGreen = balanceAdjustment.midtonesMagentaGreen;
+                balance.midtonesYellowBlue = balanceAdjustment.midtonesYellowBlue;
+                balance.highlightsCyanRed = balanceAdjustment.highlightsCyanRed;
+                balance.highlightsMagentaGreen = balanceAdjustment.highlightsMagentaGreen;
+                balance.highlightsYellowBlue = balanceAdjustment.highlightsYellowBlue;
+                balance.preserveLuminosity = balanceAdjustment.preserveLuminosity;
+                exported.image = Filters::applyColorBalance(exported.image, balance);
             }
             records.append(record(exported.name, &exported, blendKey(exported.blend),
                                   exported.opacity, exported.visible, 0));

@@ -81,44 +81,58 @@ QImage applyLayerAdjustments(QImage image, const LayerAdjustments &adjustments)
     return image;
 }
 
-QImage renderLayerEffects(const QImage &source, const LayerEffects &effects)
+QImage colorizeAlpha(const QImage &source, const QColor &color, int opacity)
 {
-    if (source.isNull() || (!effects.shadowEnabled && !effects.outlineEnabled))
-        return source;
-    QImage result = Document::blankImage(source.size());
+    if (source.isNull() || !color.isValid())
+        return {};
+    const int strength = qBound(0, opacity, 100);
+    QImage result(source.size(), QImage::Format_ARGB32_Premultiplied);
     if (result.isNull())
-        return source;
-
-    if (effects.shadowEnabled && effects.shadowOpacity > 0 && effects.shadowColor.isValid()) {
-        QImage shadow = Document::blankImage(source.size());
-        if (!shadow.isNull()) {
-            shadow.fill(Qt::transparent);
-            const QColor color = effects.shadowColor;
-            const int strength = qBound(0, effects.shadowOpacity, 100);
-            for (int y = 0; y < source.height(); ++y) {
-                const QRgb *input = reinterpret_cast<const QRgb *>(source.constScanLine(y));
-                QRgb *output = reinterpret_cast<QRgb *>(shadow.scanLine(y));
-                for (int x = 0; x < source.width(); ++x) {
-                    const int alpha = qAlpha(input[x]) * color.alpha() * strength / 25500;
-                    output[x] = qPremultiply(qRgba(color.red(), color.green(),
-                                                   color.blue(), alpha));
-                }
-            }
-            const int blur = qBound(0, effects.shadowBlur, 50);
-            if (blur > 0)
-                shadow = Filters::apply(shadow, Filters::Type::Blur, blur);
-            QPainter shadowPainter(&result);
-            shadowPainter.drawImage(QPoint(effects.shadowOffsetX, effects.shadowOffsetY), shadow);
+        return {};
+    for (int y = 0; y < source.height(); ++y) {
+        const QRgb *input = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+        QRgb *output = reinterpret_cast<QRgb *>(result.scanLine(y));
+        for (int x = 0; x < source.width(); ++x) {
+            const int alpha = (qAlpha(input[x]) * color.alpha() * strength + 12750) / 25500;
+            output[x] = qPremultiply(qRgba(color.red(), color.green(), color.blue(), alpha));
         }
     }
+    return result;
+}
 
-    QImage styled = source;
-    if (effects.outlineEnabled && effects.outlineSize > 0 && effects.outlineColor.isValid())
-        styled = Filters::apply(source, Filters::Type::Outline,
-                                qBound(1, effects.outlineSize, 100), 0, 1.0,
-                                effects.outlineColor);
+QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
+{
+    if (source.isNull() || !effects.hasEffects())
+        return source;
+    const QImage input = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (input.isNull())
+        return {};
+    QImage result = Document::blankImage(input.size());
+    if (result.isNull())
+        return {};
+
     QPainter painter(&result);
-    painter.drawImage(0, 0, styled);
+    if (effects.shadowEnabled) {
+        QImage shadow = colorizeAlpha(input, effects.shadowColor, effects.shadowOpacity);
+        if (effects.shadowBlur > 0)
+            shadow = Filters::apply(shadow, Filters::Type::Blur, effects.shadowBlur);
+        painter.drawImage(QPoint(effects.shadowOffsetX, effects.shadowOffsetY), shadow);
+    }
+    if (effects.glowEnabled) {
+        QImage glow = colorizeAlpha(input, effects.glowColor, effects.glowOpacity);
+        if (effects.glowSize > 0)
+            glow = Filters::apply(glow, Filters::Type::Blur, effects.glowSize);
+        painter.drawImage(0, 0, glow);
+    }
+    if (effects.outlineEnabled) {
+        const QImage outlined = Filters::apply(input, Filters::Type::Outline,
+                                               effects.outlineSize, 0, 1.0,
+                                               effects.outlineColor);
+        painter.drawImage(0, 0, outlined);
+    } else {
+        painter.drawImage(0, 0, input);
+    }
+    painter.end();
     return result;
 }
 
@@ -302,10 +316,27 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         const Layer &sourceLayer = layers.at(i);
         if (sourceLayer.adjustmentLayer)
             return Document::blankImage(area.size());
-        QImage image = (i == replaced && replacement)
-            ? *replacement : sourceLayer.image.copy(area);
-        image = applyLayerAdjustments(image, sourceLayer.adjustments);
-        image = renderLayerEffects(image, sourceLayer.effects);
+        QImage image;
+        if (sourceLayer.effects.hasEffects()) {
+            // Renderiza o efeito na imagem integral antes de recortar a área solicitada,
+            // preservando sombras e brilhos que se estendem para fora do viewport.
+            QImage full = sourceLayer.image.copy();
+            if (i == replaced && replacement) {
+                if (replacement->size() == full.size()) {
+                    full = *replacement;
+                } else {
+                    QPainter patch(&full);
+                    patch.setCompositionMode(QPainter::CompositionMode_Source);
+                    patch.drawImage(area.topLeft(), *replacement);
+                }
+            }
+            full = applyLayerAdjustments(full, sourceLayer.adjustments);
+            image = applyLayerEffects(full, sourceLayer.effects).copy(area);
+        } else {
+            image = (i == replaced && replacement)
+                ? *replacement : sourceLayer.image.copy(area);
+            image = applyLayerAdjustments(image, sourceLayer.adjustments);
+        }
         if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
             const QImage maskImage = sourceLayer.mask.copy(area);
             for (int y = 0; y < image.height(); ++y) {
@@ -1507,8 +1538,9 @@ void Document::mergeDown()
     Layer &bottom = next[m_active - 1];
 
     auto layerPixels = [](const Layer &layer) {
-        QImage image = applyLayerAdjustments(layer.image.copy(), layer.adjustments);
-        image = renderLayerEffects(image, layer.effects);
+        QImage image = layer.image.copy();
+        image = applyLayerAdjustments(image, layer.adjustments);
+        image = applyLayerEffects(image, layer.effects);
         if (!layer.mask.isNull() && layer.maskEnabled) {
             for (int y = 0; y < image.height(); ++y) {
                 QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -1560,7 +1592,7 @@ void Document::mergeDown()
     bottom.mask = QImage(); // as máscaras de ambas as camadas já foram aplicadas
     bottom.maskEnabled = true;
     bottom.adjustments = {}; // os ajustes já foram aplicados aos pixels mesclados
-    bottom.effects = {}; // os efeitos já foram incorporados aos pixels mesclados
+    bottom.effects = {}; // os efeitos já foram incorporados à imagem mesclada
     bottom.opacity = 1.0;
     bottom.visible = true;
 
@@ -1646,15 +1678,20 @@ void Document::setLayerEffects(int i, const LayerEffects &effects)
     if (i < 0 || i >= m_layers.size() || m_layers.at(i).adjustmentLayer)
         return;
     LayerEffects normalized = effects;
-    normalized.shadowOffsetX = qBound(-200, normalized.shadowOffsetX, 200);
-    normalized.shadowOffsetY = qBound(-200, normalized.shadowOffsetY, 200);
-    normalized.shadowBlur = qBound(0, normalized.shadowBlur, 50);
-    normalized.shadowOpacity = qBound(0, normalized.shadowOpacity, 100);
-    normalized.outlineSize = qBound(0, normalized.outlineSize, 100);
-    if (!normalized.shadowColor.isValid())
-        normalized.shadowColor = QColor(0, 0, 0, 210);
+    const LayerEffects defaults;
     if (!normalized.outlineColor.isValid())
-        normalized.outlineColor = Qt::white;
+        normalized.outlineColor = defaults.outlineColor;
+    if (!normalized.shadowColor.isValid())
+        normalized.shadowColor = defaults.shadowColor;
+    if (!normalized.glowColor.isValid())
+        normalized.glowColor = defaults.glowColor;
+    normalized.outlineSize = qBound(1, normalized.outlineSize, 64);
+    normalized.shadowOffsetX = qBound(-256, normalized.shadowOffsetX, 256);
+    normalized.shadowOffsetY = qBound(-256, normalized.shadowOffsetY, 256);
+    normalized.shadowBlur = qBound(0, normalized.shadowBlur, 64);
+    normalized.shadowOpacity = qBound(0, normalized.shadowOpacity, 100);
+    normalized.glowSize = qBound(0, normalized.glowSize, 64);
+    normalized.glowOpacity = qBound(0, normalized.glowOpacity, 100);
     if (m_layers.at(i).effects == normalized)
         return;
     QVector<Layer> next = m_layers;

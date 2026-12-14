@@ -64,7 +64,7 @@ QString cleanItemName(QString text, int kind)
 // recortadas ganham uma barra azul à esquerda.
 QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
                      const QColor &labelColor, const LayerAdjustments &adjustments,
-                     const LayerEffects &effects, bool adjustmentLayer)
+                     bool adjustmentLayer, const LayerEffects &effects)
 {
     QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
@@ -124,7 +124,7 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
         p.setBrush(labelColor);
         p.drawRoundedRect(marker, 2, 2);
     }
-    if (adjustmentLayer || effects.shadowEnabled || effects.outlineEnabled) {
+    if (adjustmentLayer || effects.hasEffects()) {
         const QRect badge(48, 2, 25, 15);
         p.setPen(QPen(QColor("#9b83d4"), 1));
         p.setBrush(QColor("#302a42"));
@@ -491,14 +491,19 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_layerAdjustmentsButton->setText(tr("Ajustes não destrutivos…"));
     m_layerAdjustmentsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_layerAdjustmentsButton->setMinimumSize(0, 32);
-    m_layerEffectsButton = addButton(
-        Icons::Id::Opacity, tr("Editar sombra e contorno desta camada sem alterar os pixels"),
-        QStringLiteral("layerEffectsButton"), [this] { editLayerEffects(); });
-    m_layerEffectsButton->setText(tr("Efeitos…"));
-    m_layerEffectsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_layerEffectsButton->setMinimumSize(0, 32);
     adjustmentsRow->addStretch();
     layout->addLayout(adjustmentsRow);
+
+    auto *effectsRow = new QHBoxLayout;
+    target = effectsRow;
+    m_layerEffectsButton = addButton(
+        Icons::Id::Opacity, tr("Editar contorno, sombra e brilho sem alterar os pixels"),
+        QStringLiteral("layerEffectsButton"), [this] { editLayerEffects(); });
+    m_layerEffectsButton->setText(tr("Efeitos de camada…"));
+    m_layerEffectsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_layerEffectsButton->setMinimumSize(0, 32);
+    effectsRow->addStretch();
+    layout->addLayout(effectsRow);
 
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
@@ -809,95 +814,86 @@ void LayerPanel::editLayerEffects()
         return;
 
     const LayerEffects initial = m_doc->layer(index).effects;
-    const LayerEffects defaults;
-    QColor shadowColor = initial.shadowColor;
-    QColor outlineColor = initial.outlineColor;
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("layerEffectsDialog"));
-    dialog.setWindowTitle(tr("Efeitos da camada"));
+    dialog.setWindowTitle(tr("Efeitos não destrutivos da camada"));
     dialog.setMinimumWidth(430);
-    dialog.resize(470, 650);
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout;
 
-    auto *shadowEnabled = new QCheckBox(tr("Ativar sombra projetada"), &dialog);
-    shadowEnabled->setObjectName(QStringLiteral("layerShadowEnabledCheck"));
-    shadowEnabled->setChecked(initial.shadowEnabled);
-    form->addRow(QString(), shadowEnabled);
-    auto *outlineEnabled = new QCheckBox(tr("Ativar contorno"), &dialog);
-    outlineEnabled->setObjectName(QStringLiteral("layerOutlineEnabledCheck"));
-    outlineEnabled->setChecked(initial.outlineEnabled);
-    form->addRow(QString(), outlineEnabled);
-
-    auto addControl = [&](const QString &label, const QString &name,
-                          int minimum, int maximum, int value) {
-        auto *row = new QWidget(&dialog);
-        auto *rowLayout = new QHBoxLayout(row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        auto *slider = new QSlider(Qt::Horizontal, row);
-        slider->setObjectName(name + QStringLiteral("Slider"));
-        slider->setRange(minimum, maximum);
-        slider->setValue(value);
-        slider->setAccessibleName(label);
-        auto *spin = new QSpinBox(row);
-        spin->setObjectName(name + QStringLiteral("Spin"));
+    auto addCheck = [&](const QString &label, const QString &name, bool checked) {
+        auto *check = new QCheckBox(label, &dialog);
+        check->setObjectName(name);
+        check->setChecked(checked);
+        form->addRow(QString(), check);
+        return check;
+    };
+    auto addSpin = [&](const QString &label, const QString &name,
+                       int minimum, int maximum, int value) {
+        auto *spin = new QSpinBox(&dialog);
+        spin->setObjectName(name);
         spin->setRange(minimum, maximum);
         spin->setValue(value);
         spin->setKeyboardTracking(false);
-        spin->setFixedWidth(76);
-        connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
-        connect(spin, qOverload<int>(&QSpinBox::valueChanged), slider, &QSlider::setValue);
-        rowLayout->addWidget(slider, 1);
-        rowLayout->addWidget(spin);
-        form->addRow(label, row);
-        return slider;
+        form->addRow(label, spin);
+        return spin;
     };
-    auto updateColorButton = [](QPushButton *button, const QColor &color) {
+    auto setColor = [](QPushButton *button, const QColor &color) {
+        button->setProperty("selectedColor", color);
         button->setText(color.name(QColor::HexArgb));
         button->setStyleSheet(QStringLiteral("QPushButton { background-color: %1; }")
-                                  .arg(color.name(QColor::HexArgb)));
+                              .arg(color.name()));
     };
-    auto addColorButton = [&](const QString &label, const QString &name,
-                              QColor &color, const QString &dialogTitle) {
+    auto addColor = [&](const QString &label, const QString &name, const QColor &initialColor) {
         auto *button = new QPushButton(&dialog);
         button->setObjectName(name);
-        updateColorButton(button, color);
-        connect(button, &QPushButton::clicked, &dialog, [&, button, dialogTitle] {
+        setColor(button, initialColor);
+        connect(button, &QPushButton::clicked, &dialog, [button, &dialog, label, setColor] {
+            const QColor current = button->property("selectedColor").value<QColor>();
             const QColor selected = QColorDialog::getColor(
-                color, &dialog, dialogTitle, QColorDialog::ShowAlphaChannel);
-            if (selected.isValid()) {
-                color = selected;
-                updateColorButton(button, color);
-            }
+                current, &dialog, label, QColorDialog::ShowAlphaChannel);
+            if (selected.isValid())
+                setColor(button, selected);
         });
         form->addRow(label, button);
+        return button;
     };
 
-    addColorButton(tr("Cor da sombra"), QStringLiteral("layerShadowColorButton"),
-                   shadowColor, tr("Cor da sombra"));
-    QSlider *shadowX = addControl(tr("Deslocamento horizontal"),
-                                  QStringLiteral("layerShadowOffsetX"), -200, 200,
-                                  initial.shadowOffsetX);
-    QSlider *shadowY = addControl(tr("Deslocamento vertical"),
-                                  QStringLiteral("layerShadowOffsetY"), -200, 200,
-                                  initial.shadowOffsetY);
-    QSlider *shadowBlur = addControl(tr("Desfoque da sombra"),
-                                     QStringLiteral("layerShadowBlur"), 0, 50,
-                                     initial.shadowBlur);
-    QSlider *shadowOpacity = addControl(tr("Opacidade da sombra"),
-                                        QStringLiteral("layerShadowOpacity"), 0, 100,
-                                        initial.shadowOpacity);
-    addColorButton(tr("Cor do contorno"), QStringLiteral("layerOutlineColorButton"),
-                   outlineColor, tr("Cor do contorno"));
-    QSlider *outlineSize = addControl(tr("Espessura do contorno"),
-                                      QStringLiteral("layerOutlineSize"), 0, 100,
-                                      initial.outlineSize);
+    auto *outlineEnabled = addCheck(tr("Ativar contorno"), QStringLiteral("layerOutlineEnabledCheck"),
+                                    initial.outlineEnabled);
+    auto *outlineSize = addSpin(tr("Espessura do contorno"), QStringLiteral("layerOutlineSizeSpin"),
+                                1, 64, initial.outlineSize);
+    auto *outlineColor = addColor(tr("Cor do contorno"), QStringLiteral("layerOutlineColorButton"),
+                                  initial.outlineColor);
+
+    auto *shadowEnabled = addCheck(tr("Ativar sombra"), QStringLiteral("layerShadowEnabledCheck"),
+                                   initial.shadowEnabled);
+    auto *shadowX = addSpin(tr("Deslocamento horizontal"), QStringLiteral("layerShadowOffsetXSpin"),
+                            -256, 256, initial.shadowOffsetX);
+    auto *shadowY = addSpin(tr("Deslocamento vertical"), QStringLiteral("layerShadowOffsetYSpin"),
+                            -256, 256, initial.shadowOffsetY);
+    auto *shadowBlur = addSpin(tr("Desfoque da sombra"), QStringLiteral("layerShadowBlurSpin"),
+                               0, 64, initial.shadowBlur);
+    auto *shadowOpacity = addSpin(tr("Opacidade da sombra (%)"),
+                                  QStringLiteral("layerShadowOpacitySpin"),
+                                  0, 100, initial.shadowOpacity);
+    auto *shadowColor = addColor(tr("Cor da sombra"), QStringLiteral("layerShadowColorButton"),
+                                 initial.shadowColor);
+
+    auto *glowEnabled = addCheck(tr("Ativar brilho"), QStringLiteral("layerGlowEnabledCheck"),
+                                 initial.glowEnabled);
+    auto *glowSize = addSpin(tr("Raio do brilho"), QStringLiteral("layerGlowSizeSpin"),
+                             0, 64, initial.glowSize);
+    auto *glowOpacity = addSpin(tr("Opacidade do brilho (%)"),
+                                QStringLiteral("layerGlowOpacitySpin"),
+                                0, 100, initial.glowOpacity);
+    auto *glowColor = addColor(tr("Cor do brilho"), QStringLiteral("layerGlowColorButton"),
+                               initial.glowColor);
 
     layout->addLayout(form);
     auto *note = new QLabel(
-        tr("Os efeitos são renderizados separadamente e não alteram os pixels da camada. "
-           "É possível reabrir este painel para mudar ou remover qualquer efeito."),
-        &dialog);
+        tr("Os efeitos são calculados na composição e podem ser reeditados ou desativados. "
+           "Os pixels da camada permanecem intactos."), &dialog);
     note->setWordWrap(true);
     layout->addWidget(note);
 
@@ -910,20 +906,21 @@ void LayerPanel::editLayerEffects()
                                          Qt::Horizontal, &dialog);
     buttons->setObjectName(QStringLiteral("layerEffectsDialogButtons"));
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
-    connect(reset, &QPushButton::clicked, &dialog, [=, &shadowColor, &outlineColor] {
-        shadowEnabled->setChecked(false);
+    connect(reset, &QPushButton::clicked, &dialog, [=] {
+        const LayerEffects defaults;
         outlineEnabled->setChecked(false);
+        outlineSize->setValue(defaults.outlineSize);
+        setColor(outlineColor, defaults.outlineColor);
+        shadowEnabled->setChecked(false);
         shadowX->setValue(defaults.shadowOffsetX);
         shadowY->setValue(defaults.shadowOffsetY);
         shadowBlur->setValue(defaults.shadowBlur);
         shadowOpacity->setValue(defaults.shadowOpacity);
-        outlineSize->setValue(defaults.outlineSize);
-        shadowColor = defaults.shadowColor;
-        outlineColor = defaults.outlineColor;
-        updateColorButton(dialog.findChild<QPushButton *>(QStringLiteral("layerShadowColorButton")),
-                          shadowColor);
-        updateColorButton(dialog.findChild<QPushButton *>(QStringLiteral("layerOutlineColorButton")),
-                          outlineColor);
+        setColor(shadowColor, defaults.shadowColor);
+        glowEnabled->setChecked(false);
+        glowSize->setValue(defaults.glowSize);
+        glowOpacity->setValue(defaults.glowOpacity);
+        setColor(glowColor, defaults.glowColor);
     });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -934,15 +931,19 @@ void LayerPanel::editLayerEffects()
     if (dialog.exec() != QDialog::Accepted)
         return;
     LayerEffects result;
+    result.outlineEnabled = outlineEnabled->isChecked();
+    result.outlineSize = outlineSize->value();
+    result.outlineColor = outlineColor->property("selectedColor").value<QColor>();
     result.shadowEnabled = shadowEnabled->isChecked();
-    result.shadowColor = shadowColor;
     result.shadowOffsetX = shadowX->value();
     result.shadowOffsetY = shadowY->value();
     result.shadowBlur = shadowBlur->value();
     result.shadowOpacity = shadowOpacity->value();
-    result.outlineEnabled = outlineEnabled->isChecked();
-    result.outlineColor = outlineColor;
-    result.outlineSize = outlineSize->value();
+    result.shadowColor = shadowColor->property("selectedColor").value<QColor>();
+    result.glowEnabled = glowEnabled->isChecked();
+    result.glowSize = glowSize->value();
+    result.glowOpacity = glowOpacity->value();
+    result.glowColor = glowColor->property("selectedColor").value<QColor>();
     m_doc->setLayerEffects(index, result);
 }
 
@@ -1425,7 +1426,7 @@ void LayerPanel::refresh()
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
-                           layer.adjustments, layer.effects, layer.adjustmentLayer),
+                           layer.adjustments, layer.adjustmentLayer, layer.effects),
             (groupId != 0 ? QStringLiteral("↳ ") : QString())
                 + (layer.adjustmentLayer ? QStringLiteral("◇ ") : QString()) + layer.name, m_list);
         item->setSizeHint(QSize(0, 62));

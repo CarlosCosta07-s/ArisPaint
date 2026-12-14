@@ -64,7 +64,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** ajustes não destrutivos por camada para brilho, contraste, matiz, saturação e equilíbrio de cores separado para sombras, meios-tons e realces, com preservação opcional da luminosidade. Camadas de ajuste independentes aplicam os mesmos parâmetros à composição abaixo de sua posição. Os nós de ajuste têm opacidade e máscara próprias, não aceitam pintura direta, entram no histórico e são persistidos no formato .aris versão 13, mantendo a leitura de projetos anteriores. Não contam como quadros separados na animação; cada quadro inclui apenas os ajustes que afetam o conteúdo selecionado. A exportação PSD com esses nós achata a composição para preservar a aparência.
 
-**Já existe:** efeitos de camada não destrutivos para sombra projetada e contorno, com cor, posição, desfoque, opacidade e espessura editáveis. Os efeitos não alteram a imagem original, entram no histórico, são preservados no formato .aris versão 14 (com leitura das versões anteriores) e são incorporados à composição exportada em PSD para manter a aparência.
+**Já existe:** efeitos não destrutivos por camada para contorno, sombra com deslocamento e desfoque e brilho difuso com cor, raio e opacidade. Os controles são reeditáveis, fazem parte do histórico e são persistidos no formato `.aris` versão 14, que mantém leitura de projetos das versões anteriores. Os pixels originais permanecem intactos. O PSD é achatado quando esses efeitos não podem ser representados como recursos editáveis.
 
 **Planejado:** máscaras de recorte independentes, modos de mesclagem por matiz e saturação e visualizações de composição.
 
@@ -114,7 +114,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** projeto nativo ArisPaint, abertura de imagens e exportação achatada em formatos comuns.
 
-**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Quando há camadas de ajuste independentes, a composição é exportada achatada para preservar a aparência; os parâmetros desses ajustes não são mantidos no PSD.
+**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Ajustes de equilíbrio de cores por camada são aplicados aos pixels exportados. Quando há camadas de ajuste independentes ou efeitos não representáveis, a composição é exportada achatada para preservar a aparência; os parâmetros desses recursos não são mantidos no PSD.
 
 **Planejado:** PSD de 16 bits e compressão ZIP, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
 

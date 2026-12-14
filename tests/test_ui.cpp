@@ -1,5 +1,6 @@
 #include <QPlainTextEdit>
 #include "core/FileIO.h"
+#include "core/Document.h"
 #include "core/Filters.h"
 #include <QFormLayout>
 #include "ui/UiKit.h"
@@ -26,6 +27,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QTabWidget>
@@ -3402,48 +3404,69 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         auto *button = w.findChild<QToolButton *>(QStringLiteral("layerEffectsButton"));
         QVERIFY(button && button->isEnabled());
+
         QTimer::singleShot(0, [] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog)
                 return;
-            auto *shadow = dialog->findChild<QCheckBox *>(QStringLiteral("layerShadowEnabledCheck"));
-            auto *outline = dialog->findChild<QCheckBox *>(QStringLiteral("layerOutlineEnabledCheck"));
-            auto *x = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOffsetXSlider"));
-            auto *y = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOffsetYSlider"));
-            auto *blur = dialog->findChild<QSlider *>(QStringLiteral("layerShadowBlurSlider"));
-            auto *opacity = dialog->findChild<QSlider *>(QStringLiteral("layerShadowOpacitySlider"));
-            auto *size = dialog->findChild<QSlider *>(QStringLiteral("layerOutlineSizeSlider"));
+            auto *outline = dialog->findChild<QCheckBox *>(
+                QStringLiteral("layerOutlineEnabledCheck"));
+            auto *outlineSize = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerOutlineSizeSpin"));
+            auto *shadow = dialog->findChild<QCheckBox *>(
+                QStringLiteral("layerShadowEnabledCheck"));
+            auto *shadowX = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerShadowOffsetXSpin"));
+            auto *shadowY = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerShadowOffsetYSpin"));
+            auto *shadowBlur = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerShadowBlurSpin"));
+            auto *shadowOpacity = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerShadowOpacitySpin"));
+            auto *glow = dialog->findChild<QCheckBox *>(
+                QStringLiteral("layerGlowEnabledCheck"));
+            auto *glowSize = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerGlowSizeSpin"));
+            auto *glowOpacity = dialog->findChild<QSpinBox *>(
+                QStringLiteral("layerGlowOpacitySpin"));
             auto *buttons = dialog->findChild<QDialogButtonBox *>(
                 QStringLiteral("layerEffectsDialogButtons"));
-            if (shadow && outline && x && y && blur && opacity && size && buttons) {
-                shadow->setChecked(true);
+            if (outline && outlineSize && shadow && shadowX && shadowY && shadowBlur
+                && shadowOpacity && glow && glowSize && glowOpacity && buttons) {
                 outline->setChecked(true);
-                x->setValue(5);
-                y->setValue(-3);
-                blur->setValue(6);
-                opacity->setValue(80);
-                size->setValue(4);
+                outlineSize->setValue(5);
+                shadow->setChecked(true);
+                shadowX->setValue(-7);
+                shadowY->setValue(11);
+                shadowBlur->setValue(6);
+                shadowOpacity->setValue(72);
+                glow->setChecked(true);
+                glowSize->setValue(14);
+                glowOpacity->setValue(43);
                 buttons->button(QDialogButtonBox::Ok)->click();
             } else {
                 dialog->reject();
             }
         });
         button->click();
-        const LayerEffects effects = w.document()->activeLayer().effects;
-        QVERIFY(effects.shadowEnabled);
+
+        const LayerEffects effects = w.document()->layer(1).effects;
         QVERIFY(effects.outlineEnabled);
-        QCOMPARE(effects.shadowOffsetX, 5);
-        QCOMPARE(effects.shadowOffsetY, -3);
+        QCOMPARE(effects.outlineSize, 5);
+        QVERIFY(effects.shadowEnabled);
+        QCOMPARE(effects.shadowOffsetX, -7);
+        QCOMPARE(effects.shadowOffsetY, 11);
         QCOMPARE(effects.shadowBlur, 6);
-        QCOMPARE(effects.shadowOpacity, 80);
-        QCOMPARE(effects.outlineSize, 4);
+        QCOMPARE(effects.shadowOpacity, 72);
+        QVERIFY(effects.glowEnabled);
+        QCOMPARE(effects.glowSize, 14);
+        QCOMPARE(effects.glowOpacity, 43);
         w.document()->undoStack()->undo();
-        QVERIFY(!w.document()->activeLayer().effects.shadowEnabled);
-        QVERIFY(!w.document()->activeLayer().effects.outlineEnabled);
+        QVERIFY(!w.document()->layer(1).effects.hasEffects());
     }
 
     void layerContentLockCanBeToggledWithoutBlockingLayerProperties()
-{
+    {
         MainWindow w;
         w.document()->reset(QSize(16, 12), Qt::white);
         w.show();
