@@ -2622,6 +2622,70 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void textLayersCanBeEditedAgain()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(300, 200), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto fill = [](const QString &content) {
+            QTimer::singleShot(0, [content] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                dialog->findChild<QTextEdit *>()->setPlainText(content);
+                dialog->accept();
+            });
+        };
+        fill(QStringLiteral("Primeiro"));
+        emit w.canvas()->textRequested(QPoint(20, 20));
+        QCOMPARE(doc->layerCount(), 3);
+        QCOMPARE(doc->activeLayer().name, QStringLiteral("Texto: Primeiro"));
+        const QImage first = doc->activeLayer().image;
+
+        fill(QStringLiteral("Segundo texto"));
+        w.findChild<QAction *>(QStringLiteral("editObjectAction"))->trigger();
+        QCOMPARE(doc->layerCount(), 3); // altera a mesma camada
+        QCOMPARE(doc->activeLayer().name, QStringLiteral("Texto: Segundo texto"));
+        QVERIFY(doc->activeLayer().image != first);
+        doc->undoStack()->undo();
+        QCOMPARE(doc->activeLayer().image, first);
+        QCOMPARE(doc->activeLayer().name, QStringLiteral("Texto: Primeiro"));
+    }
+
+    void clickingABalloonWithTheBalloonToolEditsIt()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(400, 300), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->setTool(Canvas::Tool::Balloon);
+        QString title;
+        auto answer = [&title](const QString &content) {
+            auto *timer = new QTimer(qApp);
+            QObject::connect(timer, &QTimer::timeout, timer, [&title, content, timer] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                title = dialog->windowTitle();
+                dialog->findChild<QPlainTextEdit *>()->setPlainText(content);
+                dialog->accept();
+                timer->deleteLater();
+            });
+            timer->start(20);
+        };
+        answer(QStringLiteral("Oi"));
+        drag(w.canvas(), QPointF(100, 80), QPointF(300, 200));
+        QTRY_COMPARE(doc->layerCount(), 3);
+        answer(QStringLiteral("Tchau"));
+        drag(w.canvas(), QPointF(200, 140), QPointF(200, 140));
+        QTRY_COMPARE(doc->layer(2).name, QStringLiteral("Balão: Tchau"));
+        QCOMPARE(title, QStringLiteral("Editar balão"));
+        QCOMPARE(doc->layerCount(), 3);
+    }
+
     void outlineFilterDrawsAroundTheArtAndCanBeUndone()
     {
         MainWindow w;

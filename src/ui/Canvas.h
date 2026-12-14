@@ -166,6 +166,8 @@ signals:
     void textRequested(const QPoint &imagePos);
     // Área arrastada com a ferramenta de balão, em coordenadas da imagem.
     void balloonRequested(const QRect &area);
+    // Clique com a ferramenta de balão sobre um balão que já existe.
+    void balloonEditRequested(int layer);
     void toolChanged(Canvas::Tool tool);
     void pressed();
     void colorUsed(const QColor &color);

@@ -1,3 +1,4 @@
+#include "core/LayerObject.h"
 #include "core/Liquify.h"
 #include "core/Materials.h"
 #include "core/Balloon.h"
@@ -2565,6 +2566,59 @@ private slots:
 
         const QImage glow = Filters::apply(source, Filters::Type::Glow, 6, 100);
         QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
+    }
+
+    void textAndBalloonsStayEditableUntilThePixelsChange()
+    {
+        const QSize page(300, 200);
+        LayerObject::Text text;
+        text.text = QStringLiteral("Olá mundo");
+        text.font.setPixelSize(32);
+        text.color = QColor(200, 30, 40, 180); // semitransparente
+        text.position = {40, 50};
+        text.boxWidth = 220;
+        const QImage image = LayerObject::renderText(page, text);
+        Document doc;
+        doc.reset(page, Qt::white);
+        doc.addImageLayer(image, {}, QStringLiteral("Texto"), LayerObject::pack(text, image));
+        const int at = doc.activeIndex();
+        LayerObject::Object found = LayerObject::unpack(doc.layer(at).object, doc.layer(at).image);
+        QCOMPARE(found.kind, LayerObject::Kind::Text);
+        QCOMPARE(found.text.text, text.text);
+        QCOMPARE(found.text.position, text.position);
+
+        // Sobrevive a salvar e abrir.
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("t.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(LayerObject::unpack(loaded.layer(at).object, loaded.layer(at).image).kind,
+                 LayerObject::Kind::Text);
+
+        // Mover mantém editável, na posição nova.
+        QImage moved = Document::blankImage(page);
+        QPainter(&moved).drawImage(15, -5, image);
+        found = LayerObject::unpack(doc.layer(at).object, moved);
+        QCOMPARE(found.kind, LayerObject::Kind::Text);
+        QCOMPARE(found.text.position, QPoint(55, 45));
+
+        // Pintar por cima transforma em desenho comum.
+        QImage painted = image;
+        QPainter(&painted).fillRect(45, 55, 40, 30, Qt::black);
+        QCOMPARE(LayerObject::unpack(doc.layer(at).object, painted).kind,
+                 LayerObject::Kind::None);
+
+        Comic::Balloon balloon;
+        balloon.body = QRectF(50, 40, 160, 100);
+        balloon.text = QStringLiteral("Oi!");
+        const QImage drawn = Comic::balloonLayer(page, balloon);
+        found = LayerObject::unpack(LayerObject::pack(balloon, drawn), drawn);
+        QCOMPARE(found.kind, LayerObject::Kind::Balloon);
+        QCOMPARE(found.balloon.body, balloon.body);
+        QCOMPARE(found.balloon.text, balloon.text);
+        QCOMPARE(LayerObject::unpack(QByteArray("lixo"), drawn).kind, LayerObject::Kind::None);
     }
 
     void psdKeepsLayersGroupsAndMasks()

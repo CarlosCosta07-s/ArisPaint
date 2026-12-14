@@ -22,6 +22,7 @@ struct Layer {
     bool maskEnabled = true;
     QColor labelColor; // etiqueta visual da camada; não afeta a composição
     bool locked = false; // protege pixels e máscara sem bloquear propriedades
+    QByteArray object; // texto ou balão editável (ver LayerObject)
 };
 
 struct LayerGroup {
@@ -121,7 +122,11 @@ public:
     void setGroupVisible(quint32 id, bool visible);
     void setGroupOpacity(quint32 id, qreal opacity);
     // Cria uma camada com "image" na posição "topLeft" (usado ao colar).
-    void addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name = QString());
+    void addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name = QString(),
+                       const QByteArray &object = QByteArray());
+    // Redesenha uma camada de texto ou balão em uma única etapa de histórico.
+    void updateObjectLayer(int index, const QImage &image, const QString &name,
+                           const QByteArray &object);
 
     // Substitui os pixels de uma área da camada, registrando no histórico.
     void replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text);

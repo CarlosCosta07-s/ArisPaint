@@ -4,6 +4,7 @@
 
 #include "core/Balloon.h"
 #include "core/Comic.h"
+#include "core/LayerObject.h"
 #include "core/Materials.h"
 #include "core/Brush.h"
 #include "core/FileIO.h"
@@ -314,10 +315,18 @@ MainWindow::MainWindow(QWidget *parent)
             [this](qreal z) { m_zoomLabel->setText(QStringLiteral("%1%").arg(qRound(z * 100))); });
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
     connect(m_canvas, &Canvas::colorUsed, this, &MainWindow::addRecentColor);
-    connect(m_canvas, &Canvas::textRequested, this, &MainWindow::textDialog);
-    // Na fila: o diálogo só abre depois que o gesto do mouse terminou.
-    connect(m_canvas, &Canvas::balloonRequested, this, &MainWindow::balloonDialog,
+    connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
+        const int existing = LayerObject::layerAt(m_doc, position, LayerObject::Kind::Text);
+        if (existing >= 0)
+            editObjectLayer(existing);
+        else
+            textDialog(position);
+    });
+    connect(m_canvas, &Canvas::balloonEditRequested, this, &MainWindow::editObjectLayer,
             Qt::QueuedConnection);
+    // Na fila: o diálogo só abre depois que o gesto do mouse terminou.
+    connect(m_canvas, &Canvas::balloonRequested, this,
+            [this](const QRect &area) { balloonDialog(area); }, Qt::QueuedConnection);
     connect(m_canvas, &Canvas::toolChanged, this, &MainWindow::showToolState);
     connect(m_canvas, &Canvas::toolChanged, this,
             [this](Canvas::Tool) { refreshBrushPreview(); });
@@ -418,10 +427,19 @@ void MainWindow::trimDialog()
     statusBar()->showMessage(tr("Tela ajustada. Use Desfazer para restaurar o tamanho anterior."), 4000);
 }
 
-void MainWindow::textDialog(const QPoint &position)
+void MainWindow::textDialog(const QPoint &position, int editing)
 {
+    LayerObject::Text current;
+    if (editing >= 0)
+        current = LayerObject::unpack(m_doc.layer(editing).object, m_doc.layer(editing).image).text;
+    QColor color = current.color;
+    if (editing < 0) {
+        color = m_canvas->color();
+        color.setAlphaF(m_canvas->settings().opacity);
+    }
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Inserir texto"));
+    dialog.setObjectName(QStringLiteral("textDialog"));
+    dialog.setWindowTitle(editing < 0 ? tr("Inserir texto") : tr("Editar texto"));
     dialog.setMinimumWidth(460);
 
     auto *layout = new QVBoxLayout(&dialog);
@@ -437,7 +455,8 @@ void MainWindow::textDialog(const QPoint &position)
     fontSize->setRange(6, 512);
     fontSize->setValue(24);
     auto *boxWidth = new QSpinBox;
-    const int availableWidth = qMax(1, m_doc.size().width() - position.x());
+    const int availableWidth = editing < 0 ? qMax(1, m_doc.size().width() - position.x())
+                                           : Document::MaxSide;
     boxWidth->setRange(1, availableWidth);
     boxWidth->setValue(qMin(400, availableWidth));
     auto *alignment = new QComboBox;
@@ -450,12 +469,25 @@ void MainWindow::textDialog(const QPoint &position)
     styleRow->addWidget(bold);
     styleRow->addWidget(italic);
 
+    if (editing >= 0) {
+        editor->setPlainText(current.text);
+        fontFamily->setCurrentFont(current.font);
+        fontSize->setValue(current.font.pixelSize());
+        boxWidth->setValue(current.boxWidth);
+        alignment->setCurrentIndex(qMax(0, alignment->findData(current.alignment)));
+        bold->setChecked(current.font.bold());
+        italic->setChecked(current.font.italic());
+    }
+    auto *colorButton = new QPushButton(tr("Escolher…"));
+    colorButton->setAutoDefault(false);
+
     form->addRow(tr("Conteúdo"), editor);
     form->addRow(tr("Fonte"), fontFamily);
     form->addRow(tr("Tamanho"), fontSize);
     form->addRow(tr("Largura da caixa"), boxWidth);
     form->addRow(tr("Alinhamento"), alignment);
     form->addRow(tr("Estilo"), styleRow);
+    form->addRow(tr("Cor"), colorButton);
     layout->addLayout(form);
 
     auto *previewTitle = new QLabel(tr("Pré-visualização"));
@@ -471,11 +503,12 @@ void MainWindow::textDialog(const QPoint &position)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     QPushButton *insertButton = buttons->button(QDialogButtonBox::Ok);
-    insertButton->setText(tr("Inserir"));
+    insertButton->setProperty("label", editing < 0 ? tr("Inserir") : tr("Aplicar"));
+    insertButton->setText(editing < 0 ? tr("Inserir") : tr("Aplicar"));
     insertButton->setEnabled(false);
     layout->addWidget(buttons);
 
-    const auto updatePreview = [=] {
+    const auto updatePreview = [=, &color] {
         QFont font = fontFamily->currentFont();
         font.setPixelSize(fontSize->value());
         font.setBold(bold->isChecked());
@@ -487,8 +520,11 @@ void MainWindow::textDialog(const QPoint &position)
         preview->setAlignment(Qt::Alignment(alignment->currentData().toInt())
                               | Qt::AlignTop);
         preview->setFixedWidth(qBound(120, boxWidth->value(), 420));
-        QColor previewColor = m_canvas->color();
-        previewColor.setAlphaF(m_canvas->settings().opacity);
+        const QColor previewColor = color;
+        QPixmap swatch(48, 16);
+        swatch.fill(QColor(color.rgb()));
+        colorButton->setIcon(swatch);
+        colorButton->setIconSize(swatch.size());
         preview->setStyleSheet(
             QStringLiteral("color: rgba(%1, %2, %3, %4);")
                 .arg(previewColor.red()).arg(previewColor.green())
@@ -507,6 +543,14 @@ void MainWindow::textDialog(const QPoint &position)
             [updatePreview](int) { updatePreview(); });
     connect(bold, &QCheckBox::toggled, &dialog, updatePreview);
     connect(italic, &QCheckBox::toggled, &dialog, updatePreview);
+    connect(colorButton, &QPushButton::clicked, &dialog, [&] {
+        QColor picked = QColorDialog::getColor(QColor(color.rgb()), &dialog, tr("Cor do texto"));
+        if (picked.isValid()) {
+            picked.setAlpha(color.alpha());
+            color = picked;
+            updatePreview();
+        }
+    });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     updatePreview();
@@ -518,13 +562,29 @@ void MainWindow::textDialog(const QPoint &position)
     font.setPixelSize(fontSize->value());
     font.setBold(bold->isChecked());
     font.setItalic(italic->isChecked());
-    const Qt::Alignment textAlignment =
-        Qt::Alignment(alignment->currentData().toInt()) | Qt::AlignTop;
-    if (!m_canvas->insertTextAt(position, editor->toPlainText(), font,
-                                boxWidth->value(), textAlignment)) {
-        statusBar()->showMessage(
-            tr("Não foi possível inserir o texto nessa posição."), 3000);
+    LayerObject::Text object;
+    object.text = editor->toPlainText().left(4096);
+    object.font = font;
+    object.color = color;
+    object.position = editing < 0 ? position : current.position;
+    object.boxWidth = boxWidth->value();
+    object.alignment = alignment->currentData().toInt();
+    QImage image = LayerObject::renderText(m_doc.size(), object);
+    const QString name = tr("Texto: %1").arg(object.text.simplified().left(24));
+    if (editing >= 0) {
+        m_doc.updateObjectLayer(editing, image, name, LayerObject::pack(object, image));
+        return;
     }
+    // Com seleção, o texto é recortado por ela e vira um desenho comum.
+    QByteArray data;
+    if (m_canvas->hasSelection())
+        m_canvas->clipToSelection(image);
+    else
+        data = LayerObject::pack(object, image);
+    const int before = m_doc.layerCount();
+    m_doc.addImageLayer(image, QPoint(), name, data);
+    if (m_doc.layerCount() == before)
+        statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 
 QMenu *MainWindow::buildMenus()
@@ -666,6 +726,9 @@ QMenu *MainWindow::buildMenus()
     add(filters, tr("Liquefazer…"), QKeySequence(), [this] { liquifyDialog(); })
         ->setObjectName(QStringLiteral("liquifyAction"));
 
+    add(root, tr("Editar texto ou balão…"), QKeySequence(),
+        [this] { editObjectLayer(m_doc.activeIndex()); })
+        ->setObjectName(QStringLiteral("editObjectAction"));
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
@@ -1498,14 +1561,17 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
     placeOverlays();
 }
 
-void MainWindow::balloonDialog(const QRect &area)
+void MainWindow::balloonDialog(const QRect &area, int editing)
 {
     using Balloon = Comic::Balloon;
     const QSize page = m_doc.size();
+    Balloon current;
+    if (editing >= 0)
+        current = LayerObject::unpack(m_doc.layer(editing).object, m_doc.layer(editing).image).balloon;
 
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("balloonDialog"));
-    dialog.setWindowTitle(tr("Balão de fala"));
+    dialog.setWindowTitle(editing < 0 ? tr("Balão de fala") : tr("Editar balão"));
     auto *columns = new QHBoxLayout(&dialog);
     auto *preview = new QLabel;
     preview->setAlignment(Qt::AlignCenter);
@@ -1565,6 +1631,16 @@ void MainWindow::balloonDialog(const QRect &area)
     fontSize->setSpecialValueText(tr("automático"));
     auto *bold = new QCheckBox(tr("Negrito"));
     form->addRow(bold);
+    if (editing >= 0) {
+        text->setPlainText(current.text);
+        shape->setCurrentIndex(shape->findData(int(current.shape)));
+        tail->setCurrentIndex(tail->findData(int(current.tail)));
+        length->setValue(qRound(current.tailLength));
+        border->setValue(qRound(current.border));
+        fontFamily->setCurrentFont(current.font);
+        fontSize->setValue(current.fontSize);
+        bold->setChecked(current.font.bold());
+    }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -1584,7 +1660,13 @@ void MainWindow::balloonDialog(const QRect &area)
         return b;
     };
     // A prévia mostra o balão no lugar, sobre o desenho, em escala reduzida.
-    const QImage art = m_doc.composite();
+    QImage art = m_doc.composite();
+    if (editing >= 0) { // a prévia não mostra o balão antigo por baixo
+        const QImage blank = Document::blankImage(page);
+        art = Document::blankImage(page);
+        QPainter p(&art);
+        composeLayers(p, m_doc.layers(), m_doc.groups(), m_doc.rect(), editing, &blank);
+    }
     const int reach = length->value() + side / 4;
     const QRect window = area.adjusted(-reach, -reach, reach, reach).intersected(m_doc.rect());
     auto refresh = [&] {
@@ -1608,16 +1690,43 @@ void MainWindow::balloonDialog(const QRect &area)
     if (dialog.exec() != QDialog::Accepted)
         return;
 
+    const Balloon result = read();
+    const QImage image = Comic::balloonLayer(page, result);
+    const QString summary = result.text.simplified().left(24);
+    const QString name = summary.isEmpty() ? tr("Balão") : tr("Balão: %1").arg(summary);
+    if (editing >= 0) {
+        m_doc.updateObjectLayer(editing, image, name, LayerObject::pack(result, image));
+        return;
+    }
     const int before = m_doc.layerCount();
     const int active = m_doc.activeIndex();
     m_doc.setActiveIndex(before - 1); // balões ficam acima da arte e dos quadros
-    const QString name = text->toPlainText().simplified().left(24);
-    m_doc.addImageLayer(Comic::balloonLayer(page, read()), QPoint(),
-                        name.isEmpty() ? tr("Balão") : tr("Balão: %1").arg(name));
+    m_doc.addImageLayer(image, QPoint(), name, LayerObject::pack(result, image));
     const bool added = m_doc.layerCount() > before;
     m_doc.setActiveIndex(active);
     if (!added)
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
+}
+
+void MainWindow::editObjectLayer(int layer)
+{
+    if (layer < 0 || layer >= m_doc.layerCount())
+        return;
+    const LayerObject::Object object =
+        LayerObject::unpack(m_doc.layer(layer).object, m_doc.layer(layer).image);
+    if (object.kind == LayerObject::Kind::None) {
+        statusBar()->showMessage(
+            tr("A camada atual não é um texto nem um balão editável."), 4000);
+        return;
+    }
+    if (m_doc.layer(layer).locked) {
+        statusBar()->showMessage(tr("A camada está bloqueada."), 3000);
+        return;
+    }
+    if (object.kind == LayerObject::Kind::Text)
+        textDialog(object.text.position, layer);
+    else
+        balloonDialog(object.balloon.body.toAlignedRect(), layer);
 }
 
 void MainWindow::materialDialog()

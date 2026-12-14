@@ -1,5 +1,6 @@
 #include "ui/Canvas.h"
 
+#include "core/LayerObject.h"
 #include "core/Document.h"
 #include "core/ColorSampling.h"
 #include "core/FloodFill.h"
@@ -2549,6 +2550,13 @@ void Canvas::release()
         m_action = Action::None;
         QRect area = QRectF(m_start, m_end).normalized().toAlignedRect();
         if (area.width() < 20 || area.height() < 20) { // só um clique: tamanho padrão
+            const int existing = LayerObject::layerAt(*m_doc, m_start.toPoint(),
+                                                      LayerObject::Kind::Balloon);
+            if (existing >= 0) {
+                update();
+                emit balloonEditRequested(existing);
+                return;
+            }
             const int side = qMin(m_doc->size().width(), m_doc->size().height());
             area = QRect(0, 0, qMax(40, side / 3), qMax(30, side / 5));
             area.moveCenter(m_start.toPoint());

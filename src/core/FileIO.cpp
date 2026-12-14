@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 8; // 8: bloqueio independente da edição raster da camada
+constexpr quint32 Version = 9; // 9: dados de texto e balões editáveis
 
 bool fail(QString *error, const QString &message)
 {
@@ -70,7 +70,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << hasMask << l.maskEnabled;
         if (hasMask)
             out << maskPng;
-        out << l.labelColor << l.locked;
+        out << l.labelColor << l.locked << l.object;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -155,6 +155,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             in >> l.labelColor;
         if (version >= 8)
             in >> l.locked;
+        if (version >= 9)
+            in >> l.object;
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 

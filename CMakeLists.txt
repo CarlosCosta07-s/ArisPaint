@@ -24,6 +24,7 @@ add_library(arispaint_lib STATIC
     src/core/Materials.cpp
     src/core/Liquify.cpp
     src/core/Psd.cpp
+    src/core/LayerObject.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp

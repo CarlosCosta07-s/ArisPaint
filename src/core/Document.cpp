@@ -1395,7 +1395,21 @@ bool Document::invertLayerMask(int i)
     return true;
 }
 
-void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name)
+void Document::updateObjectLayer(int index, const QImage &image, const QString &name,
+                                 const QByteArray &object)
+{
+    if (index < 0 || index >= m_layers.size() || image.size() != m_size
+        || m_layers.at(index).locked)
+        return;
+    QVector<Layer> next = m_layers;
+    next[index].image = image;
+    next[index].name = name;
+    next[index].object = object;
+    changeLayers(next, m_active, tr("Editar texto ou balão"));
+}
+
+void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name,
+                             const QByteArray &object)
 {
     if (m_layers.size() >= MaxLayers || image.isNull()
         || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
@@ -1403,6 +1417,7 @@ void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const Q
     Layer layer{name.isEmpty() ? tr("Colado") : name, blankImage(m_size), true, 1.0,
                 QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
     layer.groupId = activeLayer().groupId;
+    layer.object = object;
     QPainter(&layer.image).drawImage(topLeft, image);
     QVector<Layer> next = m_layers;
     next.insert(m_active + 1, layer);

@@ -48,6 +48,8 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** liquefação da camada (empurrar, inflar, encolher, girar e restaurar) com pré-visualização, respeito à seleção e desfazer.
 
+**Já existe:** texto e balões em camadas próprias, reeditáveis (inclusive depois de mover e de salvar) enquanto os pixels não forem alterados.
+
 **Planejado:** deformação livre.
 
 ## 4. Camadas e composição

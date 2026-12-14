@@ -88,7 +88,8 @@ private:
     void materialDialog();
     void trimDialog();
     void liquifyDialog();
-    void balloonDialog(const QRect &area);
+    void editObjectLayer(int layer);
+    void balloonDialog(const QRect &area, int editing = -1);
     void setRecording(bool on);
     void captureFrame();
     void exportRecording();
@@ -96,7 +97,7 @@ private:
     void copy();
     void paste();
     void runFilter(Filters::Type type, const QString &title);
-    void textDialog(const QPoint &position);
+    void textDialog(const QPoint &position, int editing = -1);
     void newDocument();
     void open();
     bool save();
