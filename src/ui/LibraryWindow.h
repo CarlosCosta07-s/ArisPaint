@@ -1,0 +1,47 @@
+#pragma once
+
+#include <QMainWindow>
+#include <QString>
+
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QComboBox;
+class QStackedWidget;
+class QToolButton;
+
+class LibraryWindow final : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit LibraryWindow(const QString &libraryFolder = QString(), QWidget *parent = nullptr);
+
+private:
+    void buildUi();
+    void refreshProjects();
+    void filterProjects();
+    void setLocation(const QString &folder, bool recent = false);
+    void openEntry(QListWidgetItem *item);
+    void createNewDocument();
+    void createFolder();
+    void importImage();
+    void openInEditor(const QString &path, bool createNew = false,
+                      const QSize &size = QSize(), const QColor &background = Qt::white);
+
+    QString m_rootFolder;
+    QString m_currentFolder;
+    bool m_recentMode = false;
+
+    QWidget *m_content = nullptr;
+    QToolButton *m_newButton = nullptr;
+    QToolButton *m_upButton = nullptr;
+    QLabel *m_locationLabel = nullptr;
+    QLabel *m_countLabel = nullptr;
+    QLineEdit *m_search = nullptr;
+    QComboBox *m_sort = nullptr;
+    QListWidget *m_projects = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    QLabel *m_emptyTitle = nullptr;
+    QLabel *m_emptyDescription = nullptr;
+};
