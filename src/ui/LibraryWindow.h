@@ -15,6 +15,7 @@ class QToolButton;
 class QCloseEvent;
 class QGraphicsOpacityEffect;
 class QPropertyAnimation;
+class QShowEvent;
 
 class LibraryWindow final : public QMainWindow
 {
@@ -24,6 +25,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void buildUi();
