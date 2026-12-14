@@ -10,6 +10,7 @@
 #include <QLineF>
 #include "core/Comic.h"
 #include "core/DrawingRuler.h"
+#include "core/AtomicFile.h"
 #include "core/AutoSave.h"
 #include <QtEndian>
 #include "core/ProcessRecorder.h"
@@ -2856,6 +2857,40 @@ private slots:
         QVERIFY(!autoSave.saveNow(&error));
         QVERIFY2(!error.isEmpty(), "A falha para obter a trava precisa ser informada.");
         QVERIFY(!QFile::exists(autoSave.path()));
+    }
+
+    void atomicFileReplacementPreservesDestinationOnPreparationFailure()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString destination = directory.filePath(QStringLiteral("recording.speedpaint"));
+        const QString prepared = directory.filePath(QStringLiteral("recording.pending"));
+
+        QFile oldFile(destination);
+        QVERIFY(oldFile.open(QIODevice::WriteOnly));
+        QCOMPARE(oldFile.write("previous archive"), qint64(16));
+        oldFile.close();
+
+        QString error;
+        QVERIFY(!AtomicFile::replaceFromFile(
+            directory.filePath(QStringLiteral("missing.pending")), destination, &error));
+        QVERIFY(!error.isEmpty());
+        QFile preserved(destination);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), QByteArray("previous archive"));
+        preserved.close();
+
+        QFile newFile(prepared);
+        QVERIFY(newFile.open(QIODevice::WriteOnly));
+        QCOMPARE(newFile.write("replacement archive"), qint64(19));
+        newFile.close();
+
+        QVERIFY2(AtomicFile::replaceFromFile(prepared, destination, &error),
+                 qPrintable(error));
+        QVERIFY(!QFile::exists(prepared));
+        QFile replaced(destination);
+        QVERIFY(replaced.open(QIODevice::ReadOnly));
+        QCOMPARE(replaced.readAll(), QByteArray("replacement archive"));
     }
 
     void recoverySnapshotKeepsSpeedpaintWhenDocumentBecomesClean()
