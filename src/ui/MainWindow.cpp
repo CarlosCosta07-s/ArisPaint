@@ -5275,6 +5275,11 @@ void MainWindow::openPath(const QString &path)
 
 bool MainWindow::save()
 {
+    // Não deixa o último estado da gravação preso no temporizador ao salvar.
+    if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
+    }
     if (m_path.isEmpty())
         return saveAs();
     QString error;
@@ -5620,6 +5625,11 @@ bool MainWindow::recover(const QString &recoveryPath)
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
+    m_canvas->finishInteraction();
+    if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
+    }
     if (confirmDiscard()
         && (m_recordingSaved
             || QMessageBox::question(this, tr("Speedpaint não salvo"),
