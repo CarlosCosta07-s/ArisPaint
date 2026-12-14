@@ -3248,6 +3248,7 @@ private slots:
         window.document()->undoStack()->undo();
         QTRY_VERIFY(window.document()->undoStack()->isClean());
         QVERIFY(window.recordedFrames() >= 2);
+        QVERIFY(window.isWindowModified());
 
         bool confirmationShown = false;
         QTimer::singleShot(0, [&confirmationShown] {
