@@ -24,6 +24,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDateTime>
+#include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
