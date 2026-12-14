@@ -2840,10 +2840,10 @@ private slots:
         QVERIFY(!next->isEnabled());
         play->click();
         QVERIFY(dialog.isPlaying());
-        previous->click();
+        next->click();
         QVERIFY(!dialog.isPlaying());
         QCOMPARE(dialog.currentFrameIndex(), 1);
-        QVERIFY(next->isEnabled());
+        QVERIFY(previous->isEnabled());
         next->click();
         QCOMPARE(dialog.currentFrameIndex(), 2);
         QVERIFY(!next->isEnabled());
