@@ -280,6 +280,21 @@ const ToolInfo toolInfos[] = {
     {T::Hand, QT_TRANSLATE_NOOP("MainWindow", "Mão"), Icons::Id::Hand, "H"},
 };
 
+void animateDialogOpening(QDialog *dialog)
+{
+    if (!dialog)
+        return;
+    dialog->setWindowOpacity(0.0);
+    QTimer::singleShot(0, dialog, [dialog] {
+        auto *fade = new QPropertyAnimation(dialog, "windowOpacity", dialog);
+        fade->setDuration(150);
+        fade->setStartValue(0.0);
+        fade->setEndValue(1.0);
+        fade->setEasingCurve(QEasingCurve::OutCubic);
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+}
+
 QToolButton *iconButton(Icons::Id icon, const QString &tip, int size = 22)
 {
     auto *button = new AnimatedToolButton;
@@ -2547,7 +2562,10 @@ void MainWindow::showQuickWheelSettings()
     layout->addWidget(previewGroup);
 
     auto refreshPreview = [=, &accentColor] {
-        preview->setAppearance(220, opacity->value(), deadZone->value(),
+        const int previewDiameter = 200 + (diameter->value() - 220) * 3 / 10;
+        const int previewDeadZone = qMax(12,
+            qRound(qreal(deadZone->value()) * previewDiameter / diameter->value()));
+        preview->setAppearance(previewDiameter, opacity->value(), previewDeadZone,
                                showLabels->isChecked());
         preview->setAccentColor(accentColor);
         preview->setAdvancedAppearance(rotationOffset->value(),
@@ -2647,6 +2665,7 @@ void MainWindow::showQuickWheelSettings()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
 
+    animateDialogOpening(&dialog);
     if (dialog.exec() != QDialog::Accepted)
         return;
 
