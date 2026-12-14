@@ -4313,6 +4313,40 @@ private slots:
         QVERIFY(document.undoStack()->isClean());
     }
 
+    void projectWithTrailingDataIsRejectedWithoutChangingDocument()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("dados-extras.aris"));
+
+        Document validProject;
+        validProject.reset(QSize(40, 30), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(validProject, path, &error), qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::Append));
+        QCOMPARE(file.write(QByteArray("dados extras")), qint64(12));
+        file.close();
+
+        Document current;
+        current.reset(QSize(12, 10), Qt::white);
+        QImage preserved(12, 10, QImage::Format_ARGB32_Premultiplied);
+        preserved.fill(Qt::yellow);
+        current.replacePixels(0, current.rect(), preserved,
+                              QStringLiteral("Não substituir"));
+        current.undoStack()->setClean();
+        const QImage original = current.composite();
+        const QSize originalSize = current.size();
+
+        error.clear();
+        QVERIFY(!FileIO::loadProject(current, path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(current.size(), originalSize);
+        QCOMPARE(current.composite(), original);
+        QVERIFY(current.undoStack()->isClean());
+    }
+
     void corruptedProjectIsRejected()
     {
         QTemporaryDir dir;
