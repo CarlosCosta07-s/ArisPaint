@@ -134,11 +134,10 @@ private slots:
         QVERIFY(balloon);
         QCOMPARE(tabs->count(), 4);
 
-        auto buttonFor = [&w](QAction *action) -> QToolButton * {
-            for (QToolButton *button : w.findChildren<QToolButton *>())
-                if (button->defaultAction() == action)
-                    return button;
-            return nullptr;
+        // As favoritas repetem a ação; o teste olha os botões da biblioteca.
+        auto buttonFor = [&w](QAction *action) {
+            return w.findChild<QToolButton *>(
+                QStringLiteral("toolButton_%1").arg(action->data().toInt()));
         };
         QToolButton *bezierButton = buttonFor(bezier);
         QToolButton *brushButton = buttonFor(brush);
