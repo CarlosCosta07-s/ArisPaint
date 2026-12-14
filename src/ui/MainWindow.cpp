@@ -5457,8 +5457,10 @@ void MainWindow::setRecording(bool on)
         if (m_recorder.frameCount() == 0)
             captureFrame();
         statusBar()->showMessage(tr("Gravando speedpaint automaticamente."), 4000);
-    } else if (m_captureTimer.isActive()) {
-        m_captureTimer.stop();
+    } else {
+        m_canvas->finishInteraction();
+        if (m_captureTimer.isActive())
+            m_captureTimer.stop();
         captureFrame();
     }
 }
@@ -5536,6 +5538,7 @@ void MainWindow::exportRecording()
 
 void MainWindow::discardRecording()
 {
+    m_canvas->finishInteraction();
     m_captureTimer.stop();
     m_recorder.clear();
     bool archiveRemoved = true;
