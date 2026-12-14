@@ -2130,6 +2130,60 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
     }
 
+    void projectVersionFourteenExpandedEffectsAlsoLoad()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("version-14-expanded.aris"));
+        const QSize size(4, 4);
+        QImage image = Document::blankImage(size);
+        image.fill(QColor(80, 110, 150, 255));
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        buffer.close();
+
+        Document defaults;
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(14) << size << qint32(1);
+        out << QStringLiteral("Camada v14 expandida") << true << double(1.0)
+            << qint32(QPainter::CompositionMode_SourceOver) << png
+            << false << false << quint32(0)
+            << false << true << QColor() << false << QByteArray() << false;
+        out << false << qint32(0) << qint32(0) << qint32(0) << qint32(0);
+        for (int i = 0; i < 9; ++i)
+            out << qint32(0);
+        out << true;
+        // Layout transitório publicado na v14: contorno, sombra e brilho.
+        out << true << QColor(210, 45, 55, 255) << qint32(8)
+            << true << QColor(25, 35, 45, 210)
+            << qint32(5) << qint32(-6) << qint32(7) << qint32(80)
+            << true << QColor(90, 120, 240, 190) << qint32(12) << qint32(55);
+        out << qint32(0);
+        out << defaults.rulerColor() << defaults.symmetryRulerColor();
+        const AnimationSettings animation = defaults.animation();
+        out << animation.enabled << qint32(animation.fps) << animation.background;
+        file.close();
+        QCOMPARE(out.status(), QDataStream::Ok);
+
+        Document loaded;
+        QString error;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        const LayerEffects effects = loaded.layer(0).effects;
+        QVERIFY(effects.outlineEnabled);
+        QCOMPARE(effects.outlineSize, 8);
+        QVERIFY(effects.shadowEnabled);
+        QCOMPARE(effects.shadowOffsetX, 5);
+        QCOMPARE(effects.shadowOffsetY, -6);
+        QVERIFY(effects.glowEnabled);
+        QCOMPARE(effects.glowSize, 12);
+        QCOMPARE(effects.glowOpacity, 55);
+    }
+
     void projectVersionFourteenLoadsLegacyLayerEffects()
     {
         QTemporaryDir dir;
@@ -2942,6 +2996,35 @@ private slots:
         doc.undoStack()->undo();
         QVERIFY(!doc.layer(1).effects.hasEffects());
         QCOMPARE(doc.composite(), before);
+    }
+
+    void layerEffectsRespectTheLayerMask()
+    {
+        Document doc;
+        doc.reset(QSize(24, 24), Qt::transparent);
+        QImage pixels(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::transparent);
+        pixels.setPixelColor(9, 9, Qt::white);
+        doc.replacePixels(1, doc.rect(), pixels, QStringLiteral("Arte mascarada"));
+        QVERIFY(doc.addLayerMask(1));
+
+        QImage hiddenMask(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        hiddenMask.fill(Qt::black);
+        doc.replaceMaskPixels(1, doc.rect(), hiddenMask, QStringLiteral("Ocultar toda a arte"));
+
+        LayerEffects effects;
+        effects.outlineEnabled = true;
+        effects.shadowEnabled = true;
+        effects.glowEnabled = true;
+        doc.setLayerEffects(1, effects);
+
+        const QImage composite = doc.composite();
+        for (int y = 0; y < composite.height(); ++y) {
+            for (int x = 0; x < composite.width(); ++x)
+                QCOMPARE(composite.pixelColor(x, y).alpha(), 0);
+        }
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).effects.hasEffects());
     }
 
     void mergingAdjustedLayerPreservesItsCompositeAppearance()

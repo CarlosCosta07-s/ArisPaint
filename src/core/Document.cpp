@@ -136,6 +136,24 @@ QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
     return result;
 }
 
+void applyLayerMask(QImage &image, const QImage &mask)
+{
+    if (image.isNull() || mask.isNull() || image.size() != mask.size())
+        return;
+    for (int y = 0; y < image.height(); ++y) {
+        QRgb *pixels = reinterpret_cast<QRgb *>(image.scanLine(y));
+        const QRgb *maskPixels = reinterpret_cast<const QRgb *>(mask.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const int factor = qRed(maskPixels[x]);
+            const QRgb pixel = pixels[x];
+            pixels[x] = qRgba(qRed(pixel) * factor / 255,
+                              qGreen(pixel) * factor / 255,
+                              qBlue(pixel) * factor / 255,
+                              qAlpha(pixel) * factor / 255);
+        }
+    }
+}
+
 }
 
 class PixelCommand : public QUndoCommand {
@@ -331,26 +349,15 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                 }
             }
             full = applyLayerAdjustments(full, sourceLayer.adjustments);
+            if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled)
+                applyLayerMask(full, sourceLayer.mask);
             image = applyLayerEffects(full, sourceLayer.effects).copy(area);
         } else {
             image = (i == replaced && replacement)
                 ? *replacement : sourceLayer.image.copy(area);
             image = applyLayerAdjustments(image, sourceLayer.adjustments);
-        }
-        if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
-            const QImage maskImage = sourceLayer.mask.copy(area);
-            for (int y = 0; y < image.height(); ++y) {
-                QRgb *destination = reinterpret_cast<QRgb *>(image.scanLine(y));
-                const QRgb *maskLine = reinterpret_cast<const QRgb *>(maskImage.constScanLine(y));
-                for (int x = 0; x < image.width(); ++x) {
-                    const int factor = qRed(maskLine[x]);
-                    const QRgb pixel = destination[x];
-                    destination[x] = qRgba(qRed(pixel) * factor / 255,
-                                           qGreen(pixel) * factor / 255,
-                                           qBlue(pixel) * factor / 255,
-                                           qAlpha(pixel) * factor / 255);
-                }
-            }
+            if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled)
+                applyLayerMask(image, sourceLayer.mask.copy(area));
         }
         return image;
     };
@@ -1540,21 +1547,9 @@ void Document::mergeDown()
     auto layerPixels = [](const Layer &layer) {
         QImage image = layer.image.copy();
         image = applyLayerAdjustments(image, layer.adjustments);
+        if (!layer.mask.isNull() && layer.maskEnabled)
+            applyLayerMask(image, layer.mask);
         image = applyLayerEffects(image, layer.effects);
-        if (!layer.mask.isNull() && layer.maskEnabled) {
-            for (int y = 0; y < image.height(); ++y) {
-                QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-                const QRgb *maskLine = reinterpret_cast<const QRgb *>(layer.mask.constScanLine(y));
-                for (int x = 0; x < image.width(); ++x) {
-                    const int factor = qRed(maskLine[x]);
-                    const QRgb pixel = line[x];
-                    line[x] = qRgba(qRed(pixel) * factor / 255,
-                                    qGreen(pixel) * factor / 255,
-                                    qBlue(pixel) * factor / 255,
-                                    qAlpha(pixel) * factor / 255);
-                }
-            }
-        }
         return image;
     };
     auto clippedPixels = [&](const Layer &layer, const QImage &clipMask) {
