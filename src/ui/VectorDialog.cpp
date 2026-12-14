@@ -127,8 +127,9 @@ void VectorView::mousePressEvent(QMouseEvent *e)
         if (m_point >= 0) {
             // Botão direito apaga o ponto.
             if (e->button() == Qt::RightButton) {
-                if (points.size() > 2) {
-                    VectorStroke &stroke = m_strokes[m_selected];
+                VectorStroke &stroke = m_strokes[m_selected];
+                const int minimumNodes = stroke.closed ? 3 : 2;
+                if (points.size() > minimumNodes) {
                     stroke.points.removeAt(m_point);
                     if (stroke.widths.size() == stroke.points.size() + 1)
                         stroke.widths.removeAt(m_point);
@@ -194,9 +195,12 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
     QPointF projected;
     qreal projectedWidth = m_strokes.at(m_selected).width;
 
-    for (int i = 0; i + 1 < points.size(); ++i) {
+    const VectorStroke &selectedStroke = m_strokes.at(m_selected);
+    const int segmentCount = points.size() - 1 + (selectedStroke.closed ? 1 : 0);
+    for (int i = 0; i < segmentCount; ++i) {
+        const int nextIndex = (i + 1) % points.size();
         const QPointF a = points.at(i);
-        const QPointF b = points.at(i + 1);
+        const QPointF b = points.at(nextIndex);
         const QPointF delta = b - a;
         const qreal lengthSquared = QPointF::dotProduct(delta, delta);
         const qreal t = lengthSquared > 0.000001
@@ -204,8 +208,8 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
             : 0.0;
         const QPointF candidate = a + delta * t;
         const qreal distance = QLineF(at, candidate).length();
-        const qreal startWidth = m_strokes.at(m_selected).widthAt(i);
-        const qreal endWidth = m_strokes.at(m_selected).widthAt(i + 1);
+        const qreal startWidth = selectedStroke.widthAt(i);
+        const qreal endWidth = selectedStroke.widthAt(nextIndex);
         const qreal localWidth = startWidth + (endWidth - startWidth) * t;
         if (distance <= reach + localWidth / 2 && distance <= bestDistance) {
             bestDistance = distance;
