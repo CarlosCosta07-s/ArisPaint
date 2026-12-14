@@ -141,8 +141,7 @@ void VectorView::mousePressEvent(QMouseEvent *e)
     }
     int hit = -1;
     for (int i = int(m_strokes.size()) - 1; i >= 0 && hit < 0; --i)
-        if (VectorLayer::distance(m_strokes.at(i), at)
-            <= m_strokes.at(i).maximumWidth() / 2 + reach)
+        if (VectorLayer::distance(m_strokes.at(i), at) <= reach)
             hit = i;
     select(hit);
     m_body = hit >= 0 && e->button() == Qt::LeftButton;
@@ -205,13 +204,14 @@ void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
             : 0.0;
         const QPointF candidate = a + delta * t;
         const qreal distance = QLineF(at, candidate).length();
-        if (distance <= bestDistance) {
+        const qreal startWidth = m_strokes.at(m_selected).widthAt(i);
+        const qreal endWidth = m_strokes.at(m_selected).widthAt(i + 1);
+        const qreal localWidth = startWidth + (endWidth - startWidth) * t;
+        if (distance <= reach + localWidth / 2 && distance <= bestDistance) {
             bestDistance = distance;
             insertAt = i + 1;
             projected = candidate;
-            const qreal startWidth = m_strokes.at(m_selected).widthAt(i);
-            const qreal endWidth = m_strokes.at(m_selected).widthAt(i + 1);
-            projectedWidth = startWidth + (endWidth - startWidth) * t;
+            projectedWidth = localWidth;
         }
     }
 
