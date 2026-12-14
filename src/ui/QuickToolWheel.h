@@ -22,6 +22,11 @@ public:
     explicit QuickToolWheel(QWidget *parent = nullptr);
 
     void setEntries(const std::array<Entry, 6> &entries);
+    void setAppearance(int diameter, int opacity, int deadZone, bool showLabels);
+    int diameter() const { return m_diameter; }
+    int opacity() const { return m_opacity; }
+    int deadZone() const { return m_deadZone; }
+    bool labelsVisible() const { return m_showLabels; }
     const std::array<Entry, 6> &entries() const { return m_entries; }
     void setSelectionOrigin(const QPoint &globalPosition);
     void updateSelection(const QPoint &globalPosition);
@@ -37,4 +42,8 @@ private:
     int m_selectedIndex = -1;
     QPoint m_selectionOrigin;
     bool m_hasSelectionOrigin = false;
+    int m_diameter = 300;
+    int m_opacity = 94;
+    int m_deadZone = 34;
+    bool m_showLabels = true;
 };
