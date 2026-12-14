@@ -5907,9 +5907,27 @@ bool MainWindow::recover(const QString &recoveryPath)
     ProcessRecorder recoveredRecorder;
     QString recordingError;
     const QString recoveryArchive = recoveryPath + QStringLiteral(".speedpaint");
-    const bool hasRecoveryArchive = QFileInfo::exists(recoveryArchive);
-    const bool recoveredSpeedpaint = hasRecoveryArchive
+    const QString pendingRecoveryArchive = recoveryArchive + QStringLiteral(".pending");
+    const bool hasRecoveryArchive = QFileInfo::exists(recoveryArchive)
+        || QFileInfo::exists(pendingRecoveryArchive);
+    bool recoveredSpeedpaint = QFileInfo::exists(recoveryArchive)
         && recoveredRecorder.loadArchive(recoveryArchive, &recordingError);
+
+    // Uma queda pode ocorrer depois que o auxiliar temporário foi concluído,
+    // mas antes de ele substituir o arquivo principal. Tente essa cópia apenas
+    // quando o arquivo principal estiver ausente ou inválido.
+    if (!recoveredSpeedpaint && QFileInfo::exists(pendingRecoveryArchive)) {
+        QString pendingError;
+        if (recoveredRecorder.loadArchive(pendingRecoveryArchive, &pendingError)) {
+            recoveredSpeedpaint = true;
+            recordingError.clear();
+        } else if (recordingError.isEmpty()) {
+            recordingError = pendingError;
+        } else {
+            recordingError = tr("Arquivo principal: %1; cópia temporária: %2")
+                .arg(recordingError, pendingError);
+        }
+    }
 
     m_captureTimer.stop();
     finishCaptureSegment();
