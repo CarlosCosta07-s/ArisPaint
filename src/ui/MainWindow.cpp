@@ -327,7 +327,7 @@ MainWindow::MainWindow(QWidget *parent)
     buildPanels();
     buildToolRail();
     m_quickToolWheel = new QuickToolWheel(this);
-    updateQuickToolWheelEntries();
+    updateQuickWheelEntries();
     m_quickWheelTrackingTimer.setInterval(16);
     connect(&m_quickWheelTrackingTimer, &QTimer::timeout, this, [this] {
         if (m_quickWheelActive && m_quickToolWheel)
@@ -341,7 +341,7 @@ MainWindow::MainWindow(QWidget *parent)
         m_lastTrackedTool = toolId;
         recordToolUsage(tool);
         if (!m_quickWheelActive)
-            updateQuickToolWheelEntries();
+            updateQuickWheelEntries();
     });
     qApp->installEventFilter(this);
     setWorkspace(m_workspaceSelector ? m_workspaceSelector->currentIndex() : 0);
@@ -2198,7 +2198,7 @@ void MainWindow::beginQuickWheel()
     if (!m_quickToolWheel || m_quickWheelActive)
         return;
 
-    updateQuickToolWheelEntries();
+    updateQuickWheelEntries();
 
     const QPoint globalCursor = QCursor::pos();
     const QPoint cursor = mapFromGlobal(globalCursor);
@@ -2240,7 +2240,7 @@ void MainWindow::recordToolUsage(Canvas::Tool tool)
     m_settings.setValue(key, qMin(previous + 1, 1000000));
 }
 
-void MainWindow::updateQuickToolWheelEntries()
+void MainWindow::updateQuickWheelEntries()
 {
     if (!m_quickToolWheel)
         return;
@@ -2430,7 +2430,7 @@ void MainWindow::showQuickWheelSettings()
     m_settings.setValue(QStringLiteral("quickWheel/key"), key->currentData().toInt());
     m_settings.setValue(QStringLiteral("quickWheel/tools"), chosen);
     m_settings.sync();
-    updateQuickToolWheelEntries();
+    updateQuickWheelEntries();
     statusBar()->showMessage(tr("Roda rápida atualizada."), 3500);
 }
 
