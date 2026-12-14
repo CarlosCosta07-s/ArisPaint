@@ -2475,6 +2475,29 @@ private slots:
         QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool::Brush));
     }
 
+    void quickWheelUsageLearnsFromCanvasInteraction()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(120, 80), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->fitToWindow();
+
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        const QString key = QStringLiteral("quickWheel/usage/%1")
+            .arg(int(Canvas::Tool::Brush));
+        QCOMPARE(settings.value(key, 0).toInt(), 0);
+
+        drag(window.canvas(), {15, 20}, {70, 40});
+
+        QCOMPARE(settings.value(key, 0).toInt(), 1);
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Brush));
+    }
+
     void quickWheelCustomModeUsesSavedToolOrder()
     {
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
