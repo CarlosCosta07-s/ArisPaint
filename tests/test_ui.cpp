@@ -11,6 +11,7 @@
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
+#include "ui/SpeedpaintDialog.h"
 #include "ui/AnimatedToolButton.h"
 
 #include <QApplication>
@@ -2687,6 +2688,48 @@ private slots:
         QCOMPARE(w.document()->size(), QSize(40, 30));
         QCOMPARE(w.document()->groups().size(), 1);
         QCOMPARE(w.document()->layer(0).groupId, w.document()->groups().first().id);
+    }
+
+    void speedpaintDialogSupportsScrubbingAndPlayback()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintFramePosition"));
+        auto *play = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPlayButton"));
+        auto *speed = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintSpeedCombo"));
+        QVERIFY(timeline);
+        QVERIFY(position);
+        QVERIFY(play);
+        QVERIFY(speed);
+        QCOMPARE(timeline->maximum(), 2);
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QCOMPARE(position->text(), QStringLiteral("1 / 3"));
+
+        timeline->setValue(2);
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QCOMPARE(position->text(), QStringLiteral("3 / 3"));
+
+        speed->setCurrentIndex(4);
+        QCOMPARE(speed->currentData().toInt(), 800);
+        play->click(); // ao reproduzir no fim, reinicia do primeiro quadro
+        QVERIFY(dialog.isPlaying());
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.currentFrameIndex() > 0, 1000);
+        play->click();
+        QVERIFY(!dialog.isPlaying());
     }
 
     void processRecordingCapturesStrokesOnlyWhileActive()
