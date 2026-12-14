@@ -7,11 +7,14 @@
 #include <QIODevice>
 #include <QPainter>
 
+#include <cmath>
+
 namespace LayerObject {
 
 namespace {
 
 constexpr quint8 Format = 1;
+constexpr quint32 VectorWidthsExtension = 0x56505731; // VPW1
 
 QRect contentBounds(const QImage &image)
 {
@@ -96,6 +99,11 @@ QByteArray pack(const QVector<VectorStroke> &strokes, const QImage &rendered)
         out << qint32(strokes.size());
         for (const VectorStroke &s : strokes)
             out << s.points << double(s.width) << s.color;
+        // Extensão final opcional: leitores antigos continuam reconhecendo o
+        // bloco original; leitores novos também aceitam objetos sem esta extensão.
+        out << VectorWidthsExtension << qint32(strokes.size());
+        for (const VectorStroke &s : strokes)
+            out << s.widths;
     });
 }
 
@@ -147,10 +155,33 @@ Object unpack(const QByteArray &data, const QImage &current)
             VectorStroke s;
             double width = 0;
             in >> s.points >> width >> s.color;
-            s.width = qBound(0.5, width, 500.0);
+            s.width = std::isfinite(width) ? qBound(0.5, width, 500.0) : 4.0;
             for (QPointF &point : s.points)
                 point += offset;
             object.strokes.append(s);
+        }
+        if (in.status() != QDataStream::Ok)
+            return object;
+
+        // Formato legado: sem extensão, todos os pontos usam a largura nominal.
+        if (!in.atEnd()) {
+            quint32 marker = 0;
+            qint32 extensionCount = 0;
+            in >> marker >> extensionCount;
+            if (in.status() != QDataStream::Ok || marker != VectorWidthsExtension
+                || extensionCount != object.strokes.size())
+                return object;
+            for (VectorStroke &s : object.strokes) {
+                in >> s.widths;
+                if (in.status() != QDataStream::Ok
+                    || (!s.widths.isEmpty() && s.widths.size() != s.points.size()))
+                    return Object();
+                for (qreal &value : s.widths)
+                    value = std::isfinite(value)
+                        ? qBound(qreal(0.5), value, qreal(500.0)) : s.width;
+            }
+            if (!in.atEnd())
+                return Object();
         }
     } else {
         return object;
