@@ -157,6 +157,14 @@ private slots:
         QCOMPARE(grid->item(1)->text(), QStringLiteral("Primeiro"));
         QCOMPARE(count->text(), QStringLiteral("2 projetos favoritos"));
         QCOMPARE(settings.value(key).toStringList().size(), 2);
+
+        auto *search = window.findChild<QLineEdit *>(
+            QStringLiteral("librarySearchField"));
+        QVERIFY(search);
+        search->setText(QStringLiteral("Segundo"));
+        QCOMPARE(count->text(), QStringLiteral("1 resultado de 2 projetos favoritos"));
+        QVERIFY(!grid->item(0)->isHidden());
+        QVERIFY(grid->item(1)->isHidden());
     }
 
     void newCanvasDialogUsesPresetDimensions()
