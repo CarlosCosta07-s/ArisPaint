@@ -5290,18 +5290,28 @@ bool MainWindow::save()
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }
-    if (m_recorder.frameCount() > 1) {
-        const QString archivePath = m_path + QStringLiteral(".speedpaint");
+    const QString archivePath = m_path + QStringLiteral(".speedpaint");
+    const bool hasSpeedpaint = m_recorder.frameCount() > 1;
+    if (hasSpeedpaint) {
         if (!m_recorder.saveArchive(archivePath, &error)) {
             QMessageBox::warning(this, tr("Projeto salvo sem o speedpaint"),
                                  tr("O desenho foi salvo, mas a gravação não pôde ser "
                                     "armazenada junto ao projeto: %1").arg(error));
             return false;
         }
-        m_recordingSaved = true;
+    } else if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+        QMessageBox::warning(
+            this, tr("Não foi possível atualizar o speedpaint"),
+            tr("O desenho foi salvo, mas uma gravação antiga não pôde ser removida. "
+               "Feche o programa e remova o arquivo auxiliar %1 antes de reutilizar este projeto.")
+                .arg(QFileInfo(archivePath).fileName()));
+        m_recordingSaved = false;
+        return false;
     }
+    m_recordingSaved = true;
     m_doc.undoStack()->setClean();
-    statusBar()->showMessage(tr("Projeto e speedpaint salvos"), 3000);
+    statusBar()->showMessage(hasSpeedpaint
+        ? tr("Projeto e speedpaint salvos") : tr("Projeto salvo"), 3000);
     return true;
 }
 
