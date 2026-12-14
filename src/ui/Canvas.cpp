@@ -544,6 +544,28 @@ QImage Canvas::shownComposite() const
     return image;
 }
 
+QImage Canvas::speedpaintFrame() const
+{
+    const QRect area = m_doc->rect();
+    QImage image = Document::blankImage(m_doc->size());
+    QPainter painter(&image);
+
+    const bool previewing = !m_preview.isNull() || m_transforming
+        || m_action == Action::Painting || m_action == Action::Shape
+        || m_action == Action::Gradient || m_action == Action::Smudging
+        || m_action == Action::Moving || m_action == Action::MovingSelection;
+    const bool pixelPreview = !m_editingMask || m_action != Action::Painting;
+    QImage preview;
+    if (previewing && pixelPreview)
+        preview = activePreview(area);
+
+    composeLayers(painter, shownLayers(), m_doc->groups(), area,
+                  previewing && pixelPreview ? m_layer : -1,
+                  previewing && pixelPreview ? &preview : nullptr,
+                  m_doc->soloMode() ? m_doc->activeIndex() : -1);
+    return image;
+}
+
 void Canvas::updateImage(const QRect &area)
 {
     update(viewTransform().mapRect(QRectF(area)).toAlignedRect().adjusted(-2, -2, 2, 2));
