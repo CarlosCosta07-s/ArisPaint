@@ -5847,10 +5847,29 @@ void MainWindow::discardRecording()
     refreshRecordingActions();
     if (m_recordAction->isChecked())
         captureFrame();
+
+    // A cópia de recuperação pode conter o Speedpaint antigo. Atualize-a agora,
+    // não apenas no próximo tick do temporizador: uma queda imediata não deve
+    // restaurar uma gravação que o usuário acabou de descartar.
+    bool recoveryUpdated = true;
+    QString recoveryError;
+    if (m_autoSave) {
+        m_autoSave->markRecordingChanged();
+        recoveryUpdated = m_autoSave->saveNow(&recoveryError);
+    }
+
     updateUnsavedIndicator();
-    statusBar()->showMessage(archiveRemoved ? tr("Gravação descartada.")
-                                             : tr("A gravação em disco não pôde ser removida."),
-                             4000);
+    if (!archiveRemoved) {
+        statusBar()->showMessage(
+            tr("A gravação em disco não pôde ser removida."), 5000);
+    } else if (!recoveryUpdated) {
+        statusBar()->showMessage(
+            tr("A gravação foi descartada deste projeto, mas a cópia de recuperação "
+               "não foi atualizada: %1. Uma cópia antiga pode reaparecer após uma "
+               "interrupção inesperada.").arg(recoveryError), 8000);
+    } else {
+        statusBar()->showMessage(tr("Gravação descartada."), 4000);
+    }
 }
 
 void MainWindow::startAutoSave(const QString &folder, int intervalMs)
