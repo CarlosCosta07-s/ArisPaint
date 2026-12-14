@@ -421,8 +421,18 @@ void LibraryWindow::buildUi()
     m_sort->addItem(tr("Mais antigos"), 1);
     m_sort->addItem(tr("Nome"), 2);
     m_sort->setMinimumHeight(36);
+    QSettings librarySettings(QSettings::defaultFormat(), QSettings::UserScope,
+                              QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+    const int savedSort = librarySettings.value(
+        QStringLiteral("library/sortMode"), 0).toInt();
+    m_sort->setCurrentIndex(qBound(0, savedSort, m_sort->count() - 1));
     connect(m_sort, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &LibraryWindow::refreshProjects);
+            this, [this](int index) {
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("library/sortMode"), index);
+        refreshProjects();
+    });
     toolbar->addWidget(m_sort);
     contentLayout->addLayout(toolbar);
 
@@ -442,7 +452,7 @@ void LibraryWindow::buildUi()
     m_projects->setIconSize(QSize(144, 128));
     m_projects->setGridSize(QSize(190, 196));
     m_projects->setSpacing(12);
-    connect(m_projects, &QListWidget::itemDoubleClicked,
+    connect(m_projects, &QListWidget::itemActivated,
             this, &LibraryWindow::openEntry);
     m_projects->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_projects, &QListWidget::customContextMenuRequested, this,
