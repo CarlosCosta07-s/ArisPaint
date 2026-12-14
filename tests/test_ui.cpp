@@ -2779,6 +2779,7 @@ private slots:
         w.canvas()->settings().size = 8;
         w.canvas()->setStabilizer(0.0);
         w.canvas()->setSymmetry(true, false, 1);
+        w.canvas()->setSymmetryCenter({80, 60});
         drag(w.canvas(), {25, 40}, {65, 40});
 
         auto strokes = [doc] {
@@ -2787,14 +2788,14 @@ private slots:
         QCOMPARE(strokes().kind, LayerObject::Kind::Vector);
         QCOMPARE(strokes().strokes.size(), 2);
         QVERIFY(doc->composite().pixelColor(45, 40).lightness() < 100);
-        QVERIFY(doc->composite().pixelColor(155, 40).lightness() < 100);
+        QVERIFY(doc->composite().pixelColor(115, 40).lightness() < 100);
 
         w.canvas()->setTool(Canvas::Tool::Eraser);
         w.canvas()->settings().size = 16;
         drag(w.canvas(), {45, 40}, {45, 40});
         QCOMPARE(strokes().strokes.size(), 0);
         QCOMPARE(doc->composite().pixelColor(45, 40), QColor(Qt::white));
-        QCOMPARE(doc->composite().pixelColor(155, 40), QColor(Qt::white));
+        QCOMPARE(doc->composite().pixelColor(115, 40), QColor(Qt::white));
     }
 
     void vectorEditorKeepsPressureProfileWhenEditingNodes()
