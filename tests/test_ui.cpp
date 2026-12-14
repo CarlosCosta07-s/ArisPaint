@@ -26,6 +26,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QTabWidget>
