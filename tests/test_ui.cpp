@@ -2628,6 +2628,63 @@ private slots:
                                        .arg(int(Canvas::Tool::Line))));
     }
 
+    void librarySortPreferencePersistsBetweenWindows()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        LibraryWindow first(directory.path());
+        auto *firstSort = first.findChild<QComboBox *>(
+            QStringLiteral("librarySortCombo"));
+        QVERIFY(firstSort);
+        QCOMPARE(firstSort->currentData().toInt(), 0);
+
+        const int nameSort = firstSort->findData(2);
+        QVERIFY(nameSort >= 0);
+        firstSort->setCurrentIndex(nameSort);
+
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        QCOMPARE(settings.value(QStringLiteral("library/sortMode")).toInt(), 2);
+
+        LibraryWindow second(directory.path());
+        auto *secondSort = second.findChild<QComboBox *>(
+            QStringLiteral("librarySortCombo"));
+        QVERIFY(secondSort);
+        QCOMPARE(secondSort->currentData().toInt(), 2);
+    }
+
+    void libraryFoldersCanBeOpenedUsingKeyboardActivation()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString folderPath = directory.filePath(QStringLiteral("Referencias"));
+        QVERIFY(QDir().mkpath(folderPath));
+
+        LibraryWindow library(directory.path());
+        library.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&library));
+
+        auto *projects = library.findChild<QListWidget *>(
+            QStringLiteral("projectGrid"));
+        auto *location = library.findChild<QLabel *>(
+            QStringLiteral("librarySubtitle"));
+        QVERIFY(projects);
+        QVERIFY(location);
+
+        QListWidgetItem *folderItem = nullptr;
+        for (int i = 0; i < projects->count(); ++i) {
+            if (projects->item(i)->text() == QStringLiteral("Referencias")) {
+                folderItem = projects->item(i);
+                break;
+            }
+        }
+        QVERIFY(folderItem);
+        projects->setCurrentItem(folderItem);
+        QTest::keyClick(projects, Qt::Key_Return);
+        QTRY_COMPARE(location->text(), QDir::toNativeSeparators(folderPath));
+    }
+
     void newCanvasDialogPreviewTracksDimensionsAndBackground()
     {
         NewCanvasDialog dialog;
