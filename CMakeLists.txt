@@ -40,6 +40,7 @@ add_library(arispaint_lib STATIC
     resources/arispaint_icon.qrc
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
+    src/ui/LibraryWindow.cpp
     src/ui/LiquifyDialog.cpp
     src/ui/Timeline.cpp
     src/ui/PageDialog.cpp
@@ -96,7 +97,7 @@ install(TARGETS ArisPaint RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(name test_core test_ui)
+    foreach(name test_core test_ui test_library)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE arispaint_lib Qt6::Test)
         add_test(NAME ${name} COMMAND ${name})
