@@ -60,6 +60,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPropertyAnimation>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QPushButton>
@@ -1074,6 +1075,28 @@ QMenu *MainWindow::buildMenus()
         const Panel id = panel;
         add(nullptr, QString(), QKeySequence(key), [this, id] { togglePanel(id); }, false);
     }
+    // Menus e submenus usam o mesmo fade curto para evitar aberturas bruscas.
+    const auto menus = root->findChildren<QMenu *>();
+    for (QMenu *menu : menus) {
+        connect(menu, &QMenu::aboutToShow, menu, [menu] {
+            menu->setWindowOpacity(0.0);
+            auto *fade = new QPropertyAnimation(menu, "windowOpacity", menu);
+            fade->setDuration(120);
+            fade->setStartValue(0.0);
+            fade->setEndValue(1.0);
+            fade->setEasingCurve(QEasingCurve::OutCubic);
+            fade->start(QAbstractAnimation::DeleteWhenStopped);
+        });
+    }
+    connect(root, &QMenu::aboutToShow, root, [root] {
+        root->setWindowOpacity(0.0);
+        auto *fade = new QPropertyAnimation(root, "windowOpacity", root);
+        fade->setDuration(120);
+        fade->setStartValue(0.0);
+        fade->setEndValue(1.0);
+        fade->setEasingCurve(QEasingCurve::OutCubic);
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+    });
     return root;
 }
 
