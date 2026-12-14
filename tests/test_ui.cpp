@@ -2828,7 +2828,7 @@ private slots:
         QCOMPARE(object().strokes.size(), 2);
         QVERIFY(object().strokes.at(1).closed);
         QVERIFY(!object().strokes.at(1).filled);
-        QVERIFY(doc->composite().pixelColor(120, 45).alpha() > 0);
+        QVERIFY(doc->composite().pixelColor(120, 20).lightness() < 100);
 
         doc->undoStack()->undo();
         QCOMPARE(object().strokes.size(), 1);
