@@ -2861,7 +2861,7 @@ private slots:
         legacyStroke.widths.clear();
         QByteArray legacyObject = LayerObject::pack({legacyStroke}, VectorLayer::render(
             QSize(40, 40), {legacyStroke}));
-        legacyObject.chop(22); // extensões de largura e forma da camada vetorial
+        legacyObject.chop(12); // marcador, quantidade e vetor de larguras vazio
         const QImage legacyImage = VectorLayer::render(QSize(40, 40), {legacyStroke});
         const LayerObject::Object legacyDecoded = LayerObject::unpack(legacyObject, legacyImage);
         QCOMPARE(legacyDecoded.kind, LayerObject::Kind::Vector);
@@ -2910,9 +2910,16 @@ private slots:
         stroke.width = 12;
         stroke.widths = {3, 12};
         stroke.color = Qt::blue;
-        const QImage image = VectorLayer::render(doc.size(), {stroke});
-        doc.addImageLayer(image, QPoint(), QStringLiteral("Vetor com pressão"),
-                          LayerObject::pack({stroke}, image));
+        VectorStroke rectangle;
+        rectangle.points = {{10, 10}, {30, 10}, {30, 30}, {10, 30}};
+        rectangle.width = 4;
+        rectangle.closed = true;
+        rectangle.filled = true;
+        rectangle.color = Qt::green;
+        const QVector<VectorStroke> sourceStrokes{stroke, rectangle};
+        const QImage image = VectorLayer::render(doc.size(), sourceStrokes);
+        doc.addImageLayer(image, QPoint(), QStringLiteral("Vetor com pressão e forma"),
+                          LayerObject::pack(sourceStrokes, image));
 
         QString error;
         const QByteArray data = FileIO::projectData(doc, false, &error);
@@ -2929,8 +2936,11 @@ private slots:
         QVERIFY(vectorIndex >= 0);
         const LayerObject::Object decoded = LayerObject::unpack(
             loaded.layer(vectorIndex).object, loaded.layer(vectorIndex).image);
-        QCOMPARE(decoded.strokes.size(), 1);
+        QCOMPARE(decoded.strokes.size(), 2);
         QCOMPARE(decoded.strokes.first().widths, stroke.widths);
+        QVERIFY(decoded.strokes.last().closed);
+        QVERIFY(decoded.strokes.last().filled);
+        QCOMPARE(decoded.strokes.last().points, rectangle.points);
     }
 
     void vectorSymmetryCopiesUseIndependentReflectionsAndRadialRepeats()
