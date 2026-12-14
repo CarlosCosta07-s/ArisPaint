@@ -208,14 +208,28 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
 {
     if (m_frames.isEmpty())
         return fail(error, tr("Não há quadros de speedpaint para salvar."));
+    if (m_frames.size() != m_timestampsMs.size()
+        || m_size.width() < 2 || m_size.height() < 2
+        || m_size.width() > MaxSide || m_size.height() > MaxSide
+        || m_timestampsMs.constFirst() != 0)
+        return fail(error, tr("A gravação contém uma linha do tempo ou dimensões inválidas."));
 
     qint64 payloadSize = 0;
-    for (const QByteArray &frame : m_frames) {
-        if (frame.isEmpty() || frame.size() > MaxFrameBytes)
-            return fail(error, tr("A gravação contém um quadro inválido."));
+    qint64 frameBytes = 0;
+    qint64 previousTimestamp = -1;
+    for (int i = 0; i < m_frames.size(); ++i) {
+        const QByteArray &frame = m_frames.at(i);
+        const qint64 timestamp = m_timestampsMs.at(i);
+        if (frame.isEmpty() || frame.size() > MaxFrameBytes
+            || timestamp < 0 || timestamp <= previousTimestamp)
+            return fail(error, tr("A gravação contém um quadro ou timestamp inválido."));
+        frameBytes += frame.size();
+        if (frameBytes > m_maxBytes)
+            return fail(error, tr("A gravação excede o limite de memória configurado."));
         payloadSize += frame.size() + 4 + qint64(sizeof(qint64));
         if (payloadSize > MaxArchiveBytes - 20)
             return fail(error, tr("A gravação excede o limite de 256 MiB."));
+        previousTimestamp = timestamp;
     }
 
     QSaveFile file(path);
