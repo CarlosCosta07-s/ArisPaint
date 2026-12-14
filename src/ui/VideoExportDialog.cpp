@@ -1,0 +1,98 @@
+#include "ui/VideoExportDialog.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+VideoExportDialog::VideoExportDialog(QWidget *parent)
+    : QDialog(parent)
+{
+    setObjectName(QStringLiteral("videoExportDialog"));
+    setWindowTitle(tr("Configurações do vídeo"));
+    setMinimumWidth(420);
+
+    auto *root = new QVBoxLayout(this);
+    auto *description = new QLabel(
+        tr("Defina a duração, a fluidez, a resolução e a qualidade do arquivo exportado."),
+        this);
+    description->setWordWrap(true);
+    description->setObjectName(QStringLiteral("videoExportDescription"));
+    root->addWidget(description);
+
+    auto *form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+
+    m_duration = new QSpinBox(this);
+    m_duration->setObjectName(QStringLiteral("videoExportDuration"));
+    m_duration->setRange(5, 600);
+    m_duration->setSingleStep(5);
+    m_duration->setValue(30);
+    m_duration->setSuffix(tr(" s"));
+    form->addRow(tr("Duração:"), m_duration);
+
+    m_fps = new QComboBox(this);
+    m_fps->setObjectName(QStringLiteral("videoExportFps"));
+    m_fps->addItem(tr("24 FPS — cinematográfico"), 24);
+    m_fps->addItem(tr("30 FPS — padrão"), 30);
+    m_fps->addItem(tr("60 FPS — mais fluido"), 60);
+    m_fps->setCurrentIndex(1);
+    form->addRow(tr("Taxa de quadros:"), m_fps);
+
+    m_resolution = new QComboBox(this);
+    m_resolution->setObjectName(QStringLiteral("videoExportResolution"));
+    m_resolution->addItem(tr("Original (até 1280 px)"), 0);
+    m_resolution->addItem(tr("960 px — lado maior"), 960);
+    m_resolution->addItem(tr("720 px — lado maior"), 720);
+    m_resolution->addItem(tr("480 px — lado maior"), 480);
+    m_resolution->setCurrentIndex(0);
+    form->addRow(tr("Resolução:"), m_resolution);
+
+    m_quality = new QComboBox(this);
+    m_quality->setObjectName(QStringLiteral("videoExportQuality"));
+    m_quality->addItem(tr("Econômica — arquivo menor"), 60);
+    m_quality->addItem(tr("Equilibrada"), 75);
+    m_quality->addItem(tr("Alta — melhor qualidade disponível"), 88);
+    m_quality->setCurrentIndex(2);
+    form->addRow(tr("Qualidade:"), m_quality);
+
+    root->addLayout(form);
+
+    auto *note = new QLabel(
+        tr("A proporção do desenho é preservada. A gravação original já é comprimida; "
+           "a opção de qualidade não recupera detalhes que não foram capturados."),
+        this);
+    note->setWordWrap(true);
+    note->setObjectName(QStringLiteral("videoExportNote"));
+    root->addWidget(note);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+    buttons->setObjectName(QStringLiteral("videoExportButtons"));
+    buttons->button(QDialogButtonBox::Save)->setText(tr("Continuar"));
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    root->addWidget(buttons);
+
+    setStyleSheet(QStringLiteral(R"(
+QDialog#videoExportDialog { background: #20232b; color: #edf1f7; }
+QLabel { color: #edf1f7; }
+#videoExportDescription { color: #c8d0dc; }
+#videoExportNote { color: #aab3c2; font-size: 10px; }
+QComboBox, QSpinBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
+QDialogButtonBox QPushButton { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 7px 16px; }
+QDialogButtonBox QPushButton:hover { background: #3d4859; }
+)"));
+}
+
+VideoExportOptions VideoExportDialog::options() const
+{
+    VideoExportOptions result;
+    result.fps = m_fps ? m_fps->currentData().toInt() : 30;
+    result.targetDurationSeconds = m_duration ? m_duration->value() : 30;
+    result.maxDimension = m_resolution ? m_resolution->currentData().toInt() : 0;
+    result.quality = m_quality ? m_quality->currentData().toInt() : 88;
+    return result;
+}
