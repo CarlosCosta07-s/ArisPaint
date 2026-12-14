@@ -5382,13 +5382,31 @@ bool MainWindow::confirmDiscard()
 
 void MainWindow::buildRecordingMenu(QMenu *root)
 {
-    m_captureTimer.setSingleShot(true);
+    m_captureTimer.setSingleShot(false);
     m_captureTimer.setInterval(250);
-    connect(&m_captureTimer, &QTimer::timeout, this, &MainWindow::captureFrame);
-    connect(m_doc.undoStack(), &QUndoStack::indexChanged, this, [this] {
-        // Não reinicia o temporizador: pintura contínua também precisa gerar quadros.
-        if (m_recordAction->isChecked() && !m_captureTimer.isActive())
+    connect(&m_captureTimer, &QTimer::timeout, this, [this] {
+        if (!m_recordAction || !m_recordAction->isChecked()) {
+            m_captureTimer.stop();
+            return;
+        }
+
+        captureFrame();
+        // Enquanto o gesto estiver ativo, captura a evolução do traço.
+        // Quando o usuário soltar, guarda o último estado e encerra o timer.
+        if (!m_canvas->busy())
+            m_captureTimer.stop();
+    });
+    connect(m_canvas, &Canvas::pressed, this, [this] {
+        if (m_recordAction && m_recordAction->isChecked()
+            && !m_captureTimer.isActive())
             m_captureTimer.start();
+    });
+    connect(m_doc.undoStack(), &QUndoStack::indexChanged, this, [this] {
+        if (!m_recordAction || !m_recordAction->isChecked())
+            return;
+        captureFrame(); // registra a operação concluída sem esperar o próximo pulso
+        if (!m_canvas->busy())
+            m_captureTimer.stop();
     });
     // Outro desenho: pausa, mas preserva o que já foi gravado.
     connect(&m_doc, &Document::replaced, this, [this] {
@@ -5443,7 +5461,7 @@ void MainWindow::setRecording(bool on)
 void MainWindow::captureFrame()
 {
     const int before = m_recorder.frameCount();
-    m_recorder.addFrame(m_doc.composite());
+    m_recorder.addFrame(m_canvas->speedpaintFrame());
     // Só o quadro inicial não é um processo que valha a pena proteger.
     if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1)
         m_recordingSaved = false;
