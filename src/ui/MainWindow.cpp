@@ -18,6 +18,7 @@
 #include "ui/NewCanvasDialog.h"
 
 #include <algorithm>
+#include <iterator>
 #include <QTimer>
 #include <QSettings>
 #include <QActionGroup>
@@ -343,7 +344,6 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &Canvas::toolChanged, this, &MainWindow::showToolState);
     connect(m_canvas, &Canvas::toolChanged, this,
             [this](Canvas::Tool) { refreshBrushPreview(); });
-    connect(m_canvas, &Canvas::pressed, this, &MainWindow::closePanels);
     connect(m_canvas, &Canvas::message, this,
             [this](const QString &text) { statusBar()->showMessage(text, 3000); });
     connect(m_canvas, &Canvas::selectionChanged, this, &MainWindow::updateOverlayBars);
@@ -1489,31 +1489,12 @@ void MainWindow::refreshFavoriteTools()
     m_favoritesArea->setVisible(visibleCount > 0);
 }
 
-// Cada painel abre junto do botão correspondente, sempre dentro da área de desenho.
+// Painéis ficam acoplados à janela principal; apenas barras contextuais flutuam sobre a tela.
 void MainWindow::placeOverlays()
 {
     if (!m_selectionBar)
         return;
-    QWidget *central = centralWidget();
     const QRect area = m_canvas->geometry().adjusted(8, 8, -8, -8);
-    for (int i = 0; i < PanelCount; ++i) {
-        QFrame *frame = m_panels[i];
-        if (!frame || frame->isHidden())
-            continue;
-        QWidget *anchor = i == int(Panel::Brush)
-                              ? (m_canvas->tool() == Canvas::Tool::Eraser ? m_eraserButton : m_brushButton)
-                              : m_panelButtons[i];
-        const int middle = anchor->mapTo(central, anchor->rect().center()).x();
-        const int width = qMax(frame->property("panelSize").toSize().width(),
-                               frame->minimumSizeHint().width());
-        // Nunca menor que o conteúdo, para não cortar rótulos; nunca maior que a área.
-        const int height = qMin(qMax(frame->property("panelSize").toSize().height(),
-                                     frame->minimumSizeHint().height()),
-                                area.height());
-        const int x = qBound(area.left(), middle - width / 2, qMax(area.left(), area.right() - width));
-        const int y = i == int(Panel::Symmetry) ? area.top() : area.bottom() - height + 1;
-        frame->setGeometry(x, y, width, height);
-    }
     for (QFrame *bar : {m_transformBar, m_selectionBar}) {
         bar->adjustSize();
         bar->move(area.center().x() - bar->width() / 2, area.top());
@@ -2614,6 +2595,8 @@ void MainWindow::buildPanels()
             splitDockWidget(m_panelDocks[int(Panel::Brush)], dock, Qt::Vertical);
 
         dock->hide();
+        if (m_panelButtons[int(id)])
+            m_panelButtons[int(id)]->setCheckable(true);
         connect(dock, &QDockWidget::visibilityChanged, this, [this, id](bool visible) {
             if (m_panelButtons[int(id)])
                 m_panelButtons[int(id)]->setChecked(visible);
