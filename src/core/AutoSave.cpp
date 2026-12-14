@@ -20,7 +20,7 @@ AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent)
         QStringLiteral("recuperacao-%1.aris").arg(QUuid::createUuid().toString(QUuid::Id128)));
     m_lock = std::make_unique<QLockFile>(lockPath(m_path));
     m_lock->setStaleLockTime(0); // só é considerada abandonada se o processo morreu
-    m_lock->tryLock(0);
+    m_lockAcquired = m_lock->tryLock(0);
 
     connect(doc->undoStack(), &QUndoStack::indexChanged, this, [this] { m_changed = true; });
     connect(doc->undoStack(), &QUndoStack::cleanChanged, this, [this](bool clean) {
@@ -38,8 +38,13 @@ AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent)
 
 bool AutoSave::saveNow(QString *error)
 {
-    if (m_doc->undoStack()->isClean() || !m_changed)
+    if (!m_doc || m_doc->undoStack()->isClean() || !m_changed)
         return false;
+    if (!m_lockAcquired) {
+        if (error)
+            *error = tr("Não foi possível proteger o arquivo de recuperação desta sessão.");
+        return false;
+    }
     if (!FileIO::saveProject(*m_doc, m_path, error))
         return false;
     m_changed = false;
@@ -48,7 +53,9 @@ bool AutoSave::saveNow(QString *error)
 
 void AutoSave::remove()
 {
-    QFile::remove(m_path);
+    // Nunca remova um arquivo sem possuir a trava correspondente.
+    if (m_lockAcquired)
+        QFile::remove(m_path);
     m_changed = true;
 }
 
@@ -68,6 +75,12 @@ QStringList AutoSave::orphans(const QString &folder)
 
 void AutoSave::discard(const QString &path)
 {
+    // A lista de órfãos pode ficar desatualizada entre a descoberta e a ação.
+    // Reivindique a trava de novo para não apagar uma recuperação recém-assumida.
+    QLockFile lock(lockPath(path));
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(0))
+        return;
     QFile::remove(path);
-    QFile::remove(lockPath(path));
+    // O destrutor da trava remove seu próprio arquivo de lock.
 }
