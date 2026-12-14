@@ -68,7 +68,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Animação: cada camada raster ou pasta é um quadro, com linha do tempo, papel de seda, fundo fixo, reprodução e exportação em GIF, AVI ou sequência PNG; camadas de ajuste afetam o conteúdo do quadro sem criar quadros extras
 - Ações automáticas: grave uma sequência (camadas e filtros) e repita com um clique, como uma única etapa de desfazer
 - Várias páginas no mesmo projeto, com gerenciador de miniaturas (criar, duplicar, excluir, reordenar) e exportação de todas em PNG
-- Camadas vetoriais: os traços continuam editáveis (mover e inserir pontos com duplo clique, mudar espessura e cor) e a borracha apaga traços inteiros
+- Camadas vetoriais: traços com espessura variável pela pressão da caneta, simetria horizontal/vertical e repetição radial; mova nós, insira pontos com duplo clique, ajuste espessura e cor, e apague traços correspondentes com a borracha
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
