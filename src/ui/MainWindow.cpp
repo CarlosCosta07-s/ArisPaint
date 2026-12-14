@@ -5800,7 +5800,8 @@ void MainWindow::exportRecording()
             QMessageBox::warning(this, tr("Falha ao exportar"), error);
         return;
     }
-    m_recordingSaved = true;
+    // Exportar um vídeo cria uma cópia independente; não grava o arquivo
+    // auxiliar .speedpaint do projeto. A gravação continua pendente até save().
     updateUnsavedIndicator();
     statusBar()->showMessage(
         tr("Speedpaint exportado em %1.").arg(QFileInfo(path).suffix().toUpper()), 4000);
