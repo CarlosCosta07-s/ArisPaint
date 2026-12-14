@@ -961,16 +961,12 @@ private slots:
     void brushColorPickupCanSampleVisibleCompositionOnEmptyLayer()
     {
         MainWindow w;
-        qInfo() << "pickup-stage: window constructed";
         w.document()->reset(QSize(80, 60), Qt::transparent);
-        qInfo() << "pickup-stage: document reset";
         QImage underlay(80, 60, QImage::Format_ARGB32_Premultiplied);
         underlay.fill(Qt::red);
         w.document()->replacePixels(0, w.document()->rect(), underlay,
                                     QStringLiteral("Cor de baixo"));
         w.document()->setActiveIndex(1);
-        qInfo() << "pickup-stage: layers prepared";
-
         auto *pickup = w.findChild<QSlider *>(
             QStringLiteral("brushColorPickupSlider"));
         auto *visibleLayers = w.findChild<QCheckBox *>(
@@ -988,19 +984,12 @@ private slots:
         settings.colorPickup = 100.0;
         settings.colorPickupVisibleLayers = false;
         w.canvas()->setColor(Qt::green);
-        qInfo() << "pickup-stage: brush configured";
-
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
-        qInfo() << "pickup-stage: window shown";
         w.canvas()->fitToWindow();
         visibleLayers->setChecked(true);
-        qInfo() << "pickup-stage: visible layers enabled";
         drag(w.canvas(), QPointF(22, 30), QPointF(58, 30));
-        qInfo() << "pickup-stage: drag finished";
-
         const QColor painted = w.document()->layer(1).image.pixelColor(40, 30);
-        qInfo() << "pickup-stage: image read";
         QVERIFY(painted.red() > 240);
         QVERIFY(painted.green() < 15);
         QVERIFY(painted.blue() < 15);
@@ -2873,23 +2862,16 @@ private slots:
         QString error;
         QVERIFY2(FileIO::saveProject(document, firstProject, &error), qPrintable(error));
         QVERIFY2(FileIO::saveProject(document, secondProject, &error), qPrintable(error));
-        qInfo() << "quickwheel-stage: projects saved";
-
         QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
         settings.setValue(QStringLiteral("quickWheel/automatic"), true);
-        qInfo() << "quickwheel-stage: settings ready";
-
         auto first = std::make_unique<MainWindow>();
         first->openPath(firstProject);
-        qInfo() << "quickwheel-stage: first opened";
         first->show();
         QVERIFY(QTest::qWaitForWindowExposed(first.get()));
         first->canvas()->fitToWindow();
         first->canvas()->setTool(Canvas::Tool::Line);
         drag(first->canvas(), {12, 12}, {95, 55});
-        qInfo() << "quickwheel-stage: first drawn";
-
         auto *firstWheel = first->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(firstWheel);
@@ -2897,7 +2879,6 @@ private slots:
 
         auto unrelated = std::make_unique<MainWindow>();
         unrelated->openPath(secondProject);
-        qInfo() << "quickwheel-stage: unrelated opened";
         auto *unrelatedWheel = unrelated->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(unrelatedWheel);
@@ -2905,19 +2886,13 @@ private slots:
 
         auto reopened = std::make_unique<MainWindow>();
         reopened->openPath(firstProject);
-        qInfo() << "quickwheel-stage: reopened opened";
         auto *reopenedWheel = reopened->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(reopenedWheel);
         QCOMPARE(reopenedWheel->entries()[0].toolId, int(Canvas::Tool::Line));
-        qInfo() << "quickwheel-stage: assertions complete";
-
         reopened.reset();
-        qInfo() << "quickwheel-stage: reopened destroyed";
         unrelated.reset();
-        qInfo() << "quickwheel-stage: unrelated destroyed";
         first.reset();
-        qInfo() << "quickwheel-stage: first destroyed";
     }
 
     void quickWheelCustomModeUsesSavedToolOrder()

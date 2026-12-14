@@ -58,6 +58,8 @@ As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris
 
 Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPaint](https://github.com/CarlosCosta07-s/ArisPaint/releases).
 
+A versão pública atual ainda é a 0.2.0. A v0.2.5 está em estabilização e só será publicada depois que a compilação e os testes de Windows e Linux forem aprovados. O instalador em preparação já exibirá 0.2.5.
+
 **Windows**
 
 - **ArisPaint-Setup.exe** — instalador por usuário, sem exigir permissões de administrador.
@@ -65,7 +67,7 @@ Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPa
 
 **Linux (x86_64)**
 
-- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — pacote para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>.
+- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — versão pública atualmente disponível para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>.
 
 ## Atalhos da biblioteca
 
