@@ -2450,7 +2450,7 @@ void MainWindow::showQuickWheelSettings()
     auto *form = new QFormLayout;
     auto *mode = new QComboBox(&dialog);
     mode->setObjectName(QStringLiteral("quickWheelModeCombo"));
-    mode->addItem(tr("Automática — ferramentas mais usadas"), true);
+    mode->addItem(tr("Automática — mais usadas nesta ilustração"), true);
     mode->addItem(tr("Personalizada — escolher ferramentas"), false);
     const bool automatic = m_settings.value(
         QStringLiteral("quickWheel/automatic"), true).toBool();
@@ -2691,7 +2691,7 @@ void MainWindow::showQuickWheelSettings()
 
     auto *resetLearning = new QPushButton(tr("Zerar histórico de uso"), &dialog);
     resetLearning->setObjectName(QStringLiteral("quickWheelResetLearningButton"));
-    resetLearning->setToolTip(tr("Apaga as estatísticas usadas pelo modo automático."));
+    resetLearning->setToolTip(tr("Apaga as estatísticas de uso de todos os projetos."));
     connect(resetLearning, &QPushButton::clicked, &dialog, [this, &dialog] {
         if (QMessageBox::question(&dialog, tr("Zerar histórico"),
                 tr("Apagar o histórico de uso das ferramentas?"),
