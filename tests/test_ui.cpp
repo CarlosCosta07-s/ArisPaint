@@ -2892,7 +2892,7 @@ private slots:
         QVERIFY(play);
         QVERIFY(!loop->isChecked());
 
-        speed->setCurrentIndex(speed->findData(800));
+        speed->setCurrentIndex(speed->findData(50)); // intervalo maior evita perder a volta entre verificações
         loop->setChecked(true);
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
