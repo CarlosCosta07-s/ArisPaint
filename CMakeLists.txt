@@ -45,6 +45,7 @@ add_library(arispaint_lib STATIC
     src/ui/NewCanvasDialog.cpp
     src/ui/QuickToolWheel.cpp
     src/ui/SpeedpaintDialog.cpp
+    src/ui/VideoExportDialog.cpp
     src/ui/AnimatedToolButton.cpp
     src/ui/LiquifyDialog.cpp
     src/ui/Timeline.cpp
