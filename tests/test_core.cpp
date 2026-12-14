@@ -3629,6 +3629,14 @@ private slots:
         QVERIFY(file.size() > 32);
         QVERIFY(file.seek(4));
         QCOMPARE(file.read(4), QByteArray("ftyp"));
+
+        const QString movPath = directory.filePath(QStringLiteral("speedpaint.mov"));
+        QVERIFY2(recorder.saveVideo(movPath, 5, &error, 1), qPrintable(error));
+        QFile movFile(movPath);
+        QVERIFY(movFile.open(QIODevice::ReadOnly));
+        QVERIFY(movFile.size() > 32);
+        QVERIFY(movFile.seek(4));
+        QCOMPARE(movFile.read(4), QByteArray("ftyp"));
     }
 
     void processRecordingArchiveCanBeSavedAndReopened()
