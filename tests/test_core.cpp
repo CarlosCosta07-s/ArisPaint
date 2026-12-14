@@ -4148,6 +4148,63 @@ private slots:
         QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
+    void processRecordingExportHandlesVeryLongTimestampsWithoutOverflow()
+    {
+        ProcessRecorder recorder;
+        QImage frame(24, 16, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max() / 2);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max());
+        QCOMPARE(recorder.durationMs(), std::numeric_limits<qint64>::max());
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("long-timeline.avi"));
+        QString error;
+        QVERIFY2(recorder.saveAvi(path, 2, &error, 0, 5), qPrintable(error));
+
+        QFile video(path);
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray data = video.readAll();
+        QCOMPARE(qFromLittleEndian<quint32>(data.constData() + 48), quint32(10));
+
+        const int movi = data.indexOf(QByteArray("movi"));
+        QVERIFY(movi >= 0);
+        int offset = movi + 4;
+        QVector<QColor> colors;
+        while (offset + 8 <= data.size()
+               && data.mid(offset, 4) == QByteArray("00dc")) {
+            const quint32 size = qFromLittleEndian<quint32>(
+                data.constData() + offset + 4);
+            QVERIFY(offset + 8 + int(size) <= data.size());
+            const QImage decoded = QImage::fromData(
+                data.mid(offset + 8, int(size)), "JPG");
+            QVERIFY(!decoded.isNull());
+            colors.append(decoded.pixelColor(decoded.width() / 2,
+                                             decoded.height() / 2));
+            offset += 8 + int(size) + int(size & 1U);
+        }
+        QCOMPARE(colors.size(), 10);
+        for (int i = 0; i < colors.size(); ++i) {
+            if (i < 5) {
+                QVERIFY2(colors.at(i).red() > colors.at(i).green()
+                             && colors.at(i).red() > colors.at(i).blue(),
+                         qPrintable(QStringLiteral("Quadro %1 deveria ser vermelho").arg(i)));
+            } else if (i < 9) {
+                QVERIFY2(colors.at(i).green() > colors.at(i).red()
+                             && colors.at(i).green() > colors.at(i).blue(),
+                         qPrintable(QStringLiteral("Quadro %1 deveria ser verde").arg(i)));
+            } else {
+                QVERIFY2(colors.at(i).blue() > colors.at(i).red()
+                             && colors.at(i).blue() > colors.at(i).green(),
+                         qPrintable(QStringLiteral("Quadro %1 deveria ser azul").arg(i)));
+            }
+        }
+    }
+
     void processRecordingExportsAviVideo()
     {
         ProcessRecorder recorder;
