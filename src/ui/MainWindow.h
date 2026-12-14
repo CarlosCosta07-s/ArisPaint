@@ -251,7 +251,6 @@ private:
     QuickToolWheel *m_quickToolWheel = nullptr;
     QTimer m_quickWheelTrackingTimer;
     bool m_quickWheelActive = false;
-    int m_lastTrackedTool = -1;
     QToolButton *m_panelButtons[PanelCount] = {};
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
