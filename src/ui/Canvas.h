@@ -310,6 +310,7 @@ private:
     // Traço em camada vetorial: guarda o caminho em vez de só os pixels.
     bool m_vectorStroke = false;
     QVector<QPointF> m_vectorPath;
+    QVector<qreal> m_vectorPressures;
     QVector<VectorStroke> m_vectorStrokes;
     void commitVectorStroke();
     int m_layer = 0;          // camada do gesto em andamento
