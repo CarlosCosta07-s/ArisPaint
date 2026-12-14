@@ -310,64 +310,90 @@ void drawApplicationMark(QPainter &p)
 
     QPainterPath background;
     background.addRoundedRect(QRectF(0.5, 0.5, 23, 23), 5.3, 5.3);
-    QLinearGradient base(1, 1, 23, 23);
-    base.setColorAt(0.0, QColor("#25346e"));
-    base.setColorAt(0.52, QColor("#5142a8"));
-    base.setColorAt(1.0, QColor("#18254f"));
+    QLinearGradient base(0.0, 0.0, 24.0, 24.0);
+    base.setColorAt(0.0, QColor("#13c9ed"));
+    base.setColorAt(0.46, QColor("#0875f5"));
+    base.setColorAt(1.0, QColor("#4728ee"));
     p.fillPath(background, base);
 
-    // Painel de desenho inclinado, com sombra curta para separar os planos.
-    p.save();
-    p.translate(0.0, 0.35);
-    QPainterPath page;
-    page.moveTo(6.0, 4.1);
-    page.cubicTo(5.45, 4.1, 5.1, 4.48, 5.1, 5.0);
-    page.lineTo(5.1, 18.8);
-    page.cubicTo(5.1, 19.35, 5.5, 19.75, 6.05, 19.75);
-    page.lineTo(17.85, 19.75);
-    page.cubicTo(18.42, 19.75, 18.85, 19.35, 18.85, 18.8);
-    page.lineTo(18.85, 7.0);
-    page.lineTo(15.9, 4.1);
-    page.closeSubpath();
-    p.fillPath(page.translated(0.0, 0.55), QColor(10, 13, 35, 90));
+    QPainterPath glow;
+    glow.moveTo(0.5, 0.5);
+    glow.lineTo(13.5, 0.5);
+    glow.cubicTo(12.4, 5.7, 7.2, 9.2, 0.5, 13.6);
+    glow.closeSubpath();
+    p.fillPath(glow, QColor(112, 255, 244, 62));
 
-    QLinearGradient paper(5, 4, 19, 20);
-    paper.setColorAt(0.0, QColor("#ffffff"));
-    paper.setColorAt(1.0, QColor("#dfe7ff"));
-    p.fillPath(page, paper);
+    // Faixa de tinta colorida ao fundo, com movimento ascendente.
+    QPainterPath paintRibbon;
+    paintRibbon.moveTo(2.8, 18.5);
+    paintRibbon.cubicTo(5.6, 20.7, 9.5, 19.0, 13.5, 17.0);
+    paintRibbon.cubicTo(17.5, 15.1, 19.5, 13.0, 21.1, 10.3);
+    paintRibbon.cubicTo(21.9, 14.0, 19.2, 17.1, 15.7, 19.0);
+    paintRibbon.cubicTo(10.4, 21.8, 5.2, 21.7, 2.8, 18.5);
+    paintRibbon.closeSubpath();
+    QLinearGradient ribbonGradient(3.0, 19.0, 21.0, 12.0);
+    ribbonGradient.setColorAt(0.0, QColor("#ff319d"));
+    ribbonGradient.setColorAt(0.48, QColor("#b52df0"));
+    ribbonGradient.setColorAt(0.78, QColor("#ff794f"));
+    ribbonGradient.setColorAt(1.0, QColor("#ffe34e"));
+    p.fillPath(paintRibbon, ribbonGradient);
 
-    QPainterPath foldedCorner;
-    foldedCorner.moveTo(15.85, 4.1);
-    foldedCorner.lineTo(15.85, 6.4);
-    foldedCorner.quadTo(15.85, 7.0, 16.5, 7.0);
-    foldedCorner.lineTo(18.85, 7.0);
-    foldedCorner.closeSubpath();
-    p.fillPath(foldedCorner, QColor("#c5d1f2"));
-    p.setPen(QPen(QColor("#b1bee5"), 0.45));
-    p.drawLine(QPointF(15.85, 4.2), QPointF(18.65, 6.95));
-    p.restore();
+    QPainterPath ribbonHighlight;
+    ribbonHighlight.moveTo(4.0, 19.0);
+    ribbonHighlight.cubicTo(8.0, 20.0, 12.0, 17.8, 16.5, 15.2);
+    p.setPen(QPen(QColor(255, 255, 255, 65), 0.42, Qt::SolidLine, Qt::RoundCap));
+    p.drawPath(ribbonHighlight);
 
-    // Pincelada em forma de A: uma curva fluida com ponta de tinta luminosa.
-    QPainterPath stroke;
-    stroke.moveTo(7.0, 16.5);
-    stroke.cubicTo(8.8, 12.9, 10.1, 8.3, 12.25, 7.2);
-    stroke.cubicTo(13.1, 6.8, 13.65, 8.0, 13.95, 9.0);
-    stroke.cubicTo(15.0, 12.15, 15.75, 14.3, 17.35, 16.2);
-    p.setPen(QPen(QColor("#25346e"), 3.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPath(stroke);
-    QLinearGradient ink(7, 7, 18, 17);
-    ink.setColorAt(0.0, QColor("#50e0cb"));
-    ink.setColorAt(0.48, QColor("#58b9ff"));
-    ink.setColorAt(1.0, QColor("#ff9b78"));
-    p.setPen(QPen(QBrush(ink), 2.05, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPath(stroke);
+    // Cerdas do pincel: a ponta colorida se conecta visualmente à tinta.
+    QPainterPath bristles;
+    bristles.moveTo(9.7, 13.7);
+    bristles.cubicTo(7.6, 15.7, 4.8, 18.7, 2.9, 20.8);
+    bristles.cubicTo(5.8, 20.9, 8.5, 19.3, 11.6, 16.5);
+    bristles.cubicTo(11.4, 15.2, 10.7, 14.2, 9.7, 13.7);
+    bristles.closeSubpath();
+    QLinearGradient bristleGradient(3.0, 20.0, 11.0, 14.0);
+    bristleGradient.setColorAt(0.0, QColor("#ff70c5"));
+    bristleGradient.setColorAt(0.58, QColor("#f4a9ff"));
+    bristleGradient.setColorAt(1.0, QColor("#ffffff"));
+    p.fillPath(bristles, bristleGradient);
 
-    // Pequeno acento que continua legível em tamanhos de ícone reduzidos.
+    // Corpo branco do pincel, inclinado para o canto superior direito.
+    QPainterPath handle;
+    handle.moveTo(9.8, 14.1);
+    handle.cubicTo(12.5, 11.0, 17.1, 5.7, 19.6, 3.6);
+    handle.cubicTo(20.7, 2.7, 21.6, 3.5, 21.0, 4.9);
+    handle.cubicTo(18.9, 9.0, 14.5, 14.0, 12.1, 16.3);
+    handle.cubicTo(11.0, 17.2, 9.2, 15.7, 9.8, 14.1);
+    handle.closeSubpath();
+    QLinearGradient handleGradient(12.0, 5.0, 18.0, 16.0);
+    handleGradient.setColorAt(0.0, QColor("#ffffff"));
+    handleGradient.setColorAt(0.72, QColor("#f1f4ff"));
+    handleGradient.setColorAt(1.0, QColor("#cbd7ff"));
+    p.fillPath(handle, handleGradient);
+
+    // Virola metálica separando o cabo das cerdas.
+    QPainterPath ferrule;
+    ferrule.moveTo(8.8, 13.3);
+    ferrule.cubicTo(9.5, 12.7, 10.2, 13.0, 11.0, 13.7);
+    ferrule.lineTo(13.0, 15.5);
+    ferrule.cubicTo(12.8, 16.5, 11.7, 17.3, 10.9, 17.2);
+    ferrule.cubicTo(9.8, 16.4, 8.9, 15.5, 8.4, 14.5);
+    ferrule.cubicTo(8.3, 14.0, 8.5, 13.6, 8.8, 13.3);
+    ferrule.closeSubpath();
+    QLinearGradient metal(8.5, 13.0, 13.2, 17.0);
+    metal.setColorAt(0.0, QColor("#ffffff"));
+    metal.setColorAt(0.52, QColor("#dfe5f7"));
+    metal.setColorAt(1.0, QColor("#aab8e9"));
+    p.fillPath(ferrule, metal);
+    p.setPen(QPen(QColor(117, 139, 211, 145), 0.35));
+    p.drawLine(QPointF(9.1, 13.5), QPointF(12.3, 16.4));
+
+    // Pequenas gotas completam a assinatura cromática.
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#ffbd75"));
-    p.drawEllipse(QPointF(17.3, 16.15), 1.05, 1.05);
-    p.setBrush(QColor("#ffffff"));
-    p.drawEllipse(QPointF(7.0, 16.5), 0.55, 0.55);
+    p.setBrush(QColor("#ffe15a"));
+    p.drawEllipse(QPointF(18.1, 19.0), 0.85, 0.85);
+    p.setBrush(QColor("#ff9b43"));
+    p.drawEllipse(QPointF(21.0, 9.6), 0.42, 0.42);
 
     p.restore();
 }
