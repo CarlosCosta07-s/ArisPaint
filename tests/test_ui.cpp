@@ -2685,6 +2685,40 @@ private slots:
         QTRY_COMPARE(location->text(), QDir::toNativeSeparators(folderPath));
     }
 
+    void newCanvasPresetSelectionTracksManualDimensionChanges()
+    {
+        NewCanvasDialog dialog;
+        const auto cards = dialog.findChildren<QToolButton *>(
+            QStringLiteral("canvasPresetCard"));
+        QVERIFY(cards.size() >= 4);
+
+        auto cardForPreset = [&cards](const QString &preset) -> QToolButton * {
+            for (QToolButton *card : cards) {
+                if (card->property("presetDimensions").toString() == preset)
+                    return card;
+            }
+            return nullptr;
+        };
+
+        QToolButton *custom = cardForPreset(QStringLiteral("custom"));
+        QToolButton *qhd = cardForPreset(QStringLiteral("qhd"));
+        QVERIFY(custom);
+        QVERIFY(qhd);
+        QVERIFY(custom->isChecked());
+
+        qhd->click();
+        QCOMPARE(dialog.canvasSize(), QSize(2560, 1440));
+        QVERIFY(qhd->isChecked());
+        QVERIFY(!custom->isChecked());
+
+        auto *height = dialog.findChild<QSpinBox *>(
+            QStringLiteral("newCanvasHeight"));
+        QVERIFY(height);
+        height->setValue(1200);
+        QVERIFY(custom->isChecked());
+        QVERIFY(!qhd->isChecked());
+    }
+
     void newCanvasDialogPreviewTracksDimensionsAndBackground()
     {
         NewCanvasDialog dialog;
