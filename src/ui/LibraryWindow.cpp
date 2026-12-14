@@ -274,8 +274,8 @@ QPixmap projectPreview(const QString &path)
         activeProjectPreviewJobs().insert(cachePath);
     }
 
-        projectPreviewThreadPool().start(QRunnable::create(
-        [path, cachePath, fingerprint, guardedOwner] {
+    projectPreviewThreadPool().start(QRunnable::create(
+        [path, cachePath, fingerprint] {
             const QImage image = renderProjectPreview(path);
             if (!image.isNull()) {
                 QDir().mkpath(QFileInfo(cachePath).absolutePath());
@@ -290,7 +290,7 @@ QPixmap projectPreview(const QString &path)
             if (image.isNull() || !QCoreApplication::instance())
                 return;
 
-            // A resposta só atualiza a miniatura se o projeto e o widget ainda forem válidos.
+            // Atualiza todas as janelas de biblioteca que ainda exibem este projeto.
             QMetaObject::invokeMethod(QCoreApplication::instance(),
                 [path, fingerprint, image] {
                     const QFileInfo currentSource(path);
