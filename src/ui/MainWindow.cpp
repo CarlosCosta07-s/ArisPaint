@@ -2251,6 +2251,9 @@ void MainWindow::updateQuickWheelEntries()
         m_settings.value(QStringLiteral("quickWheel/opacity"), 94).toInt(),
         m_settings.value(QStringLiteral("quickWheel/deadZone"), 34).toInt(),
         m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
+    m_quickToolWheel->setAccentColor(
+        m_settings.value(QStringLiteral("quickWheel/accentColor"),
+                         QColor(54, 105, 174)).value<QColor>());
 
     const std::array<Canvas::Tool, 6> defaults = {
         Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
@@ -2392,6 +2395,27 @@ void MainWindow::showQuickWheelSettings()
     showLabels->setChecked(m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
     appearanceForm->addRow(QString(), showLabels);
 
+    QColor accentColor = m_settings.value(
+        QStringLiteral("quickWheel/accentColor"), QColor(54, 105, 174)).value<QColor>();
+    auto *accentButton = new QPushButton(tr("Escolher cor…"), appearanceGroup);
+    accentButton->setObjectName(QStringLiteral("quickWheelAccentColorButton"));
+    accentButton->setProperty("accentColor", accentColor.name());
+    accentButton->setStyleSheet(QStringLiteral(
+        "QPushButton { background: %1; color: white; font-weight: 600; padding: 6px; }")
+        .arg(accentColor.name()));
+    connect(accentButton, &QPushButton::clicked, &dialog, [&dialog, accentButton, &accentColor] {
+        const QColor chosen = QColorDialog::getColor(
+            accentColor, &dialog, QObject::tr("Cor de destaque da roda"));
+        if (!chosen.isValid())
+            return;
+        accentColor = chosen;
+        accentButton->setProperty("accentColor", chosen.name());
+        accentButton->setStyleSheet(QStringLiteral(
+            "QPushButton { background: %1; color: white; font-weight: 600; padding: 6px; }")
+            .arg(chosen.name()));
+    });
+    appearanceForm->addRow(tr("Cor de destaque"), accentButton);
+
     layout->addWidget(appearanceGroup);
 
     auto *selectionGroup = new QGroupBox(tr("Ferramentas em cada posição"), &dialog);
@@ -2472,6 +2496,7 @@ void MainWindow::showQuickWheelSettings()
     m_settings.setValue(QStringLiteral("quickWheel/opacity"), opacity->value());
     m_settings.setValue(QStringLiteral("quickWheel/deadZone"), deadZone->value());
     m_settings.setValue(QStringLiteral("quickWheel/showLabels"), showLabels->isChecked());
+    m_settings.setValue(QStringLiteral("quickWheel/accentColor"), accentColor);
     m_settings.sync();
     updateQuickWheelEntries();
     statusBar()->showMessage(tr("Roda rápida atualizada."), 3500);
