@@ -2246,6 +2246,12 @@ void MainWindow::updateQuickWheelEntries()
     if (!m_quickToolWheel)
         return;
 
+    m_quickToolWheel->setAppearance(
+        m_settings.value(QStringLiteral("quickWheel/diameter"), 300).toInt(),
+        m_settings.value(QStringLiteral("quickWheel/opacity"), 94).toInt(),
+        m_settings.value(QStringLiteral("quickWheel/deadZone"), 34).toInt(),
+        m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
+
     const std::array<Canvas::Tool, 6> defaults = {
         Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
         Canvas::Tool::Fill, Canvas::Tool::Picker, Canvas::Tool::Line
@@ -2356,6 +2362,38 @@ void MainWindow::showQuickWheelSettings()
     form->addRow(tr("Segurar para abrir"), key);
     layout->addLayout(form);
 
+    auto *appearanceGroup = new QGroupBox(tr("Aparência e comportamento"), &dialog);
+    auto *appearanceForm = new QFormLayout(appearanceGroup);
+
+    auto *diameter = new QSpinBox(appearanceGroup);
+    diameter->setObjectName(QStringLiteral("quickWheelDiameterSpin"));
+    diameter->setRange(220, 420);
+    diameter->setSingleStep(20);
+    diameter->setSuffix(tr(" px"));
+    diameter->setValue(m_settings.value(QStringLiteral("quickWheel/diameter"), 300).toInt());
+    appearanceForm->addRow(tr("Tamanho da roda"), diameter);
+
+    auto *opacity = new QSpinBox(appearanceGroup);
+    opacity->setObjectName(QStringLiteral("quickWheelOpacitySpin"));
+    opacity->setRange(40, 100);
+    opacity->setSuffix(QStringLiteral(" %"));
+    opacity->setValue(m_settings.value(QStringLiteral("quickWheel/opacity"), 94).toInt());
+    appearanceForm->addRow(tr("Opacidade"), opacity);
+
+    auto *deadZone = new QSpinBox(appearanceGroup);
+    deadZone->setObjectName(QStringLiteral("quickWheelDeadZoneSpin"));
+    deadZone->setRange(20, 80);
+    deadZone->setSuffix(tr(" px"));
+    deadZone->setValue(m_settings.value(QStringLiteral("quickWheel/deadZone"), 34).toInt());
+    appearanceForm->addRow(tr("Zona central para cancelar"), deadZone);
+
+    auto *showLabels = new QCheckBox(tr("Mostrar nomes das ferramentas"), appearanceGroup);
+    showLabels->setObjectName(QStringLiteral("quickWheelShowLabelsCheck"));
+    showLabels->setChecked(m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
+    appearanceForm->addRow(QString(), showLabels);
+
+    layout->addWidget(appearanceGroup);
+
     auto *selectionGroup = new QGroupBox(tr("Ferramentas em cada posição"), &dialog);
     selectionGroup->setObjectName(QStringLiteral("quickWheelToolGroup"));
     auto *grid = new QGridLayout(selectionGroup);
@@ -2430,6 +2468,10 @@ void MainWindow::showQuickWheelSettings()
                         mode->currentData().toBool());
     m_settings.setValue(QStringLiteral("quickWheel/key"), key->currentData().toInt());
     m_settings.setValue(QStringLiteral("quickWheel/tools"), chosen);
+    m_settings.setValue(QStringLiteral("quickWheel/diameter"), diameter->value());
+    m_settings.setValue(QStringLiteral("quickWheel/opacity"), opacity->value());
+    m_settings.setValue(QStringLiteral("quickWheel/deadZone"), deadZone->value());
+    m_settings.setValue(QStringLiteral("quickWheel/showLabels"), showLabels->isChecked());
     m_settings.sync();
     updateQuickWheelEntries();
     statusBar()->showMessage(tr("Roda rápida atualizada."), 3500);
