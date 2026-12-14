@@ -3517,6 +3517,55 @@ private slots:
         QVERIFY(!QFileInfo::exists(staleArchive));
     }
 
+    void discardingSpeedpaintImmediatelyClearsRecoveryArchive()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString recoveryFolder = directory.filePath(QStringLiteral("recovery"));
+
+        MainWindow window;
+        window.initializeNewDocument(QSize(200, 100), Qt::white);
+        window.startAutoSave(recoveryFolder, 40);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->settings().hardness = 1.0;
+        canvas->setColor(Qt::black);
+        drag(canvas, QPointF(20, 50), QPointF(180, 50));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        QString recoveryPath;
+        QTRY_VERIFY(([&] {
+            const QStringList projects = QDir(recoveryFolder).entryList(
+                {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+            for (const QString &project : projects) {
+                const QString candidate = QDir(recoveryFolder).filePath(project);
+                if (QFileInfo::exists(candidate + QStringLiteral(".speedpaint"))) {
+                    recoveryPath = candidate;
+                    return true;
+                }
+            }
+            return false;
+        })());
+        QVERIFY(!recoveryPath.isEmpty());
+
+        QAction *discard = window.findChild<QAction *>(
+            QStringLiteral("discardRecordingAction"));
+        QVERIFY(discard);
+        discard->trigger();
+
+        // O descarte precisa refletir-se na cópia de recuperação antes de
+        // retornar à interface; esperar pelo próximo autosave deixaria uma
+        // janela em que uma queda restauraria a gravação descartada.
+        QVERIFY(QFileInfo::exists(recoveryPath));
+        QVERIFY(!QFileInfo::exists(recoveryPath + QStringLiteral(".speedpaint")));
+        QVERIFY(!QFileInfo::exists(
+            recoveryPath + QStringLiteral(".speedpaint.pending")));
+    }
+
     void newDocumentsStartRecordingSpeedpaintAutomatically()
     {
         MainWindow window;
