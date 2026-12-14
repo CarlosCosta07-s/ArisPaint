@@ -3115,6 +3115,7 @@ private slots:
         w.document()->renameLayer(2, QStringLiteral("Color"));
         w.document()->renameLayer(3, QStringLiteral("Sketch"));
         w.document()->setLayerAlphaLock(1, true);
+        w.document()->setLayerLocked(1, true);
         w.document()->setLayerLabelColor(1, QColor("#6795df"));
         w.document()->setLayerClipping(2, true);
         QVERIFY(w.document()->addLayerMask(2));
@@ -3162,6 +3163,9 @@ private slots:
 
         filter->setCurrentIndex(filter->findData(6));
         QCOMPARE(layerIndices(), QVector<int>({1}));
+
+        filter->setCurrentIndex(filter->findData(7));
+        QCOMPARE(layerIndices(), QVector<int>({1}));
         search->setText(QStringLiteral("LINE ART"));
         QCOMPARE(layerIndices(), QVector<int>({1}));
 
@@ -3174,6 +3178,31 @@ private slots:
         QCOMPARE(w.document()->undoStack()->count(), undoCount);
         QCOMPARE(w.document()->layerCount(), 4);
         QCOMPARE(w.document()->layer(1).groupId, w.document()->layer(2).groupId);
+    }
+
+    void layerContentLockCanBeToggledWithoutBlockingLayerProperties()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(16, 12), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *lock = w.findChild<QCheckBox *>(QStringLiteral("layerContentLockCheck"));
+        QVERIFY(lock);
+        QVERIFY(!lock->isChecked());
+
+        lock->setChecked(true);
+        QVERIFY(w.document()->activeLayer().locked);
+        const int lockedHistory = w.document()->undoStack()->count();
+
+        w.document()->setLayerOpacity(w.document()->activeIndex(), 0.4);
+        QCOMPARE(w.document()->activeLayer().opacity, 0.4);
+        QVERIFY(w.document()->activeLayer().locked);
+
+        lock->setChecked(false);
+        QVERIFY(!w.document()->activeLayer().locked);
+        QVERIFY(w.document()->undoStack()->count() > lockedHistory);
     }
 
     void layerPanelDeletesSelectedFoldersAndLayersInOneUndoStep()

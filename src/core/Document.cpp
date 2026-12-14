@@ -1332,6 +1332,16 @@ void Document::setLayerAlphaLock(int i, bool lock)
     changeLayers(next, m_active, tr("Bloqueio de transparência"));
 }
 
+void Document::setLayerLocked(int i, bool locked)
+{
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).locked == locked)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].locked = locked;
+    changeLayers(next, m_active, locked ? tr("Bloquear edição da camada")
+                                        : tr("Desbloquear edição da camada"));
+}
+
 bool Document::addLayerMask(int i)
 {
     if (i < 0 || i >= m_layers.size() || !m_layers.at(i).mask.isNull()
@@ -1453,7 +1463,8 @@ void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
 
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)
 {
-    if (layer < 0 || layer >= m_layers.size() || area.isEmpty())
+    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+        || area.isEmpty())
         return;
     Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
     m_undo.push(new PixelCommand(this, layer, area, pixels, text));
@@ -1462,8 +1473,9 @@ void Document::replacePixels(int layer, const QRect &area, const QImage &pixels,
 void Document::replaceMaskPixels(int layer, const QRect &area, const QImage &pixels,
                                  const QString &text)
 {
-    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).mask.isNull()
-        || area.isEmpty() || !rect().contains(area) || pixels.size() != area.size())
+    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+        || m_layers.at(layer).mask.isNull() || area.isEmpty()
+        || !rect().contains(area) || pixels.size() != area.size())
         return;
     QImage prepared = pixels.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (prepared.isNull())

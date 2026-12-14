@@ -43,6 +43,7 @@ private:
     QSlider *m_opacity;
     QCheckBox *m_clipping;
     QCheckBox *m_alphaLock;
+    QCheckBox *m_layerLocked = nullptr;
     QCheckBox *m_maskEnabled = nullptr;
     QCheckBox *m_editMask = nullptr;
     QToolButton *m_addMaskButton = nullptr;

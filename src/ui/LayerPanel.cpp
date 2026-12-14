@@ -208,6 +208,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_stateFilter->addItem(tr("Recortadas"), 4);
     m_stateFilter->addItem(tr("Alfa bloqueado"), 5);
     m_stateFilter->addItem(tr("Etiquetadas"), 6);
+    m_stateFilter->addItem(tr("Bloqueadas"), 7);
 
     auto *filterRow = new QHBoxLayout;
     filterRow->setSpacing(6);
@@ -409,6 +410,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
     m_alphaLock = new QCheckBox(tr("Bloquear transparência"));
     m_alphaLock->setToolTip(tr("Pinta apenas sobre o que já está desenhado"));
+    m_layerLocked = new QCheckBox(tr("Bloquear edição"));
+    m_layerLocked->setObjectName(QStringLiteral("layerContentLockCheck"));
+    m_layerLocked->setToolTip(
+        tr("Impede alterar pixels e máscara. Visibilidade, opacidade e organização continuam disponíveis."));
     m_maskEnabled = new QCheckBox(tr("Ativar máscara"));
     m_maskEnabled->setObjectName(QStringLiteral("layerMaskEnabledCheck"));
     m_editMask = new QCheckBox(tr("Editar máscara com o pincel"));
@@ -424,6 +429,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     switches->addWidget(m_alphaLock, 0, 1);
     switches->addWidget(m_maskEnabled, 1, 0);
     switches->addWidget(m_editMask, 1, 1);
+    switches->addWidget(m_layerLocked, 2, 0, 1, 2);
     layout->addLayout(switches);
     layout->addLayout(maskActions);
 
@@ -465,6 +471,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_refreshing) {
             m_canvas->finishInteraction();
             m_doc->setLayerAlphaLock(m_doc->activeIndex(), on);
+        }
+    });
+    connect(m_layerLocked, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshing) {
+            m_canvas->finishInteraction();
+            m_doc->setLayerLocked(m_doc->activeIndex(), on);
         }
     });
     connect(m_maskEnabled, &QCheckBox::toggled, this, [this](bool on) {
@@ -962,6 +974,7 @@ void LayerPanel::refresh()
         case 4: return clippingBase(m_doc->layers(), index) >= 0;
         case 5: return candidate.alphaLock;
         case 6: return candidate.labelColor.isValid();
+        case 7: return candidate.locked;
         default: return true;
         }
     };
@@ -1058,6 +1071,8 @@ void LayerPanel::refresh()
             hint += tr("\nMáscara de recorte ativa.");
         if (!layer.mask.isNull())
             hint += tr("\nMáscara raster presente: branco revela e preto oculta.");
+        if (layer.locked)
+            hint += tr("\nEdição bloqueada: pixels e máscara não podem ser alterados.");
         item->setToolTip(hint);
         item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
@@ -1114,6 +1129,7 @@ void LayerPanel::refreshProperties()
             m_blend->setEnabled(false);
             m_clipping->setEnabled(false);
             m_alphaLock->setEnabled(false);
+            m_layerLocked->setEnabled(false);
             m_maskEnabled->setEnabled(false);
             m_editMask->setEnabled(false);
             m_addMaskButton->setEnabled(false);
@@ -1132,6 +1148,8 @@ void LayerPanel::refreshProperties()
     m_clipping->setChecked(m_doc->activeLayer().clipping);
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
     m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
+    m_layerLocked->setEnabled(true);
+    m_layerLocked->setChecked(m_doc->activeLayer().locked);
     const Layer &active = m_doc->activeLayer();
     const bool hasMask = !active.mask.isNull();
     m_maskEnabled->setEnabled(hasMask);

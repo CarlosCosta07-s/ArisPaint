@@ -21,6 +21,7 @@ struct Layer {
     QImage mask;            // máscara raster em escala de cinza, ARGB32 premultiplicado
     bool maskEnabled = true;
     QColor labelColor; // etiqueta visual da camada; não afeta a composição
+    bool locked = false; // protege pixels e máscara sem bloquear propriedades
 };
 
 struct LayerGroup {
@@ -109,6 +110,7 @@ public:
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);
     void setLayerAlphaLock(int i, bool lock);
+    void setLayerLocked(int i, bool locked);
     bool addLayerMask(int i);
     bool removeLayerMask(int i);
     void setLayerMaskEnabled(int i, bool enabled);

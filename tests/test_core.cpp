@@ -1710,6 +1710,45 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(2, 2), QColor(255, 127, 127));
     }
 
+    void layerContentLockBlocksPixelAndMaskWritesAndSupportsUndo()
+    {
+        Document doc;
+        doc.reset(QSize(5, 4), Qt::white);
+        QVERIFY(doc.addLayerMask(1));
+
+        const QImage originalPixels = doc.layer(1).image;
+        const QImage originalMask = doc.layer(1).mask;
+        doc.setLayerLocked(1, true);
+        QVERIFY(doc.layer(1).locked);
+        const int historyAfterLock = doc.undoStack()->count();
+
+        QImage red = Document::blankImage(doc.size());
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Tentativa de pintura"));
+        QCOMPARE(doc.layer(1).image, originalPixels);
+        QCOMPARE(doc.undoStack()->count(), historyAfterLock);
+
+        QImage black = Document::blankImage(doc.size());
+        black.fill(Qt::black);
+        doc.replaceMaskPixels(1, doc.rect(), black, QStringLiteral("Tentativa de máscara"));
+        QCOMPARE(doc.layer(1).mask, originalMask);
+        QCOMPARE(doc.undoStack()->count(), historyAfterLock);
+
+        doc.setLayerOpacity(1, 0.5);
+        QCOMPARE(doc.layer(1).opacity, 0.5);
+        QVERIFY(doc.layer(1).locked);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).opacity, 1.0);
+        QVERIFY(doc.layer(1).locked);
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).locked);
+
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Pintura permitida"));
+        QCOMPARE(doc.layer(1).image, red);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).image, originalPixels);
+    }
+
     void levelsAdjustBlackWhiteAndGammaPreservingAlpha()
     {
         QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);
@@ -1929,6 +1968,29 @@ private slots:
         QCOMPARE(path.boundingRect(), QRectF(5, 5, 20, 20));
         QVERIFY(path.contains(QPointF(7, 7)));
         QVERIFY(!path.contains(QPointF(15, 15)));
+    }
+
+    void layerContentLockPersistsInVersionEightProjects()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc;
+        doc.reset(QSize(5, 4), Qt::white);
+        doc.setLayerLocked(1, true);
+
+        QString error;
+        const QString path = dir.filePath(QStringLiteral("locked-layer.aris"));
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QVERIFY(loaded.layer(1).locked);
+        QVERIFY(!loaded.layer(0).locked);
+
+        loaded.setLayerLocked(1, false);
+        QVERIFY(!loaded.layer(1).locked);
+        loaded.undoStack()->undo();
+        QVERIFY(loaded.layer(1).locked);
     }
 
     void projectRoundTrip()
