@@ -2474,6 +2474,21 @@ private slots:
         QCOMPARE(wheel.selectedToolId(), -1);
     }
 
+    void quickWheelAnimatesOpenAndClose()
+    {
+        QuickToolWheel wheel;
+        wheel.setAppearance(300, 90, 34, true);
+        wheel.setAdvancedAppearance(30, 0, true, true, 90);
+
+        wheel.showAnimated(QPoint(400, 300));
+        QVERIFY(!wheel.isHidden());
+        QVERIFY(wheel.revealProgress() < 1.0);
+        QTRY_VERIFY(qAbs(wheel.revealProgress() - 1.0) < 0.01);
+
+        wheel.hideAnimated();
+        QTRY_VERIFY(wheel.isHidden());
+    }
+
     void quickWheelAppearanceCanBeCustomized()
     {
         QuickToolWheel wheel;
