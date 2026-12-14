@@ -13,4 +13,6 @@ enum class Id {
     Bezier, RotatedRectangle
 };
 QIcon icon(Id id);
+// Ícone principal do aplicativo: arte vetorial montada em QPainterPath.
+QIcon applicationIcon();
 }
