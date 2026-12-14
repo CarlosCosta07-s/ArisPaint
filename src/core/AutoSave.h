@@ -29,5 +29,6 @@ private:
     Document *m_doc;
     QString m_path;
     std::unique_ptr<QLockFile> m_lock;
+    bool m_lockAcquired = false;
     bool m_changed = true;
 };
