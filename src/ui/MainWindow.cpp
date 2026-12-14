@@ -18,6 +18,7 @@
 #include "ui/LayerPanel.h"
 #include "ui/NewCanvasDialog.h"
 #include "ui/SpeedpaintDialog.h"
+#include "ui/VideoExportDialog.h"
 #include "ui/QuickToolWheel.h"
 
 #include <algorithm>
@@ -5514,12 +5515,10 @@ void MainWindow::exportRecording()
         return;
     }
 
-    bool accepted = false;
-    const int duration = QInputDialog::getInt(
-        this, tr("Exportar speedpaint"), tr("Duração do vídeo (segundos):"),
-        30, 5, 600, 5, &accepted);
-    if (!accepted)
+    VideoExportDialog settings(this);
+    if (settings.exec() != QDialog::Accepted)
         return;
+    const VideoExportOptions exportOptions = settings.options();
 
     const bool hasFfmpeg = ProcessRecorder::supportsH264Export();
     const QString defaultExtension = hasFfmpeg
@@ -5553,7 +5552,7 @@ void MainWindow::exportRecording()
     }
 
     QString error;
-    if (!m_recorder.saveVideo(path, 30, &error, duration)) {
+    if (!m_recorder.saveVideo(path, exportOptions, &error)) {
         QMessageBox::warning(this, tr("Falha ao exportar"), error);
         return;
     }
