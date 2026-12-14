@@ -649,13 +649,6 @@ void LibraryWindow::refreshProjects()
     }
 
     filterProjects();
-    if (m_countLabel) {
-        const int count = m_projects->count();
-        m_countLabel->setText(m_recentMode
-            ? tr("%1 projetos recentes").arg(count)
-            : (m_favoritesMode ? tr("%1 projetos favoritos").arg(count)
-                               : tr("%1 itens").arg(count)));
-    }
     if (m_upButton)
         m_upButton->setVisible(!m_recentMode && !m_favoritesMode
                                && m_currentFolder != m_rootFolder);
@@ -714,7 +707,20 @@ void LibraryWindow::filterProjects()
             ++visible;
     }
 
-    const bool hasEntries = m_projects->count() > 0;
+    const int total = m_projects->count();
+    if (m_countLabel) {
+        const QString category = m_recentMode ? tr("projetos recentes")
+            : (m_favoritesMode ? tr("projetos favoritos") : tr("itens"));
+        if (query.isEmpty()) {
+            m_countLabel->setText(tr("%1 %2").arg(total).arg(category));
+        } else {
+            const QString resultWord = visible == 1 ? tr("resultado") : tr("resultados");
+            m_countLabel->setText(tr("%1 %2 de %3 %4")
+                .arg(visible).arg(resultWord).arg(total).arg(category));
+        }
+    }
+
+    const bool hasEntries = total > 0;
     const bool showEmpty = visible == 0;
     setStackPageAnimated(showEmpty ? 1 : 0);
     if (!hasEntries && query.isEmpty()) {
