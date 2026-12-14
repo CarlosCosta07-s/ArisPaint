@@ -2848,8 +2848,8 @@ private slots:
         translucent.color = QColor(255, 0, 0, 128);
         const QImage translucentImage = VectorLayer::render(QSize(40, 40), {translucent});
         QCOMPARE(translucentImage.pixelColor(20, 20).alpha(), 128);
-        QVERIFY(image.pixelColor(34, 23).alpha() > 0); // ponta com mais pressão é mais larga
-        QCOMPARE(image.pixelColor(6, 23).alpha(), 0); // ponta com menos pressão é mais fina
+        QVERIFY(image.pixelColor(35, 23).alpha() > 0); // extremidade larga
+        QCOMPARE(image.pixelColor(5, 23).alpha(), 0); // extremidade fina
         const LayerObject::Object object =
             LayerObject::unpack(LayerObject::pack(strokes, image), image);
         QCOMPARE(object.kind, LayerObject::Kind::Vector);
