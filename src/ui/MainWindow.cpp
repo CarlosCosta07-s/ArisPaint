@@ -2174,6 +2174,264 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     return QMainWindow::eventFilter(object, event);
 }
 
+bool MainWindow::canOpenQuickWheel() const
+{
+    if (!isActiveWindow() || QApplication::activeModalWidget())
+        return false;
+
+    QWidget *focus = QApplication::focusWidget();
+    if (!focus)
+        return true;
+    if (focus != this && !isAncestorOf(focus))
+        return false;
+
+    // Não intercepta a tecla enquanto o usuário está digitando ou editando um valor.
+    return !qobject_cast<QLineEdit *>(focus)
+        && !qobject_cast<QTextEdit *>(focus)
+        && !qobject_cast<QPlainTextEdit *>(focus)
+        && !qobject_cast<QAbstractSpinBox *>(focus)
+        && !qobject_cast<QComboBox *>(focus);
+}
+
+void MainWindow::beginQuickWheel()
+{
+    if (!m_quickToolWheel || m_quickWheelActive)
+        return;
+
+    updateQuickToolWheelEntries();
+
+    const QPoint cursor = mapFromGlobal(QCursor::pos());
+    const int x = qBound(0, cursor.x() - m_quickToolWheel->width() / 2,
+                         qMax(0, width() - m_quickToolWheel->width()));
+    const int y = qBound(0, cursor.y() - m_quickToolWheel->height() / 2,
+                         qMax(0, height() - m_quickToolWheel->height()));
+    m_quickToolWheel->move(x, y);
+    m_quickToolWheel->show();
+    m_quickToolWheel->raise();
+    m_quickToolWheel->updateSelection(QCursor::pos());
+
+    m_quickWheelActive = true;
+    m_quickWheelTrackingTimer.start();
+}
+
+void MainWindow::endQuickWheel(bool commitSelection)
+{
+    if (!m_quickWheelActive)
+        return;
+
+    m_quickWheelActive = false;
+    m_quickWheelTrackingTimer.stop();
+
+    const int selectedTool = m_quickToolWheel
+        ? m_quickToolWheel->selectedToolId() : -1;
+    if (m_quickToolWheel)
+        m_quickToolWheel->hide();
+
+    if (commitSelection && selectedTool >= 0)
+        m_canvas->setTool(static_cast<Canvas::Tool>(selectedTool));
+}
+
+void MainWindow::recordToolUsage(Canvas::Tool tool)
+{
+    const QString key = QStringLiteral("quickWheel/usage/%1").arg(int(tool));
+    const int previous = qMax(0, m_settings.value(key, 0).toInt());
+    m_settings.setValue(key, qMin(previous + 1, 1000000));
+}
+
+void MainWindow::updateQuickToolWheelEntries()
+{
+    if (!m_quickToolWheel)
+        return;
+
+    const std::array<Canvas::Tool, 6> defaults = {
+        Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
+        Canvas::Tool::Fill, Canvas::Tool::Picker, Canvas::Tool::Line
+    };
+    QVector<Canvas::Tool> selected;
+
+    const bool automatic = m_settings.value(
+        QStringLiteral("quickWheel/automatic"), true).toBool();
+
+    if (automatic) {
+        QVector<Canvas::Tool> candidates;
+        candidates.reserve(int(std::size(toolInfos)));
+        for (const ToolInfo &info : toolInfos)
+            candidates.append(info.tool);
+
+        const auto fallbackRank = [&defaults](Canvas::Tool tool) {
+            for (int i = 0; i < int(defaults.size()); ++i)
+                if (defaults[size_t(i)] == tool)
+                    return i;
+            return int(defaults.size()) + int(tool);
+        };
+        std::stable_sort(candidates.begin(), candidates.end(),
+            [this, &fallbackRank](Canvas::Tool a, Canvas::Tool b) {
+                const int usesA = m_settings.value(
+                    QStringLiteral("quickWheel/usage/%1").arg(int(a)), 0).toInt();
+                const int usesB = m_settings.value(
+                    QStringLiteral("quickWheel/usage/%1").arg(int(b)), 0).toInt();
+                if (usesA != usesB)
+                    return usesA > usesB;
+                return fallbackRank(a) < fallbackRank(b);
+            });
+
+        for (int i = 0; i < 6 && i < candidates.size(); ++i)
+            selected.append(candidates.at(i));
+    } else {
+        const QStringList saved = m_settings.value(
+            QStringLiteral("quickWheel/tools")).toStringList();
+        for (const QString &value : saved) {
+            bool valid = false;
+            const int id = value.toInt(&valid);
+            if (!valid)
+                continue;
+            const auto tool = static_cast<Canvas::Tool>(id);
+            const bool exists = std::any_of(std::begin(toolInfos), std::end(toolInfos),
+                [tool](const ToolInfo &info) { return info.tool == tool; });
+            if (exists && !selected.contains(tool) && selected.size() < 6)
+                selected.append(tool);
+        }
+        for (Canvas::Tool tool : defaults) {
+            if (selected.size() >= 6)
+                break;
+            if (!selected.contains(tool))
+                selected.append(tool);
+        }
+    }
+
+    std::array<QuickToolWheel::Entry, 6> entries;
+    for (int slot = 0; slot < 6; ++slot) {
+        const Canvas::Tool tool = selected.at(slot);
+        const auto info = std::find_if(std::begin(toolInfos), std::end(toolInfos),
+            [tool](const ToolInfo &candidate) { return candidate.tool == tool; });
+        if (info != std::end(toolInfos)) {
+            entries[size_t(slot)] = {
+                int(tool), Icons::icon(info->icon), tr(info->name)
+            };
+        }
+    }
+    m_quickToolWheel->setEntries(entries);
+}
+
+void MainWindow::showQuickWheelSettings()
+{
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("quickWheelSettingsDialog"));
+    dialog.setWindowTitle(tr("Roda rápida de ferramentas"));
+    dialog.setMinimumWidth(470);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setSpacing(14);
+
+    auto *form = new QFormLayout;
+    auto *mode = new QComboBox(&dialog);
+    mode->setObjectName(QStringLiteral("quickWheelModeCombo"));
+    mode->addItem(tr("Automática — ferramentas mais usadas"), true);
+    mode->addItem(tr("Personalizada — escolher ferramentas"), false);
+    const bool automatic = m_settings.value(
+        QStringLiteral("quickWheel/automatic"), true).toBool();
+    mode->setCurrentIndex(automatic ? 0 : 1);
+    form->addRow(tr("Seleção"), mode);
+
+    auto *key = new QComboBox(&dialog);
+    key->setObjectName(QStringLiteral("quickWheelActivationKeyCombo"));
+    const std::pair<QString, int> keyChoices[] = {
+        {QStringLiteral("Q"), int(Qt::Key_Q)},
+        {QStringLiteral("Tab"), int(Qt::Key_Tab)},
+        {QStringLiteral("F2"), int(Qt::Key_F2)},
+        {QStringLiteral("F3"), int(Qt::Key_F3)},
+        {QStringLiteral("F9"), int(Qt::Key_F9)},
+        {QStringLiteral("F10"), int(Qt::Key_F10)},
+        {QStringLiteral("F11"), int(Qt::Key_F11)}
+    };
+    for (const auto &choice : keyChoices)
+        key->addItem(choice.first, choice.second);
+    const int savedKey = m_settings.value(
+        QStringLiteral("quickWheel/key"), int(Qt::Key_Q)).toInt();
+    int keyIndex = key->findData(savedKey);
+    key->setCurrentIndex(keyIndex >= 0 ? keyIndex : 0);
+    form->addRow(tr("Segurar para abrir"), key);
+    layout->addLayout(form);
+
+    auto *selectionGroup = new QGroupBox(tr("Ferramentas em cada posição"), &dialog);
+    selectionGroup->setObjectName(QStringLiteral("quickWheelToolGroup"));
+    auto *grid = new QGridLayout(selectionGroup);
+    const QStringList savedTools = m_settings.value(
+        QStringLiteral("quickWheel/tools")).toStringList();
+    const std::array<Canvas::Tool, 6> defaults = {
+        Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
+        Canvas::Tool::Fill, Canvas::Tool::Picker, Canvas::Tool::Line
+    };
+    QComboBox *slots[6] = {};
+    for (int i = 0; i < 6; ++i) {
+        auto *label = new QLabel(tr("Posição %1").arg(i + 1), selectionGroup);
+        slots[i] = new QComboBox(selectionGroup);
+        slots[i]->setObjectName(QStringLiteral("quickWheelSlot%1Combo").arg(i + 1));
+        for (const ToolInfo &info : toolInfos)
+            slots[i]->addItem(Icons::icon(info.icon), tr(info.name), int(info.tool));
+
+        int requested = int(defaults[size_t(i)]);
+        if (i < savedTools.size()) {
+            bool valid = false;
+            const int parsed = savedTools.at(i).toInt(&valid);
+            if (valid)
+                requested = parsed;
+        }
+        const int option = slots[i]->findData(requested);
+        slots[i]->setCurrentIndex(option >= 0 ? option : 0);
+        grid->addWidget(label, i / 2, (i % 2) * 2);
+        grid->addWidget(slots[i], i / 2, (i % 2) * 2 + 1);
+    }
+    layout->addWidget(selectionGroup);
+    auto updateCustomState = [mode, selectionGroup] {
+        selectionGroup->setEnabled(!mode->currentData().toBool());
+    };
+    connect(mode, qOverload<int>(&QComboBox::currentIndexChanged),
+            &dialog, [updateCustomState](int) { updateCustomState(); });
+    updateCustomState();
+
+    auto *hint = new QLabel(
+        tr("No modo automático, o ArisPaint aprende quais ferramentas você usa e "
+           "mantém as seis mais frequentes na roda. No modo personalizado, você define "
+           "cada posição. Segure a tecla, mova o cursor e solte para selecionar."),
+        &dialog);
+    hint->setObjectName(QStringLiteral("quickWheelSettingsHint"));
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Salvar configurações"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    QStringList chosen;
+    QSet<int> unique;
+    for (QComboBox *slot : slots) {
+        const int id = slot->currentData().toInt();
+        if (unique.contains(id)) {
+            QMessageBox::warning(
+                this, tr("Ferramentas repetidas"),
+                tr("Escolha seis ferramentas diferentes para a roda rápida."));
+            return;
+        }
+        unique.insert(id);
+        chosen.append(QString::number(id));
+    }
+
+    m_settings.setValue(QStringLiteral("quickWheel/automatic"),
+                        mode->currentData().toBool());
+    m_settings.setValue(QStringLiteral("quickWheel/key"), key->currentData().toInt());
+    m_settings.setValue(QStringLiteral("quickWheel/tools"), chosen);
+    m_settings.sync();
+    updateQuickToolWheelEntries();
+    statusBar()->showMessage(tr("Roda rápida atualizada."), 3500);
+}
+
 void MainWindow::showToolState(Canvas::Tool tool)
 {
     for (QAction *a : m_toolActions->actions())
