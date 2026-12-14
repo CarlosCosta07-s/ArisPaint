@@ -2001,6 +2001,53 @@ private slots:
         QVERIFY(loaded.layer(1).locked);
     }
 
+    void partialCompositionMatchesFullComposite()
+    {
+        Document document;
+        document.reset(QSize(96, 72), Qt::white);
+
+        QImage lower(96, 72, QImage::Format_ARGB32_Premultiplied);
+        lower.fill(Qt::transparent);
+        {
+            QPainter painter(&lower);
+            painter.fillRect(QRect(8, 10, 52, 40), QColor(220, 40, 60, 220));
+        }
+        document.replacePixels(1, document.rect(), lower, QStringLiteral("Base"));
+
+        document.addLayer();
+        QImage upper(96, 72, QImage::Format_ARGB32_Premultiplied);
+        upper.fill(Qt::transparent);
+        {
+            QPainter painter(&upper);
+            painter.fillRect(QRect(28, 18, 52, 44), QColor(35, 100, 225, 190));
+        }
+        document.replacePixels(2, document.rect(), upper, QStringLiteral("Superior"));
+        QVERIFY(document.addLayerMask(2));
+
+        QImage mask(96, 72, QImage::Format_ARGB32_Premultiplied);
+        mask.fill(Qt::white);
+        {
+            QPainter painter(&mask);
+            painter.fillRect(QRect(45, 0, 24, 72), QColor(128, 128, 128));
+        }
+        document.replaceMaskPixels(2, document.rect(), mask, QStringLiteral("Máscara"));
+        document.setLayerOpacity(2, 0.72);
+        document.setLayerBlend(2, QPainter::CompositionMode_Multiply);
+
+        const QImage full = document.composite();
+        QVERIFY(!full.isNull());
+        const QRect area(19, 13, 51, 39);
+        QImage partial = Document::blankImage(area.size());
+        QVERIFY(!partial.isNull());
+        {
+            QPainter painter(&partial);
+            composeLayers(painter, document.layers(), document.groups(), area);
+        }
+        QCOMPARE(partial, full.copy(area));
+        QCOMPARE(document.layer(2).image, upper);
+        QCOMPARE(document.layer(2).mask, mask);
+    }
+
     void projectRoundTrip()
     {
         QTemporaryDir dir;
