@@ -2485,7 +2485,9 @@ void MainWindow::buildPanels()
                 ++visibleCategories;
             }
         }
-        if (firstVisible >= 0 && !toolTabs->isTabVisible(toolTabs->currentIndex()))
+        const int currentIndex = toolTabs->currentIndex();
+        if (firstVisible >= 0
+            && (currentIndex < 0 || !toolTabs->isTabVisible(currentIndex)))
             toolTabs->setCurrentIndex(firstVisible);
         emptySearch->setVisible(!query.isEmpty() && visibleCategories == 0);
         toolTabs->setVisible(visibleCategories > 0);

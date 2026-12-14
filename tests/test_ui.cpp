@@ -125,11 +125,13 @@ private slots:
         auto *empty = w.findChild<QLabel *>(QStringLiteral("toolSearchEmptyState"));
         QAction *bezier = w.findChild<QAction *>(QStringLiteral("bezierToolAction"));
         QAction *brush = w.findChild<QAction *>(QStringLiteral("brushToolAction"));
+        QAction *balloon = w.findChild<QAction *>(QStringLiteral("balloonToolAction"));
         QVERIFY(search);
         QVERIFY(tabs);
         QVERIFY(empty);
         QVERIFY(bezier);
         QVERIFY(brush);
+        QVERIFY(balloon);
         QCOMPARE(tabs->count(), 4);
 
         auto buttonFor = [&w](QAction *action) -> QToolButton * {
@@ -140,8 +142,10 @@ private slots:
         };
         QToolButton *bezierButton = buttonFor(bezier);
         QToolButton *brushButton = buttonFor(brush);
+        QToolButton *balloonButton = buttonFor(balloon);
         QVERIFY(bezierButton);
         QVERIFY(brushButton);
+        QVERIFY(balloonButton);
 
         search->setText(QStringLiteral("BEZIER"));
         QVERIFY(!bezierButton->isHidden());
@@ -153,6 +157,11 @@ private slots:
         QVERIFY(!brushButton->isHidden());
         QVERIFY(bezierButton->isHidden());
         QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Desenho"));
+
+        search->setText(QStringLiteral("shift+b"));
+        QVERIFY(!balloonButton->isHidden());
+        QVERIFY(brushButton->isHidden());
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Outros"));
 
         search->setText(QStringLiteral("ferramenta inexistente"));
         QVERIFY(!empty->isHidden());
