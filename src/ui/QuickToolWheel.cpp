@@ -1,6 +1,7 @@
 #include "ui/QuickToolWheel.h"
 
 #include <QFont>
+#include <cmath>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
