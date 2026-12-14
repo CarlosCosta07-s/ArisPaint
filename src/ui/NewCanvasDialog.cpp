@@ -12,6 +12,8 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QPropertyAnimation>
 #include <QShowEvent>
 #include <QSpinBox>
@@ -24,6 +26,92 @@ QLabel *sectionLabel(const QString &text, QWidget *parent)
     label->setObjectName(QStringLiteral("librarySectionLabel"));
     return label;
 }
+
+class CanvasPreviewWidget final : public QWidget
+{
+public:
+    explicit CanvasPreviewWidget(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("newCanvasPreview"));
+        setMinimumSize(168, 148);
+        setMaximumWidth(220);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        setToolTip(tr("Prévia proporcional da tela que será criada."));
+        setCanvasSpec(QSize(1920, 1080), QColor(Qt::white));
+    }
+
+    void setCanvasSpec(const QSize &size, const QColor &background)
+    {
+        m_size = QSize(qMax(1, size.width()), qMax(1, size.height()));
+        m_background = background;
+        setProperty("previewWidth", m_size.width());
+        setProperty("previewHeight", m_size.height());
+        setProperty("previewAspectRatio",
+                    double(m_size.width()) / double(m_size.height()));
+        setProperty("previewBackground",
+                    m_background.alpha() == 0
+                        ? QStringLiteral("transparent") : m_background.name());
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillRect(rect(), QColor("#292d37"));
+        painter.setPen(QPen(QColor("#414957"), 1));
+        painter.setBrush(QColor("#20232b"));
+        painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 9, 9);
+
+        const QRectF available = QRectF(rect()).adjusted(14, 12, -14, -34);
+        const qreal scale = qMin(available.width() / qreal(m_size.width()),
+                                 available.height() / qreal(m_size.height()));
+        const QSizeF canvasSize(m_size.width() * scale, m_size.height() * scale);
+        const QRectF canvasRect(QPointF(available.center().x() - canvasSize.width() / 2.0,
+                                        available.center().y() - canvasSize.height() / 2.0),
+                                canvasSize);
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, 55));
+        painter.drawRoundedRect(canvasRect.translated(0, 3), 2, 2);
+
+        if (m_background.alpha() == 0) {
+            constexpr int tile = 8;
+            for (int y = int(canvasRect.top()); y < int(canvasRect.bottom()); y += tile) {
+                for (int x = int(canvasRect.left()); x < int(canvasRect.right()); x += tile) {
+                    const int column = (x - int(canvasRect.left())) / tile;
+                    const int row = (y - int(canvasRect.top())) / tile;
+                    painter.fillRect(QRect(x, y, tile, tile),
+                        ((column + row) % 2 == 0) ? QColor("#f0f1f3")
+                                                  : QColor("#c7cbd2"));
+                }
+            }
+            painter.save();
+            painter.setClipRect(canvasRect);
+            painter.setPen(QPen(QColor("#f0f1f3"), 1));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(canvasRect);
+            painter.restore();
+        } else {
+            painter.fillRect(canvasRect, m_background);
+            painter.setPen(QPen(QColor("#ffffff"), 1));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(canvasRect);
+        }
+
+        painter.setPen(QColor("#c3cad5"));
+        painter.drawText(QRectF(8, height() - 26, width() - 16, 18),
+                         Qt::AlignCenter,
+                         QStringLiteral("%1 × %2 px").arg(m_size.width()).arg(m_size.height()));
+    }
+
+private:
+    QSize m_size{1920, 1080};
+    QColor m_background{Qt::white};
+};
 }
 
 NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
@@ -31,7 +119,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     setObjectName(QStringLiteral("newCanvasDialog"));
     setWindowTitle(tr("Nova ilustração"));
     setModal(true);
-    resize(690, 540);
+    resize(720, 650);
     setMinimumWidth(620);
 
     auto *root = new QVBoxLayout(this);
@@ -116,7 +204,23 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     m_background->addItem(tr("Preto"), QColor(Qt::black));
     m_background->setMinimumHeight(34);
     form->addRow(tr("Cor de fundo"), m_background);
-    root->addLayout(form);
+
+    auto *settingsRow = new QHBoxLayout;
+    settingsRow->setSpacing(18);
+    settingsRow->addLayout(form, 1);
+    auto *preview = new CanvasPreviewWidget(this);
+    settingsRow->addWidget(preview);
+    root->addLayout(settingsRow);
+
+    const auto updatePreview = [this, preview] {
+        preview->setCanvasSpec(canvasSize(), backgroundColor());
+    };
+    connect(m_width, qOverload<int>(&QSpinBox::valueChanged),
+            this, [updatePreview](int) { updatePreview(); });
+    connect(m_height, qOverload<int>(&QSpinBox::valueChanged),
+            this, [updatePreview](int) { updatePreview(); });
+    connect(m_background, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [updatePreview](int) { updatePreview(); });
 
     auto *hint = new QLabel(tr("Limite desta versão: 32 milhões de pixels."), this);
     hint->setObjectName(QStringLiteral("dialogHint"));
