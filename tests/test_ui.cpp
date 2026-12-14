@@ -3517,14 +3517,19 @@ private slots:
         QVERIFY(!QFileInfo::exists(staleArchive));
     }
 
-    void discardingSpeedpaintImmediatelyClearsRecoveryArchive()
+    void discardingSpeedpaintImmediatelyClearsProjectAndRecoveryArchives()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString recoveryFolder = directory.filePath(QStringLiteral("recovery"));
+        const QString projectPath = directory.filePath(QStringLiteral("discard.aris"));
+        Document source;
+        source.reset(QSize(200, 100), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
 
         MainWindow window;
-        window.initializeNewDocument(QSize(200, 100), Qt::white);
+        window.openPath(projectPath);
         window.startAutoSave(recoveryFolder, 40);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -3561,6 +3566,13 @@ private slots:
         QCOMPARE(stalePending.write("stale pending archive"), qint64(21));
         stalePending.close();
 
+        const QString projectPendingPath = projectPath
+            + QStringLiteral(".speedpaint.pending");
+        QFile staleProjectPending(projectPendingPath);
+        QVERIFY(staleProjectPending.open(QIODevice::WriteOnly));
+        QCOMPARE(staleProjectPending.write("interrupted project archive"), qint64(27));
+        staleProjectPending.close();
+
         QAction *discard = window.findChild<QAction *>(
             QStringLiteral("discardRecordingAction"));
         QVERIFY(discard);
@@ -3574,6 +3586,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(
             recoveryPath + QStringLiteral(".speedpaint.pending")));
         QVERIFY(!QFileInfo::exists(pendingArchivePath));
+        QVERIFY(!QFileInfo::exists(projectPendingPath));
     }
 
     void newDocumentsStartRecordingSpeedpaintAutomatically()
