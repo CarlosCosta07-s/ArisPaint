@@ -3727,7 +3727,7 @@ private slots:
         QString error;
 
         QVERIFY(!Psd::load(document, path, &error));
-        QVERIFY(error.contains(QStringLiteral("512 MiB")));
+        QVERIFY2(error.contains(QStringLiteral("512 MiB")), qPrintable(error));
         QCOMPARE(document.size(), originalSize);
         QCOMPARE(document.composite(), original);
     }
