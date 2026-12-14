@@ -38,6 +38,43 @@ bool validSize(const QSize &s)
     return pixels <= Document::MaxPixels;
 }
 
+// Lê QByteArray sem confiar no tamanho declarado pelo arquivo. QDataStream
+// normalmente aloca o payload antes de sabermos se os bytes estão presentes.
+bool readBoundedByteArray(QDataStream &in, QIODevice &device,
+                          QByteArray *value, quint64 maximumLength)
+{
+    if (!value)
+        return false;
+
+    quint32 length = 0;
+    in >> length;
+    if (in.status() != QDataStream::Ok)
+        return false;
+
+    // QDataStream representa QByteArray nulo com 0xffffffff.
+    if (length == 0xffffffffU) {
+        *value = QByteArray();
+        return true;
+    }
+
+    if (quint64(length) > maximumLength)
+        return false;
+
+    const qint64 available = device.bytesAvailable();
+    if (available < 0 || quint64(available) < quint64(length))
+        return false;
+
+    QByteArray candidate;
+    candidate.resize(int(length));
+    if (length > 0
+        && in.readRawData(candidate.data(), int(length)) != int(length)) {
+        return false;
+    }
+
+    *value = std::move(candidate);
+    return true;
+}
+
 }
 
 namespace {
@@ -191,7 +228,12 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         double opacity = 1;
         qint32 blend = 0;
         QByteArray png;
-        in >> l.name >> l.visible >> opacity >> blend >> png;
+        in >> l.name >> l.visible >> opacity >> blend;
+        if (in.status() != QDataStream::Ok
+            || !readBoundedByteArray(in, file, &png, Document::MaxDocumentBytes)
+            || png.isEmpty()) {
+            return fail(error, invalid);
+        }
         if (version >= 2)
             in >> l.clipping >> l.alphaLock;
         if (version >= 3)
@@ -207,7 +249,10 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
                         "Camadas e máscaras excedem o limite de memória de 512 MiB."));
                 }
                 QByteArray maskPng;
-                in >> maskPng;
+                if (!readBoundedByteArray(in, file, &maskPng, Document::MaxDocumentBytes)
+                    || maskPng.isEmpty()) {
+                    return fail(error, invalid);
+                }
                 QBuffer maskBuffer(&maskPng);
                 maskBuffer.open(QIODevice::ReadOnly);
                 QImageReader maskReader(&maskBuffer, "PNG");
@@ -223,8 +268,10 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             in >> l.labelColor;
         if (version >= 8)
             in >> l.locked;
-        if (version >= 9)
-            in >> l.object;
+        if (version >= 9
+            && !readBoundedByteArray(in, file, &l.object, Document::MaxDocumentBytes)) {
+            return fail(error, invalid);
+        }
         if (version >= 12)
             in >> l.adjustmentLayer;
         if (version >= 11) {
@@ -435,9 +482,10 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         for (int i = 0; i < pageCount; ++i) {
             if (i == current)
                 continue;
-            in >> pages[i];
-            if (in.status() != QDataStream::Ok || pages.at(i).isEmpty())
+            if (!readBoundedByteArray(in, file, &pages[i], Document::MaxDocumentBytes)
+                || pages.at(i).isEmpty()) {
                 return fail(error, invalid);
+            }
         }
     }
 
