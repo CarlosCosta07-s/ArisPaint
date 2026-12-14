@@ -149,6 +149,7 @@ public:
     // Limite adicional para os dados retidos por desfazer/refazer.
     void setUndoHistoryBudget(quint64 bytes);
     quint64 undoHistoryBudget() const { return m_undoHistoryBudget; }
+    bool undoHistoryTrimming() const { return m_undoHistoryTrimming; }
     // Agrupa várias mutações num único comando compatível com o orçamento de memória.
     void beginUndoMacro(const QString &text);
     void endUndoMacro();
@@ -297,5 +298,6 @@ private:
     int m_active = 0;
     bool m_soloMode = false; // visualização temporária; nunca altera visibilidade/histórico
     quint64 m_undoHistoryBudget = DefaultUndoHistoryBudget;
+    bool m_undoHistoryTrimming = false;
     QUndoStack m_undo;
 };
