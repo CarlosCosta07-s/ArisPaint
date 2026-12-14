@@ -257,7 +257,8 @@ quint64 retainedImageBytes(const QImage &image, const QSet<qint64> &liveImages,
 quint64 retainedLayerBytes(const Layer &layer, const QSet<qint64> &liveImages,
                            QSet<qint64> &countedImages)
 {
-    quint64 bytes = retainedImageBytes(layer.image, liveImages, countedImages)
+    quint64 bytes = sizeof(Layer)
+        + retainedImageBytes(layer.image, liveImages, countedImages)
         + retainedImageBytes(layer.mask, liveImages, countedImages);
     bytes += static_cast<quint64>(layer.object.size());
     bytes += static_cast<quint64>(layer.name.size()) * sizeof(QChar);
@@ -339,6 +340,7 @@ public:
                           QSet<qint64> &countedImages) const override
     {
         quint64 bytes = sizeof(*this)
+            + static_cast<quint64>(text().size()) * sizeof(QChar)
             + static_cast<quint64>(m_tiles.size()) * sizeof(Tile);
         for (const Tile &tile : m_tiles) {
             bytes += retainedImageBytes(tile.before, liveImages, countedImages);
@@ -451,9 +453,12 @@ public:
     quint64 retainedBytes(const QSet<qint64> &liveImages,
                           QSet<qint64> &countedImages) const override
     {
-        quint64 bytes = sizeof(*this);
+        quint64 bytes = sizeof(*this)
+            + static_cast<quint64>(text().size()) * sizeof(QChar);
         bytes += retainedLayersBytes(m_before, liveImages, countedImages);
         bytes += retainedLayersBytes(m_after, liveImages, countedImages);
+        bytes += static_cast<quint64>(m_groupsBefore.size()
+                                      + m_groupsAfter.size()) * sizeof(LayerGroup);
         for (const LayerGroup &group : m_groupsBefore)
             bytes += static_cast<quint64>(group.name.size()) * sizeof(QChar);
         for (const LayerGroup &group : m_groupsAfter)
@@ -604,7 +609,7 @@ public:
     quint64 retainedBytes(const QSet<qint64> &liveImages,
                           QSet<qint64> &countedImages) const override
     {
-        return sizeof(*this)
+        return sizeof(*this) + static_cast<quint64>(text().size()) * sizeof(QChar)
             + retainedLayersBytes(m_beforeLayers, liveImages, countedImages)
             + retainedLayersBytes(m_afterLayers, liveImages, countedImages);
     }
