@@ -2768,6 +2768,35 @@ private slots:
         QCOMPARE(doc->composite().pixelColor(40, 90), QColor(Qt::white));
     }
 
+    void vectorEditorKeepsPressureProfileWhenEditingNodes()
+    {
+        Document doc;
+        doc.reset(QSize(100, 80), Qt::white);
+
+        VectorStroke stroke;
+        stroke.points = {{10, 40}, {90, 40}};
+        stroke.width = 10;
+        stroke.widths = {2, 10};
+        stroke.color = Qt::red;
+
+        VectorView view(doc, doc.activeIndex(), {stroke});
+        view.resize(500, 400);
+        view.select(0);
+        const QPoint middle = view.toWidget({50, 40}).toPoint();
+        QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, middle);
+        QCOMPARE(view.strokes().first().points.size(), 3);
+        QCOMPARE(view.strokes().first().widths.size(), 3);
+        QCOMPARE(view.strokes().first().widths.at(1), qreal(6.0));
+
+        QTest::mouseClick(&view, Qt::RightButton, Qt::NoModifier, middle);
+        QCOMPARE(view.strokes().first().points.size(), 2);
+        QCOMPARE(view.strokes().first().widths.size(), 2);
+
+        view.setWidth(20);
+        QCOMPARE(view.strokes().first().widths.at(0), qreal(4.0));
+        QCOMPARE(view.strokes().first().widths.at(1), qreal(20.0));
+    }
+
     void timelineShowsOneFrameAtATime()
     {
         MainWindow w;
