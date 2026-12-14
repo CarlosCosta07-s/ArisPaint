@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/LibraryWindow.h"
 #include "ui/UiKit.h"
 #include "ui/Icons.h"
 
@@ -28,12 +29,17 @@ int main(int argc, char *argv[])
 
     UiKit::apply(app);
 
-    MainWindow window;
-    window.startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-                         + "/recuperacao");
-    window.show();
-    if (app.arguments().size() > 1)
+    if (app.arguments().size() > 1) {
+        MainWindow window;
+        window.startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                             + "/recuperacao");
+        window.show();
         window.openPath(app.arguments().at(1));
-    window.offerRecovery();
+        window.offerRecovery();
+        return app.exec();
+    }
+
+    LibraryWindow window;
+    window.show();
     return app.exec();
 }
