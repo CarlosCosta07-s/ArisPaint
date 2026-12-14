@@ -964,6 +964,10 @@ VectorStroke Canvas::vectorShapeStroke() const
         }
     }
 
+    if (stroke.points.size() > 2
+        && QLineF(stroke.points.first(), stroke.points.last()).length() <= 0.001) {
+        stroke.points.removeLast();
+    }
     stroke.closed = stroke.points.size() >= 3;
     stroke.filled = stroke.closed && m_fillShapes;
     return stroke;
