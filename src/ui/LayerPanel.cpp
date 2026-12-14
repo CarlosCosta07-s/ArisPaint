@@ -31,6 +31,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QSignalBlocker>
+#include <QScrollArea>
 #include <QStringList>
 #include <QTimer>
 #include <QToolTip>
@@ -84,6 +85,24 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
         if (adjustments.hue != 0 || adjustments.saturation != 0)
             small = Filters::apply(small, Filters::Type::HueSaturation,
                                    adjustments.hue, adjustments.saturation);
+        Filters::ColorBalanceSettings balance;
+        balance.shadowsCyanRed = adjustments.shadowsCyanRed;
+        balance.shadowsMagentaGreen = adjustments.shadowsMagentaGreen;
+        balance.shadowsYellowBlue = adjustments.shadowsYellowBlue;
+        balance.midtonesCyanRed = adjustments.midtonesCyanRed;
+        balance.midtonesMagentaGreen = adjustments.midtonesMagentaGreen;
+        balance.midtonesYellowBlue = adjustments.midtonesYellowBlue;
+        balance.highlightsCyanRed = adjustments.highlightsCyanRed;
+        balance.highlightsMagentaGreen = adjustments.highlightsMagentaGreen;
+        balance.highlightsYellowBlue = adjustments.highlightsYellowBlue;
+        balance.preserveLuminosity = adjustments.preserveLuminosity;
+        const bool hasBalance = balance.shadowsCyanRed != 0
+            || balance.shadowsMagentaGreen != 0 || balance.shadowsYellowBlue != 0
+            || balance.midtonesCyanRed != 0 || balance.midtonesMagentaGreen != 0
+            || balance.midtonesYellowBlue != 0 || balance.highlightsCyanRed != 0
+            || balance.highlightsMagentaGreen != 0 || balance.highlightsYellowBlue != 0;
+        if (hasBalance)
+            small = Filters::applyColorBalance(small, balance);
     }
     p.drawImage(area, small);
     p.setPen(QColor(95, 100, 112));
@@ -622,17 +641,22 @@ void LayerPanel::editLayerAdjustments()
     dialog.setWindowTitle(m_doc->layer(index).adjustmentLayer
         ? tr("Ajuste da composição abaixo")
         : tr("Ajustes não destrutivos da camada"));
-    dialog.setMinimumWidth(410);
+    dialog.setMinimumSize(430, 520);
+    dialog.resize(470, 690);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
-    auto *enabled = new QCheckBox(tr("Ativar ajustes"), &dialog);
+    auto *scroll = new QScrollArea(&dialog);
+    scroll->setObjectName(QStringLiteral("layerAdjustmentsScrollArea"));
+    scroll->setWidgetResizable(true);
+    auto *controls = new QWidget(scroll);
+    auto *form = new QFormLayout(controls);
+    auto *enabled = new QCheckBox(tr("Ativar ajustes"), controls);
     enabled->setObjectName(QStringLiteral("layerAdjustmentsEnabledCheck"));
     enabled->setChecked(initial.enabled);
     form->addRow(QString(), enabled);
 
     auto addControl = [&](const QString &label, const QString &name,
                           int minimum, int maximum, int value) {
-        auto *row = new QWidget(&dialog);
+        auto *row = new QWidget(controls);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
         auto *slider = new QSlider(Qt::Horizontal, row);
@@ -653,6 +677,13 @@ void LayerPanel::editLayerAdjustments()
         form->addRow(label, row);
         return slider;
     };
+    auto addSection = [&](const QString &title) {
+        auto *heading = new QLabel(title, controls);
+        QFont font = heading->font();
+        font.setBold(true);
+        heading->setFont(font);
+        form->addRow(heading);
+    };
 
     QSlider *brightness = addControl(tr("Brilho"), QStringLiteral("layerAdjustmentBrightness"),
                                      -100, 100, initial.brightness);
@@ -663,7 +694,45 @@ void LayerPanel::editLayerAdjustments()
     QSlider *saturation = addControl(tr("Saturação"),
                                      QStringLiteral("layerAdjustmentSaturation"),
                                      -100, 100, initial.saturation);
-    layout->addLayout(form);
+
+    addSection(tr("Sombras"));
+    QSlider *shadowsCyanRed = addControl(tr("Ciano ↔ Vermelho"),
+        QStringLiteral("layerAdjustmentShadowsCyanRed"), -100, 100, initial.shadowsCyanRed);
+    QSlider *shadowsMagentaGreen = addControl(tr("Magenta ↔ Verde"),
+        QStringLiteral("layerAdjustmentShadowsMagentaGreen"), -100, 100,
+        initial.shadowsMagentaGreen);
+    QSlider *shadowsYellowBlue = addControl(tr("Amarelo ↔ Azul"),
+        QStringLiteral("layerAdjustmentShadowsYellowBlue"), -100, 100,
+        initial.shadowsYellowBlue);
+
+    addSection(tr("Meios-tons"));
+    QSlider *midtonesCyanRed = addControl(tr("Ciano ↔ Vermelho"),
+        QStringLiteral("layerAdjustmentMidtonesCyanRed"), -100, 100, initial.midtonesCyanRed);
+    QSlider *midtonesMagentaGreen = addControl(tr("Magenta ↔ Verde"),
+        QStringLiteral("layerAdjustmentMidtonesMagentaGreen"), -100, 100,
+        initial.midtonesMagentaGreen);
+    QSlider *midtonesYellowBlue = addControl(tr("Amarelo ↔ Azul"),
+        QStringLiteral("layerAdjustmentMidtonesYellowBlue"), -100, 100,
+        initial.midtonesYellowBlue);
+
+    addSection(tr("Realces"));
+    QSlider *highlightsCyanRed = addControl(tr("Ciano ↔ Vermelho"),
+        QStringLiteral("layerAdjustmentHighlightsCyanRed"), -100, 100,
+        initial.highlightsCyanRed);
+    QSlider *highlightsMagentaGreen = addControl(tr("Magenta ↔ Verde"),
+        QStringLiteral("layerAdjustmentHighlightsMagentaGreen"), -100, 100,
+        initial.highlightsMagentaGreen);
+    QSlider *highlightsYellowBlue = addControl(tr("Amarelo ↔ Azul"),
+        QStringLiteral("layerAdjustmentHighlightsYellowBlue"), -100, 100,
+        initial.highlightsYellowBlue);
+
+    auto *preserveLuminosity = new QCheckBox(tr("Preservar luminosidade"), controls);
+    preserveLuminosity->setObjectName(QStringLiteral("layerAdjustmentPreserveLuminosityCheck"));
+    preserveLuminosity->setChecked(initial.preserveLuminosity);
+    form->addRow(QString(), preserveLuminosity);
+
+    scroll->setWidget(controls);
+    layout->addWidget(scroll, 1);
     auto *note = new QLabel(
         tr("Os pixels originais permanecem intactos. Os parâmetros podem ser reeditados, "
            "desativados ou desfeitos a qualquer momento."), &dialog);
@@ -685,6 +754,16 @@ void LayerPanel::editLayerAdjustments()
         contrast->setValue(0);
         hue->setValue(0);
         saturation->setValue(0);
+        shadowsCyanRed->setValue(0);
+        shadowsMagentaGreen->setValue(0);
+        shadowsYellowBlue->setValue(0);
+        midtonesCyanRed->setValue(0);
+        midtonesMagentaGreen->setValue(0);
+        midtonesYellowBlue->setValue(0);
+        highlightsCyanRed->setValue(0);
+        highlightsMagentaGreen->setValue(0);
+        highlightsYellowBlue->setValue(0);
+        preserveLuminosity->setChecked(true);
     });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -700,6 +779,16 @@ void LayerPanel::editLayerAdjustments()
     result.contrast = contrast->value();
     result.hue = hue->value();
     result.saturation = saturation->value();
+    result.shadowsCyanRed = shadowsCyanRed->value();
+    result.shadowsMagentaGreen = shadowsMagentaGreen->value();
+    result.shadowsYellowBlue = shadowsYellowBlue->value();
+    result.midtonesCyanRed = midtonesCyanRed->value();
+    result.midtonesMagentaGreen = midtonesMagentaGreen->value();
+    result.midtonesYellowBlue = midtonesYellowBlue->value();
+    result.highlightsCyanRed = highlightsCyanRed->value();
+    result.highlightsMagentaGreen = highlightsMagentaGreen->value();
+    result.highlightsYellowBlue = highlightsYellowBlue->value();
+    result.preserveLuminosity = preserveLuminosity->isChecked();
     m_doc->setLayerAdjustments(index, result);
 }
 

@@ -41,6 +41,46 @@ qsizetype countLayerMasks(const QVector<Layer> &layers)
                          [](const Layer &layer) { return !layer.mask.isNull(); });
 }
 
+bool hasColorBalance(const LayerAdjustments &adjustments)
+{
+    return adjustments.shadowsCyanRed != 0
+        || adjustments.shadowsMagentaGreen != 0
+        || adjustments.shadowsYellowBlue != 0
+        || adjustments.midtonesCyanRed != 0
+        || adjustments.midtonesMagentaGreen != 0
+        || adjustments.midtonesYellowBlue != 0
+        || adjustments.highlightsCyanRed != 0
+        || adjustments.highlightsMagentaGreen != 0
+        || adjustments.highlightsYellowBlue != 0;
+}
+
+QImage applyLayerAdjustments(QImage image, const LayerAdjustments &adjustments)
+{
+    if (!adjustments.enabled)
+        return image;
+    if (adjustments.brightness != 0 || adjustments.contrast != 0)
+        image = Filters::apply(image, Filters::Type::BrightnessContrast,
+                               adjustments.brightness, adjustments.contrast);
+    if (adjustments.hue != 0 || adjustments.saturation != 0)
+        image = Filters::apply(image, Filters::Type::HueSaturation,
+                               adjustments.hue, adjustments.saturation);
+    if (hasColorBalance(adjustments)) {
+        Filters::ColorBalanceSettings balance;
+        balance.shadowsCyanRed = adjustments.shadowsCyanRed;
+        balance.shadowsMagentaGreen = adjustments.shadowsMagentaGreen;
+        balance.shadowsYellowBlue = adjustments.shadowsYellowBlue;
+        balance.midtonesCyanRed = adjustments.midtonesCyanRed;
+        balance.midtonesMagentaGreen = adjustments.midtonesMagentaGreen;
+        balance.midtonesYellowBlue = adjustments.midtonesYellowBlue;
+        balance.highlightsCyanRed = adjustments.highlightsCyanRed;
+        balance.highlightsMagentaGreen = adjustments.highlightsMagentaGreen;
+        balance.highlightsYellowBlue = adjustments.highlightsYellowBlue;
+        balance.preserveLuminosity = adjustments.preserveLuminosity;
+        image = Filters::applyColorBalance(image, balance);
+    }
+    return image;
+}
+
 }
 
 class PixelCommand : public QUndoCommand {
@@ -223,15 +263,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             return Document::blankImage(area.size());
         QImage image = (i == replaced && replacement)
             ? *replacement : sourceLayer.image.copy(area);
-        const LayerAdjustments &adjustments = sourceLayer.adjustments;
-        if (adjustments.enabled) {
-            if (adjustments.brightness != 0 || adjustments.contrast != 0)
-                image = Filters::apply(image, Filters::Type::BrightnessContrast,
-                                       adjustments.brightness, adjustments.contrast);
-            if (adjustments.hue != 0 || adjustments.saturation != 0)
-                image = Filters::apply(image, Filters::Type::HueSaturation,
-                                       adjustments.hue, adjustments.saturation);
-        }
+        image = applyLayerAdjustments(image, sourceLayer.adjustments);
         if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
             const QImage maskImage = sourceLayer.mask.copy(area);
             for (int y = 0; y < image.height(); ++y) {
@@ -280,17 +312,9 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         if (layer.adjustmentLayer) {
             if (!layer.adjustments.enabled)
                 return;
-            QImage adjusted = target;
+            QImage adjusted = applyLayerAdjustments(target, layer.adjustments);
             if (adjusted.isNull())
                 return;
-            if (layer.adjustments.brightness != 0 || layer.adjustments.contrast != 0)
-                adjusted = Filters::apply(adjusted, Filters::Type::BrightnessContrast,
-                                          layer.adjustments.brightness,
-                                          layer.adjustments.contrast);
-            if (layer.adjustments.hue != 0 || layer.adjustments.saturation != 0)
-                adjusted = Filters::apply(adjusted, Filters::Type::HueSaturation,
-                                          layer.adjustments.hue,
-                                          layer.adjustments.saturation);
 
             const QImage maskImage = !layer.mask.isNull() && layer.maskEnabled
                 ? layer.mask.copy(area) : QImage();

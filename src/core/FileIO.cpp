@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 12; // 12: camadas de ajuste independentes
+constexpr quint32 Version = 13; // 13: equilíbrio de cores nas camadas de ajuste
 
 bool fail(QString *error, const QString &message)
 {
@@ -73,7 +73,17 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << l.labelColor << l.locked << l.object << l.adjustmentLayer
             << l.adjustments.enabled << qint32(l.adjustments.brightness)
             << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
-            << qint32(l.adjustments.saturation);
+            << qint32(l.adjustments.saturation)
+            << qint32(l.adjustments.shadowsCyanRed)
+            << qint32(l.adjustments.shadowsMagentaGreen)
+            << qint32(l.adjustments.shadowsYellowBlue)
+            << qint32(l.adjustments.midtonesCyanRed)
+            << qint32(l.adjustments.midtonesMagentaGreen)
+            << qint32(l.adjustments.midtonesYellowBlue)
+            << qint32(l.adjustments.highlightsCyanRed)
+            << qint32(l.adjustments.highlightsMagentaGreen)
+            << qint32(l.adjustments.highlightsYellowBlue)
+            << l.adjustments.preserveLuminosity;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -173,6 +183,31 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             l.adjustments.contrast = contrast;
             l.adjustments.hue = hue;
             l.adjustments.saturation = saturation;
+        }
+        if (version >= 13) {
+            qint32 shadowsCyanRed = 0, shadowsMagentaGreen = 0, shadowsYellowBlue = 0;
+            qint32 midtonesCyanRed = 0, midtonesMagentaGreen = 0, midtonesYellowBlue = 0;
+            qint32 highlightsCyanRed = 0, highlightsMagentaGreen = 0, highlightsYellowBlue = 0;
+            in >> shadowsCyanRed >> shadowsMagentaGreen >> shadowsYellowBlue
+               >> midtonesCyanRed >> midtonesMagentaGreen >> midtonesYellowBlue
+               >> highlightsCyanRed >> highlightsMagentaGreen >> highlightsYellowBlue
+               >> l.adjustments.preserveLuminosity;
+            const auto validBalance = [](qint32 value) { return value >= -100 && value <= 100; };
+            if (!validBalance(shadowsCyanRed) || !validBalance(shadowsMagentaGreen)
+                || !validBalance(shadowsYellowBlue) || !validBalance(midtonesCyanRed)
+                || !validBalance(midtonesMagentaGreen) || !validBalance(midtonesYellowBlue)
+                || !validBalance(highlightsCyanRed) || !validBalance(highlightsMagentaGreen)
+                || !validBalance(highlightsYellowBlue))
+                return fail(error, invalid);
+            l.adjustments.shadowsCyanRed = shadowsCyanRed;
+            l.adjustments.shadowsMagentaGreen = shadowsMagentaGreen;
+            l.adjustments.shadowsYellowBlue = shadowsYellowBlue;
+            l.adjustments.midtonesCyanRed = midtonesCyanRed;
+            l.adjustments.midtonesMagentaGreen = midtonesMagentaGreen;
+            l.adjustments.midtonesYellowBlue = midtonesYellowBlue;
+            l.adjustments.highlightsCyanRed = highlightsCyanRed;
+            l.adjustments.highlightsMagentaGreen = highlightsMagentaGreen;
+            l.adjustments.highlightsYellowBlue = highlightsYellowBlue;
         }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);

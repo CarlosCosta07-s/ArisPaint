@@ -3325,14 +3325,48 @@ private slots:
                 QStringLiteral("layerAdjustmentHueSlider"));
             auto *saturation = dialog->findChild<QSlider *>(
                 QStringLiteral("layerAdjustmentSaturationSlider"));
+            auto *shadowsCyanRed = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentShadowsCyanRedSlider"));
+            auto *shadowsMagentaGreen = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentShadowsMagentaGreenSlider"));
+            auto *shadowsYellowBlue = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentShadowsYellowBlueSlider"));
+            auto *midtonesCyanRed = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentMidtonesCyanRedSlider"));
+            auto *midtonesMagentaGreen = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentMidtonesMagentaGreenSlider"));
+            auto *midtonesYellowBlue = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentMidtonesYellowBlueSlider"));
+            auto *highlightsCyanRed = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentHighlightsCyanRedSlider"));
+            auto *highlightsMagentaGreen = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentHighlightsMagentaGreenSlider"));
+            auto *highlightsYellowBlue = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentHighlightsYellowBlueSlider"));
+            auto *preserveLuminosity = dialog->findChild<QCheckBox *>(
+                QStringLiteral("layerAdjustmentPreserveLuminosityCheck"));
             auto *buttons = dialog->findChild<QDialogButtonBox *>(
                 QStringLiteral("layerAdjustmentsDialogButtons"));
-            if (enabled && brightness && contrast && hue && saturation && buttons) {
+            if (enabled && brightness && contrast && hue && saturation
+                && shadowsCyanRed && shadowsMagentaGreen && shadowsYellowBlue
+                && midtonesCyanRed && midtonesMagentaGreen && midtonesYellowBlue
+                && highlightsCyanRed && highlightsMagentaGreen && highlightsYellowBlue
+                && preserveLuminosity && buttons) {
                 enabled->setChecked(true);
                 brightness->setValue(24);
                 contrast->setValue(-12);
                 hue->setValue(35);
                 saturation->setValue(28);
+                shadowsCyanRed->setValue(11);
+                shadowsMagentaGreen->setValue(-12);
+                shadowsYellowBlue->setValue(13);
+                midtonesCyanRed->setValue(21);
+                midtonesMagentaGreen->setValue(-22);
+                midtonesYellowBlue->setValue(23);
+                highlightsCyanRed->setValue(31);
+                highlightsMagentaGreen->setValue(-32);
+                highlightsYellowBlue->setValue(33);
+                preserveLuminosity->setChecked(false);
                 buttons->button(QDialogButtonBox::Ok)->click();
             } else {
                 dialog->reject();
@@ -3346,6 +3380,16 @@ private slots:
         QCOMPARE(settings.contrast, -12);
         QCOMPARE(settings.hue, 35);
         QCOMPARE(settings.saturation, 28);
+        QCOMPARE(settings.shadowsCyanRed, 11);
+        QCOMPARE(settings.shadowsMagentaGreen, -12);
+        QCOMPARE(settings.shadowsYellowBlue, 13);
+        QCOMPARE(settings.midtonesCyanRed, 21);
+        QCOMPARE(settings.midtonesMagentaGreen, -22);
+        QCOMPARE(settings.midtonesYellowBlue, 23);
+        QCOMPARE(settings.highlightsCyanRed, 31);
+        QCOMPARE(settings.highlightsMagentaGreen, -32);
+        QCOMPARE(settings.highlightsYellowBlue, 33);
+        QVERIFY(!settings.preserveLuminosity);
         w.document()->undoStack()->undo();
         QVERIFY(!w.document()->layer(1).adjustments.enabled);
     }

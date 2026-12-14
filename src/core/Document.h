@@ -17,11 +17,31 @@ struct LayerAdjustments {
     int contrast = 0;
     int hue = 0;
     int saturation = 0;
+    int shadowsCyanRed = 0;
+    int shadowsMagentaGreen = 0;
+    int shadowsYellowBlue = 0;
+    int midtonesCyanRed = 0;
+    int midtonesMagentaGreen = 0;
+    int midtonesYellowBlue = 0;
+    int highlightsCyanRed = 0;
+    int highlightsMagentaGreen = 0;
+    int highlightsYellowBlue = 0;
+    bool preserveLuminosity = true;
     bool operator==(const LayerAdjustments &other) const
     {
         return enabled == other.enabled && brightness == other.brightness
             && contrast == other.contrast && hue == other.hue
-            && saturation == other.saturation;
+            && saturation == other.saturation
+            && shadowsCyanRed == other.shadowsCyanRed
+            && shadowsMagentaGreen == other.shadowsMagentaGreen
+            && shadowsYellowBlue == other.shadowsYellowBlue
+            && midtonesCyanRed == other.midtonesCyanRed
+            && midtonesMagentaGreen == other.midtonesMagentaGreen
+            && midtonesYellowBlue == other.midtonesYellowBlue
+            && highlightsCyanRed == other.highlightsCyanRed
+            && highlightsMagentaGreen == other.highlightsMagentaGreen
+            && highlightsYellowBlue == other.highlightsYellowBlue
+            && preserveLuminosity == other.preserveLuminosity;
     }
 };
 

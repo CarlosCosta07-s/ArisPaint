@@ -2688,6 +2688,10 @@ private slots:
         LayerAdjustments settings = doc.layer(adjustmentIndex).adjustments;
         settings.enabled = true;
         settings.brightness = 30;
+        settings.shadowsYellowBlue = -24;
+        settings.midtonesCyanRed = 36;
+        settings.highlightsMagentaGreen = 18;
+        settings.preserveLuminosity = false;
         doc.setLayerAdjustments(adjustmentIndex, settings);
 
         QImage upper(doc.size(), QImage::Format_ARGB32_Premultiplied);
@@ -2798,6 +2802,10 @@ private slots:
         settings.contrast = 14;
         settings.hue = -32;
         settings.saturation = 42;
+        settings.shadowsCyanRed = 22;
+        settings.midtonesYellowBlue = -31;
+        settings.highlightsMagentaGreen = 14;
+        settings.preserveLuminosity = false;
         doc.setLayerAdjustments(1, settings);
         const QImage before = doc.composite();
 
@@ -2824,6 +2832,9 @@ private slots:
         settings.contrast = 10;
         settings.hue = -24;
         settings.saturation = 35;
+        settings.shadowsMagentaGreen = 27;
+        settings.midtonesCyanRed = -19;
+        settings.highlightsYellowBlue = 33;
         const int layer = doc.activeIndex();
         doc.setLayerAdjustments(layer, settings);
         const QImage expected = doc.composite();

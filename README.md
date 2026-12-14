@@ -35,7 +35,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Estabilização independente por pincel e borracha, combinando suavização básica com correção constante e reforço automático em movimentos rápidos; valores salvos nos presets
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
-- Ajustes não destrutivos por camada: brilho, contraste, matiz e saturação editáveis, com ativação independente, histórico e persistência; os pixels originais permanecem intactos
+- Ajustes não destrutivos por camada: brilho, contraste, matiz, saturação e equilíbrio de cores separado para sombras, meios-tons e realces, com preservação opcional da luminosidade, edição, histórico e persistência; os pixels originais permanecem intactos
 - Camadas de ajuste independentes: modificam a composição das camadas abaixo, com opacidade e máscara próprias, sem contar como quadro separado na animação; pintura direta é bloqueada
 - Bloqueio independente de edição por camada: protege pixels e máscara sem impedir visibilidade, opacidade, mesclagem ou organização; pode ser desfeito e é persistido no projeto
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
