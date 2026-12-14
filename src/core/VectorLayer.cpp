@@ -125,21 +125,22 @@ qreal distance(const VectorStroke &s, const QPointF &point)
     qreal best = std::numeric_limits<qreal>::max();
     const int segmentCount = s.points.size() - 1 + (s.closed ? 1 : 0);
     for (int i = 0; i < segmentCount; ++i) {
+        const int nextIndex = (i + 1) % s.points.size();
         const QPointF a = s.points.at(i);
-        const QPointF b = s.points.at((i + 1) % s.points.size());
+        const QPointF b = s.points.at(nextIndex);
         const QPointF segment = b - a;
         const qreal lengthSquared = QPointF::dotProduct(segment, segment);
         if (lengthSquared <= 0.000001) {
             const qreal pointDistance = QLineF(point, a).length();
             best = qMin(best, pointDistance - s.widthAt(i) / 2);
-            best = qMin(best, pointDistance - s.widthAt(i + 1) / 2);
+            best = qMin(best, pointDistance - s.widthAt(nextIndex) / 2);
             continue;
         }
         const qreal t = qBound(qreal(0.0),
             QPointF::dotProduct(point - a, segment) / lengthSquared, qreal(1.0));
         const QPointF projected = a + segment * t;
         const qreal localWidth = s.widthAt(i)
-            + (s.widthAt(i + 1) - s.widthAt(i)) * t;
+            + (s.widthAt(nextIndex) - s.widthAt(i)) * t;
         best = qMin(best, QLineF(point, projected).length() - localWidth / 2);
     }
     return best;
