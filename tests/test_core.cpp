@@ -1,3 +1,5 @@
+#include <QImageReader>
+#include "core/Gif.h"
 #include "core/LayerObject.h"
 #include "core/Liquify.h"
 #include "core/Materials.h"
@@ -2566,6 +2568,54 @@ private slots:
 
         const QImage glow = Filters::apply(source, Filters::Type::Glow, 6, 100);
         QVERIFY(glow.pixelColor(17, 30).alpha() > 0);
+    }
+
+    void animationFramesFollowLayersAndExportAsGif()
+    {
+        Document doc;
+        doc.reset(QSize(40, 30), Qt::white); // fundo + camada vazia
+        QImage dot(10, 10, QImage::Format_ARGB32_Premultiplied);
+        dot.fill(Qt::red);
+        doc.addImageLayer(dot, {2, 2}, QStringLiteral("a"));
+        dot.fill(Qt::blue);
+        doc.addImageLayer(dot, {20, 12}, QStringLiteral("b"));
+        doc.removeRange(1, 1); // tira a camada vazia
+        AnimationSettings settings;
+        settings.enabled = true;
+        settings.fps = 10;
+        doc.setAnimation(settings);
+        QCOMPARE(Animation::units(doc.layers()).size(), 3);
+        QVector<QImage> frames = Animation::frames(doc);
+        QCOMPARE(frames.size(), 2);
+        QCOMPARE(frames.at(0).pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(frames.at(0).pixelColor(25, 15), QColor(Qt::white));
+        QCOMPARE(frames.at(1).pixelColor(25, 15), QColor(Qt::blue));
+
+        doc.swapRanges(1, 1, 2);
+        QCOMPARE(doc.layer(1).name, QStringLiteral("b"));
+        QVERIFY(doc.duplicateRange(1, 1));
+        QCOMPARE(Animation::frames(doc).size(), 3);
+        doc.undoStack()->undo();
+        doc.undoStack()->undo();
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("a.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QVERIFY(loaded.animation() == settings);
+
+        const QString gif = dir.filePath(QStringLiteral("a.gif"));
+        QVERIFY2(Gif::save(frames, 10, gif, &error), qPrintable(error));
+        QImageReader reader(gif);
+        if (!reader.canRead())
+            QSKIP("Sem leitor de GIF neste Qt.");
+        const QImage first = reader.read().convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(first.pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(reader.nextImageDelay(), 100);
+        const QImage second = reader.read().convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(second.pixelColor(25, 15), QColor(Qt::blue));
     }
 
     void textAndBalloonsStayEditableUntilThePixelsChange()

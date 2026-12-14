@@ -33,6 +33,10 @@ QToolButton#swapColorsButton:hover, QToolButton#resetColorsButton:hover { backgr
 QListWidget#layerList { background: #20232a; border: 1px solid #383e49; border-radius: 10px; padding: 4px; }
 QListWidget#layerList::item { color: #e8ebf2; border-radius: 7px; padding: 5px 7px; margin: 2px 1px; }
 QListWidget#layerList::item:selected { background: #344a68; border: 1px solid #587ba8; }
+#timeline { background: #232329; border-top: 1px solid #383e49; }
+QListWidget#frameList { background: #1c1c20; border: 1px solid #383e49; border-radius: 8px; }
+QListWidget#frameList::item { border-radius: 6px; padding: 2px; color: #c9ced9; }
+QListWidget#frameList::item:selected { background: #315eaa; color: white; }
 QPushButton:disabled { color: #777b86; background: #2a2c33; border-color: #353842; }
 QListWidget { background: #252529; border: none; border-radius: 8px; outline: none; }
 QListWidget::item { border-radius: 6px; padding: 4px; }

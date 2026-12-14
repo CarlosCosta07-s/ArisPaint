@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/Animation.h"
+
 #include <QColor>
 #include <QImage>
 #include <QObject>
@@ -73,6 +75,14 @@ public:
     const QColor &rulerColor() const { return m_rulerColor; }
     const QColor &symmetryRulerColor() const { return m_symmetryRulerColor; }
     bool setRulerColors(const QColor &ruler, const QColor &symmetry);
+    const AnimationSettings &animation() const { return m_animation; }
+    void setAnimation(const AnimationSettings &settings); // com histórico
+    void loadAnimation(const AnimationSettings &settings); // ao abrir um projeto
+    // Operações em faixas de camadas, usadas pelos quadros da animação.
+    bool insertBlankLayer(int position, const QString &name);
+    bool duplicateRange(int first, int last);
+    void removeRange(int first, int last);
+    void swapRanges(int first, int middle, int last); // [first,middle] <-> (middle,last]
     const LayerGroup *group(quint32 id) const;
     int activeIndex() const { return m_active; }
     bool soloMode() const { return m_soloMode; }
@@ -140,12 +150,15 @@ signals:
     void layersChanged();
     void replaced(); // o documento inteiro foi trocado
     void rulerColorsChanged();
+    void animationChanged();
 
 private:
     friend class PixelCommand;
     friend class LayersCommand;
     friend class CropCommand;
     friend class RulerColorsCommand;
+    friend class AnimationCommand;
+    AnimationSettings m_animation;
     void changeLayers(const QVector<Layer> &layers, int active, const QString &text,
                       int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Document.h"
 #include "core/DrawingRuler.h"
 #include "core/Brush.h"
 #include "core/Smudge.h"
@@ -48,6 +49,11 @@ public:
     bool editingMask() const { return m_editingMask; }
 
     bool hasSelection() const { return m_hasSelection; }
+    // Animação: camadas do quadro atual e o "papel de seda" dos vizinhos.
+    void setFrameView(const QVector<bool> &shown, const QImage &onion);
+    void setPlaybackImage(const QImage &image); // nula = volta a editar
+    QVector<Layer> shownLayers() const;
+    QImage shownComposite() const;
     // Limites da seleção, ou a página inteira sem seleção.
     QRect selectionArea() const { return editable(); }
     // Apaga de uma imagem do tamanho da página o que está fora da seleção.
@@ -263,6 +269,9 @@ private:
     QPointF m_symmetryCenterNormalized = QPointF(0.5, 0.5);
     qreal m_symmetryAngle = 0.0;
     DrawingRuler m_ruler;
+    QVector<bool> m_frameShown;
+    QImage m_onion;
+    QImage m_playbackImage;
     int m_rulerAxis = -1; // eixo de perspectiva travado no traço atual
     int m_rulerHandle = 0; // ponto de fuga que está sendo arrastado
     QPointF m_rulerLast; // último ponto do traço já ajustado à régua

@@ -25,6 +25,8 @@ add_library(arispaint_lib STATIC
     src/core/Liquify.cpp
     src/core/Psd.cpp
     src/core/LayerObject.cpp
+    src/core/Animation.cpp
+    src/core/Gif.cpp
     src/core/ProcessRecorder.cpp
     src/core/FileIO.cpp
     src/ui/Canvas.cpp
@@ -34,6 +36,7 @@ add_library(arispaint_lib STATIC
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
     src/ui/LiquifyDialog.cpp
+    src/ui/Timeline.cpp
     src/ui/UiKit.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)

@@ -2622,6 +2622,42 @@ private slots:
         QCOMPARE(doc->layer(2).image.pixelColor(200, 105).alpha(), 255);
     }
 
+    void timelineShowsOneFrameAtATime()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *timeline = w.findChild<QFrame *>(QStringLiteral("timeline"));
+        QVERIFY(timeline && timeline->isHidden());
+        w.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+        QVERIFY(!timeline->isHidden());
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("frameList"));
+        QTRY_COMPARE(list->count(), 1);
+        w.canvas()->settings().size = 20;
+        w.canvas()->setStabilizer(0.0);
+        drag(w.canvas(), {40, 40}, {60, 40});
+        w.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 2);
+        // No quadro 2 o desenho do quadro 1 não aparece na imagem usada pelo conta-gotas.
+        QCOMPARE(w.canvas()->shownComposite().pixelColor(50, 40), QColor(Qt::white));
+        // ...mas aparece esmaecido na tela, pelo papel de seda.
+        const QPoint at = w.canvas()->toWidget(QPointF(50, 40)).toPoint();
+        QTRY_VERIFY(w.canvas()->grab().toImage().pixelColor(at * w.canvas()->devicePixelRatio())
+                        != QColor(Qt::white));
+        list->setCurrentRow(0);
+        QVERIFY(w.canvas()->shownComposite().pixelColor(50, 40).lightness() < 100);
+
+        w.findChild<QToolButton *>(QStringLiteral("playButton"))->click();
+        QTest::qWait(300);
+        w.findChild<QToolButton *>(QStringLiteral("playButton"))->click();
+        w.findChild<QToolButton *>(QStringLiteral("removeFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 1);
+        doc->undoStack()->undo();
+        QTRY_COMPARE(list->count(), 2);
+    }
+
     void textLayersCanBeEditedAgain()
     {
         MainWindow w;

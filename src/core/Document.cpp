@@ -124,6 +124,27 @@ private:
 
 
 // Cores das réguas fazem parte da obra e podem ser desfeitas/refeitas.
+class AnimationCommand : public QUndoCommand {
+public:
+    AnimationCommand(Document *doc, const AnimationSettings &after)
+        : QUndoCommand(Document::tr("Animação")), m_doc(doc), m_before(doc->m_animation),
+          m_after(after)
+    {
+    }
+    void undo() override { apply(m_before); }
+    void redo() override { apply(m_after); }
+
+private:
+    void apply(const AnimationSettings &settings)
+    {
+        m_doc->m_animation = settings;
+        emit m_doc->animationChanged();
+    }
+    Document *m_doc;
+    AnimationSettings m_before;
+    AnimationSettings m_after;
+};
+
 class RulerColorsCommand : public QUndoCommand {
 public:
     RulerColorsCommand(Document *doc, const QColor &ruler, const QColor &symmetry)
@@ -371,6 +392,7 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
     m_layers = layers;
     m_soloMode = false;
     m_groups = groups;
+    m_animation = AnimationSettings();
     m_rulerColor = rulerColor.isValid() ? rulerColor : QColor(150, 90, 230);
     m_symmetryRulerColor = symmetryRulerColor.isValid()
         ? symmetryRulerColor : QColor(0, 150, 255);
@@ -381,6 +403,7 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
                 ? 1 : group.id + 1;
     }
     m_active = m_layers.size() - 1;
+    m_animation = AnimationSettings();
     emit replaced();
     emit rulerColorsChanged();
     emit layersChanged();
@@ -476,6 +499,92 @@ bool Document::setRulerColors(const QColor &ruler, const QColor &symmetry)
         return false;
     m_undo.push(new RulerColorsCommand(this, ruler, symmetry));
     return true;
+}
+
+void Document::setAnimation(const AnimationSettings &settings)
+{
+    AnimationSettings next = settings;
+    next.fps = qBound(1, next.fps, 30);
+    if (!(next == m_animation))
+        m_undo.push(new AnimationCommand(this, next));
+}
+
+void Document::loadAnimation(const AnimationSettings &settings)
+{
+    m_animation = settings;
+    m_animation.fps = qBound(1, m_animation.fps, 30);
+    emit animationChanged();
+}
+
+bool Document::insertBlankLayer(int position, const QString &name)
+{
+    if (position < 0 || position > m_layers.size() || m_layers.size() >= MaxLayers
+        || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
+        return false;
+    QVector<Layer> next = m_layers;
+    next.insert(position, Layer{name, blankImage(m_size), true, 1.0,
+                                QPainter::CompositionMode_SourceOver, false, false, 0, {}, true});
+    changeLayers(next, position, tr("Novo quadro"));
+    return true;
+}
+
+bool Document::duplicateRange(int first, int last)
+{
+    if (first < 0 || last < first || last >= m_layers.size())
+        return false;
+    const int count = last - first + 1;
+    QVector<Layer> copies = m_layers.mid(first, count);
+    qsizetype masks = countLayerMasks(m_layers) + countLayerMasks(copies);
+    if (m_layers.size() + count > MaxLayers
+        || !fitsMemoryBudget(m_size, m_layers.size() + count, masks))
+        return false;
+    QVector<LayerGroup> groups = m_groups;
+    if (const quint32 id = copies.first().groupId) {
+        const LayerGroup *original = group(id);
+        if (!original)
+            return false;
+        LayerGroup copy = *original;
+        copy.id = m_nextGroupId++;
+        for (Layer &layer : copies)
+            layer.groupId = copy.id;
+        groups.append(copy);
+    }
+    QVector<Layer> next = m_layers;
+    for (int i = 0; i < count; ++i)
+        next.insert(last + 1 + i, copies.at(i));
+    changeLayers(next, last + count, tr("Duplicar quadro"), -1, &groups);
+    return true;
+}
+
+void Document::removeRange(int first, int last)
+{
+    if (first < 0 || last < first || last >= m_layers.size() || last - first + 1 >= m_layers.size())
+        return;
+    QVector<Layer> next = m_layers;
+    const quint32 id = next.at(first).groupId;
+    next.remove(first, last - first + 1);
+    QVector<LayerGroup> groups = m_groups;
+    if (id != 0)
+        groups.removeIf([id](const LayerGroup &g) { return g.id == id; });
+    changeLayers(next, qMax(0, first - 1), tr("Excluir quadro"), -1, &groups);
+}
+
+void Document::swapRanges(int first, int middle, int last)
+{
+    if (first < 0 || middle < first || last <= middle || last >= m_layers.size())
+        return;
+    QVector<Layer> next = m_layers.mid(0, first);
+    next += m_layers.mid(middle + 1, last - middle);
+    next += m_layers.mid(first, middle - first + 1);
+    next += m_layers.mid(last + 1);
+    const int upper = last - middle;
+    const int lower = middle - first + 1;
+    int active = m_active;
+    if (active >= first && active <= middle)
+        active += upper;
+    else if (active > middle && active <= last)
+        active -= lower;
+    changeLayers(next, active, tr("Mover quadro"));
 }
 
 void Document::setActiveIndex(int i)

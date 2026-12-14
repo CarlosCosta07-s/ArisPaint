@@ -1,4 +1,5 @@
 #include "ui/LiquifyDialog.h"
+#include "ui/Timeline.h"
 #include "ui/UiKit.h"
 #include "ui/MainWindow.h"
 
@@ -302,6 +303,8 @@ MainWindow::MainWindow(QWidget *parent)
     QWidget *sliders = buildSliders(); // criados antes: os pincéis prontos os atualizam
     layout->addWidget(buildTopBar());
     layout->addWidget(m_canvas, 1);
+    m_timeline = new Timeline(&m_doc, m_canvas);
+    layout->addWidget(m_timeline);
     layout->addWidget(sliders);
     layout->addWidget(buildBottomBar());
     buildPanels();
@@ -729,6 +732,17 @@ QMenu *MainWindow::buildMenus()
     add(root, tr("Editar texto ou balão…"), QKeySequence(),
         [this] { editObjectLayer(m_doc.activeIndex()); })
         ->setObjectName(QStringLiteral("editObjectAction"));
+    QAction *animate = add(root, tr("Animação"), QKeySequence(), [this] {
+        AnimationSettings settings = m_doc.animation();
+        settings.enabled = !settings.enabled;
+        m_doc.setAnimation(settings);
+    });
+    animate->setObjectName(QStringLiteral("animationAction"));
+    animate->setCheckable(true);
+    connect(&m_doc, &Document::animationChanged, animate,
+            [this, animate] { animate->setChecked(m_doc.animation().enabled); });
+    connect(&m_doc, &Document::replaced, animate,
+            [this, animate] { animate->setChecked(m_doc.animation().enabled); });
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
@@ -4313,8 +4327,10 @@ void MainWindow::openPath(const QString &path)
     if (!confirmDiscard())
         return;
 
+    m_timeline->setPlaying(false);
     m_doc.load(candidate.size(), candidate.layers(), candidate.groups(),
                 candidate.rulerColor(), candidate.symmetryRulerColor());
+    m_doc.loadAnimation(candidate.animation());
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());

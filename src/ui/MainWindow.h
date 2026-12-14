@@ -119,6 +119,7 @@ private:
     Document m_doc;
     QMenu *m_rulerMenu = nullptr;
     QFrame *m_rulerBar = nullptr;
+    class Timeline *m_timeline = nullptr;
     QFrame *m_optionsBar = nullptr; // opções da ferramenta atual
     QList<std::pair<QWidget *, QList<Canvas::Tool>>> m_toolOptions;
     QLabel *m_sizePreview = nullptr;

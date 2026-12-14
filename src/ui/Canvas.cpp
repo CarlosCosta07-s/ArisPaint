@@ -511,6 +511,39 @@ QTransform Canvas::viewTransform() const
     return t;
 }
 
+void Canvas::setFrameView(const QVector<bool> &shown, const QImage &onion)
+{
+    m_frameShown = shown;
+    m_onion = onion;
+    update();
+}
+
+void Canvas::setPlaybackImage(const QImage &image)
+{
+    m_playbackImage = image;
+    update();
+}
+
+QVector<Layer> Canvas::shownLayers() const
+{
+    QVector<Layer> layers = m_doc->layers();
+    if (m_frameShown.size() == layers.size())
+        for (int i = 0; i < layers.size(); ++i)
+            layers[i].visible = layers.at(i).visible && m_frameShown.at(i);
+    return layers;
+}
+
+QImage Canvas::shownComposite() const
+{
+    if (m_frameShown.size() != m_doc->layerCount())
+        return m_doc->composite();
+    QImage image = Document::blankImage(m_doc->size());
+    QPainter p(&image);
+    composeLayers(p, shownLayers(), m_doc->groups(), m_doc->rect(), -1, nullptr,
+                  m_doc->soloMode() ? m_doc->activeIndex() : -1);
+    return image;
+}
+
 void Canvas::updateImage(const QRect &area)
 {
     update(viewTransform().mapRect(QRectF(area)).toAlignedRect().adjusted(-2, -2, 2, 2));
@@ -1234,9 +1267,10 @@ void Canvas::paintEvent(QPaintEvent *event)
         QImage preview;
         if (previewing && pixelPreview)
             preview = activePreview(area);
-        composeLayers(composer, m_doc->layers(), m_doc->groups(), area,
+        composeLayers(composer, shownLayers(), m_doc->groups(), area,
                       previewing && pixelPreview ? m_layer : -1,
-                      previewing && pixelPreview ? &preview : nullptr);
+                      previewing && pixelPreview ? &preview : nullptr,
+                      m_doc->soloMode() ? m_doc->activeIndex() : -1);
         if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
             const QImage mask = activeMaskPreview(area);
             QImage overlay(area.size(), QImage::Format_ARGB32_Premultiplied);
@@ -1249,6 +1283,12 @@ void Canvas::paintEvent(QPaintEvent *event)
                 }
             }
             composer.drawImage(QPoint(0, 0), overlay);
+        }
+        if (!m_playbackImage.isNull()) {
+            composer.setCompositionMode(QPainter::CompositionMode_Source);
+            composer.drawImage(QPoint(0, 0), m_playbackImage, area);
+        } else if (m_onion.size() == m_doc->size()) {
+            composer.drawImage(QPoint(0, 0), m_onion, area);
         }
         composer.end();
 
@@ -1791,6 +1831,10 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
 {
     if (m_action != Action::None)
         return;
+    if (!m_playbackImage.isNull()) { // um toque só para a reprodução
+        emit pressed();
+        return;
+    }
     setFocus();
     emit pressed();
 
@@ -1904,7 +1948,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::SelectMagnetic) {
         if (!m_doc->rect().contains(QPoint(qFloor(at.x()), qFloor(at.y()))))
             return;
-        m_magneticSelectionSource = m_doc->composite();
+        m_magneticSelectionSource = shownComposite();
         if (m_magneticSelectionSource.isNull()) {
             emit message(tr("Não foi possível preparar a imagem para o laço magnético."));
             return;
@@ -1960,7 +2004,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::SelectColor) {
         const QPoint point(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(point)) {
-            const QImage reference = m_fillAllLayers ? m_doc->composite() : m_doc->activeLayer().image;
+            const QImage reference = m_fillAllLayers ? shownComposite() : m_doc->activeLayer().image;
             const QPainterPath path = colorRangeOutline(reference, point, m_tolerance);
             if (path.isEmpty())
                 emit message(tr("A seleção por cor ficou complexa demais para ser representada com segurança."));
@@ -1971,7 +2015,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     if (m_tool == Tool::Wand) {
         const QPoint point(qFloor(at.x()), qFloor(at.y()));
         if (m_doc->rect().contains(point)) {
-            const QImage reference = m_fillAllLayers ? m_doc->composite() : m_doc->activeLayer().image;
+            const QImage reference = m_fillAllLayers ? shownComposite() : m_doc->activeLayer().image;
             setSelectionPath(regionOutline(reference, point, m_tolerance, m_fillGapClosure));
         }
         return;
@@ -2015,7 +2059,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
             m_activeStrokeColor = m_color;
             m_strokeOpacity = m_settings.opacity;
             m_activePickupSource = m_settings.colorPickup > 0.0
-                ? (m_settings.colorPickupVisibleLayers ? m_doc->composite()
+                ? (m_settings.colorPickupVisibleLayers ? shownComposite()
                                                        : m_doc->activeLayer().image)
                 : QImage();
             m_bezierActive = true;
@@ -2123,7 +2167,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
         m_activePickupSource = !m_erasing && !m_editingMask && brush.colorPickup > 0.0
-            ? (brush.colorPickupVisibleLayers ? m_doc->composite()
+            ? (brush.colorPickupVisibleLayers ? shownComposite()
                                               : m_doc->activeLayer().image)
             : QImage();
         m_smartShapePoints.clear();
@@ -3494,7 +3538,7 @@ void Canvas::pick(const QPointF &imagePos)
     const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
     if (!m_doc->rect().contains(point))
         return;
-    const QImage composite = m_doc->composite();
+    const QImage composite = shownComposite();
     const QColor c = sampleAverageColor(composite, point, m_colorSampleSize);
     if (!c.isValid())
         return;
@@ -3507,7 +3551,7 @@ void Canvas::fill(const QPointF &imagePos)
 {
     const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
     const QImage &target = m_doc->activeLayer().image;
-    const QImage reference = m_fillAllLayers ? m_doc->composite() : target;
+    const QImage reference = m_fillAllLayers ? shownComposite() : target;
     QColor color = m_color;
     color.setAlphaF(m_settings.opacity);
     if (m_hasSelection && selectionCoverageAt(point.x(), point.y()) == 0)

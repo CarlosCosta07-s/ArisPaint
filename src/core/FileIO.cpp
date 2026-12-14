@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 9; // 9: dados de texto e balões editáveis
+constexpr quint32 Version = 10; // 10: animação
 
 bool fail(QString *error, const QString &message)
 {
@@ -76,6 +76,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
     for (const LayerGroup &group : doc.groups())
         out << group.id << group.name << group.visible << double(group.opacity);
     out << doc.rulerColor() << doc.symmetryRulerColor();
+    out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -228,11 +229,18 @@ bool loadProject(Document &doc, const QString &path, QString *error)
     QColor symmetryRulerColor(0, 150, 255);
     if (version >= 7)
         in >> rulerColor >> symmetryRulerColor;
+    AnimationSettings animation;
+    if (version >= 10) {
+        qint32 fps = 8;
+        in >> animation.enabled >> fps >> animation.background;
+        animation.fps = fps;
+    }
     if (in.status() != QDataStream::Ok
         || !rulerColor.isValid() || !symmetryRulerColor.isValid())
         return fail(error, invalid);
 
     doc.load(size, layers, groups, rulerColor, symmetryRulerColor);
+    doc.loadAnimation(animation);
     return true;
 }
 

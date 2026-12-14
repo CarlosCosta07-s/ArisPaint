@@ -52,6 +52,10 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Planejado:** deformação livre.
 
+**Já existe (animação):** linha do tempo com um quadro por camada ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, papel de seda, fundo fixo, velocidade salva no projeto, reprodução e exportação em GIF, AVI e sequência PNG.
+
+**Planejado (animação):** duração por quadro, áudio e mais quadros que o limite de camadas.
+
 ## 4. Camadas e composição
 
 **Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, bloqueio independente de edição, modos de mesclagem, mesclar, duplicar, reordenar e operações em lote. A lista combina pesquisa por nome com filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa, bloqueio de edição e etiquetas, inclusive dentro de pastas; filtrar não modifica a obra nem seu histórico.
