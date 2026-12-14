@@ -132,6 +132,25 @@ private slots:
         QVERIFY(doc.undoStack()->isClean());
     }
 
+    void undoHistoryRetainsRecentLayerMetadataCommands()
+    {
+        Document document;
+        document.reset(QSize(8, 8), Qt::white);
+        document.setUndoHistoryBudget(4096);
+
+        document.renameLayer(1, QStringLiteral("Rascunho"));
+        document.renameLayer(1, QStringLiteral("Lineart"));
+        document.renameLayer(1, QStringLiteral("Final"));
+
+        QCOMPARE(document.layer(1).name, QStringLiteral("Final"));
+        QVERIFY(document.undoStack()->count() < 3);
+        QVERIFY(document.undoStack()->count() > 0);
+
+        document.undoStack()->undo();
+        QCOMPARE(document.layer(1).name, QStringLiteral("Lineart"));
+        QVERIFY(!document.undoStack()->isClean());
+    }
+
     void undoHistoryHonorsMemoryBudgetAndKeepsLatestEditUndoable()
     {
         Document document;
