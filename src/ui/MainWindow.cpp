@@ -5521,26 +5521,45 @@ void MainWindow::exportRecording()
     if (!accepted)
         return;
 
+    const bool hasFfmpeg = !ProcessRecorder::ffmpegExecutable().isEmpty();
+    const QString defaultExtension = hasFfmpeg
+        ? QStringLiteral("mp4") : QStringLiteral("avi");
     const QFileInfo currentProject(m_path);
     const QString directory = !m_path.isEmpty()
         ? currentProject.absolutePath() : m_defaultProjectFolder;
+    const QString suggestedName = QStringLiteral("Speedpaint.") + defaultExtension;
     const QString initialPath = directory.isEmpty()
-        ? QStringLiteral("Speedpaint.avi")
-        : QDir(directory).filePath(QStringLiteral("Speedpaint.avi"));
+        ? suggestedName : QDir(directory).filePath(suggestedName);
+    QStringList filters;
+    if (hasFfmpeg) {
+        filters << tr("Vídeo MP4 (H.264) (*.mp4)")
+                << tr("Vídeo MOV (H.264) (*.mov)");
+    }
+    filters << tr("Vídeo AVI (Motion JPEG) (*.avi)");
+    QString selectedFilter = hasFfmpeg ? filters.first() : filters.last();
     QString path = QFileDialog::getSaveFileName(
-        this, tr("Exportar speedpaint"), initialPath, tr("Vídeo AVI (*.avi)"));
+        this, tr("Exportar speedpaint"), initialPath,
+        filters.join(QStringLiteral(";;")), &selectedFilter);
     if (path.isEmpty())
         return;
-    if (!path.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
-        path += QStringLiteral(".avi");
+
+    if (QFileInfo(path).suffix().isEmpty()) {
+        if (selectedFilter.contains(QStringLiteral("*.mp4")))
+            path += QStringLiteral(".mp4");
+        else if (selectedFilter.contains(QStringLiteral("*.mov")))
+            path += QStringLiteral(".mov");
+        else
+            path += QStringLiteral(".avi");
+    }
 
     QString error;
-    if (!m_recorder.saveAvi(path, 30, &error, 0, duration)) {
+    if (!m_recorder.saveVideo(path, 30, &error, duration)) {
         QMessageBox::warning(this, tr("Falha ao exportar"), error);
         return;
     }
     m_recordingSaved = true;
-    statusBar()->showMessage(tr("Speedpaint exportado."), 4000);
+    statusBar()->showMessage(
+        tr("Speedpaint exportado em %1.").arg(QFileInfo(path).suffix().toUpper()), 4000);
 }
 
 void MainWindow::discardRecording()
