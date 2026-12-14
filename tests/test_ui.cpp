@@ -2803,10 +2803,14 @@ private slots:
         const QIcon icon = Icons::applicationIcon();
         QVERIFY(!icon.isNull());
         for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+            const QImage vectorImage = Icons::applicationIconImage(size);
+            QVERIFY(!vectorImage.isNull());
+            QCOMPARE(vectorImage.size(), QSize(size, size));
+            QVERIFY(vectorImage.pixelColor(size / 2, size / 2).alpha() > 0);
+
             const QPixmap pixmap = icon.pixmap(QSize(size, size));
             QVERIFY(!pixmap.isNull());
             QCOMPARE(pixmap.size(), QSize(size, size));
-            QVERIFY(pixmap.toImage().pixelColor(size / 2, size / 2).alpha() > 0);
         }
     }
 
