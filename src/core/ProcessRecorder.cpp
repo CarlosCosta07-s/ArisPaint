@@ -66,10 +66,14 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
         return;
 
     if (m_timestampsMs.isEmpty()) {
-        // O primeiro quadro sempre representa o início do processo.
+        // Os tempos recebidos podem usar o relógio da sessão; o arquivo guarda
+        // uma linha do tempo relativa ao primeiro quadro.
+        m_timestampOriginMs = timestampMs >= 0 ? timestampMs : 0;
         timestampMs = 0;
     } else if (timestampMs < 0) {
         timestampMs = m_timestampsMs.constLast() + LegacyFrameIntervalMs;
+    } else {
+        timestampMs = qMax<qint64>(0, timestampMs - m_timestampOriginMs);
     }
     if (!m_timestampsMs.isEmpty() && timestampMs <= m_timestampsMs.constLast()) {
         const qint64 previous = m_timestampsMs.constLast();
@@ -120,6 +124,7 @@ void ProcessRecorder::clear()
 {
     m_frames.clear();
     m_timestampsMs.clear();
+    m_timestampOriginMs = -1;
     m_size = QSize();
     m_totalBytes = 0;
     m_stride = 1;
@@ -252,6 +257,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
 
     m_frames = frames;
     m_timestampsMs = timestamps;
+    m_timestampOriginMs = 0;
     m_size = size;
     m_totalBytes = totalBytes;
     m_stride = 1;

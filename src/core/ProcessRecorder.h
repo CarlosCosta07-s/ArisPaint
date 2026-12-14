@@ -69,6 +69,7 @@ private:
 
     QVector<QByteArray> m_frames;
     QVector<qint64> m_timestampsMs;
+    qint64 m_timestampOriginMs = -1;
     QSize m_size;
     int m_maxFrames;
     qint64 m_maxBytes;

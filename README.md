@@ -1,6 +1,7 @@
 <div align="center">
   <img src="assets/arispaint-icon.svg" alt="Ícone do ArisPaint" width="132">
   <h1>ArisPaint</h1>
+  <p><strong>Versão v0.2.5 · Ciclo de estabilização</strong></p>
   <p><strong>Seu espaço para desenhar, ilustrar e criar.</strong></p>
   <p>Software livre de desenho e ilustração para Windows e Linux, com ferramentas de pintura, edição por camadas, recursos vetoriais e opções para quadrinhos e animação.</p>
   <p>

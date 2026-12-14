@@ -425,14 +425,35 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    // O filtro é global (qApp). Remova-o antes de os membros e widgets filhos
-    // começarem a ser destruídos; caso contrário, eventos de encerramento podem
-    // chamar eventFilter() quando o estado de MainWindow já não está válido.
+    // Remova primeiro o filtro global e pare todos os temporizadores que ainda
+    // podem chamar esta janela durante o encerramento.
     qApp->removeEventFilter(this);
+    m_captureTimer.stop();
     m_quickWheelTrackingTimer.stop();
+    for (QTimer *timer : findChildren<QTimer *>())
+        timer->stop();
     m_quickWheelActive = false;
-    if (m_quickToolWheel)
-        m_quickToolWheel->hide();
+
+    // Os painéis, a tela e a cópia de recuperação usam m_doc. Destrua-os aqui,
+    // enquanto os membros de MainWindow ainda existem, e não no destrutor da
+    // classe-base, que só é executado depois da destruição desses membros.
+    if (m_autoSave) {
+        delete m_autoSave;
+        m_autoSave = nullptr;
+    }
+    if (m_quickToolWheel) {
+        delete m_quickToolWheel;
+        m_quickToolWheel = nullptr;
+    }
+
+    const QList<QDockWidget *> docks = findChildren<QDockWidget *>();
+    for (QDockWidget *dock : docks) {
+        removeDockWidget(dock);
+        delete dock;
+    }
+
+    QWidget *central = takeCentralWidget();
+    delete central;
 }
 
 void MainWindow::trimDialog()

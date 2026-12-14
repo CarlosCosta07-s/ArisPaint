@@ -3640,7 +3640,18 @@ private slots:
         frame.fill(Qt::magenta);
         offsetRecording.addFrame(frame, 1100);
         QCOMPARE(offsetRecording.timestampAt(0), qint64(0));
+        QCOMPARE(offsetRecording.timestampAt(1), qint64(300));
         QCOMPARE(offsetRecording.durationMs(), qint64(300));
+
+        // Reiniciar a gravação precisa zerar também a origem do relógio.
+        offsetRecording.clear();
+        frame.fill(Qt::yellow);
+        offsetRecording.addFrame(frame, 5000);
+        frame.fill(Qt::black);
+        offsetRecording.addFrame(frame, 5250);
+        QCOMPARE(offsetRecording.timestampAt(0), qint64(0));
+        QCOMPARE(offsetRecording.timestampAt(1), qint64(250));
+        QCOMPARE(offsetRecording.durationMs(), qint64(250));
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
