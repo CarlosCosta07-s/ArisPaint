@@ -15,6 +15,8 @@ struct VectorStroke {
     QVector<QPointF> points;
     qreal width = 4; // largura nominal; também é a largura de traços legados
     QVector<qreal> widths; // diâmetro por ponto; vazio significa largura uniforme
+    bool closed = false; // conecta o último nó ao primeiro
+    bool filled = false; // preenche o interior de um contorno fechado
     QColor color = Qt::black; // o alfa guarda a opacidade
 
     qreal widthAt(int index) const
@@ -35,7 +37,7 @@ struct VectorStroke {
     bool operator==(const VectorStroke &o) const
     {
         return points == o.points && width == o.width && widths == o.widths
-            && color == o.color;
+            && closed == o.closed && filled == o.filled && color == o.color;
     }
 };
 
