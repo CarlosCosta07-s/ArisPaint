@@ -12,6 +12,7 @@
 #include <QButtonGroup>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -60,6 +61,23 @@ QLabel *makeSectionLabel(const QString &text, QWidget *parent = nullptr)
 
 QPixmap projectPreview(const QString &path, QWidget *owner)
 {
+    const QFileInfo source(path);
+    const QString fingerprint = QStringLiteral("%1|%2|%3")
+        .arg(source.absoluteFilePath())
+        .arg(source.lastModified().toMSecsSinceEpoch())
+        .arg(source.size());
+    const QByteArray key = QCryptographicHash::hash(
+        fingerprint.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const QString cacheDirectory = QDir(
+        QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+        .filePath(QStringLiteral("thumbnails"));
+    QDir().mkpath(cacheDirectory);
+    const QString cachePath = QDir(cacheDirectory).filePath(
+        QString::fromLatin1(key) + QStringLiteral(".png"));
+    QPixmap cached;
+    if (cached.load(cachePath))
+        return cached;
+
     QPixmap preview(144, 128);
     preview.fill(QColor("#ffffff"));
 
@@ -86,6 +104,8 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
                                       (preview.height() - fitted.height()) / 2), fitted);
             painter.setRenderHint(QPainter::SmoothPixmapTransform);
             painter.drawImage(target, art);
+            painter.end();
+            preview.save(cachePath, "PNG");
             return preview;
         }
     }
@@ -372,7 +392,7 @@ void LibraryWindow::buildUi()
             refreshProjects();
             return;
         }
-        if (chosen == deleteAction
+        if (deleteAction && chosen == deleteAction
             && QMessageBox::question(this, tr("Excluir projeto"),
                 tr("Excluir “%1”? Esta ação não pode ser desfeita.")
                     .arg(QFileInfo(path).fileName()),
