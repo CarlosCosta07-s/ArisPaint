@@ -79,6 +79,7 @@ private:
     void showToolState(Canvas::Tool tool);
     void updateLayerCount();
     void updateTitle();
+    void updateUnsavedIndicator();
     void addRecentColor(const QColor &color);
     void reloadColorPalettes(const QString &preferredName = QString());
     void refreshColorPalette();
