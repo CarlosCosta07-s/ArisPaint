@@ -42,4 +42,5 @@ private:
     QTimer *m_timer = nullptr;
     QElapsedTimer m_playbackClock;
     qint64 m_playbackStartMs = 0;
+    bool m_loopResetPending = false;
 };

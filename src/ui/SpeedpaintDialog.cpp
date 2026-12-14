@@ -338,12 +338,14 @@ void SpeedpaintDialog::togglePlayback()
         return;
     if (m_timer->isActive()) {
         m_timer->stop();
+        m_loopResetPending = false;
         m_playButton->setText(tr("Reproduzir"));
         return;
     }
 
     if (currentFrameIndex() >= m_recorder.frameCount() - 1)
         m_timeline->setValue(0);
+    m_loopResetPending = false;
     m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(currentFrameIndex()));
     m_playbackClock.start();
     m_playButton->setText(tr("Pausar"));
@@ -354,6 +356,16 @@ void SpeedpaintDialog::advanceFrame()
 {
     if (!m_timer || !m_timer->isActive() || !m_playbackClock.isValid())
         return;
+    if (m_loopResetPending) {
+        // Mantém o último quadro visível por um instante antes de reiniciar.
+        if (m_playbackClock.elapsed() < 100)
+            return;
+        m_timeline->setValue(0);
+        m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(0));
+        m_playbackClock.restart();
+        m_loopResetPending = false;
+        return;
+    }
     const int speedPercent = m_speed ? qMax(50, m_speed->currentData().toInt()) : 100;
     const qint64 targetTime = m_playbackStartMs
         + (m_playbackClock.elapsed() * speedPercent) / 100;
@@ -361,9 +373,9 @@ void SpeedpaintDialog::advanceFrame()
         m_recorder.timestampAt(m_recorder.frameCount() - 1));
     if (targetTime >= endTime) {
         if (m_loop && m_loop->isChecked()) {
-            m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(0));
+            m_timeline->setValue(m_recorder.frameCount() - 1);
             m_playbackClock.restart();
-            m_timeline->setValue(0);
+            m_loopResetPending = true;
             return;
         }
         m_timeline->setValue(m_recorder.frameCount() - 1);
