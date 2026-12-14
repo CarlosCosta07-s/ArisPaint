@@ -2810,6 +2810,17 @@ private slots:
         QCOMPARE(dialog.currentFrameIndex(), 0);
         QCOMPARE(position->text(), QStringLiteral("1 / 3"));
 
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QTest::keyClick(&dialog, Qt::Key_Right);
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QTest::keyClick(&dialog, Qt::Key_Left);
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QTest::keyClick(&dialog, Qt::Key_End);
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QTest::keyClick(&dialog, Qt::Key_Home);
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+
         timeline->setValue(2);
         QCOMPARE(dialog.currentFrameIndex(), 2);
         QCOMPARE(position->text(), QStringLiteral("3 / 3"));
