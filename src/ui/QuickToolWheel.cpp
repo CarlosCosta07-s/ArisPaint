@@ -209,22 +209,21 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     Q_UNUSED(event);
 
     QPainter painter(this);
-    painter.scale(qreal(m_diameter) / 300.0, qreal(m_diameter) / 300.0);
-    const QPointF canvasCenter(width() / 2.0, height() / 2.0);
-    painter.translate(canvasCenter);
-    painter.scale(m_revealProgress, m_revealProgress);
-    painter.translate(-canvasCenter);
+    const qreal drawingScale = qreal(m_diameter) / 300.0 * m_revealProgress;
+    painter.translate(width() / 2.0, height() / 2.0);
+    painter.scale(drawingScale, drawingScale);
+    painter.translate(-150.0, -150.0);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
 
-    const QPointF center(width() / 2.0, height() / 2.0);
+    const QPointF center(150.0, 150.0);
     constexpr qreal outerRadius = 138.0;
     constexpr qreal itemRadius = 91.0;
 
     // Sombra e base translúcida.
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(0, 0, 0, 70));
-    painter.drawEllipse(QRectF(13, 15, width() - 26, height() - 26));
+    painter.drawEllipse(QRectF(13, 15, 274, 274));
     QColor baseSurface = m_visualStyle == 1 ? QColor(20, 24, 32, 255)
         : (m_visualStyle == 2 ? QColor(17, 21, 29, 150) : QColor(25, 30, 40, 246));
     painter.setBrush(baseSurface);
