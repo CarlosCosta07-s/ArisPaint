@@ -2810,6 +2810,32 @@ private slots:
         QVERIFY(AutoSave::orphans(dir.path()).isEmpty());
     }
 
+    void recoveryDiscardDoesNotDeleteLiveRecoveryFile()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(16, 16), Qt::white);
+
+        AutoSave autoSave(&document, directory.path());
+        document.addLayer();
+        QVERIFY(autoSave.saveNow());
+
+        const QString recoveryPath = autoSave.path();
+        QVERIFY(QFile::exists(recoveryPath));
+        QVERIFY(AutoSave::orphans(directory.path()).isEmpty());
+
+        // Uma decisão de descarte antiga não pode remover uma cópia ainda
+        // protegida por uma sessão ativa.
+        AutoSave::discard(recoveryPath);
+        QVERIFY(QFile::exists(recoveryPath));
+        QVERIFY(AutoSave::orphans(directory.path()).isEmpty());
+
+        autoSave.remove();
+        QVERIFY(!QFile::exists(recoveryPath));
+    }
+
     void drawingRulersKeepPointsOnTheirShape()
     {
         DrawingRuler ruler;
