@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QIcon>
+#include <QColor>
 #include <QPoint>
 #include <QString>
 #include <QWidget>
@@ -23,6 +24,7 @@ public:
 
     void setEntries(const std::array<Entry, 6> &entries);
     void setAppearance(int diameter, int opacity, int deadZone, bool showLabels);
+    void setAccentColor(const QColor &color);
     int diameter() const { return m_diameter; }
     int opacity() const { return m_opacity; }
     int deadZone() const { return m_deadZone; }
@@ -46,4 +48,5 @@ private:
     int m_opacity = 94;
     int m_deadZone = 34;
     bool m_showLabels = true;
+    QColor m_accentColor = QColor(54, 105, 174);
 };
