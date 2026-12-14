@@ -1309,6 +1309,26 @@ void MainWindow::buildRulerMenu(QMenu *root)
         group->addAction(action);
         connect(action, &QAction::triggered, this, [this, type] { setRulerType(type); });
     }
+
+    m_rulerMenu->addSeparator();
+    QAction *rulerColorAction = m_rulerMenu->addAction(tr("Cor da régua..."));
+    rulerColorAction->setObjectName(QStringLiteral("rulerColorAction"));
+    connect(rulerColorAction, &QAction::triggered, this, [this] {
+        const QColor selected = QColorDialog::getColor(
+            m_doc.rulerColor(), this, tr("Cor da régua"));
+        if (selected.isValid())
+            m_doc.setRulerColors(selected, m_doc.symmetryRulerColor());
+    });
+
+    QAction *symmetryColorAction = m_rulerMenu->addAction(
+        tr("Cor da régua de simetria..."));
+    symmetryColorAction->setObjectName(QStringLiteral("symmetryRulerColorAction"));
+    connect(symmetryColorAction, &QAction::triggered, this, [this] {
+        const QColor selected = QColorDialog::getColor(
+            m_doc.symmetryRulerColor(), this, tr("Cor da régua de simetria"));
+        if (selected.isValid())
+            m_doc.setRulerColors(m_doc.rulerColor(), selected);
+    });
 }
 
 void MainWindow::buildRulerBar()
@@ -3920,7 +3940,8 @@ void MainWindow::openPath(const QString &path)
     if (!confirmDiscard())
         return;
 
-    m_doc.load(candidate.size(), candidate.layers(), candidate.groups());
+    m_doc.load(candidate.size(), candidate.layers(), candidate.groups(),
+                candidate.rulerColor(), candidate.symmetryRulerColor());
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
@@ -4154,7 +4175,8 @@ bool MainWindow::recover(const QString &recoveryPath)
         QMessageBox::warning(this, tr("Não foi possível recuperar"), error);
         return false;
     }
-    m_doc.load(candidate.size(), candidate.layers(), candidate.groups());
+    m_doc.load(candidate.size(), candidate.layers(), candidate.groups(),
+                candidate.rulerColor(), candidate.symmetryRulerColor());
     m_canvas->clearSelection();
     setProjectPath(QString());
     m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo
