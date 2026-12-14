@@ -69,6 +69,8 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     m_eraser.hardness = 0.9;
     m_vanishingPoint = QPointF(doc->size().width() / 2.0, doc->size().height() / 2.0);
     connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
+    connect(doc, &Document::rulerColorsChanged, this,
+            qOverload<>(&Canvas::update));
     connect(doc, &Document::replaced, this, [this] {
         m_verticalGuides.clear();
         m_horizontalGuides.clear();
@@ -1487,7 +1489,9 @@ void Canvas::drawOverlays(QPainter &p) const
         p.setClipRect(QRectF(QPointF(), page), Qt::IntersectClip);
         p.setRenderHint(QPainter::Antialiasing, true);
         p.setBrush(Qt::NoBrush);
-        QPen pen(QColor(150, 90, 230, 130), 1);
+        QColor rulerColor = m_doc->rulerColor();
+        rulerColor.setAlpha(130);
+        QPen pen(rulerColor, 1);
         pen.setCosmetic(true);
         p.setPen(pen);
         p.drawPath(lines);
@@ -1751,7 +1755,9 @@ void Canvas::drawOverlays(QPainter &p) const
     if (symmetryActive) {
         p.save();
         p.setRenderHint(QPainter::Antialiasing, true);
-        QPen guidePen(QColor(0, 150, 255, 210), 1, Qt::DashLine);
+        QColor symmetryColor = m_doc->symmetryRulerColor();
+        symmetryColor.setAlpha(210);
+        QPen guidePen(symmetryColor, 1, Qt::DashLine);
         guidePen.setCosmetic(true);
         p.setPen(guidePen);
         p.setBrush(Qt::NoBrush);
@@ -1772,7 +1778,7 @@ void Canvas::drawOverlays(QPainter &p) const
             }
         }
         p.setPen(QPen(Qt::white, 2));
-        p.setBrush(QColor(0, 150, 255));
+        p.setBrush(m_doc->symmetryRulerColor());
         p.drawEllipse(view.map(center), 6, 6);
         p.restore();
     }
