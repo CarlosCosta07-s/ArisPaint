@@ -280,7 +280,7 @@ const ToolInfo toolInfos[] = {
 
 QToolButton *iconButton(Icons::Id icon, const QString &tip, int size = 22)
 {
-    auto *button = new QToolButton;
+    auto *button = new AnimatedToolButton;
     button->setIcon(Icons::icon(icon));
     button->setIconSize(QSize(size, size));
     button->setToolTip(tip);
@@ -1141,20 +1141,33 @@ void MainWindow::buildToolRail()
         return nullptr;
     };
 
+    auto addToolAction = [this](QAction *action) {
+        if (!action)
+            return;
+        auto *button = new AnimatedToolButton(m_toolRail);
+        button->setDefaultAction(action);
+        button->setIconSize(QSize(22, 22));
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setMinimumSize(42, 42);
+        button->setMaximumSize(46, 46);
+        m_toolRail->addWidget(button);
+    };
+
     for (int i = 0; i < int(std::size(quickTools)); ++i) {
         if (i == 3 || i == 7 || i == 10 || i == 14)
             m_toolRail->addSeparator();
         if (QAction *action = findAction(quickTools[i]))
-            m_toolRail->addAction(action);
+            addToolAction(action);
     }
 
     m_toolRail->addSeparator();
-    QAction *allTools = m_toolRail->addAction(
-        Icons::icon(Icons::Id::Tools), tr("Biblioteca de ferramentas"));
+    QAction *allTools = new QAction(
+        Icons::icon(Icons::Id::Tools), tr("Biblioteca de ferramentas"), m_toolRail);
     allTools->setObjectName(QStringLiteral("openToolLibraryToolbarAction"));
     allTools->setToolTip(tr("Abrir a biblioteca completa de ferramentas (F4)"));
     connect(allTools, &QAction::triggered, this,
             [this] { togglePanel(Panel::Tools); });
+    addToolAction(allTools);
 
     addToolBar(Qt::LeftToolBarArea, m_toolRail);
 }
