@@ -26,6 +26,16 @@ void QuickToolWheel::setEntries(const std::array<Entry, 6> &entries)
     update();
 }
 
+void QuickToolWheel::setAppearance(int diameter, int opacity, int deadZone, bool showLabels)
+{
+    m_diameter = qBound(220, diameter, 420);
+    m_opacity = qBound(40, opacity, 100);
+    m_deadZone = qBound(20, deadZone, 80);
+    m_showLabels = showLabels;
+    setFixedSize(m_diameter, m_diameter);
+    update();
+}
+
 int QuickToolWheel::selectedToolId() const
 {
     if (m_selectedIndex < 0 || m_selectedIndex >= int(m_entries.size()))
@@ -50,7 +60,7 @@ void QuickToolWheel::updateSelection(const QPoint &globalPosition)
     int next = -1;
 
     // A área central funciona como zona neutra para cancelar sem trocar de ferramenta.
-    if (distance >= 34.0 && distance <= 170.0) {
+    if (distance >= qreal(m_deadZone) && distance <= qreal(m_diameter) * 0.57) {
         const qreal angle = qRadiansToDegrees(
             std::atan2(qreal(delta.y()), qreal(delta.x())));
         int slot = qRound((angle + 90.0) / 60.0);
@@ -69,6 +79,8 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     Q_UNUSED(event);
 
     QPainter painter(this);
+    painter.scale(qreal(m_diameter) / 300.0, qreal(m_diameter) / 300.0);
+    painter.setOpacity(qreal(m_opacity) / 100.0);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
 
@@ -155,10 +167,12 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
         labelFont.setBold(selected);
         painter.setFont(labelFont);
         painter.setPen(selected ? QColor(255, 255, 255) : QColor(215, 222, 233));
-        const QRect labelRect(qRound(itemCenter.x() - 54),
-                              qRound(itemCenter.y() + 7), 108, 20);
-        painter.drawText(labelRect, Qt::AlignHCenter | Qt::AlignTop,
-                         entry.label);
+        if (m_showLabels) {
+            const QRect labelRect(qRound(itemCenter.x() - 54),
+                                  qRound(itemCenter.y() + 7), 108, 20);
+            painter.drawText(labelRect, Qt::AlignHCenter | Qt::AlignTop,
+                             entry.label);
+        }
     }
 
     painter.setPen(QPen(QColor(142, 157, 178, 170), 1.0));
