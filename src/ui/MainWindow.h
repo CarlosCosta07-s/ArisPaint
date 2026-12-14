@@ -128,6 +128,7 @@ private:
     void beginQuickWheel();
     void endQuickWheel(bool commitSelection);
     void recordToolUsage(Canvas::Tool tool);
+    void setQuickWheelUsageScope(const QString &projectPath, bool inheritCurrent);
     bool canOpenQuickWheel() const;
 
     Document m_doc;
@@ -252,6 +253,7 @@ private:
     QDockWidget *m_panelDocks[PanelCount] = {};
     QToolBar *m_toolRail = nullptr;
     QuickToolWheel *m_quickToolWheel = nullptr;
+    QString m_quickWheelUsageScope;
     QTimer m_quickWheelTrackingTimer;
     bool m_quickWheelActive = false;
     QToolButton *m_panelButtons[PanelCount] = {};
