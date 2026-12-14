@@ -2209,8 +2209,7 @@ void MainWindow::beginQuickWheel()
         globalCursor - QPoint(m_quickToolWheel->width() / 2,
                               m_quickToolWheel->height() / 2));
     m_quickToolWheel->setSelectionOrigin(globalCursor);
-    m_quickToolWheel->show();
-    m_quickToolWheel->raise();
+    m_quickToolWheel->showAnimated(globalCursor);
     m_quickToolWheel->updateSelection(globalCursor);
 
     m_quickWheelActive = true;
@@ -2228,7 +2227,7 @@ void MainWindow::endQuickWheel(bool commitSelection)
     const int selectedTool = m_quickToolWheel
         ? m_quickToolWheel->selectedToolId() : -1;
     if (m_quickToolWheel)
-        m_quickToolWheel->hide();
+        m_quickToolWheel->hideAnimated();
 
     if (commitSelection && selectedTool >= 0)
         m_canvas->setTool(static_cast<Canvas::Tool>(selectedTool));
@@ -2254,6 +2253,12 @@ void MainWindow::updateQuickWheelEntries()
     m_quickToolWheel->setAccentColor(
         m_settings.value(QStringLiteral("quickWheel/accentColor"),
                          QColor(54, 105, 174)).value<QColor>());
+    m_quickToolWheel->setAdvancedAppearance(
+        m_settings.value(QStringLiteral("quickWheel/rotationOffset"), 0).toInt(),
+        m_settings.value(QStringLiteral("quickWheel/visualStyle"), 0).toInt(),
+        m_settings.value(QStringLiteral("quickWheel/showDividers"), true).toBool(),
+        m_settings.value(QStringLiteral("quickWheel/showCenterHint"), true).toBool(),
+        m_settings.value(QStringLiteral("quickWheel/motionDuration"), 180).toInt());
 
     const std::array<Canvas::Tool, 6> defaults = {
         Canvas::Tool::Brush, Canvas::Tool::Eraser, Canvas::Tool::Pencil,
@@ -2365,6 +2370,14 @@ void MainWindow::showQuickWheelSettings()
     form->addRow(tr("Segurar para abrir"), key);
     layout->addLayout(form);
 
+    auto *rotationOffset = new QSpinBox(&dialog);
+    rotationOffset->setObjectName(QStringLiteral("quickWheelRotationOffsetSpin"));
+    rotationOffset->setRange(0, 330);
+    rotationOffset->setSingleStep(30);
+    rotationOffset->setSuffix(QStringLiteral("°"));
+    rotationOffset->setValue(m_settings.value(QStringLiteral("quickWheel/rotationOffset"), 0).toInt());
+    form->addRow(tr("Girar a distribuição"), rotationOffset);
+
     auto *appearanceGroup = new QGroupBox(tr("Aparência e comportamento"), &dialog);
     auto *appearanceForm = new QFormLayout(appearanceGroup);
 
@@ -2416,6 +2429,33 @@ void MainWindow::showQuickWheelSettings()
     });
     appearanceForm->addRow(tr("Cor de destaque"), accentButton);
 
+    auto *visualStyle = new QComboBox(appearanceGroup);
+    visualStyle->setObjectName(QStringLiteral("quickWheelVisualStyleCombo"));
+    visualStyle->addItem(tr("Vidro escuro"), 0);
+    visualStyle->addItem(tr("Sólida"), 1);
+    visualStyle->addItem(tr("Minimalista"), 2);
+    visualStyle->setCurrentIndex(qBound(0,
+        m_settings.value(QStringLiteral("quickWheel/visualStyle"), 0).toInt(), 2));
+    appearanceForm->addRow(tr("Estilo visual"), visualStyle);
+
+    auto *showDividers = new QCheckBox(tr("Mostrar divisórias entre setores"), appearanceGroup);
+    showDividers->setObjectName(QStringLiteral("quickWheelShowDividersCheck"));
+    showDividers->setChecked(m_settings.value(QStringLiteral("quickWheel/showDividers"), true).toBool());
+    appearanceForm->addRow(QString(), showDividers);
+
+    auto *showCenterHint = new QCheckBox(tr("Mostrar instrução no centro"), appearanceGroup);
+    showCenterHint->setObjectName(QStringLiteral("quickWheelShowCenterHintCheck"));
+    showCenterHint->setChecked(m_settings.value(QStringLiteral("quickWheel/showCenterHint"), true).toBool());
+    appearanceForm->addRow(QString(), showCenterHint);
+
+    auto *motionDuration = new QSpinBox(appearanceGroup);
+    motionDuration->setObjectName(QStringLiteral("quickWheelMotionDurationSpin"));
+    motionDuration->setRange(80, 360);
+    motionDuration->setSingleStep(20);
+    motionDuration->setSuffix(tr(" ms"));
+    motionDuration->setValue(m_settings.value(QStringLiteral("quickWheel/motionDuration"), 180).toInt());
+    appearanceForm->addRow(tr("Duração das animações"), motionDuration);
+
     layout->addWidget(appearanceGroup);
 
     auto *selectionGroup = new QGroupBox(tr("Ferramentas em cada posição"), &dialog);
@@ -2454,6 +2494,23 @@ void MainWindow::showQuickWheelSettings()
     connect(mode, qOverload<int>(&QComboBox::currentIndexChanged),
             &dialog, [updateCustomState](int) { updateCustomState(); });
     updateCustomState();
+
+    auto *resetLearning = new QPushButton(tr("Zerar histórico de uso"), &dialog);
+    resetLearning->setObjectName(QStringLiteral("quickWheelResetLearningButton"));
+    resetLearning->setToolTip(tr("Apaga as estatísticas usadas pelo modo automático."));
+    connect(resetLearning, &QPushButton::clicked, &dialog, [this, &dialog] {
+        if (QMessageBox::question(&dialog, tr("Zerar histórico"),
+                tr("Apagar o histórico de uso das ferramentas?"),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+        m_settings.beginGroup(QStringLiteral("quickWheel/usage"));
+        const QStringList keys = m_settings.childKeys();
+        for (const QString &key : keys)
+            m_settings.remove(key);
+        m_settings.endGroup();
+        statusBar()->showMessage(tr("Histórico da roda rápida zerado."), 3000);
+    });
+    layout->addWidget(resetLearning);
 
     auto *hint = new QLabel(
         tr("No modo automático, o ArisPaint aprende quais ferramentas você usa e "
@@ -2497,6 +2554,11 @@ void MainWindow::showQuickWheelSettings()
     m_settings.setValue(QStringLiteral("quickWheel/deadZone"), deadZone->value());
     m_settings.setValue(QStringLiteral("quickWheel/showLabels"), showLabels->isChecked());
     m_settings.setValue(QStringLiteral("quickWheel/accentColor"), accentColor);
+    m_settings.setValue(QStringLiteral("quickWheel/rotationOffset"), rotationOffset->value());
+    m_settings.setValue(QStringLiteral("quickWheel/visualStyle"), visualStyle->currentData().toInt());
+    m_settings.setValue(QStringLiteral("quickWheel/showDividers"), showDividers->isChecked());
+    m_settings.setValue(QStringLiteral("quickWheel/showCenterHint"), showCenterHint->isChecked());
+    m_settings.setValue(QStringLiteral("quickWheel/motionDuration"), motionDuration->value());
     m_settings.sync();
     updateQuickWheelEntries();
     statusBar()->showMessage(tr("Roda rápida atualizada."), 3500);
