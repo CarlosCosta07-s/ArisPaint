@@ -2844,6 +2844,10 @@ private slots:
         const QVector<VectorStroke> strokes{line, other};
         const QImage image = VectorLayer::render(QSize(40, 40), strokes);
         QCOMPARE(image.pixelColor(20, 20), QColor(Qt::red));
+        VectorStroke translucent = line;
+        translucent.color = QColor(255, 0, 0, 128);
+        const QImage translucentImage = VectorLayer::render(QSize(40, 40), {translucent});
+        QCOMPARE(translucentImage.pixelColor(20, 20).alpha(), 128);
         QVERIFY(image.pixelColor(34, 23).alpha() > 0); // ponta com mais pressão é mais larga
         QCOMPARE(image.pixelColor(6, 23).alpha(), 0); // ponta com menos pressão é mais fina
         const LayerObject::Object object =
