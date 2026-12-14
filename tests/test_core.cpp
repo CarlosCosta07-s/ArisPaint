@@ -4201,6 +4201,65 @@ private slots:
         QCOMPARE(versionThreeLoaded.layer(2).groupId, quint32(11));
     }
 
+    void projectRejectsOversizedAndTruncatedLayerPayloadsWithoutChangingDocument()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(12, 10), Qt::white);
+        QImage existingLayer(12, 10, QImage::Format_ARGB32_Premultiplied);
+        existingLayer.fill(Qt::magenta);
+        document.replacePixels(0, document.rect(), existingLayer,
+                               QStringLiteral("Conteúdo existente"));
+        document.undoStack()->setClean();
+        const QSize originalSize = document.size();
+        const QImage originalComposite = document.composite();
+        const int originalLayerCount = document.layerCount();
+
+        const auto writeMalformedProject = [&directory](const QString &name,
+                                                        quint32 declaredLength) {
+            const QString path = directory.filePath(name);
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly))
+                return QString();
+            QDataStream out(&file);
+            out.setVersion(QDataStream::Qt_6_4);
+            out << quint32(0x41524953) << quint32(18) << QSize(32, 32) << qint32(1)
+                << QStringLiteral("Camada") << true << 1.0 << qint32(0)
+                << declaredLength;
+            if (out.status() != QDataStream::Ok)
+                return QString();
+            file.close();
+            return path;
+        };
+
+        const QString oversizedPath = writeMalformedProject(
+            QStringLiteral("payload-excessivo.aris"),
+            quint32(Document::MaxDocumentBytes + 1));
+        QVERIFY(!oversizedPath.isEmpty());
+
+        const QString truncatedPath = writeMalformedProject(
+            QStringLiteral("payload-truncado.aris"), quint32(1024 * 1024));
+        QVERIFY(!truncatedPath.isEmpty());
+
+        QString error;
+        QVERIFY(!FileIO::loadProject(document, oversizedPath, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(document.size(), originalSize);
+        QCOMPARE(document.layerCount(), originalLayerCount);
+        QCOMPARE(document.composite(), originalComposite);
+        QVERIFY(document.undoStack()->isClean());
+
+        error.clear();
+        QVERIFY(!FileIO::loadProject(document, truncatedPath, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(document.size(), originalSize);
+        QCOMPARE(document.layerCount(), originalLayerCount);
+        QCOMPARE(document.composite(), originalComposite);
+        QVERIFY(document.undoStack()->isClean());
+    }
+
     void corruptedProjectIsRejected()
     {
         QTemporaryDir dir;
