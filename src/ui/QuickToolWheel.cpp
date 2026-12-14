@@ -189,16 +189,26 @@ void QuickToolWheel::setSelectionOrigin(const QPoint &globalPosition)
 
 void QuickToolWheel::updateSelection(const QPoint &globalPosition)
 {
-    const QPoint origin = m_hasSelectionOrigin
-        ? m_selectionOrigin : mapToGlobal(rect().center());
-    const QPoint delta = globalPosition - origin;
-    const qreal distance = std::hypot(qreal(delta.x()), qreal(delta.y()));
+    const QPoint visualCenter = mapToGlobal(rect().center());
+    const QPoint gestureOrigin = m_hasSelectionOrigin
+        ? m_selectionOrigin : visualCenter;
+    const QPoint gestureDelta = globalPosition - gestureOrigin;
+    const qreal gestureDistance = std::hypot(
+        qreal(gestureDelta.x()), qreal(gestureDelta.y()));
+
+    // A roda pode ser deslocada para caber no monitor. A zona neutra continua
+    // ligada ao ponto onde a tecla foi pressionada, mas os setores seguem o
+    // centro visual da roda para que o destaque corresponda ao cursor.
+    const QPoint visualDelta = globalPosition - visualCenter;
+    const qreal visualDistance = std::hypot(
+        qreal(visualDelta.x()), qreal(visualDelta.y()));
     int next = -1;
 
-    // A área central funciona como zona neutra para cancelar sem trocar de ferramenta.
-    if (distance >= qreal(m_deadZone) && distance <= qreal(m_diameter) * 0.57) {
+    if (gestureDistance >= qreal(m_deadZone)
+        && visualDistance <= qreal(m_diameter) * 0.57
+        && visualDistance > 0.0) {
         const qreal angle = qRadiansToDegrees(
-            std::atan2(qreal(delta.y()), qreal(delta.x())));
+            std::atan2(qreal(visualDelta.y()), qreal(visualDelta.x())));
         int slot = qRound((angle + 90.0 - qreal(m_rotationOffset)) / 60.0);
         slot = (slot % 6 + 6) % 6;
         next = slot;
