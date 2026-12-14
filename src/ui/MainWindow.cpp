@@ -5399,8 +5399,8 @@ void MainWindow::buildRecordingMenu(QMenu *root)
         }
     });
 
-    QMenu *menu = root->addMenu(tr("Gravação do processo"));
-    m_recordAction = menu->addAction(tr("Gravar o processo"));
+    QMenu *menu = root->addMenu(tr("Speedpaint"));
+    m_recordAction = menu->addAction(tr("Gravar speedpaint"));
     m_recordAction->setObjectName(QStringLiteral("recordProcessAction"));
     m_recordAction->setIcon(Icons::icon(Icons::Id::Record));
     m_recordAction->setCheckable(true);
@@ -5433,7 +5433,7 @@ void MainWindow::setRecording(bool on)
         // Só cria um quadro inicial quando ainda não existe uma gravação carregada.
         if (m_recorder.frameCount() == 0)
             captureFrame();
-        statusBar()->showMessage(tr("Gravando o processo do desenho."), 4000);
+        statusBar()->showMessage(tr("Gravando speedpaint automaticamente."), 4000);
     } else if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
@@ -5604,8 +5604,8 @@ void MainWindow::closeEvent(QCloseEvent *e)
 {
     if (confirmDiscard()
         && (m_recordingSaved
-            || QMessageBox::question(this, tr("Gravação não exportada"),
-                                     tr("O vídeo do processo ainda não foi exportado. Sair mesmo assim?"))
+            || QMessageBox::question(this, tr("Speedpaint não salvo"),
+                                     tr("O speedpaint ainda não foi exportado ou salvo junto ao projeto. Sair mesmo assim?"))
                    == QMessageBox::Yes)) {
         if (m_autoSave)
             m_autoSave->remove(); // fechamento normal: nada a recuperar
