@@ -1,4 +1,5 @@
 #include "ui/LibraryWindow.h"
+#include "ui/ArtworkViewerDialog.h"
 #include "ui/NewCanvasDialog.h"
 
 #include "core/Document.h"
@@ -46,6 +47,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
+#include <QDateTime>
 
 namespace {
 
@@ -789,7 +791,71 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
         setLocation(path, false);
         return;
     }
-    openInEditor(path);
+
+    Document document;
+    QString error;
+    if (!FileIO::loadProject(document, path, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível visualizar o desenho"), error);
+        return;
+    }
+
+    ProcessRecorder recorder;
+    const QString archivePath = path + QStringLiteral(".speedpaint");
+    const bool hasArchive = QFileInfo::exists(archivePath)
+        && recorder.loadArchive(archivePath, &error);
+    if (!hasArchive && QFileInfo::exists(archivePath))
+        statusBar()->showMessage(tr("A gravação não pôde ser carregada: %1").arg(error), 6000);
+
+    const QFileInfo info(path);
+    while (true) {
+        ArtworkViewerDialog viewer(info.completeBaseName(), document.composite(),
+                                   document.size(), info.lastModified(),
+                                   hasArchive && recorder.frameCount() > 1, this);
+        if (viewer.exec() != QDialog::Accepted)
+            return;
+
+        switch (viewer.requestedAction()) {
+        case ArtworkViewerDialog::Action::Edit:
+            openInEditor(path);
+            return;
+        case ArtworkViewerDialog::Action::PlaySpeedpaint: {
+            SpeedpaintDialog playback(recorder, this);
+            playback.exec();
+            break;
+        }
+        case ArtworkViewerDialog::Action::ExportSpeedpaint: {
+            bool accepted = false;
+            const int duration = QInputDialog::getInt(
+                this, tr("Salvar vídeo do processo"),
+                tr("Duração do vídeo (segundos):"), 30, 5, 600, 5, &accepted);
+            if (!accepted)
+                break;
+
+            const QString suggestedName = info.completeBaseName()
+                + QStringLiteral("-Speedpaint.avi");
+            const QString output = QFileDialog::getSaveFileName(
+                this, tr("Salvar vídeo do processo"),
+                QDir(m_currentFolder).filePath(suggestedName),
+                tr("Vídeo AVI (*.avi)"));
+            if (output.isEmpty())
+                break;
+
+            QString videoPath = output;
+            if (!videoPath.endsWith(QStringLiteral(".avi"), Qt::CaseInsensitive))
+                videoPath += QStringLiteral(".avi");
+            if (!recorder.saveAvi(videoPath, 30, &error, 0, duration)) {
+                QMessageBox::warning(this, tr("Falha ao salvar o vídeo"), error);
+                break;
+            }
+            QMessageBox::information(this, tr("Vídeo salvo"),
+                                     tr("O vídeo do processo foi salvo com duração de %1 segundos.")
+                                         .arg(duration));
+            break;
+        }
+        case ArtworkViewerDialog::Action::None:
+            return;
+        }
+    }
 }
 
 void LibraryWindow::createNewDocument()
