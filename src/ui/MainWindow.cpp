@@ -455,6 +455,11 @@ MainWindow::~MainWindow()
         QObject::disconnect(child, nullptr, this, nullptr);
         QObject::disconnect(this, nullptr, child, nullptr);
     }
+    // A pilha de desfazer é um membro do documento, não um filho: a varredura
+    // acima não a alcança. Ao ser destruída ela avisa indexChanged, que
+    // capturaria um quadro num gravador já liberado.
+    if (m_doc)
+        QObject::disconnect(m_doc->undoStack(), nullptr, this, nullptr);
 
     m_captureTimer.stop();
     m_quickWheelTrackingTimer.stop();
