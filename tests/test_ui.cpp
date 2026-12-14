@@ -3058,6 +3058,27 @@ private slots:
             QCOMPARE(wheel->entries()[size_t(i)].toolId, -1);
     }
 
+    void quickWheelClosesWhenActivationKeyIsReleasedOutsideEditor()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->setFocus();
+
+        auto *wheel = window.findChild<QuickToolWheel *>(
+            QStringLiteral("quickToolWheel"));
+        QVERIFY(wheel);
+        QVERIFY(wheel->isHidden());
+
+        QTest::keyPress(window.canvas(), Qt::Key_Q);
+        QTRY_VERIFY(!wheel->isHidden());
+
+        // Simula a mudança de foco antes de o usuário soltar a tecla.
+        QWidget unrelatedWidget;
+        QTest::keyRelease(&unrelatedWidget, Qt::Key_Q);
+        QTRY_VERIFY(wheel->isHidden());
+    }
+
     void quickWheelCanBeOpenedByHoldingItsActivationKey()
     {
         MainWindow window;
