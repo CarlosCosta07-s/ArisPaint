@@ -277,6 +277,13 @@ quint64 retainedLayersBytes(const QVector<Layer> &layers,
 }
 
 class PixelCommand : public QUndoCommand, public UndoHistoryEntry {
+protected:
+    struct Tile {
+        QRect area;
+        QImage before;
+        QImage after;
+    };
+
 public:
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
                  const QString &text)
@@ -349,12 +356,6 @@ protected:
     }
 
 private:
-    struct Tile {
-        QRect area;
-        QImage before;
-        QImage after;
-    };
-
     void write(bool before)
     {
         if (m_tiles.isEmpty()) {
