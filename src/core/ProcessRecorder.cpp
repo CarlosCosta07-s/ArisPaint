@@ -65,9 +65,11 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
     if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
         return;
 
-    if (timestampMs < 0) {
-        timestampMs = m_timestampsMs.isEmpty()
-            ? 0 : m_timestampsMs.constLast() + LegacyFrameIntervalMs;
+    if (m_timestampsMs.isEmpty()) {
+        // O primeiro quadro sempre representa o início do processo.
+        timestampMs = 0;
+    } else if (timestampMs < 0) {
+        timestampMs = m_timestampsMs.constLast() + LegacyFrameIntervalMs;
     }
     if (!m_timestampsMs.isEmpty() && timestampMs <= m_timestampsMs.constLast()) {
         const qint64 previous = m_timestampsMs.constLast();

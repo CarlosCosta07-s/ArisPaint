@@ -3634,6 +3634,14 @@ private slots:
         QCOMPARE(recorder.frameIndexAtTime(1900), 2);
         QCOMPARE(recorder.frameIndexAtTime(5000), 2);
 
+        ProcessRecorder offsetRecording;
+        frame.fill(Qt::cyan);
+        offsetRecording.addFrame(frame, 800);
+        frame.fill(Qt::magenta);
+        offsetRecording.addFrame(frame, 1100);
+        QCOMPARE(offsetRecording.timestampAt(0), qint64(0));
+        QCOMPARE(offsetRecording.durationMs(), qint64(300));
+
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString archivePath = directory.filePath(QStringLiteral("timed.speedpaint"));
