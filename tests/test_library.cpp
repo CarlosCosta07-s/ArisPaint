@@ -2,6 +2,9 @@
 #include "ui/NewCanvasDialog.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSettings>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -45,6 +48,60 @@ private slots:
 
         LibraryWindow window(library);
         QVERIFY(QDir(library).exists());
+    }
+
+    void recentProjectsFollowLastOpenedOrderAndIgnoreMissingFiles()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+
+        const QString newestPath = folder.filePath(QStringLiteral("Novo.aris"));
+        const QString olderPath = folder.filePath(QStringLiteral("Antigo.aris"));
+        const QString missingPath = folder.filePath(QStringLiteral("Removido.aris"));
+
+        QFile newestFile(newestPath);
+        QVERIFY(newestFile.open(QIODevice::WriteOnly));
+        newestFile.close();
+        QFile olderFile(olderPath);
+        QVERIFY(olderFile.open(QIODevice::WriteOnly));
+        olderFile.close();
+
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        const QString key = QStringLiteral("library/recentProjects");
+        struct SettingsRestore {
+            QSettings &settings;
+            QString key;
+            bool existed;
+            QVariant previous;
+            ~SettingsRestore()
+            {
+                if (existed)
+                    settings.setValue(key, previous);
+                else
+                    settings.remove(key);
+            }
+        } restore{settings, key, settings.contains(key), settings.value(key)};
+
+        settings.setValue(key, QStringList{
+            QFileInfo(newestPath).absoluteFilePath(),
+            QFileInfo(olderPath).absoluteFilePath(),
+            missingPath
+        });
+
+        LibraryWindow window(folder.path());
+        auto *recentButton = window.findChild<QToolButton *>(
+            QStringLiteral("libraryRecentButton"));
+        auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        QVERIFY(recentButton);
+        QVERIFY(grid);
+
+        recentButton->click();
+
+        QCOMPARE(grid->count(), 2);
+        QCOMPARE(grid->item(0)->text(), QStringLiteral("Novo"));
+        QCOMPARE(grid->item(1)->text(), QStringLiteral("Antigo"));
+        QCOMPARE(settings.value(key).toStringList().size(), 2);
     }
     void newCanvasDialogUsesPresetDimensions()
     {
