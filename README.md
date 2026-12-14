@@ -29,6 +29,7 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 
 | Área | O que você encontra |
 |---|---|
+| **Biblioteca** | Galeria local com miniaturas, pastas, pesquisa, favoritos, projetos recentes e ordenação lembrada entre sessões. A criação de telas mostra uma prévia proporcional antes de abrir o editor. |
 | **Pintura digital** | Pincel, lápis, borracha, balde, conta-gotas, pontas personalizadas, texturas e estabilização de traços. |
 | **Caneta digitalizadora** | Sensibilidade à pressão e inclinação, curvas de resposta e ajustes de tamanho, opacidade e dureza. |
 | **Cores e acabamento** | Paletas, harmonias cromáticas, degradês, filtros, níveis, curvas e ajustes de cor. |
