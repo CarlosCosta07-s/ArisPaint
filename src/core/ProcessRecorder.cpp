@@ -359,7 +359,8 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
 {
     VideoExportOptions options = requestedOptions;
     options.fps = qBound(1, options.fps, 60);
-    options.targetDurationSeconds = qBound(1, options.targetDurationSeconds, 600);
+    if (options.targetDurationSeconds > 0)
+        options.targetDurationSeconds = qBound(1, options.targetDurationSeconds, 600);
     options.quality = qBound(40, options.quality, 88);
     if (options.maxDimension < 0)
         options.maxDimension = 0;
