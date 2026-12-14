@@ -346,9 +346,15 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
         const int outputFrames = fps * duration;
         const qint64 sourceDuration = qMax<qint64>(1, durationMs());
         order.reserve(outputFrames);
+        const qint64 intervals = qMax<qint64>(1, qint64(outputFrames - 1));
+        const qint64 durationQuotient = sourceDuration / intervals;
+        const qint64 durationRemainder = sourceDuration % intervals;
         for (int i = 0; i < outputFrames; ++i) {
-            const qint64 elapsed = outputFrames > 1
-                ? (sourceDuration * qint64(i)) / qint64(outputFrames - 1) : 0;
+            // Evita sourceDuration * i, que pode transbordar qint64 em
+            // arquivos válidos com linhas do tempo muito longas.
+            const qint64 step = qint64(i);
+            const qint64 elapsed = durationQuotient * step
+                + (durationRemainder * step) / intervals;
             order.append(frameIndexAtTime(m_timestampsMs.constFirst() + elapsed));
         }
     } else {
