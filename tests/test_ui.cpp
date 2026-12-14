@@ -2423,10 +2423,11 @@ private slots:
         w.togglePanel(MainWindow::Panel::Color);
         QVERIFY(!colorDock->isHidden());
         w.togglePanel(MainWindow::Panel::Layers);
-        QVERIFY(colorDock->isHidden());
+        QVERIFY(!colorDock->isHidden());
         QVERIFY(!layerDock->isHidden());
 
         drag(w.canvas(), {100, 100}, {120, 100});
+        QVERIFY(!colorDock->isHidden());
         QVERIFY(!layerDock->isHidden());
     }
 
