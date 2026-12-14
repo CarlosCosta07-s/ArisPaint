@@ -25,13 +25,17 @@ public:
     using ProgressCallback = std::function<bool(int)>;
     static constexpr int MaxSide = 1280;
 
-    explicit ProcessRecorder(int maxFrames = 1200) : m_maxFrames(qMax(4, maxFrames)) {}
+    explicit ProcessRecorder(int maxFrames = 1200,
+                             qint64 maxBytes = 240LL * 1024 * 1024)
+        : m_maxFrames(qMax(4, maxFrames)),
+          m_maxBytes(qMax<qint64>(16LL * 1024 * 1024, maxBytes)) {}
 
     // O primeiro quadro define o tamanho do vídeo; os seguintes são ajustados a ele.
     void addFrame(const QImage &image);
     void clear();
 
     int frameCount() const { return m_frames.size(); }
+    qint64 recordedBytes() const { return m_totalBytes; }
     QSize frameSize() const { return m_size; }
     bool hasFrames() const { return !m_frames.isEmpty(); }
     QImage frameAt(int index) const;
@@ -56,9 +60,13 @@ public:
                    const ProgressCallback &progress = {}) const;
 
 private:
+    void compactFrames();
+
     QVector<QByteArray> m_frames;
     QSize m_size;
     int m_maxFrames;
+    qint64 m_maxBytes;
+    qint64 m_totalBytes = 0;
     int m_stride = 1;  // guarda 1 a cada "stride" quadros recebidos
     int m_skipped = 0;
 };
