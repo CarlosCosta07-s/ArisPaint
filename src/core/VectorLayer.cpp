@@ -220,6 +220,82 @@ VectorStroke simplify(const VectorStroke &stroke, qreal tolerance)
     return result;
 }
 
+QVector<VectorStroke> symmetryCopies(const VectorStroke &stroke, const QSize &canvas,
+                                     bool mirror, bool mirrorVertical, int radial,
+                                     const QPointF &centerNormalized, qreal axisAngle)
+{
+    QVector<VectorStroke> result{stroke};
+    if (stroke.points.isEmpty() || canvas.isEmpty())
+        return result;
+
+    const qreal nx = std::isfinite(centerNormalized.x())
+        ? qBound(qreal(0.0), centerNormalized.x(), qreal(1.0)) : qreal(0.5);
+    const qreal ny = std::isfinite(centerNormalized.y())
+        ? qBound(qreal(0.0), centerNormalized.y(), qreal(1.0)) : qreal(0.5);
+    const QPointF center(canvas.width() * nx, canvas.height() * ny);
+    const qreal angle = std::isfinite(axisAngle) ? axisAngle : qreal(0.0);
+
+    auto reflect = [&center](const QPointF &point, qreal degrees) {
+        const qreal radians = qDegreesToRadians(degrees);
+        const QPointF axis(std::cos(radians), std::sin(radians));
+        const QPointF delta = point - center;
+        return center + axis * (2.0 * QPointF::dotProduct(delta, axis)) - delta;
+    };
+    auto appendUnique = [&result](VectorStroke candidate) {
+        for (const VectorStroke &existing : std::as_const(result)) {
+            if (existing.points.size() != candidate.points.size())
+                continue;
+            bool same = true;
+            for (int i = 0; i < existing.points.size(); ++i) {
+                if (QLineF(existing.points.at(i), candidate.points.at(i)).length() > 0.001) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same && existing.widths == candidate.widths)
+                return;
+        }
+        result.append(std::move(candidate));
+    };
+
+    if (mirror) {
+        VectorStroke reflected = stroke;
+        for (QPointF &point : reflected.points)
+            point = reflect(point, angle + 90.0);
+        appendUnique(std::move(reflected));
+    }
+
+    if (mirrorVertical) {
+        const QVector<VectorStroke> current = result;
+        for (const VectorStroke &source : current) {
+            VectorStroke reflected = source;
+            for (QPointF &point : reflected.points)
+                point = reflect(point, angle);
+            appendUnique(std::move(reflected));
+        }
+    }
+
+    const int repeats = qBound(1, radial, 32);
+    if (repeats > 1) {
+        const QVector<VectorStroke> current = result;
+        for (int i = 1; i < repeats; ++i) {
+            const qreal radians = 2.0 * M_PI * i / repeats;
+            const qreal cosine = std::cos(radians);
+            const qreal sine = std::sin(radians);
+            for (const VectorStroke &source : current) {
+                VectorStroke rotated = source;
+                for (QPointF &point : rotated.points) {
+                    const QPointF delta = point - center;
+                    point = center + QPointF(delta.x() * cosine - delta.y() * sine,
+                                             delta.x() * sine + delta.y() * cosine);
+                }
+                appendUnique(std::move(rotated));
+            }
+        }
+    }
+    return result;
+}
+
 QVector<VectorStroke> erase(const QVector<VectorStroke> &strokes, const QVector<QPointF> &path,
                             qreal radius)
 {
