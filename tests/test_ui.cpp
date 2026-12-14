@@ -3377,6 +3377,9 @@ private slots:
 
         speed->setCurrentIndex(4);
         QCOMPARE(speed->currentData().toInt(), 800);
+        // 8× é validado acima; use 0,5× para o teste de Pausar não depender
+        // de uma janela de poucos milissegundos entre o primeiro e o último quadro.
+        speed->setCurrentIndex(speed->findData(50));
         play->click(); // ao reproduzir no fim, reinicia do primeiro quadro
         QVERIFY(dialog.isPlaying());
         QCOMPARE(dialog.currentFrameIndex(), 0);
