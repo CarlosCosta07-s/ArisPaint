@@ -8,6 +8,7 @@
 #include "ui/AnimatedToolButton.h"
 #include "ui/MainWindow.h"
 #include "ui/SpeedpaintDialog.h"
+#include "ui/VideoExportDialog.h"
 #include "core/ProcessRecorder.h"
 
 #include <algorithm>
@@ -829,12 +830,10 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
             break;
         }
         case ArtworkViewerDialog::Action::ExportSpeedpaint: {
-            bool accepted = false;
-            const int duration = QInputDialog::getInt(
-                this, tr("Salvar vídeo do processo"),
-                tr("Duração do vídeo (segundos):"), 30, 5, 600, 5, &accepted);
-            if (!accepted)
+            VideoExportDialog settings(this);
+            if (settings.exec() != QDialog::Accepted)
                 break;
+            const VideoExportOptions exportOptions = settings.options();
 
             const bool hasFfmpeg = ProcessRecorder::supportsH264Export();
             const QString defaultExtension = hasFfmpeg
@@ -864,14 +863,15 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
                 else
                     videoPath += QStringLiteral(".avi");
             }
-            if (!recorder.saveVideo(videoPath, 30, &error, duration)) {
+            if (!recorder.saveVideo(videoPath, exportOptions, &error)) {
                 QMessageBox::warning(this, tr("Falha ao salvar o vídeo"), error);
                 break;
             }
             QMessageBox::information(
                 this, tr("Vídeo salvo"),
                 tr("O vídeo do processo foi salvo em %1 com duração de %2 segundos.")
-                    .arg(QFileInfo(videoPath).suffix().toUpper()).arg(duration));
+                    .arg(QFileInfo(videoPath).suffix().toUpper())
+                    .arg(exportOptions.targetDurationSeconds));
             break;
         }
         case ArtworkViewerDialog::Action::None:
