@@ -40,7 +40,6 @@
 #include <QMetaObject>
 #include <QThreadPool>
 #include <QRunnable>
-#include <QPointer>
 #include <QMutexLocker>
 #include <QMutex>
 #include <QMessageBox>
@@ -236,7 +235,7 @@ QImage renderProjectPreview(const QString &path)
     return preview;
 }
 
-QPixmap projectPreview(const QString &path, QWidget *owner)
+QPixmap projectPreview(const QString &path)
 {
     const QFileInfo source(path);
     const QString cachePath = projectPreviewCachePath(source);
@@ -275,8 +274,7 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
         activeProjectPreviewJobs().insert(cachePath);
     }
 
-    const QPointer<QWidget> guardedOwner(owner);
-    projectPreviewThreadPool().start(QRunnable::create(
+        projectPreviewThreadPool().start(QRunnable::create(
         [path, cachePath, fingerprint, guardedOwner] {
             const QImage image = renderProjectPreview(path);
             if (!image.isNull()) {
@@ -294,31 +292,30 @@ QPixmap projectPreview(const QString &path, QWidget *owner)
 
             // A resposta só atualiza a miniatura se o projeto e o widget ainda forem válidos.
             QMetaObject::invokeMethod(QCoreApplication::instance(),
-                [guardedOwner, path, fingerprint, image] {
-                    if (!guardedOwner)
-                        return;
+                [path, fingerprint, image] {
                     const QFileInfo currentSource(path);
                     if (!currentSource.exists()
                         || projectPreviewFingerprint(currentSource) != fingerprint)
                         return;
 
-                    auto *grid = guardedOwner->findChild<QListWidget *>(
-                        QStringLiteral("projectGrid"));
-                    if (!grid)
-                        return;
-
                     const QString normalizedPath = QDir::cleanPath(
                         currentSource.absoluteFilePath());
-                    for (int i = 0; i < grid->count(); ++i) {
-                        QListWidgetItem *item = grid->item(i);
-                        if (item->data(Qt::UserRole + 1).toBool())
+                    const QIcon thumbnail(QPixmap::fromImage(image));
+                    // Mais de uma janela pode ter solicitado a mesma miniatura durante o processamento.
+                    for (QWidget *topLevel : QApplication::topLevelWidgets()) {
+                        auto *grid = topLevel->findChild<QListWidget *>(
+                            QStringLiteral("projectGrid"));
+                        if (!grid)
                             continue;
-                        const QString itemPath = QDir::cleanPath(
-                            QFileInfo(item->data(Qt::UserRole).toString()).absoluteFilePath());
-                        if (itemPath != normalizedPath)
-                            continue;
-                        item->setIcon(QIcon(QPixmap::fromImage(image)));
-                        break;
+                        for (int i = 0; i < grid->count(); ++i) {
+                            QListWidgetItem *item = grid->item(i);
+                            if (item->data(Qt::UserRole + 1).toBool())
+                                continue;
+                            const QString itemPath = QDir::cleanPath(
+                                QFileInfo(item->data(Qt::UserRole).toString()).absoluteFilePath());
+                            if (itemPath == normalizedPath)
+                                item->setIcon(thumbnail);
+                        }
                     }
                 }, Qt::QueuedConnection);
         }));
@@ -903,7 +900,7 @@ void LibraryWindow::refreshProjects()
     for (const QFileInfo &file : projects) {
         if (index++ >= 80)
             break;
-        const QPixmap thumbnail = projectPreview(file.absoluteFilePath(), this);
+        const QPixmap thumbnail = projectPreview(file.absoluteFilePath());
         auto *item = new QListWidgetItem(QIcon(thumbnail), file.completeBaseName(), m_projects);
         item->setData(Qt::UserRole, file.absoluteFilePath());
         item->setData(Qt::UserRole + 1, false);
