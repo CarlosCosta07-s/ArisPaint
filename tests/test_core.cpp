@@ -3598,6 +3598,59 @@ private slots:
         QCOMPARE(number(48), quint32(13)); // 3 quadros + 1 s do último
     }
 
+    void processRecordingArchiveCanBeSavedAndReopened()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("drawing.speedpaint"));
+
+        ProcessRecorder original;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        original.addFrame(frame);
+        frame.fill(Qt::blue);
+        original.addFrame(frame);
+
+        QString error;
+        QVERIFY2(original.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        QCOMPARE(restored.frameSize(), QSize(64, 48));
+
+        const QImage first = restored.frameAt(0);
+        const QImage second = restored.frameAt(1);
+        QVERIFY(!first.isNull());
+        QVERIFY(!second.isNull());
+        QVERIFY(first.pixelColor(20, 20).red() > first.pixelColor(20, 20).blue());
+        QVERIFY(second.pixelColor(20, 20).blue() > second.pixelColor(20, 20).red());
+        QVERIFY(restored.frameAt(-1).isNull());
+        QVERIFY(restored.frameAt(2).isNull());
+    }
+
+    void processRecordingRejectsInvalidArchivesWithoutLosingCurrentFrames()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("invalid.speedpaint"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("not a speedpaint archive");
+        file.close();
+
+        ProcessRecorder recorder;
+        QImage frame(32, 32, QImage::Format_RGB32);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+
+        QString error;
+        QVERIFY(!recorder.loadArchive(path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(recorder.frameCount(), 1);
+        QVERIFY(!recorder.frameAt(0).isNull());
+    }
+
     void longRecordingIsThinnedInsteadOfGrowingForever()
     {
         ProcessRecorder recorder(8);
