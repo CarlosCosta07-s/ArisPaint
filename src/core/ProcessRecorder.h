@@ -30,7 +30,8 @@ public:
     bool loadArchive(const QString &path, QString *error = nullptr);
 
     // O último quadro permanece na tela por "holdSeconds" no fim do vídeo.
-    bool saveAvi(const QString &path, int fps, QString *error = nullptr, int holdSeconds = 2) const;
+    bool saveAvi(const QString &path, int fps, QString *error = nullptr,
+                 int holdSeconds = 2, int targetDurationSeconds = 0) const;
 
 private:
     QVector<QByteArray> m_frames;
