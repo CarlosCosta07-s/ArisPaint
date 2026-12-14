@@ -23,6 +23,7 @@ public:
 
     void setEntries(const std::array<Entry, 6> &entries);
     const std::array<Entry, 6> &entries() const { return m_entries; }
+    void setSelectionOrigin(const QPoint &globalPosition);
     void updateSelection(const QPoint &globalPosition);
 
     int selectedIndex() const { return m_selectedIndex; }
@@ -34,4 +35,6 @@ protected:
 private:
     std::array<Entry, 6> m_entries;
     int m_selectedIndex = -1;
+    QPoint m_selectionOrigin;
+    bool m_hasSelectionOrigin = false;
 };
