@@ -52,7 +52,7 @@ public:
     // Pasta onde ficam os padrões importados pelo usuário.
     void setMaterialFolder(const QString &folder) { m_materialFolder = folder; }
     bool recover(const QString &recoveryPath);
-    Document *document() { return &m_doc; }
+    Document *document() { return m_doc; }
     int recordedFrames() const { return m_recorder.frameCount(); }
     Canvas *canvas() { return m_canvas; }
     void togglePanel(Panel panel);
@@ -136,7 +136,7 @@ private:
     void setQuickWheelUsageScope(const QString &projectPath, bool inheritCurrent);
     bool canOpenQuickWheel() const;
 
-    Document m_doc;
+    Document *m_doc = nullptr;
     bool m_recordingSteps = false;
     QVector<AutoAction::Step> m_steps;
     QMenu *m_actionsMenu = nullptr;

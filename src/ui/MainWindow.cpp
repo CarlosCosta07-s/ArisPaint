@@ -323,7 +323,8 @@ QWidget *barWidget()
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
-      m_canvas(new Canvas(&m_doc)),
+      m_doc(new Document()),
+      m_canvas(new Canvas(m_doc)),
       // O formato padrão é o nativo; os testes o trocam para isolar as preferências.
       m_settings(QSettings::defaultFormat(), QSettings::UserScope,
                  QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")),
@@ -351,7 +352,7 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(buildTopBar());
     layout->addWidget(sliders);
     layout->addWidget(m_canvas, 1);
-    m_timeline = new Timeline(&m_doc, m_canvas);
+    m_timeline = new Timeline(m_doc, m_canvas);
     layout->addWidget(m_timeline);
     layout->addWidget(buildBottomBar());
     buildPanels();
@@ -409,8 +410,8 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &text) { statusBar()->showMessage(text, 3000); });
     connect(m_canvas, &Canvas::selectionChanged, this, &MainWindow::updateOverlayBars);
     connect(m_canvas, &Canvas::transformingChanged, this, &MainWindow::updateOverlayBars);
-    connect(&m_doc, &Document::layersChanged, this, &MainWindow::updateLayerCount);
-    connect(m_doc.undoStack(), &QUndoStack::cleanChanged, this,
+    connect(m_doc, &Document::layersChanged, this, &MainWindow::updateLayerCount);
+    connect(m_doc->undoStack(), &QUndoStack::cleanChanged, this,
             [this](bool clean) { setWindowModified(!clean); updateTitle(); });
     connect(statusBar(), &QStatusBar::messageChanged, this,
             [this](const QString &text) { statusBar()->setVisible(!text.isEmpty()); });
@@ -433,6 +434,11 @@ MainWindow::MainWindow(QWidget *parent)
         QStringLiteral("ui/windowState")).toByteArray();
     if (!savedLayout.isEmpty())
         restoreState(savedLayout, 2);
+
+    // Document guarda o estado usado pelo canvas, timeline e painéis. Ele é
+    // anexado por último à árvore QObject para sobreviver à destruição desses
+    // widgets, que mantêm ponteiros não proprietários para o documento.
+    m_doc->setParent(this);
 }
 
 MainWindow::~MainWindow()
@@ -452,7 +458,7 @@ void MainWindow::trimDialog()
 {
     m_canvas->finishInteraction();
 
-    const QSize currentSize = m_doc.size();
+    const QSize currentSize = m_doc->size();
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("trimCanvasDialog"));
     dialog.setWindowTitle(tr("Cortar e ajustar tela"));
@@ -528,7 +534,7 @@ void MainWindow::textDialog(const QPoint &position, int editing)
 {
     LayerObject::Text current;
     if (editing >= 0)
-        current = LayerObject::unpack(m_doc.layer(editing).object, m_doc.layer(editing).image).text;
+        current = LayerObject::unpack(m_doc->layer(editing).object, m_doc->layer(editing).image).text;
     QColor color = current.color;
     if (editing < 0) {
         color = m_canvas->color();
@@ -552,7 +558,7 @@ void MainWindow::textDialog(const QPoint &position, int editing)
     fontSize->setRange(6, 512);
     fontSize->setValue(24);
     auto *boxWidth = new QSpinBox;
-    const int availableWidth = editing < 0 ? qMax(1, m_doc.size().width() - position.x())
+    const int availableWidth = editing < 0 ? qMax(1, m_doc->size().width() - position.x())
                                            : Document::MaxSide;
     boxWidth->setRange(1, availableWidth);
     boxWidth->setValue(qMin(400, availableWidth));
@@ -666,10 +672,10 @@ void MainWindow::textDialog(const QPoint &position, int editing)
     object.position = editing < 0 ? position : current.position;
     object.boxWidth = boxWidth->value();
     object.alignment = alignment->currentData().toInt();
-    QImage image = LayerObject::renderText(m_doc.size(), object);
+    QImage image = LayerObject::renderText(m_doc->size(), object);
     const QString name = tr("Texto: %1").arg(object.text.simplified().left(24));
     if (editing >= 0) {
-        m_doc.updateObjectLayer(editing, image, name, LayerObject::pack(object, image));
+        m_doc->updateObjectLayer(editing, image, name, LayerObject::pack(object, image));
         return;
     }
     // Com seleção, o texto é recortado por ela e vira um desenho comum.
@@ -678,9 +684,9 @@ void MainWindow::textDialog(const QPoint &position, int editing)
         m_canvas->clipToSelection(image);
     else
         data = LayerObject::pack(object, image);
-    const int before = m_doc.layerCount();
-    m_doc.addImageLayer(image, QPoint(), name, data);
-    if (m_doc.layerCount() == before)
+    const int before = m_doc->layerCount();
+    m_doc->addImageLayer(image, QPoint(), name, data);
+    if (m_doc->layerCount() == before)
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 
@@ -715,7 +721,7 @@ QMenu *MainWindow::buildMenus()
             return;
         }
         m_canvas->finishInteraction();
-        m_doc.undoStack()->undo();
+        m_doc->undoStack()->undo();
     }, false);
     QAction *redo = add(edit, tr("Refazer"), QKeySequence(), [this] {
         if (m_canvas->transforming()) {
@@ -723,7 +729,7 @@ QMenu *MainWindow::buildMenus()
             return;
         }
         m_canvas->finishInteraction();
-        m_doc.undoStack()->redo();
+        m_doc->undoStack()->redo();
     }, false);
     redo->setShortcuts({QKeySequence(tr("Ctrl+Y")), QKeySequence(tr("Ctrl+Shift+Z"))});
     edit->addSeparator();
@@ -824,19 +830,19 @@ QMenu *MainWindow::buildMenus()
         ->setObjectName(QStringLiteral("liquifyAction"));
 
     add(root, tr("Editar texto ou balão…"), QKeySequence(),
-        [this] { editObjectLayer(m_doc.activeIndex()); })
+        [this] { editObjectLayer(m_doc->activeIndex()); })
         ->setObjectName(QStringLiteral("editObjectAction"));
     QAction *animate = add(root, tr("Animação"), QKeySequence(), [this] {
-        AnimationSettings settings = m_doc.animation();
+        AnimationSettings settings = m_doc->animation();
         settings.enabled = !settings.enabled;
-        m_doc.setAnimation(settings);
+        m_doc->setAnimation(settings);
     });
     animate->setObjectName(QStringLiteral("animationAction"));
     animate->setCheckable(true);
-    connect(&m_doc, &Document::animationChanged, animate,
-            [this, animate] { animate->setChecked(m_doc.animation().enabled); });
-    connect(&m_doc, &Document::replaced, animate,
-            [this, animate] { animate->setChecked(m_doc.animation().enabled); });
+    connect(m_doc, &Document::animationChanged, animate,
+            [this, animate] { animate->setChecked(m_doc->animation().enabled); });
+    connect(m_doc, &Document::replaced, animate,
+            [this, animate] { animate->setChecked(m_doc->animation().enabled); });
     buildActionsMenu(root);
     QMenu *pages = root->addMenu(tr("Páginas"));
     add(pages, tr("Gerenciar páginas…"), QKeySequence(), [this] { pageDialog(); })
@@ -845,7 +851,7 @@ QMenu *MainWindow::buildMenus()
         [this] { turnPage(-1); })->setObjectName(QStringLiteral("previousPageAction"));
     add(pages, tr("Próxima página"), QKeySequence(Qt::Key_PageDown),
         [this] { turnPage(1); })->setObjectName(QStringLiteral("nextPageAction"));
-    connect(&m_doc, &Document::pagesChanged, this, [this] { updateTitle(); });
+    connect(m_doc, &Document::pagesChanged, this, [this] { updateTitle(); });
     QMenu *vector = root->addMenu(tr("Camada vetorial"));
     add(vector, tr("Nova camada vetorial"), QKeySequence(), [this] { newVectorLayer(); })
         ->setObjectName(QStringLiteral("newVectorLayerAction"));
@@ -1024,7 +1030,7 @@ QMenu *MainWindow::buildMenus()
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Guia vertical"), tr("Posição X (pixels):"),
-            m_doc.size().width() / 2, 0, m_doc.size().width(), 1, &accepted);
+            m_doc->size().width() / 2, 0, m_doc->size().width(), 1, &accepted);
         if (accepted && !m_canvas->addVerticalGuide(value))
             statusBar()->showMessage(tr("Já existe uma guia nessa posição."), 3000);
     });
@@ -1032,7 +1038,7 @@ QMenu *MainWindow::buildMenus()
         bool accepted = false;
         const int value = QInputDialog::getInt(
             this, tr("Guia horizontal"), tr("Posição Y (pixels):"),
-            m_doc.size().height() / 2, 0, m_doc.size().height(), 1, &accepted);
+            m_doc->size().height() / 2, 0, m_doc->size().height(), 1, &accepted);
         if (accepted && !m_canvas->addHorizontalGuide(value))
             statusBar()->showMessage(tr("Já existe uma guia nessa posição."), 3000);
     });
@@ -1057,12 +1063,12 @@ QMenu *MainWindow::buildMenus()
         const QPointF current = m_canvas->vanishingPoint();
         const int x = QInputDialog::getInt(
             this, tr("Ponto de fuga"), tr("Posição X (pixels):"),
-            qRound(current.x()), 0, m_doc.size().width(), 1, &acceptedX);
+            qRound(current.x()), 0, m_doc->size().width(), 1, &acceptedX);
         if (!acceptedX)
             return;
         const int y = QInputDialog::getInt(
             this, tr("Ponto de fuga"), tr("Posição Y (pixels):"),
-            qRound(current.y()), 0, m_doc.size().height(), 1, &acceptedY);
+            qRound(current.y()), 0, m_doc->size().height(), 1, &acceptedY);
         if (acceptedY)
             m_canvas->setVanishingPoint(QPointF(x, y));
     });
@@ -1268,7 +1274,7 @@ QWidget *MainWindow::buildTopBar()
             return;
         }
         m_canvas->finishInteraction();
-        m_doc.undoStack()->undo();
+        m_doc->undoStack()->undo();
     });
     connect(redo, &QToolButton::clicked, this, [this] {
         if (m_canvas->transforming()) {
@@ -1276,7 +1282,7 @@ QWidget *MainWindow::buildTopBar()
             return;
         }
         m_canvas->finishInteraction();
-        m_doc.undoStack()->redo();
+        m_doc->undoStack()->redo();
     });
     layout->addWidget(undo);
     layout->addWidget(redo);
@@ -1689,9 +1695,9 @@ void MainWindow::buildRulerMenu(QMenu *root)
     rulerColorAction->setObjectName(QStringLiteral("rulerColorAction"));
     connect(rulerColorAction, &QAction::triggered, this, [this] {
         const QColor selected = QColorDialog::getColor(
-            m_doc.rulerColor(), this, tr("Cor da régua"));
+            m_doc->rulerColor(), this, tr("Cor da régua"));
         if (selected.isValid())
-            m_doc.setRulerColors(selected, m_doc.symmetryRulerColor());
+            m_doc->setRulerColors(selected, m_doc->symmetryRulerColor());
     });
 
     QAction *symmetryColorAction = m_rulerMenu->addAction(
@@ -1699,9 +1705,9 @@ void MainWindow::buildRulerMenu(QMenu *root)
     symmetryColorAction->setObjectName(QStringLiteral("symmetryRulerColorAction"));
     connect(symmetryColorAction, &QAction::triggered, this, [this] {
         const QColor selected = QColorDialog::getColor(
-            m_doc.symmetryRulerColor(), this, tr("Cor da régua de simetria"));
+            m_doc->symmetryRulerColor(), this, tr("Cor da régua de simetria"));
         if (selected.isValid())
-            m_doc.setRulerColors(m_doc.rulerColor(), selected);
+            m_doc->setRulerColors(m_doc->rulerColor(), selected);
     });
 }
 
@@ -1748,14 +1754,14 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
 {
     DrawingRuler ruler = m_canvas->drawingRuler();
     if (!ruler.active())
-        ruler.center = QPointF(m_doc.size().width() / 2.0, m_doc.size().height() / 2.0);
+        ruler.center = QPointF(m_doc->size().width() / 2.0, m_doc->size().height() / 2.0);
     const bool newKind = ruler.type != type;
     ruler.type = type;
     if (newKind && ruler.isPerspective())
-        ruler.placeVanishingPoints(m_doc.size());
+        ruler.placeVanishingPoints(m_doc->size());
     if (newKind && type == DrawingRuler::Type::Curved) {
-        const qreal width = m_doc.size().width();
-        const qreal height = m_doc.size().height();
+        const qreal width = m_doc->size().width();
+        const qreal height = m_doc->size().height();
         ruler.curveStart = QPointF(width * 0.15, height * 0.65);
         ruler.curveControl1 = QPointF(width * 0.35, height * 0.15);
         ruler.curveControl2 = QPointF(width * 0.65, height * 0.85);
@@ -1785,10 +1791,10 @@ void MainWindow::setRulerType(DrawingRuler::Type type)
 void MainWindow::balloonDialog(const QRect &area, int editing)
 {
     using Balloon = Comic::Balloon;
-    const QSize page = m_doc.size();
+    const QSize page = m_doc->size();
     Balloon current;
     if (editing >= 0)
-        current = LayerObject::unpack(m_doc.layer(editing).object, m_doc.layer(editing).image).balloon;
+        current = LayerObject::unpack(m_doc->layer(editing).object, m_doc->layer(editing).image).balloon;
 
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("balloonDialog"));
@@ -1881,15 +1887,15 @@ void MainWindow::balloonDialog(const QRect &area, int editing)
         return b;
     };
     // A prévia mostra o balão no lugar, sobre o desenho, em escala reduzida.
-    QImage art = m_doc.composite();
+    QImage art = m_doc->composite();
     if (editing >= 0) { // a prévia não mostra o balão antigo por baixo
         const QImage blank = Document::blankImage(page);
         art = Document::blankImage(page);
         QPainter p(&art);
-        composeLayers(p, m_doc.layers(), m_doc.groups(), m_doc.rect(), editing, &blank);
+        composeLayers(p, m_doc->layers(), m_doc->groups(), m_doc->rect(), editing, &blank);
     }
     const int reach = length->value() + side / 4;
-    const QRect window = area.adjusted(-reach, -reach, reach, reach).intersected(m_doc.rect());
+    const QRect window = area.adjusted(-reach, -reach, reach, reach).intersected(m_doc->rect());
     auto refresh = [&] {
         const Balloon b = read();
         const bool caption = b.shape == Balloon::Shape::Caption;
@@ -1916,31 +1922,31 @@ void MainWindow::balloonDialog(const QRect &area, int editing)
     const QString summary = result.text.simplified().left(24);
     const QString name = summary.isEmpty() ? tr("Balão") : tr("Balão: %1").arg(summary);
     if (editing >= 0) {
-        m_doc.updateObjectLayer(editing, image, name, LayerObject::pack(result, image));
+        m_doc->updateObjectLayer(editing, image, name, LayerObject::pack(result, image));
         return;
     }
-    const int before = m_doc.layerCount();
-    const int active = m_doc.activeIndex();
-    m_doc.setActiveIndex(before - 1); // balões ficam acima da arte e dos quadros
-    m_doc.addImageLayer(image, QPoint(), name, LayerObject::pack(result, image));
-    const bool added = m_doc.layerCount() > before;
-    m_doc.setActiveIndex(active);
+    const int before = m_doc->layerCount();
+    const int active = m_doc->activeIndex();
+    m_doc->setActiveIndex(before - 1); // balões ficam acima da arte e dos quadros
+    m_doc->addImageLayer(image, QPoint(), name, LayerObject::pack(result, image));
+    const bool added = m_doc->layerCount() > before;
+    m_doc->setActiveIndex(active);
     if (!added)
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 
 void MainWindow::editObjectLayer(int layer)
 {
-    if (layer < 0 || layer >= m_doc.layerCount())
+    if (layer < 0 || layer >= m_doc->layerCount())
         return;
     const LayerObject::Object object =
-        LayerObject::unpack(m_doc.layer(layer).object, m_doc.layer(layer).image);
+        LayerObject::unpack(m_doc->layer(layer).object, m_doc->layer(layer).image);
     if (object.kind == LayerObject::Kind::None) {
         statusBar()->showMessage(
             tr("A camada atual não é um texto nem um balão editável."), 4000);
         return;
     }
-    if (m_doc.layer(layer).locked) {
+    if (m_doc->layer(layer).locked) {
         statusBar()->showMessage(tr("A camada está bloqueada."), 3000);
         return;
     }
@@ -1953,7 +1959,7 @@ void MainWindow::editObjectLayer(int layer)
 void MainWindow::materialDialog()
 {
     using Kind = Materials::Kind;
-    const QSize page = m_doc.size();
+    const QSize page = m_doc->size();
     const QRect area = m_canvas->selectionArea();
     const QString folder = m_materialFolder.isEmpty()
         ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/materiais"
@@ -2033,11 +2039,11 @@ void MainWindow::materialDialog()
         m_canvas->clipToSelection(layer);
         return layer;
     };
-    const QImage art = m_doc.composite();
+    const QImage art = m_doc->composite();
     const QRect window = m_canvas->hasSelection()
         ? area.adjusted(-area.width() / 6, -area.height() / 6,
-                        area.width() / 6, area.height() / 6).intersected(m_doc.rect())
-        : m_doc.rect();
+                        area.width() / 6, area.height() / 6).intersected(m_doc->rect())
+        : m_doc->rect();
     auto refresh = [&] {
         QListWidgetItem *item = list->currentItem();
         const bool custom = item && item->data(Qt::UserRole).toInt() == int(Kind::Image);
@@ -2132,15 +2138,15 @@ void MainWindow::materialDialog()
     if (dialog.exec() != QDialog::Accepted || !list->currentItem())
         return;
 
-    const int before = m_doc.layerCount();
-    m_doc.addImageLayer(build(), QPoint(), tr("Material: %1").arg(list->currentItem()->text()));
-    if (m_doc.layerCount() == before)
+    const int before = m_doc->layerCount();
+    m_doc->addImageLayer(build(), QPoint(), tr("Material: %1").arg(list->currentItem()->text()));
+    if (m_doc->layerCount() == before)
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
 }
 
 void MainWindow::frameDialog()
 {
-    const QSize page = m_doc.size();
+    const QSize page = m_doc->size();
     const int shorter = qMin(page.width(), page.height());
     Comic::FrameLayout layout;
 
@@ -2199,15 +2205,15 @@ void MainWindow::frameDialog()
         return;
 
     read();
-    const int before = m_doc.layerCount();
-    m_doc.setActiveIndex(before - 1); // os quadros ficam acima de toda a arte
-    m_doc.addImageLayer(Comic::frames(page, layout), QPoint(), tr("Quadros"));
-    if (m_doc.layerCount() == before) {
+    const int before = m_doc->layerCount();
+    m_doc->setActiveIndex(before - 1); // os quadros ficam acima de toda a arte
+    m_doc->addImageLayer(Comic::frames(page, layout), QPoint(), tr("Quadros"));
+    if (m_doc->layerCount() == before) {
         statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
         return;
     }
     // Volta à camada de baixo, pronta para desenhar dentro dos quadros.
-    m_doc.setActiveIndex(before - 1);
+    m_doc->setActiveIndex(before - 1);
     statusBar()->showMessage(tr("Quadros criados. Desenhe nas camadas abaixo deles."), 5000);
 }
 
@@ -2863,7 +2869,7 @@ void MainWindow::showToolState(Canvas::Tool tool)
 void MainWindow::updateLayerCount()
 {
     m_panelButtons[int(Panel::Layers)]->setText(
-        tr("Camadas %1/%2").arg(m_doc.activeIndex() + 1).arg(m_doc.layerCount()));
+        tr("Camadas %1/%2").arg(m_doc->activeIndex() + 1).arg(m_doc->layerCount()));
 }
 
 void MainWindow::copy()
@@ -2878,19 +2884,19 @@ void MainWindow::paste()
         statusBar()->showMessage(tr("Não há imagem para colar."), 3000);
         return;
     }
-    const QPoint at((m_doc.size().width() - image.width()) / 2,
-                    (m_doc.size().height() - image.height()) / 2);
-    m_doc.addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
+    const QPoint at((m_doc->size().width() - image.width()) / 2,
+                    (m_doc->size().height() - image.height()) / 2);
+    m_doc->addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
 }
 
 void MainWindow::newVectorLayer()
 {
     m_canvas->finishInteraction();
-    const QImage blank = Document::blankImage(m_doc.size());
-    const int before = m_doc.layerCount();
-    m_doc.addImageLayer(blank, QPoint(), tr("Vetor %1").arg(before),
+    const QImage blank = Document::blankImage(m_doc->size());
+    const int before = m_doc->layerCount();
+    m_doc->addImageLayer(blank, QPoint(), tr("Vetor %1").arg(before),
                         LayerObject::pack(QVector<VectorStroke>(), blank));
-    if (m_doc.layerCount() == before) {
+    if (m_doc->layerCount() == before) {
         QMessageBox::information(this, tr("Camada vetorial"),
                                  tr("Não há espaço para mais uma camada."));
         return;
@@ -2903,8 +2909,8 @@ void MainWindow::newVectorLayer()
 void MainWindow::editStrokes()
 {
     m_canvas->finishInteraction();
-    const int layer = m_doc.activeIndex();
-    const Layer &active = m_doc.activeLayer();
+    const int layer = m_doc->activeIndex();
+    const Layer &active = m_doc->activeLayer();
     const LayerObject::Object object = LayerObject::unpack(active.object, active.image);
     if (object.kind != LayerObject::Kind::Vector || object.strokes.isEmpty() || active.locked) {
         QMessageBox::information(
@@ -2915,8 +2921,8 @@ void MainWindow::editStrokes()
     VectorDialog dialog(m_doc, layer, object.strokes, this);
     if (dialog.exec() != QDialog::Accepted || dialog.strokes() == object.strokes)
         return;
-    const QImage image = VectorLayer::render(m_doc.size(), dialog.strokes());
-    m_doc.updateVectorLayer(layer, m_doc.rect(), image, LayerObject::pack(dialog.strokes(), image),
+    const QImage image = VectorLayer::render(m_doc->size(), dialog.strokes());
+    m_doc->updateVectorLayer(layer, m_doc->rect(), image, LayerObject::pack(dialog.strokes(), image),
                             tr("Editar traços"));
 }
 
@@ -2932,8 +2938,8 @@ void MainWindow::pageDialog()
 void MainWindow::turnPage(int delta)
 {
     m_canvas->finishInteraction();
-    const int page = m_doc.currentPage() + delta;
-    if (page < 0 || page >= m_doc.pageCount())
+    const int page = m_doc->currentPage() + delta;
+    if (page < 0 || page >= m_doc->pageCount())
         return;
     QString error;
     if (!Pages::goTo(m_doc, page, &error))
@@ -2946,7 +2952,7 @@ void MainWindow::afterPageChange()
 {
     m_canvas->clearSelection();
     m_canvas->fitToWindow();
-    setWindowModified(!m_doc.undoStack()->isClean());
+    setWindowModified(!m_doc->undoStack()->isClean());
     updateTitle();
     if (m_autoSave)
         m_autoSave->saveNow(); // a troca de página descarta a cópia anterior
@@ -2969,7 +2975,7 @@ void storeActions(const QVector<AutoAction::Action> &actions)
 void MainWindow::buildActionsMenu(QMenu *root)
 {
     m_actionsMenu = root->addMenu(tr("Ações automáticas"));
-    connect(&m_doc, &Document::stepDone, this, [this](const AutoAction::Step &step) {
+    connect(m_doc, &Document::stepDone, this, [this](const AutoAction::Step &step) {
         if (m_recordingSteps)
             AutoAction::append(m_steps, step);
     });
@@ -3056,7 +3062,7 @@ void MainWindow::playAction(const QVector<AutoAction::Step> &steps)
         return; // evita gravar uma ação dentro de outra
     m_canvas->finishInteraction();
     AutoAction::play(m_doc, steps, [this](const AutoAction::Step &step) {
-        m_canvas->previewLayer(Filters::apply(m_doc.activeLayer().image,
+        m_canvas->previewLayer(Filters::apply(m_doc->activeLayer().image,
                                               Filters::Type(step.value), step.a, step.b, step.c,
                                               step.from, step.to));
         m_canvas->applyPreview(tr("Filtro"));
@@ -3065,11 +3071,11 @@ void MainWindow::playAction(const QVector<AutoAction::Step> &steps)
 
 void MainWindow::runFilter(Filters::Type type, const QString &title)
 {
-    if (!m_doc.isLayerShown(m_doc.activeIndex())) {
+    if (!m_doc->isLayerShown(m_doc->activeIndex())) {
         statusBar()->showMessage(tr("A camada está oculta."), 3000);
         return;
     }
-    const QImage source = m_doc.activeLayer().image;
+    const QImage source = m_doc->activeLayer().image;
     QString name = title;
     name.remove(QStringLiteral("…"));
     if (type == Filters::Type::Grayscale || type == Filters::Type::Invert
@@ -3285,7 +3291,7 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
 
 void MainWindow::liquifyDialog()
 {
-    if (!m_doc.isLayerShown(m_doc.activeIndex())) {
+    if (!m_doc->isLayerShown(m_doc->activeIndex())) {
         statusBar()->showMessage(tr("A camada está oculta."), 3000);
         return;
     }
@@ -3295,7 +3301,7 @@ void MainWindow::liquifyDialog()
     }
     QImage coverage;
     if (m_canvas->hasSelection()) {
-        coverage = Document::blankImage(m_doc.size());
+        coverage = Document::blankImage(m_doc->size());
         coverage.fill(Qt::white);
         m_canvas->clipToSelection(coverage);
     }
@@ -3890,8 +3896,8 @@ void MainWindow::buildPanels()
     resetSymmetryCenter->setObjectName(QStringLiteral("resetSymmetryCenterButton"));
     resetSymmetryCenter->setToolTip(tr("Também é possível arrastar o marcador azul na tela."));
     connect(resetSymmetryCenter, &QPushButton::clicked, this, [this] {
-        m_canvas->setSymmetryCenter(QPointF(m_doc.size().width() / 2.0,
-                                             m_doc.size().height() / 2.0));
+        m_canvas->setSymmetryCenter(QPointF(m_doc->size().width() / 2.0,
+                                             m_doc->size().height() / 2.0));
     });
     symmetryLayout->addWidget(resetSymmetryCenter);
 
@@ -4751,7 +4757,7 @@ void MainWindow::buildPanels()
     }
     refreshBrushPreview();
 
-    make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(&m_doc, m_canvas));
+    make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(m_doc, m_canvas));
     for (QFrame *frame : m_panels)
         if (frame)
             UiKit::addSliderValues(frame);
@@ -5329,7 +5335,7 @@ void MainWindow::newDocument()
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     refreshRecordingActions();
-    m_doc.reset(dialog.canvasSize(), dialog.backgroundColor());
+    m_doc->reset(dialog.canvasSize(), dialog.backgroundColor());
     m_canvas->clearSelection();
     setProjectPath(QString());
     setQuickWheelUsageScope(QString(), false);
@@ -5358,7 +5364,7 @@ void MainWindow::initializeNewDocument(const QSize &size, const QColor &backgrou
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     refreshRecordingActions();
-    m_doc.reset(size, background);
+    m_doc->reset(size, background);
     m_canvas->clearSelection();
     setProjectPath(QString());
     setQuickWheelUsageScope(QString(), false);
@@ -5391,7 +5397,7 @@ void MainWindow::openPath(const QString &path)
     m_recorder.clear();
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
-    m_doc.adopt(candidate);
+    m_doc->adopt(candidate);
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
@@ -5447,7 +5453,7 @@ bool MainWindow::save()
         return false;
     }
     m_recordingSaved = true;
-    m_doc.undoStack()->setClean();
+    m_doc->undoStack()->setClean();
     statusBar()->showMessage(hasSpeedpaint
         ? tr("Projeto e speedpaint salvos") : tr("Projeto salvo"), 3000);
     return true;
@@ -5508,23 +5514,23 @@ void MainWindow::setProjectPath(const QString &path)
     m_path = path;
     const QString name = path.isEmpty() ? tr("Sem título") : QFileInfo(path).fileName();
     setWindowTitle(name + QStringLiteral("[*] — ArisPaint"));
-    setWindowModified(!m_doc.undoStack()->isClean());
+    setWindowModified(!m_doc->undoStack()->isClean());
     updateTitle();
 }
 
 void MainWindow::updateTitle()
 {
     const QString name = m_path.isEmpty() ? tr("Sem título") : QFileInfo(m_path).fileName();
-    const QString page = m_doc.pageCount() > 1
-        ? tr(" — página %1/%2").arg(m_doc.currentPage() + 1).arg(m_doc.pageCount()) : QString();
-    m_title->setText(name + page + (m_doc.undoStack()->isClean() ? QString()
+    const QString page = m_doc->pageCount() > 1
+        ? tr(" — página %1/%2").arg(m_doc->currentPage() + 1).arg(m_doc->pageCount()) : QString();
+    m_title->setText(name + page + (m_doc->undoStack()->isClean() ? QString()
                                                                  : QStringLiteral(" •")));
 }
 
 bool MainWindow::confirmDiscard()
 {
     m_canvas->finishInteraction();
-    if (m_doc.undoStack()->isClean())
+    if (m_doc->undoStack()->isClean())
         return true;
     QMessageBox box(QMessageBox::Question, tr("Alterações não salvas"),
                     tr("Deseja salvar o desenho antes de continuar?"), QMessageBox::NoButton, this);
@@ -5564,7 +5570,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
             m_captureTimer.start();
         }
     });
-    connect(m_doc.undoStack(), &QUndoStack::indexChanged, this, [this] {
+    connect(m_doc->undoStack(), &QUndoStack::indexChanged, this, [this] {
         if (!m_recordAction || !m_recordAction->isChecked())
             return;
         captureFrame(); // registra a operação concluída sem esperar o próximo pulso
@@ -5574,7 +5580,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
         }
     });
     // Outro desenho: pausa, mas preserva o que já foi gravado.
-    connect(&m_doc, &Document::replaced, this, [this] {
+    connect(m_doc, &Document::replaced, this, [this] {
         m_captureTimer.stop();
         finishCaptureSegment();
         if (m_recordAction->isChecked()) {
@@ -5786,7 +5792,7 @@ void MainWindow::startAutoSave(const QString &folder, int intervalMs)
     if (m_autoSave)
         return;
     m_recoveryFolder = folder;
-    m_autoSave = new AutoSave(&m_doc, folder, this);
+    m_autoSave = new AutoSave(m_doc, folder, this);
     auto *timer = new QTimer(this);
     timer->setInterval(intervalMs);
     connect(timer, &QTimer::timeout, this, [this] {
@@ -5801,7 +5807,7 @@ void MainWindow::startAutoSave(const QString &folder, int intervalMs)
 
 void MainWindow::offerRecovery()
 {
-    if (!m_autoSave || !m_doc.undoStack()->isClean())
+    if (!m_autoSave || !m_doc->undoStack()->isClean())
         return;
     const QStringList files = AutoSave::orphans(m_recoveryFolder);
     if (files.isEmpty())
@@ -5836,12 +5842,12 @@ bool MainWindow::recover(const QString &recoveryPath)
     m_recorder.clear();
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
-    m_doc.adopt(candidate);
+    m_doc->adopt(candidate);
     m_canvas->clearSelection();
     setProjectPath(QString());
     setQuickWheelUsageScope(QString(), false);
     refreshRecordingActions();
-    m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo
+    m_doc->undoStack()->resetClean(); // continua sendo um desenho não salvo
     setWindowModified(true);
     updateTitle();
     m_canvas->fitToWindow();
