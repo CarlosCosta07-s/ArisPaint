@@ -19,8 +19,31 @@
 #include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <limits>
 
 namespace {
+
+qint64 playbackTimeAfter(qint64 startMs, qint64 elapsedMs, int speedPercent)
+{
+    if (elapsedMs <= 0 || speedPercent <= 0)
+        return startMs;
+
+    constexpr qint64 Scale = 100;
+    const qint64 whole = elapsedMs / Scale;
+    const qint64 remainder = elapsedMs % Scale;
+    const qint64 maximum = std::numeric_limits<qint64>::max();
+
+    if (whole > maximum / speedPercent)
+        return maximum;
+    const qint64 scaledWhole = whole * speedPercent;
+    const qint64 scaledRemainder = (remainder * speedPercent) / Scale;
+    if (scaledWhole > maximum - scaledRemainder)
+        return maximum;
+    const qint64 delta = scaledWhole + scaledRemainder;
+    if (startMs > maximum - delta)
+        return maximum;
+    return startMs + delta;
+}
 
 class PreviewLabel final : public QLabel
 {
@@ -348,8 +371,8 @@ void SpeedpaintDialog::updatePlaybackInterval()
         // Trocar a velocidade ancora o relógio no ponto atual, sem retroceder
         // nem avançar o desenho de forma abrupta.
         const qint64 elapsed = m_playbackClock.elapsed();
-        const qint64 currentTime = m_playbackStartMs
-            + (elapsed * m_playbackSpeedPercent) / 100;
+        const qint64 currentTime = playbackTimeAfter(
+            m_playbackStartMs, elapsed, m_playbackSpeedPercent);
         const qint64 firstTime = qMax<qint64>(0, m_recorder.timestampAt(0));
         const qint64 lastTime = qMax<qint64>(firstTime,
             m_recorder.timestampAt(m_recorder.frameCount() - 1));
@@ -403,8 +426,8 @@ void SpeedpaintDialog::advanceFrame()
         m_loopResetPending = false;
         return;
     }
-    const qint64 targetTime = m_playbackStartMs
-        + (m_playbackClock.elapsed() * m_playbackSpeedPercent) / 100;
+    const qint64 targetTime = playbackTimeAfter(
+        m_playbackStartMs, m_playbackClock.elapsed(), m_playbackSpeedPercent);
     const qint64 endTime = qMax<qint64>(0,
         m_recorder.timestampAt(m_recorder.frameCount() - 1));
     if (targetTime >= endTime) {
