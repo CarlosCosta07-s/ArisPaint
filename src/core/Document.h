@@ -149,6 +149,9 @@ public:
     // Limite adicional para os dados retidos por desfazer/refazer.
     void setUndoHistoryBudget(quint64 bytes);
     quint64 undoHistoryBudget() const { return m_undoHistoryBudget; }
+    // Agrupa várias mutações num único comando compatível com o orçamento de memória.
+    void beginUndoMacro(const QString &text);
+    void endUndoMacro();
 
     // Substituem o documento inteiro e limpam o histórico.
     void reset(const QSize &size, const QColor &background);
@@ -277,6 +280,13 @@ private:
                       int mergeKey = -1, const QVector<LayerGroup> *groups = nullptr);
     void pushUndoCommand(QUndoCommand *command);
     void enforceUndoHistoryBudget();
+
+    int m_undoMacroDepth = 0;
+    bool m_undoMacroModified = false;
+    QString m_undoMacroText;
+    QVector<Layer> m_undoMacroBeforeLayers;
+    QVector<LayerGroup> m_undoMacroBeforeGroups;
+    int m_undoMacroBeforeActive = 0;
 
     QSize m_size;
     QVector<Layer> m_layers;
