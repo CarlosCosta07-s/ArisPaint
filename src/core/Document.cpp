@@ -438,7 +438,9 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         if (sourceLayer.effects.hasEffects()) {
             // Renderiza o efeito na imagem integral antes de recortar a área solicitada,
             // preservando sombras e brilhos que se estendem para fora do viewport.
-            QImage full = sourceLayer.image.copy();
+            // QImage usa compartilhamento implícito: a cópia profunda só ocorre se
+            // substituição, ajuste ou máscara realmente modificar os pixels.
+            QImage full = sourceLayer.image;
             if (i == replaced && replacement) {
                 if (replacement->size() == full.size()) {
                     full = *replacement;
@@ -453,11 +455,16 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                 applyLayerMask(full, sourceLayer.mask);
             image = applyLayerEffects(full, sourceLayer.effects).copy(area);
         } else {
+            const bool fullArea = area == QRect(QPoint(0, 0), sourceLayer.image.size());
             image = (i == replaced && replacement)
-                ? *replacement : sourceLayer.image.copy(area);
+                ? *replacement
+                : (fullArea ? sourceLayer.image : sourceLayer.image.copy(area));
             image = applyLayerAdjustments(image, sourceLayer.adjustments);
-            if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled)
-                applyLayerMask(image, sourceLayer.mask.copy(area));
+            if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
+                const QImage mask = fullArea ? sourceLayer.mask
+                                             : sourceLayer.mask.copy(area);
+                applyLayerMask(image, mask);
+            }
         }
         return image;
     };
