@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets)
 
 add_library(arispaint_lib STATIC
     src/core/AutoSave.cpp
@@ -59,7 +59,10 @@ target_link_libraries(ArisPaint PRIVATE arispaint_lib)
 # O mesmo desenho vetorial usado na janela é rasterizado em várias resoluções
 # e incorporado como recurso nativo ao executável Windows.
 if(WIN32)
-    add_executable(ArisPaintIconGenerator src/icon_generator.cpp)
+    add_executable(ArisPaintIconGenerator
+        src/icon_generator.cpp
+        src/ui/Icons.cpp
+    )
     target_include_directories(ArisPaintIconGenerator PRIVATE src)
     target_link_libraries(ArisPaintIconGenerator PRIVATE Qt6::Gui)
 
