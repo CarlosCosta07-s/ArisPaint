@@ -99,6 +99,8 @@ private:
     void setRecording(bool on);
     void captureFrame();
     void exportRecording();
+    void viewSpeedpaint();
+    void refreshRecordingActions();
     void discardRecording();
     void copy();
     void paste();
@@ -159,6 +161,7 @@ private:
     ProcessRecorder m_recorder;
     QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
     QAction *m_recordAction = nullptr;
+    QAction *m_viewSpeedpaintAction = nullptr;
     bool m_recordingSaved = true;
     Canvas *m_canvas;
     BrushPreviewWidget *m_brushPreview = nullptr;
