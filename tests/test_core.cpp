@@ -2872,6 +2872,39 @@ private slots:
         QVERIFY(left.first() == other);
     }
 
+    void vectorPressureProfileSurvivesProjectRoundTrip()
+    {
+        Document doc;
+        doc.reset(QSize(40, 40), Qt::white);
+
+        VectorStroke stroke;
+        stroke.points = {{4, 20}, {36, 20}};
+        stroke.width = 12;
+        stroke.widths = {3, 12};
+        stroke.color = Qt::blue;
+        const QImage image = VectorLayer::render(doc.size(), {stroke});
+        doc.addImageLayer(image, QPoint(), QStringLiteral("Vetor com pressão"),
+                          LayerObject::pack({stroke}, image));
+
+        QString error;
+        const QByteArray data = FileIO::projectData(doc, false, &error);
+        QVERIFY2(!data.isEmpty(), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadData(loaded, data, &error), qPrintable(error));
+        int vectorIndex = -1;
+        for (int i = 0; i < loaded.layerCount(); ++i) {
+            const Layer &layer = loaded.layer(i);
+            if (LayerObject::unpack(layer.object, layer.image).kind == LayerObject::Kind::Vector)
+                vectorIndex = i;
+        }
+        QVERIFY(vectorIndex >= 0);
+        const LayerObject::Object decoded = LayerObject::unpack(
+            loaded.layer(vectorIndex).object, loaded.layer(vectorIndex).image);
+        QCOMPARE(decoded.strokes.size(), 1);
+        QCOMPARE(decoded.strokes.first().widths, stroke.widths);
+    }
+
     void animationFramesFollowLayersAndExportAsGif()
     {
         Document doc;
