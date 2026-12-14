@@ -17,6 +17,7 @@
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/NewCanvasDialog.h"
+#include "ui/SpeedpaintDialog.h"
 #include "ui/QuickToolWheel.h"
 
 #include <algorithm>
@@ -5190,6 +5191,12 @@ void MainWindow::newDocument()
     if (dialog.exec() != QDialog::Accepted || !confirmDiscard())
         return;
 
+    m_captureTimer.stop();
+    m_recorder.clear();
+    m_recordingSaved = true;
+    if (m_recordAction)
+        m_recordAction->setChecked(false);
+    refreshRecordingActions();
     m_doc.reset(dialog.canvasSize(), dialog.backgroundColor());
     m_canvas->clearSelection();
     setProjectPath(QString());
@@ -5208,6 +5215,12 @@ void MainWindow::open()
 
 void MainWindow::initializeNewDocument(const QSize &size, const QColor &background)
 {
+    m_captureTimer.stop();
+    m_recorder.clear();
+    m_recordingSaved = true;
+    if (m_recordAction)
+        m_recordAction->setChecked(false);
+    refreshRecordingActions();
     m_doc.reset(size, background);
     m_canvas->clearSelection();
     setProjectPath(QString());
@@ -5231,10 +5244,26 @@ void MainWindow::openPath(const QString &path)
         return;
 
     m_timeline->setPlaying(false);
+    m_captureTimer.stop();
+    if (m_recordAction)
+        m_recordAction->setChecked(false);
+    m_recorder.clear();
+    m_recordingSaved = true;
     m_doc.adopt(candidate);
     m_canvas->clearSelection();
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
+    if (project) {
+        const QString archivePath = path + QStringLiteral(".speedpaint");
+        if (QFileInfo::exists(archivePath)) {
+            QString recordingError;
+            if (!m_recorder.loadArchive(archivePath, &recordingError))
+                statusBar()->showMessage(
+                    tr("O projeto abriu, mas o speedpaint não pôde ser carregado: %1")
+                        .arg(recordingError), 7000);
+        }
+    }
+    refreshRecordingActions();
     m_canvas->fitToWindow();
 }
 
@@ -5247,8 +5276,18 @@ bool MainWindow::save()
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }
+    if (m_recorder.frameCount() > 1) {
+        const QString archivePath = m_path + QStringLiteral(".speedpaint");
+        if (!m_recorder.saveArchive(archivePath, &error)) {
+            QMessageBox::warning(this, tr("Projeto salvo sem o speedpaint"),
+                                 tr("O desenho foi salvo, mas a gravação não pôde ser "
+                                    "armazenada junto ao projeto: %1").arg(error));
+            return false;
+        }
+        m_recordingSaved = true;
+    }
     m_doc.undoStack()->setClean();
-    statusBar()->showMessage(tr("Salvo"), 3000);
+    statusBar()->showMessage(tr("Projeto e speedpaint salvos"), 3000);
     return true;
 }
 
@@ -5361,6 +5400,15 @@ void MainWindow::buildRecordingMenu(QMenu *root)
     m_recordAction->setCheckable(true);
     m_recordAction->setToolTip(tr("Gravar o processo do desenho"));
     connect(m_recordAction, &QAction::toggled, this, &MainWindow::setRecording);
+
+    m_viewSpeedpaintAction = menu->addAction(tr("Assistir speedpaint…"));
+    m_viewSpeedpaintAction->setObjectName(QStringLiteral("viewSpeedpaintAction"));
+    m_viewSpeedpaintAction->setToolTip(
+        tr("Reproduzir a gravação do processo deste projeto."));
+    connect(m_viewSpeedpaintAction, &QAction::triggered,
+            this, &MainWindow::viewSpeedpaint);
+    refreshRecordingActions();
+
     QAction *save = menu->addAction(tr("Exportar vídeo…"));
     save->setObjectName(QStringLiteral("exportRecordingAction"));
     connect(save, &QAction::triggered, this, [this] {
@@ -5377,9 +5425,10 @@ void MainWindow::setRecording(bool on)
     if (on) {
         captureFrame();
         statusBar()->showMessage(tr("Gravando o processo do desenho."), 4000);
-    } else if (m_captureTimer.isActive()) {
-        m_captureTimer.stop();
-        captureFrame();
+    } else {
+        if (m_captureTimer.isActive())
+            m_captureTimer.stop();
+        captureFrame(); // preserva o último estado antes de encerrar a gravação
     }
 }
 
@@ -5390,6 +5439,26 @@ void MainWindow::captureFrame()
     // Só o quadro inicial não é um processo que valha a pena proteger.
     if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1)
         m_recordingSaved = false;
+    refreshRecordingActions();
+}
+
+void MainWindow::refreshRecordingActions()
+{
+    if (m_viewSpeedpaintAction)
+        m_viewSpeedpaintAction->setEnabled(m_recorder.frameCount() > 1);
+}
+
+void MainWindow::viewSpeedpaint()
+{
+    if (m_recorder.frameCount() < 2) {
+        QMessageBox::information(this, tr("Speedpaint"),
+            tr("Este projeto ainda não tem uma gravação suficiente. Ative "
+               "\"Gravar o processo\" e faça seu desenho."));
+        return;
+    }
+
+    SpeedpaintDialog dialog(m_recorder, this);
+    dialog.exec();
 }
 
 void MainWindow::exportRecording()
@@ -5433,10 +5502,19 @@ void MainWindow::discardRecording()
 {
     m_captureTimer.stop();
     m_recorder.clear();
-    m_recordingSaved = true;
+    bool archiveRemoved = true;
+    if (!m_path.isEmpty()) {
+        const QString archivePath = m_path + QStringLiteral(".speedpaint");
+        if (QFileInfo::exists(archivePath))
+            archiveRemoved = QFile::remove(archivePath);
+    }
+    m_recordingSaved = archiveRemoved;
+    refreshRecordingActions();
     if (m_recordAction->isChecked())
         captureFrame();
-    statusBar()->showMessage(tr("Gravação descartada."), 3000);
+    statusBar()->showMessage(archiveRemoved ? tr("Gravação descartada.")
+                                             : tr("A gravação em disco não pôde ser removida."),
+                             4000);
 }
 
 void MainWindow::startAutoSave(const QString &folder, int intervalMs)
@@ -5487,9 +5565,15 @@ bool MainWindow::recover(const QString &recoveryPath)
         QMessageBox::warning(this, tr("Não foi possível recuperar"), error);
         return false;
     }
+    m_captureTimer.stop();
+    if (m_recordAction)
+        m_recordAction->setChecked(false);
+    m_recorder.clear();
+    m_recordingSaved = true;
     m_doc.adopt(candidate);
     m_canvas->clearSelection();
     setProjectPath(QString());
+    refreshRecordingActions();
     m_doc.undoStack()->resetClean(); // continua sendo um desenho não salvo
     setWindowModified(true);
     updateTitle();
