@@ -3209,6 +3209,47 @@ private slots:
         QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
     }
 
+    void abandonedDrawingRecoveryKeepsOriginalWhenTransferCannotBeSaved()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString abandoned = directory.filePath(QStringLiteral("crashed-session.aris"));
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        ProcessRecorder original;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        original.addFrame(frame);
+        frame.fill(Qt::blue);
+        original.addFrame(frame);
+        const QString archivePath = abandoned + QStringLiteral(".speedpaint");
+        QVERIFY2(original.saveArchive(archivePath, &error), qPrintable(error));
+
+        const QString blockedFolder = directory.filePath(QStringLiteral("not-a-folder"));
+        QFile blocker(blockedFolder);
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        QCOMPARE(blocker.write("file"), qint64(4));
+        blocker.close();
+
+        MainWindow window;
+        window.startAutoSave(blockedFolder);
+        QVERIFY(window.recover(abandoned));
+        QCOMPARE(window.recordedFrames(), 2);
+
+        // A cópia da sessão anterior só pode ser descartada depois da nova
+        // recuperação estar salva e protegida por sua trava.
+        QVERIFY(QFile::exists(abandoned));
+        QVERIFY(QFile::exists(archivePath));
+        ProcessRecorder preserved;
+        QVERIFY2(preserved.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(preserved.frameCount(), 2);
+    }
+
     void abandonedDrawingRecoveryFallsBackToValidPendingSpeedpaint()
     {
         QTemporaryDir directory;
