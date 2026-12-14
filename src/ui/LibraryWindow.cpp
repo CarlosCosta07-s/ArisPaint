@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -20,6 +21,7 @@
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLocale>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -28,6 +30,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -225,8 +228,12 @@ private:
 LibraryWindow::LibraryWindow(const QString &libraryFolder, QWidget *parent)
     : QMainWindow(parent)
 {
-    m_rootFolder = libraryFolder.isEmpty() ? defaultLibraryFolder()
-                                           : QDir::cleanPath(libraryFolder);
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                       QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+    m_rootFolder = libraryFolder.isEmpty()
+        ? settings.value(QStringLiteral("library/folder"), defaultLibraryFolder()).toString()
+        : libraryFolder;
+    m_rootFolder = QDir::cleanPath(m_rootFolder);
     QDir().mkpath(m_rootFolder);
     m_currentFolder = m_rootFolder;
 
@@ -325,10 +332,10 @@ void LibraryWindow::buildUi()
 
     sideLayout->addSpacing(18);
     sideLayout->addWidget(makeSectionLabel(tr("LOCAL DE ARMAZENAMENTO"), sidebar));
-    auto *location = new QLabel(QDir::toNativeSeparators(m_rootFolder), sidebar);
-    location->setObjectName(QStringLiteral("libraryStoragePath"));
-    location->setWordWrap(true);
-    sideLayout->addWidget(location);
+    m_storagePath = new QLabel(QDir::toNativeSeparators(m_rootFolder), sidebar);
+    m_storagePath->setObjectName(QStringLiteral("libraryStoragePath"));
+    m_storagePath->setWordWrap(true);
+    sideLayout->addWidget(m_storagePath);
     sideLayout->addStretch();
 
     auto *folderButton = new QToolButton(sidebar);
@@ -342,6 +349,10 @@ void LibraryWindow::buildUi()
         if (!folder.isEmpty()) {
             m_rootFolder = QDir::cleanPath(folder);
             QDir().mkpath(m_rootFolder);
+            QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                               QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+            settings.setValue(QStringLiteral("library/folder"), m_rootFolder);
+            m_storagePath->setText(QDir::toNativeSeparators(m_rootFolder));
             libraryButton->setChecked(true);
             recentButton->setChecked(false);
             setLocation(m_rootFolder, false);
@@ -443,6 +454,61 @@ void LibraryWindow::buildUi()
     m_projects->setSpacing(12);
     connect(m_projects, &QListWidget::itemDoubleClicked,
             this, &LibraryWindow::openEntry);
+    m_projects->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_projects, &QListWidget::customContextMenuRequested, this,
+            [this](const QPoint &position) {
+        QListWidgetItem *item = m_projects->itemAt(position);
+        if (!item)
+            return;
+        const QString path = item->data(Qt::UserRole).toString();
+        const bool isFolder = item->data(Qt::UserRole + 1).toBool();
+        QMenu menu(this);
+        QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Abrir"));
+        QAction *renameAction = menu.addAction(tr("Renomear"));
+        QAction *deleteAction = isFolder ? nullptr : menu.addAction(tr("Excluir projeto"));
+        QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position));
+        if (chosen == openAction) {
+            openEntry(item);
+            return;
+        }
+        if (chosen == renameAction) {
+            const QString oldName = isFolder ? QFileInfo(path).fileName()
+                                             : QFileInfo(path).completeBaseName();
+            bool accepted = false;
+            const QString name = QInputDialog::getText(
+                this, tr("Renomear"), tr("Novo nome:"), QLineEdit::Normal,
+                oldName, &accepted).trimmed();
+            if (!accepted || name.isEmpty())
+                return;
+            if (QFileInfo(name).fileName() != name || name == QStringLiteral(".")
+                || name == QStringLiteral("..")) {
+                QMessageBox::warning(this, tr("Nome inválido"),
+                                     tr("Escolha um nome simples para o item."));
+                return;
+            }
+            const QFileInfo info(path);
+            const QString targetName = isFolder ? name
+                : name + QStringLiteral(".") + info.suffix();
+            const QString target = info.dir().filePath(targetName);
+            const bool renamed = isFolder ? QDir().rename(path, target)
+                                          : QFile::rename(path, target);
+            if (!renamed)
+                QMessageBox::warning(this, tr("Não foi possível renomear"),
+                                     tr("O destino já existe ou não permite gravação."));
+            refreshProjects();
+            return;
+        }
+        if (chosen == deleteAction
+            && QMessageBox::question(this, tr("Excluir projeto"),
+                tr("Excluir “%1”? Esta ação não pode ser desfeita.")
+                    .arg(QFileInfo(path).fileName()),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+            if (!QFile::remove(path))
+                QMessageBox::warning(this, tr("Não foi possível excluir"),
+                                     tr("O arquivo não pôde ser removido."));
+            refreshProjects();
+        }
+    });
     m_stack->addWidget(m_projects);
 
     auto *empty = new QWidget(m_stack);
@@ -650,9 +716,7 @@ void LibraryWindow::createNewDocument()
     NewCanvasDialog dialog(this);
     if (dialog.exec() != QDialog::Accepted)
         return;
-    const QString saveFolder = m_recentMode ? m_rootFolder : m_currentFolder;
     openInEditor(QString(), true, dialog.canvasSize(), dialog.backgroundColor());
-    Q_UNUSED(saveFolder);
 }
 
 void LibraryWindow::createFolder()
