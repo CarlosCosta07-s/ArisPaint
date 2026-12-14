@@ -10,13 +10,16 @@
 #include <QPainterPath>
 #include <QtMath>
 
-QuickToolWheel::QuickToolWheel(QWidget *parent)
-    : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
+QuickToolWheel::QuickToolWheel(QWidget *parent, bool popupWindow)
+    : QWidget(parent, popupWindow
+        ? (Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
+        : Qt::Widget)
 {
     setObjectName(QStringLiteral("quickToolWheel"));
     setFixedSize(300, 300);
     setAttribute(Qt::WA_TranslucentBackground);
-    setAttribute(Qt::WA_ShowWithoutActivating);
+    if (popupWindow)
+        setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setAttribute(Qt::WA_NoSystemBackground);
     setAutoFillBackground(false);
