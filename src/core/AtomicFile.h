@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QByteArray>
 #include <QFile>
 #include <QSaveFile>
 #include <QString>
+#include <QtGlobal>
 
 namespace AtomicFile {
 
