@@ -160,6 +160,51 @@ void VectorView::mouseReleaseEvent(QMouseEvent *)
     m_body = false;
 }
 
+void VectorView::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || m_selected < 0) {
+        QWidget::mouseDoubleClickEvent(e);
+        return;
+    }
+
+    auto &points = m_strokes[m_selected].points;
+    if (points.size() < 2)
+        return;
+
+    const QPointF at = toImage(e->position());
+    const qreal reach = 9.0 * m_doc.size().width() / pageRect().width();
+    qreal bestDistance = reach + m_strokes.at(m_selected).width / 2;
+    int insertAt = -1;
+    QPointF projected;
+
+    for (int i = 0; i + 1 < points.size(); ++i) {
+        const QPointF a = points.at(i);
+        const QPointF b = points.at(i + 1);
+        const QPointF delta = b - a;
+        const qreal lengthSquared = QPointF::dotProduct(delta, delta);
+        const qreal t = lengthSquared > 0.000001
+            ? qBound(0.0, QPointF::dotProduct(at - a, delta) / lengthSquared, 1.0)
+            : 0.0;
+        const QPointF candidate = a + delta * t;
+        const qreal distance = QLineF(at, candidate).length();
+        if (distance <= bestDistance) {
+            bestDistance = distance;
+            insertAt = i + 1;
+            projected = candidate;
+        }
+    }
+
+    if (insertAt >= 0) {
+        points.insert(insertAt, projected);
+        m_point = insertAt;
+        m_body = false;
+        compose();
+        e->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(e);
+}
+
 VectorDialog::VectorDialog(const Document &doc, int layer, const QVector<VectorStroke> &strokes,
                            QWidget *parent)
     : QDialog(parent)
@@ -171,7 +216,8 @@ VectorDialog::VectorDialog(const Document &doc, int layer, const QVector<VectorS
     m_view->setObjectName(QStringLiteral("vectorView"));
     layout->addWidget(m_view, 1);
     auto *hint = new QLabel(tr("Clique em um traço para escolher. Arraste um ponto ou o traço "
-                               "inteiro; o botão direito apaga um ponto."));
+                               "inteiro; dê duplo clique sobre o traço para inserir um ponto. "
+                               "O botão direito apaga um ponto."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
