@@ -431,6 +431,7 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             l.adjustments.gradientStrength = strength;
         }
         if (in.status() != QDataStream::Ok || !std::isfinite(opacity)
+            || opacity < 0.0 || opacity > 1.0
             || blend < 0 || blend > QPainter::CompositionMode_Exclusion) {
             return fail(error, invalid);
         }
