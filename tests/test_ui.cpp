@@ -42,6 +42,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <memory>
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QShortcut>
@@ -2860,10 +2861,7 @@ private slots:
         QCOMPARE(wheel->entries()[0].toolId, int(Canvas::Tool::Text));
         QCOMPARE(wheel->entries()[1].toolId, int(Canvas::Tool::Smudge));
         QCOMPARE(wheel->entries()[2].toolId, int(Canvas::Tool::Fill));
-        QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool::Brush));
-    }
-
-    void quickWheelUsageBelongsToOneArtworkAndSurvivesReopening()
+        QCOMPARE(wheel->entries()[3].toolId, int(Canvas::Tool    void quickWheelUsageBelongsToOneArtworkAndSurvivesReopening()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2881,37 +2879,47 @@ private slots:
         settings.setValue(QStringLiteral("quickWheel/automatic"), true);
         qInfo() << "quickwheel-stage: settings ready";
 
-        MainWindow first;
-        first.openPath(firstProject);
+        auto first = std::make_unique<MainWindow>();
+        first->openPath(firstProject);
         qInfo() << "quickwheel-stage: first opened";
-        first.show();
+        first->show();
         QVERIFY(QTest::qWaitForWindowExposed(&first));
-        first.canvas()->fitToWindow();
-        first.canvas()->setTool(Canvas::Tool::Line);
-        drag(first.canvas(), {12, 12}, {95, 55});
+        first->canvas()->fitToWindow();
+        first->canvas()->setTool(Canvas::Tool::Line);
+        drag(first->canvas(), {12, 12}, {95, 55});
         qInfo() << "quickwheel-stage: first drawn";
 
-        auto *firstWheel = first.findChild<QuickToolWheel *>(
+        auto *firstWheel = first->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(firstWheel);
         QCOMPARE(firstWheel->entries()[0].toolId, int(Canvas::Tool::Line));
 
-        MainWindow unrelated;
-        unrelated.openPath(secondProject);
+        auto unrelated = std::make_unique<MainWindow>();
+        unrelated->openPath(secondProject);
         qInfo() << "quickwheel-stage: unrelated opened";
-        auto *unrelatedWheel = unrelated.findChild<QuickToolWheel *>(
+        auto *unrelatedWheel = unrelated->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(unrelatedWheel);
         QCOMPARE(unrelatedWheel->entries()[0].toolId, int(Canvas::Tool::Brush));
 
-        MainWindow reopened;
-        reopened.openPath(firstProject);
+        auto reopened = std::make_unique<MainWindow>();
+        reopened->openPath(firstProject);
         qInfo() << "quickwheel-stage: reopened opened";
-        auto *reopenedWheel = reopened.findChild<QuickToolWheel *>(
+        auto *reopenedWheel = reopened->findChild<QuickToolWheel *>(
             QStringLiteral("quickToolWheel"));
         QVERIFY(reopenedWheel);
         QCOMPARE(reopenedWheel->entries()[0].toolId, int(Canvas::Tool::Line));
         qInfo() << "quickwheel-stage: assertions complete";
+
+        reopened.reset();
+        qInfo() << "quickwheel-stage: reopened destroyed";
+        unrelated.reset();
+        qInfo() << "quickwheel-stage: unrelated destroyed";
+        first.reset();
+        qInfo() << "quickwheel-stage: first destroyed";
+    }
+
+complete";
     }
 
     void quickWheelCustomModeUsesSavedToolOrder()
