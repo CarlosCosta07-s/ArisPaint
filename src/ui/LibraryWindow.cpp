@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGraphicsOpacityEffect>
@@ -266,10 +267,14 @@ QPixmap projectPreview(const QString &path)
 {
     const QFileInfo source(path);
     const QString cachePath = projectPreviewCachePath(source);
-    QPixmap cached;
-    // Miniaturas antigas preenchiam o quadro inteiro; o canto opaco as identifica.
-    if (cached.load(cachePath) && cached.toImage().pixelColor(0, 0).alpha() == 0)
-        return cached;
+    // O cache tem dimensões fixas. Confere o cabeçalho antes de decodificar:
+    // arquivos PNG corrompidos ou substituídos não podem disparar alocações enormes.
+    QImageReader cacheReader(cachePath);
+    if (cacheReader.size() == QSize(144, 128)) {
+        const QImage cachedImage = cacheReader.read();
+        if (!cachedImage.isNull() && cachedImage.pixelColor(0, 0).alpha() == 0)
+            return QPixmap::fromImage(cachedImage);
+    }
 
     // A grade fica disponível imediatamente; a composição do projeto é feita em segundo plano.
     QPixmap placeholder(144, 128);
