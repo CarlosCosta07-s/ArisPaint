@@ -2670,9 +2670,8 @@ private slots:
             }
         });
 
-        QVERIFY(QMetaObject::invokeMethod(
-            projects, "itemActivated", Qt::DirectConnection,
-            Q_ARG(QListWidgetItem *, projectItem)));
+        projects->setCurrentItem(projectItem);
+        QTest::keyClick(projects, Qt::Key_Return);
 
         const QString expectedPath = QDir::cleanPath(
             QFileInfo(projectPath).absoluteFilePath());
