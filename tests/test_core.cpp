@@ -3606,6 +3606,39 @@ private slots:
         QCOMPARE(qFromLittleEndian<quint32>(timedData.constData() + 48), quint32(30));
     }
 
+    void processRecordingExportOptionsSetFpsAndResolution()
+    {
+        ProcessRecorder recorder;
+        QImage frame(200, 100, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        VideoExportOptions options;
+        options.fps = 24;
+        options.targetDurationSeconds = 2;
+        options.maxDimension = 60;
+        options.quality = 60;
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("configured-speedpaint.avi"));
+        QString error;
+        QVERIFY2(recorder.saveVideo(path, options, &error), qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray data = file.readAll();
+        auto number = [&data](int at) {
+            return qFromLittleEndian<quint32>(data.constData() + at);
+        };
+        QCOMPARE(number(32), quint32(1000000 / 24));
+        QCOMPARE(number(48), quint32(48));
+        QCOMPARE(number(64), quint32(60));
+        QCOMPARE(number(68), quint32(30));
+    }
+
     void processRecordingExportsMp4WhenH264EncoderIsAvailable()
     {
         if (!ProcessRecorder::supportsH264Export())
