@@ -2869,6 +2869,42 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void speedpaintPlaybackCanRepeatUntilStopped()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *loop = dialog.findChild<QCheckBox *>(
+            QStringLiteral("speedpaintLoopCheck"));
+        auto *speed = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintSpeedCombo"));
+        auto *play = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPlayButton"));
+        QVERIFY(loop);
+        QVERIFY(speed);
+        QVERIFY(play);
+        QVERIFY(!loop->isChecked());
+
+        speed->setCurrentIndex(speed->findData(800));
+        loop->setChecked(true);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        play->click();
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.currentFrameIndex() == 2, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.currentFrameIndex() == 0, 1000);
+        QVERIFY(dialog.isPlaying());
+
+        play->click();
+        QVERIFY(!dialog.isPlaying());
+    }
+
     void videoExportDialogReturnsSelectedSettings()
     {
         VideoExportDialog dialog;
