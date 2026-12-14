@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 10; // 10: animação
+constexpr quint32 Version = 11; // 11: ajustes não destrutivos por camada
 
 bool fail(QString *error, const QString &message)
 {
@@ -70,7 +70,10 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << hasMask << l.maskEnabled;
         if (hasMask)
             out << maskPng;
-        out << l.labelColor << l.locked << l.object;
+        out << l.labelColor << l.locked << l.object
+            << l.adjustments.enabled << qint32(l.adjustments.brightness)
+            << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
+            << qint32(l.adjustments.saturation);
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -158,6 +161,17 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             in >> l.locked;
         if (version >= 9)
             in >> l.object;
+        if (version >= 11) {
+            qint32 brightness = 0, contrast = 0, hue = 0, saturation = 0;
+            in >> l.adjustments.enabled >> brightness >> contrast >> hue >> saturation;
+            if (brightness < -100 || brightness > 100 || contrast < -100 || contrast > 100
+                || hue < -180 || hue > 180 || saturation < -100 || saturation > 100)
+                return fail(error, invalid);
+            l.adjustments.brightness = brightness;
+            l.adjustments.contrast = contrast;
+            l.adjustments.hue = hue;
+            l.adjustments.saturation = saturation;
+        }
         if (in.status() != QDataStream::Ok || blend < 0 || blend > QPainter::CompositionMode_Exclusion)
             return fail(error, invalid);
 

@@ -11,6 +11,20 @@
 #include <QUndoStack>
 #include <QVector>
 
+struct LayerAdjustments {
+    bool enabled = false;
+    int brightness = 0;
+    int contrast = 0;
+    int hue = 0;
+    int saturation = 0;
+    bool operator==(const LayerAdjustments &other) const
+    {
+        return enabled == other.enabled && brightness == other.brightness
+            && contrast == other.contrast && hue == other.hue
+            && saturation == other.saturation;
+    }
+};
+
 struct Layer {
     QString name;
     QImage image; // sempre Format_ARGB32_Premultiplied, do tamanho da tela
@@ -25,6 +39,7 @@ struct Layer {
     QColor labelColor; // etiqueta visual da camada; não afeta a composição
     bool locked = false; // protege pixels e máscara sem bloquear propriedades
     QByteArray object; // texto ou balão editável (ver LayerObject)
+    LayerAdjustments adjustments;
 };
 
 struct LayerGroup {
@@ -122,6 +137,7 @@ public:
     void setLayerClipping(int i, bool clipping);
     void setLayerAlphaLock(int i, bool lock);
     void setLayerLocked(int i, bool locked);
+    void setLayerAdjustments(int i, const LayerAdjustments &adjustments);
     bool addLayerMask(int i);
     bool removeLayerMask(int i);
     void setLayerMaskEnabled(int i, bool enabled);

@@ -190,7 +190,10 @@ void Timeline::rebuild()
                 continue;
             const Layer &l = m_doc->layer(i);
             out << l.image.cacheKey() << l.mask.cacheKey() << l.maskEnabled << l.visible
-                << double(l.opacity) << qint32(l.blend) << l.clipping;
+                << double(l.opacity) << qint32(l.blend) << l.clipping
+                << l.adjustments.enabled << qint32(l.adjustments.brightness)
+                << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
+                << qint32(l.adjustments.saturation);
         }
         for (const LayerGroup &g : m_doc->groups())
             out << g.id << g.visible << double(g.opacity);

@@ -26,6 +26,7 @@ private:
     void refresh();
     void refreshProperties();
     void showMaskControls(bool isLayer, bool hasMask);
+    void editLayerAdjustments();
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
     void setSelectedVisibility(bool visible);
@@ -50,6 +51,7 @@ private:
     QToolButton *m_removeMaskButton = nullptr;
     QToolButton *m_invertMaskButton = nullptr;
     QToolButton *m_soloButton = nullptr;
+    QToolButton *m_layerAdjustmentsButton = nullptr;
     QSet<quint32> m_collapsedGroups;
     quint32 m_selectedGroupId = 0;
     bool m_refreshing = false;

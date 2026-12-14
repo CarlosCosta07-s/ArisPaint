@@ -1,6 +1,7 @@
 #include "core/Psd.h"
 
 #include "core/Document.h"
+#include "core/Filters.h"
 
 #include <QDataStream>
 #include <QFile>
@@ -505,8 +506,20 @@ bool save(const Document &doc, const QString &path, QString *error)
             records.append(record(QStringLiteral("</Layer group>"), nullptr, "norm", 1.0, true, 3));
             open = layer.groupId;
         }
-        records.append(record(layer.name, &layer, blendKey(layer.blend), layer.opacity,
-                              layer.visible, 0));
+        Layer exported = layer;
+        if (exported.adjustments.enabled) {
+            if (exported.adjustments.brightness != 0 || exported.adjustments.contrast != 0)
+                exported.image = Filters::apply(exported.image, Filters::Type::BrightnessContrast,
+                                                exported.adjustments.brightness,
+                                                exported.adjustments.contrast);
+            if (exported.adjustments.hue != 0 || exported.adjustments.saturation != 0)
+                exported.image = Filters::apply(exported.image, Filters::Type::HueSaturation,
+                                                exported.adjustments.hue,
+                                                exported.adjustments.saturation);
+            exported.adjustments = {};
+        }
+        records.append(record(exported.name, &exported, blendKey(exported.blend),
+                              exported.opacity, exported.visible, 0));
         const bool last = i + 1 == doc.layerCount() || doc.layer(i + 1).groupId != layer.groupId;
         if (layer.groupId != 0 && last) {
             const LayerGroup *group = doc.group(layer.groupId);

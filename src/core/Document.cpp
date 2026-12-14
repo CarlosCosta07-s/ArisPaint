@@ -1,4 +1,5 @@
 #include "core/Document.h"
+#include "core/Filters.h"
 
 #include <QUndoCommand>
 
@@ -220,6 +221,15 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         const Layer &sourceLayer = layers.at(i);
         QImage image = (i == replaced && replacement)
             ? *replacement : sourceLayer.image.copy(area);
+        const LayerAdjustments &adjustments = sourceLayer.adjustments;
+        if (adjustments.enabled) {
+            if (adjustments.brightness != 0 || adjustments.contrast != 0)
+                image = Filters::apply(image, Filters::Type::BrightnessContrast,
+                                       adjustments.brightness, adjustments.contrast);
+            if (adjustments.hue != 0 || adjustments.saturation != 0)
+                image = Filters::apply(image, Filters::Type::HueSaturation,
+                                       adjustments.hue, adjustments.saturation);
+        }
         if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
             const QImage maskImage = sourceLayer.mask.copy(area);
             for (int y = 0; y < image.height(); ++y) {
@@ -1346,6 +1356,14 @@ void Document::mergeDown()
 
     auto layerPixels = [](const Layer &layer) {
         QImage image = layer.image.copy();
+        if (layer.adjustments.enabled) {
+            if (layer.adjustments.brightness != 0 || layer.adjustments.contrast != 0)
+                image = Filters::apply(image, Filters::Type::BrightnessContrast,
+                                       layer.adjustments.brightness, layer.adjustments.contrast);
+            if (layer.adjustments.hue != 0 || layer.adjustments.saturation != 0)
+                image = Filters::apply(image, Filters::Type::HueSaturation,
+                                       layer.adjustments.hue, layer.adjustments.saturation);
+        }
         if (!layer.mask.isNull() && layer.maskEnabled) {
             for (int y = 0; y < image.height(); ++y) {
                 QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -1396,6 +1414,7 @@ void Document::mergeDown()
     bottom.image = merged;
     bottom.mask = QImage(); // as máscaras de ambas as camadas já foram aplicadas
     bottom.maskEnabled = true;
+    bottom.adjustments = {}; // os ajustes já foram aplicados aos pixels mesclados
     bottom.opacity = 1.0;
     bottom.visible = true;
 
@@ -1449,6 +1468,22 @@ void Document::setLayerLocked(int i, bool locked)
     next[i].locked = locked;
     changeLayers(next, m_active, locked ? tr("Bloquear edição da camada")
                                         : tr("Desbloquear edição da camada"));
+}
+
+void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
+{
+    if (i < 0 || i >= m_layers.size())
+        return;
+    LayerAdjustments normalized = adjustments;
+    normalized.brightness = qBound(-100, normalized.brightness, 100);
+    normalized.contrast = qBound(-100, normalized.contrast, 100);
+    normalized.hue = qBound(-180, normalized.hue, 180);
+    normalized.saturation = qBound(-100, normalized.saturation, 100);
+    if (m_layers.at(i).adjustments == normalized)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].adjustments = normalized;
+    changeLayers(next, m_active, tr("Ajustes não destrutivos da camada"));
 }
 
 bool Document::addLayerMask(int i)

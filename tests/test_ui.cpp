@@ -3279,6 +3279,54 @@ private slots:
         QCOMPARE(w.document()->layer(1).groupId, w.document()->layer(2).groupId);
     }
 
+    void layerAdjustmentDialogStoresEditableParameters()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *button = w.findChild<QToolButton *>(QStringLiteral("layerAdjustmentsButton"));
+        QVERIFY(button && button->isEnabled());
+
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *enabled = dialog->findChild<QCheckBox *>(
+                QStringLiteral("layerAdjustmentsEnabledCheck"));
+            auto *brightness = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentBrightnessSlider"));
+            auto *contrast = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentContrastSlider"));
+            auto *hue = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentHueSlider"));
+            auto *saturation = dialog->findChild<QSlider *>(
+                QStringLiteral("layerAdjustmentSaturationSlider"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>(
+                QStringLiteral("layerAdjustmentsDialogButtons"));
+            if (enabled && brightness && contrast && hue && saturation && buttons) {
+                enabled->setChecked(true);
+                brightness->setValue(24);
+                contrast->setValue(-12);
+                hue->setValue(35);
+                saturation->setValue(28);
+                buttons->button(QDialogButtonBox::Ok)->click();
+            } else {
+                dialog->reject();
+            }
+        });
+        button->click();
+
+        const auto settings = w.document()->layer(1).adjustments;
+        QVERIFY(settings.enabled);
+        QCOMPARE(settings.brightness, 24);
+        QCOMPARE(settings.contrast, -12);
+        QCOMPARE(settings.hue, 35);
+        QCOMPARE(settings.saturation, 28);
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).adjustments.enabled);
+    }
+
     void layerContentLockCanBeToggledWithoutBlockingLayerProperties()
     {
         MainWindow w;

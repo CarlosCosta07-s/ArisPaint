@@ -2,6 +2,7 @@
 #include "ui/UiKit.h"
 
 #include "core/Document.h"
+#include "core/Filters.h"
 #include "ui/Canvas.h"
 #include "ui/Icons.h"
 
@@ -10,9 +11,12 @@
 #include <algorithm>
 #include <QDropEvent>
 #include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QCursor>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <functional>
 #include <QFont>
 #include <QInputDialog>
@@ -21,8 +25,11 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QLineEdit>
+#include <QLabel>
+#include <QPushButton>
 #include <QToolButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QTimer>
@@ -52,7 +59,7 @@ QString cleanItemName(QString text, int kind)
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
 QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
-                     const QColor &labelColor)
+                     const QColor &labelColor, const LayerAdjustments &adjustments)
 {
     QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
@@ -65,8 +72,16 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
         for (int x = (y / 6 % 2) * 6; x < area.width(); x += 12)
             p.fillRect(QRect(area.x() + x, area.y() + y, 6, 6) & area, QColor(200, 200, 205));
     }
-    const QImage small = image.scaled(box * 4, Qt::IgnoreAspectRatio, Qt::FastTransformation)
-                             .scaled(box, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QImage small = image.scaled(box * 4, Qt::IgnoreAspectRatio, Qt::FastTransformation)
+                       .scaled(box, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (adjustments.enabled) {
+        if (adjustments.brightness != 0 || adjustments.contrast != 0)
+            small = Filters::apply(small, Filters::Type::BrightnessContrast,
+                                   adjustments.brightness, adjustments.contrast);
+        if (adjustments.hue != 0 || adjustments.saturation != 0)
+            small = Filters::apply(small, Filters::Type::HueSaturation,
+                                   adjustments.hue, adjustments.saturation);
+    }
     p.drawImage(area, small);
     p.setPen(QColor(95, 100, 112));
     p.drawRect(area.adjusted(0, 0, -1, -1));
@@ -198,7 +213,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_stateFilter = new QComboBox(this);
     m_stateFilter->setObjectName(QStringLiteral("layerStateFilterCombo"));
     m_stateFilter->setAccessibleName(tr("Filtrar camadas por estado"));
-    m_stateFilter->setToolTip(tr("Mostra camadas por visibilidade, máscara, recorte, bloqueio alfa ou etiqueta."));
+    m_stateFilter->setToolTip(tr("Filtra por visibilidade, máscara, recorte, bloqueios, etiquetas e ajustes."));
     m_stateFilter->setMinimumHeight(34);
     m_stateFilter->setMinimumWidth(142);
     m_stateFilter->addItem(tr("Todas"), 0);
@@ -209,6 +224,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_stateFilter->addItem(tr("Alfa bloqueado"), 5);
     m_stateFilter->addItem(tr("Etiquetadas"), 6);
     m_stateFilter->addItem(tr("Bloqueadas"), 7);
+    m_stateFilter->addItem(tr("Com ajustes"), 8);
 
     auto *filterRow = new QHBoxLayout;
     filterRow->setSpacing(6);
@@ -433,6 +449,17 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     layout->addLayout(switches);
     layout->addLayout(maskActions);
 
+    auto *adjustmentsRow = new QHBoxLayout;
+    target = adjustmentsRow;
+    m_layerAdjustmentsButton = addButton(
+        Icons::Id::Opacity, tr("Editar brilho, contraste, matiz e saturação sem alterar os pixels"),
+        QStringLiteral("layerAdjustmentsButton"), [this] { editLayerAdjustments(); });
+    m_layerAdjustmentsButton->setText(tr("Ajustes não destrutivos…"));
+    m_layerAdjustmentsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_layerAdjustmentsButton->setMinimumSize(0, 32);
+    adjustmentsRow->addStretch();
+    layout->addLayout(adjustmentsRow);
+
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
     const QVector<QPair<QString, QPainter::CompositionMode>> modes{
@@ -565,6 +592,99 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(thumbnails, &QTimer::timeout, this, &LayerPanel::refresh);
     connect(doc, &Document::pixelsChanged, thumbnails, qOverload<>(&QTimer::start));
     refresh();
+}
+
+void LayerPanel::editLayerAdjustments()
+{
+    if (m_selectedGroupId != 0)
+        return;
+    const int index = m_doc->activeIndex();
+    if (index < 0 || index >= m_doc->layerCount())
+        return;
+
+    const LayerAdjustments initial = m_doc->layer(index).adjustments;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("layerAdjustmentsDialog"));
+    dialog.setWindowTitle(tr("Ajustes não destrutivos da camada"));
+    dialog.setMinimumWidth(410);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *enabled = new QCheckBox(tr("Ativar ajustes"), &dialog);
+    enabled->setObjectName(QStringLiteral("layerAdjustmentsEnabledCheck"));
+    enabled->setChecked(initial.enabled);
+    form->addRow(QString(), enabled);
+
+    auto addControl = [&](const QString &label, const QString &name,
+                          int minimum, int maximum, int value) {
+        auto *row = new QWidget(&dialog);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        auto *slider = new QSlider(Qt::Horizontal, row);
+        slider->setObjectName(name + QStringLiteral("Slider"));
+        slider->setRange(minimum, maximum);
+        slider->setValue(value);
+        slider->setAccessibleName(label);
+        auto *spin = new QSpinBox(row);
+        spin->setObjectName(name + QStringLiteral("Spin"));
+        spin->setRange(minimum, maximum);
+        spin->setValue(value);
+        spin->setKeyboardTracking(false);
+        spin->setFixedWidth(76);
+        connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
+        connect(spin, qOverload<int>(&QSpinBox::valueChanged), slider, &QSlider::setValue);
+        rowLayout->addWidget(slider, 1);
+        rowLayout->addWidget(spin);
+        form->addRow(label, row);
+        return slider;
+    };
+
+    QSlider *brightness = addControl(tr("Brilho"), QStringLiteral("layerAdjustmentBrightness"),
+                                     -100, 100, initial.brightness);
+    QSlider *contrast = addControl(tr("Contraste"), QStringLiteral("layerAdjustmentContrast"),
+                                   -100, 100, initial.contrast);
+    QSlider *hue = addControl(tr("Matiz"), QStringLiteral("layerAdjustmentHue"),
+                              -180, 180, initial.hue);
+    QSlider *saturation = addControl(tr("Saturação"),
+                                     QStringLiteral("layerAdjustmentSaturation"),
+                                     -100, 100, initial.saturation);
+    layout->addLayout(form);
+    auto *note = new QLabel(
+        tr("Os pixels originais permanecem intactos. Os parâmetros podem ser reeditados, "
+           "desativados ou desfeitos a qualquer momento."), &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    auto *actions = new QHBoxLayout;
+    auto *reset = new QPushButton(tr("Restaurar valores"), &dialog);
+    reset->setObjectName(QStringLiteral("resetLayerAdjustmentsButton"));
+    actions->addWidget(reset);
+    actions->addStretch();
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         Qt::Horizontal, &dialog);
+    buttons->setObjectName(QStringLiteral("layerAdjustmentsDialogButtons"));
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
+    connect(reset, &QPushButton::clicked, &dialog, [=] {
+        enabled->setChecked(false);
+        brightness->setValue(0);
+        contrast->setValue(0);
+        hue->setValue(0);
+        saturation->setValue(0);
+    });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    UiKit::standardizeButtons(buttons);
+    actions->addWidget(buttons);
+    layout->addLayout(actions);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    LayerAdjustments result;
+    result.enabled = enabled->isChecked();
+    result.brightness = brightness->value();
+    result.contrast = contrast->value();
+    result.hue = hue->value();
+    result.saturation = saturation->value();
+    m_doc->setLayerAdjustments(index, result);
 }
 
 void LayerPanel::reorderItems(int sourceRow, int targetRow, bool dropAfter)
@@ -975,6 +1095,7 @@ void LayerPanel::refresh()
         case 5: return candidate.alphaLock;
         case 6: return candidate.labelColor.isValid();
         case 7: return candidate.locked;
+        case 8: return candidate.adjustments.enabled;
         default: return true;
         }
     };
@@ -1043,7 +1164,8 @@ void LayerPanel::refresh()
 
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
         auto *item = new QListWidgetItem(
-            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor),
+            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
+                           layer.adjustments),
             (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
         item->setSizeHint(QSize(0, 62));
         item->setData(ItemKindRole, LayerItem);
@@ -1073,6 +1195,8 @@ void LayerPanel::refresh()
             hint += tr("\nMáscara raster presente: branco revela e preto oculta.");
         if (layer.locked)
             hint += tr("\nEdição bloqueada: pixels e máscara não podem ser alterados.");
+        if (layer.adjustments.enabled)
+            hint += tr("\nAjustes não destrutivos de cor ativos.");
         item->setToolTip(hint);
         item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
@@ -1130,6 +1254,7 @@ void LayerPanel::refreshProperties()
             m_clipping->setEnabled(false);
             m_alphaLock->setEnabled(false);
             m_layerLocked->setEnabled(false);
+            m_layerAdjustmentsButton->setEnabled(false);
             m_maskEnabled->setEnabled(false);
             m_editMask->setEnabled(false);
             m_addMaskButton->setEnabled(false);
@@ -1150,6 +1275,7 @@ void LayerPanel::refreshProperties()
     m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
     m_layerLocked->setEnabled(true);
     m_layerLocked->setChecked(m_doc->activeLayer().locked);
+    m_layerAdjustmentsButton->setEnabled(true);
     const Layer &active = m_doc->activeLayer();
     const bool hasMask = !active.mask.isNull();
     m_maskEnabled->setEnabled(hasMask);

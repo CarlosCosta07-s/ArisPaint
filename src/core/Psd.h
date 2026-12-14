@@ -9,7 +9,7 @@ class Document;
 namespace Psd {
 
 bool save(const Document &doc, const QString &path, QString *error);
-// Pastas dentro de pastas viram uma só; ajustes e efeitos não são recriados.
+// Ajustes de cor são aplicados aos pixels das camadas exportadas; os parâmetros não são preservados.
 bool load(Document &doc, const QString &path, QString *error);
 
 }

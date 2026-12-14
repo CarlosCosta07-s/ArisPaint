@@ -10,6 +10,7 @@
 #include "core/AutoSave.h"
 #include <QtEndian>
 #include "core/ProcessRecorder.h"
+#include "core/Psd.h"
 #include "core/Brush.h"
 #include "core/BrushPreset.h"
 #include "core/ColorPalette.h"
@@ -2669,6 +2670,64 @@ private slots:
         QCOMPARE(found.balloon.body, balloon.body);
         QCOMPARE(found.balloon.text, balloon.text);
         QCOMPARE(LayerObject::unpack(QByteArray("lixo"), drawn).kind, LayerObject::Kind::None);
+    }
+
+    void mergingAdjustedLayerPreservesItsCompositeAppearance()
+    {
+        Document doc;
+        doc.reset(QSize(8, 6), Qt::transparent);
+        QImage paint(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        paint.fill(QColor(72, 118, 164, 255));
+        doc.replacePixels(1, doc.rect(), paint, QStringLiteral("Desenho"));
+
+        LayerAdjustments settings;
+        settings.enabled = true;
+        settings.brightness = 26;
+        settings.contrast = 14;
+        settings.hue = -32;
+        settings.saturation = 42;
+        doc.setLayerAdjustments(1, settings);
+        const QImage before = doc.composite();
+
+        doc.mergeDown();
+        QCOMPARE(doc.layerCount(), 1);
+        QVERIFY(!doc.layer(0).adjustments.enabled);
+        QCOMPARE(doc.composite(), before);
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(1).adjustments == settings);
+        QCOMPARE(doc.composite(), before);
+    }
+
+    void psdExportAppliesNondestructiveLayerAdjustments()
+    {
+        Document doc;
+        doc.reset(QSize(12, 10), Qt::transparent);
+        QImage paint(QSize(12, 10), QImage::Format_ARGB32_Premultiplied);
+        paint.fill(QColor(90, 130, 170, 255));
+        doc.addImageLayer(paint, {0, 0}, QStringLiteral("Camada ajustada"));
+
+        LayerAdjustments settings;
+        settings.enabled = true;
+        settings.brightness = 18;
+        settings.contrast = 10;
+        settings.hue = -24;
+        settings.saturation = 35;
+        const int layer = doc.activeIndex();
+        doc.setLayerAdjustments(layer, settings);
+        const QImage expected = doc.composite();
+        const QImage original = doc.layer(layer).image.copy();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("adjusted.psd"));
+        QString error;
+        QVERIFY2(Psd::save(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(Psd::load(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.composite(), expected);
+        QVERIFY(loaded.layer(layer).image != original);
+        QVERIFY(!loaded.layer(layer).adjustments.enabled);
     }
 
     void psdKeepsLayersGroupsAndMasks()
