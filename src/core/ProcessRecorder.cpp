@@ -179,10 +179,12 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
 
 bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
                                 int holdSeconds, int targetDurationSeconds,
-                                int maxDimension, int quality) const
+                                int maxDimension, int quality, const ProgressCallback &progress) const
 {
     if (m_frames.isEmpty())
         return fail(error, tr("Nada foi gravado ainda."));
+    if (progress && !progress(0))
+        return fail(error, tr("Exportação cancelada pelo usuário."));
     fps = qBound(1, fps, 60);
     quality = qBound(40, quality, 88);
 
@@ -239,15 +241,19 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
     frameSizes.reserve(order.size());
     quint32 largest = 0;
     qint64 movieSize = 4; // "movi"
-    for (int index : order) {
+    for (int i = 0; i < order.size(); ++i) {
         QByteArray jpeg;
-        if (!encodeFrame(index, &jpeg))
+        if (!encodeFrame(order.at(i), &jpeg))
             return fail(error, tr("Um quadro da gravação não pôde ser preparado para exportação."));
         const quint32 frameSize = quint32(jpeg.size());
         frameSizes.append(frameSize);
         largest = qMax(largest, frameSize);
         movieSize += 8 + frameSize + (frameSize & 1);
+        if (progress && !progress(5 + ((i + 1) * 30) / order.size()))
+            return fail(error, tr("Exportação cancelada pelo usuário."));
     }
+    if (progress && !progress(35))
+        return fail(error, tr("Exportação cancelada pelo usuário."));
 
     const quint32 count = frameSizes.size();
     constexpr quint32 HeaderList = 192;
@@ -295,17 +301,29 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
         out.writeRawData(jpeg.constData(), jpeg.size());
         if (jpeg.size() & 1)
             out << quint8(0);
+        if (progress && !progress(35 + ((i + 1) * 60) / order.size())) {
+            file.cancelWriting();
+            return fail(error, tr("Exportação cancelada pelo usuário."));
+        }
     }
 
     tag("idx1"); out << quint32(16 * count);
     quint32 offset = 4;
-    for (quint32 frameSize : frameSizes) {
+    for (quint32 i = 0; i < count; ++i) {
+        const quint32 frameSize = frameSizes.at(int(i));
         tag("00dc"); out << quint32(0x10) << offset << frameSize;
         offset += 8 + frameSize + (frameSize & 1);
+        if ((i % 128 == 127 || i + 1 == count) && progress
+            && !progress(95 + int((i + 1) * 4 / count))) {
+            file.cancelWriting();
+            return fail(error, tr("Exportação cancelada pelo usuário."));
+        }
     }
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
+    if (progress)
+        progress(100);
     return true;
 }
 
@@ -365,7 +383,7 @@ bool ProcessRecorder::saveVideo(const QString &path, int fps, QString *error,
 }
 
 bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &requestedOptions,
-                                QString *error) const
+                                QString *error, const ProgressCallback &progress) const
 {
     VideoExportOptions options = requestedOptions;
     options.fps = qBound(1, options.fps, 60);
@@ -378,7 +396,7 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == QStringLiteral("avi")) {
         return saveAvi(path, options.fps, error, 0, options.targetDurationSeconds,
-                       options.maxDimension, options.quality);
+                       options.maxDimension, options.quality, progress);
     }
 
     if (suffix != QStringLiteral("mp4") && suffix != QStringLiteral("mov"))
@@ -398,9 +416,23 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
         return fail(error, tr("Não foi possível criar a pasta temporária para a exportação."));
 
     const QString inputPath = temporaryDirectory.filePath(QStringLiteral("speedpaint.avi"));
+    int lastProgress = -1;
+    auto notifyProgress = [&progress, &lastProgress](int value) {
+        value = qBound(0, value, 100);
+        if (value <= lastProgress)
+            return true;
+        lastProgress = value;
+        return !progress || progress(value);
+    };
+    if (!notifyProgress(0))
+        return fail(error, tr("Exportação cancelada pelo usuário."));
+
     if (!saveAvi(inputPath, options.fps, error, 0, options.targetDurationSeconds,
-                 options.maxDimension, options.quality))
+                 options.maxDimension, options.quality,
+                 [&notifyProgress](int value) { return notifyProgress(value * 55 / 100); }))
         return false;
+    if (!notifyProgress(55))
+        return fail(error, tr("Exportação cancelada pelo usuário."));
 
     const int crf = options.quality >= 85 ? 18 : (options.quality >= 70 ? 23 : 28);
     const QString encodedPath = temporaryDirectory.filePath(
@@ -411,6 +443,8 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
         QStringLiteral("-hide_banner"),
         QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-nostdin"), QStringLiteral("-y"),
+        QStringLiteral("-progress"), QStringLiteral("pipe:1"),
+        QStringLiteral("-nostats"),
         QStringLiteral("-i"), inputPath,
         QStringLiteral("-an"),
         QStringLiteral("-c:v"), QStringLiteral("libx264"),
@@ -424,23 +458,94 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
     process.setProcessChannelMode(QProcess::SeparateChannels);
 
     QEventLoop eventLoop;
+    QByteArray progressBuffer;
+    QByteArray diagnosticData;
+    const qint64 expectedDurationUs = qint64(
+        options.targetDurationSeconds > 0
+            ? options.targetDurationSeconds
+            : qMax(1, (m_frames.size() + options.fps - 1) / options.fps)) * 1000000;
+    const qint64 expectedFrames = options.targetDurationSeconds > 0
+        ? qint64(options.targetDurationSeconds) * options.fps : m_frames.size();
+    bool cancellationRequested = false;
+    auto consumeProgress = [&] {
+        progressBuffer += process.readAllStandardOutput();
+        while (true) {
+            const qsizetype newline = progressBuffer.indexOf('\n');
+            if (newline < 0)
+                break;
+            const QByteArray line = progressBuffer.left(newline).trimmed();
+            progressBuffer.remove(0, newline + 1);
+            qint64 current = -1;
+            qint64 total = expectedDurationUs;
+            if (line.startsWith("out_time_us=")) {
+                bool ok = false;
+                current = line.mid(12).toLongLong(&ok);
+                if (!ok)
+                    current = -1;
+            } else if (line.startsWith("out_time_ms=")) {
+                bool ok = false;
+                current = line.mid(12).toLongLong(&ok);
+                if (!ok)
+                    current = -1;
+            } else if (line.startsWith("frame=")) {
+                bool ok = false;
+                const qint64 frame = line.mid(6).trimmed().toLongLong(&ok);
+                if (ok && expectedFrames > 0) {
+                    const int percent = int(qBound(qint64(0), frame * 100 / expectedFrames,
+                                                     qint64(100)));
+                    if (!notifyProgress(55 + percent * 35 / 100)) {
+                        cancellationRequested = true;
+                        process.kill();
+                        return;
+                    }
+                }
+            } else if (line == "progress=end") {
+                if (!notifyProgress(90)) {
+                    cancellationRequested = true;
+                    process.kill();
+                    return;
+                }
+            }
+            if (current >= 0 && total > 0) {
+                const int percent = int(qBound(qint64(0), current * 100 / total,
+                                                 qint64(100)));
+                if (!notifyProgress(55 + percent * 35 / 100)) {
+                    cancellationRequested = true;
+                    process.kill();
+                    return;
+                }
+            }
+        }
+    };
     QObject::connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
                      &eventLoop, &QEventLoop::quit);
     QObject::connect(&process, &QProcess::errorOccurred, &eventLoop,
                      [&eventLoop](QProcess::ProcessError) { eventLoop.quit(); });
+    QObject::connect(&process, &QProcess::readyReadStandardOutput, &eventLoop,
+                     consumeProgress);
+    QObject::connect(&process, &QProcess::readyReadStandardError, &eventLoop,
+                     [&process, &diagnosticData] {
+        diagnosticData += process.readAllStandardError();
+    });
     process.start();
     if (!process.waitForStarted(5000))
         return fail(error, tr("Não foi possível iniciar o FFmpeg: %1").arg(process.errorString()));
 
     if (process.state() != QProcess::NotRunning)
         eventLoop.exec();
+    consumeProgress();
+    diagnosticData += process.readAllStandardError();
 
-    const QString diagnostic = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+    if (cancellationRequested)
+        return fail(error, tr("Exportação cancelada pelo usuário."));
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString diagnostic = QString::fromLocal8Bit(diagnosticData).trimmed();
         const QString reason = diagnostic.isEmpty()
             ? process.errorString() : diagnostic;
         return fail(error, tr("O FFmpeg não conseguiu gerar o vídeo: %1").arg(reason));
     }
+    if (!notifyProgress(90))
+        return fail(error, tr("Exportação cancelada pelo usuário."));
 
     QFile encodedFile(encodedPath);
     if (!encodedFile.open(QIODevice::ReadOnly) || encodedFile.size() <= 0)
@@ -449,6 +554,8 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
     QSaveFile destination(path);
     if (!destination.open(QIODevice::WriteOnly))
         return fail(error, destination.errorString());
+    qint64 copiedBytes = 0;
+    const qint64 encodedSize = encodedFile.size();
     while (!encodedFile.atEnd()) {
         const QByteArray chunk = encodedFile.read(1024 * 1024);
         if (chunk.isEmpty() && encodedFile.error() != QFile::NoError) {
@@ -459,9 +566,17 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
             destination.cancelWriting();
             return fail(error, destination.errorString());
         }
+        copiedBytes += chunk.size();
+        const int percent = encodedSize > 0
+            ? int(copiedBytes * 9 / encodedSize) : 9;
+        if (!notifyProgress(90 + percent)) {
+            destination.cancelWriting();
+            return fail(error, tr("Exportação cancelada pelo usuário."));
+        }
     }
     if (!destination.commit())
         return fail(error, destination.errorString());
+    notifyProgress(100);
     return true;
 }
 
