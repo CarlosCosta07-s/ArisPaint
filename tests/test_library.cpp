@@ -83,6 +83,13 @@ private slots:
         QCOMPARE(grid->count(), 1);
         QListWidgetItem *item = grid->item(0);
 
+        // Duas janelas podem solicitar a mesma miniatura antes de a primeira tarefa terminar.
+        LibraryWindow secondWindow(folder.path());
+        auto *secondGrid = secondWindow.findChild<QListWidget *>(
+            QStringLiteral("projectGrid"));
+        QVERIFY(secondGrid);
+        QCOMPARE(secondGrid->count(), 1);
+
         // A miniatura começa como placeholder e só muda após a decodificação em segundo plano.
         const QImage placeholder = item->icon().pixmap(QSize(144, 128)).toImage();
         QVERIFY(!placeholder.isNull());
@@ -90,14 +97,9 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(
             item->icon().pixmap(QSize(144, 128)).toImage().pixelColor(72, 64),
             QColor(Qt::red), 10000);
-
-        LibraryWindow reopened(folder.path());
-        auto *reopenedGrid = reopened.findChild<QListWidget *>(
-            QStringLiteral("projectGrid"));
-        QVERIFY(reopenedGrid);
-        QCOMPARE(reopenedGrid->count(), 1);
-        QCOMPARE(reopenedGrid->item(0)->icon().pixmap(QSize(144, 128))
-                     .toImage().pixelColor(72, 64), QColor(Qt::red));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            secondGrid->item(0)->icon().pixmap(QSize(144, 128)).toImage()
+                .pixelColor(72, 64), QColor(Qt::red), 10000);
     }
 
     void recentProjectsFollowLastOpenedOrderAndIgnoreMissingFiles()
