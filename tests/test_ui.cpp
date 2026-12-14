@@ -42,6 +42,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QTextEdit>
 #include <QToolButton>
@@ -2626,6 +2627,22 @@ private slots:
         QVERIFY(!settings.contains(QStringLiteral("quickWheel/artworkUsage/%1/%2")
                                        .arg(usageScope(oldProject))
                                        .arg(int(Canvas::Tool::Line))));
+    }
+
+    void libraryExposesCreationAndSearchKeyboardShortcuts()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LibraryWindow library(directory.path());
+
+        auto *newShortcut = library.findChild<QShortcut *>(
+            QStringLiteral("libraryNewShortcut"));
+        auto *findShortcut = library.findChild<QShortcut *>(
+            QStringLiteral("libraryFindShortcut"));
+        QVERIFY(newShortcut);
+        QVERIFY(findShortcut);
+        QCOMPARE(newShortcut->key(), QKeySequence::New);
+        QCOMPARE(findShortcut->key(), QKeySequence::Find);
     }
 
     void libraryPreviewAddsProjectToRecentHistory()
