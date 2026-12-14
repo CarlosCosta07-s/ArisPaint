@@ -232,7 +232,51 @@ void applyLayerMask(QImage &image, const QImage &mask)
 
 }
 
-class PixelCommand : public QUndoCommand {
+class UndoHistoryEntry {
+public:
+    virtual ~UndoHistoryEntry() = default;
+    virtual QUndoCommand *cloneForHistory() const = 0;
+    virtual quint64 retainedBytes(const QSet<qint64> &liveImages,
+                                  QSet<qint64> &countedImages) const = 0;
+};
+
+namespace {
+
+quint64 retainedImageBytes(const QImage &image, const QSet<qint64> &liveImages,
+                           QSet<qint64> &countedImages)
+{
+    if (image.isNull())
+        return 0;
+    const qint64 key = image.cacheKey();
+    if (key == 0 || liveImages.contains(key) || countedImages.contains(key))
+        return 0;
+    countedImages.insert(key);
+    return static_cast<quint64>(qMax<qsizetype>(0, image.sizeInBytes()));
+}
+
+quint64 retainedLayerBytes(const Layer &layer, const QSet<qint64> &liveImages,
+                           QSet<qint64> &countedImages)
+{
+    quint64 bytes = retainedImageBytes(layer.image, liveImages, countedImages)
+        + retainedImageBytes(layer.mask, liveImages, countedImages);
+    bytes += static_cast<quint64>(layer.object.size());
+    bytes += static_cast<quint64>(layer.name.size()) * sizeof(QChar);
+    return bytes;
+}
+
+quint64 retainedLayersBytes(const QVector<Layer> &layers,
+                            const QSet<qint64> &liveImages,
+                            QSet<qint64> &countedImages)
+{
+    quint64 bytes = 0;
+    for (const Layer &layer : layers)
+        bytes += retainedLayerBytes(layer, liveImages, countedImages);
+    return bytes;
+}
+
+}
+
+class PixelCommand : public QUndoCommand, public UndoHistoryEntry {
 public:
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
                  const QString &text)
@@ -279,6 +323,31 @@ public:
     void undo() override { write(true); }
     void redo() override { write(false); }
 
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new PixelCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &liveImages,
+                          QSet<qint64> &countedImages) const override
+    {
+        quint64 bytes = sizeof(*this)
+            + static_cast<quint64>(m_tiles.size()) * sizeof(Tile);
+        for (const Tile &tile : m_tiles) {
+            bytes += retainedImageBytes(tile.before, liveImages, countedImages);
+            bytes += retainedImageBytes(tile.after, liveImages, countedImages);
+        }
+        return bytes;
+    }
+
+protected:
+    PixelCommand(const PixelCommand &other)
+        : QUndoCommand(other.text()), m_doc(other.m_doc), m_layer(other.m_layer),
+          m_mask(other.m_mask), m_changedArea(other.m_changedArea), m_tiles(other.m_tiles)
+    {
+        setObsolete(other.isObsolete());
+    }
+
 private:
     struct Tile {
         QRect area;
@@ -324,6 +393,19 @@ public:
             setObsolete(false);
     }
 
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new VectorCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &liveImages,
+                          QSet<qint64> &countedImages) const override
+    {
+        return PixelCommand::retainedBytes(liveImages, countedImages)
+            + static_cast<quint64>(m_before.size())
+            + static_cast<quint64>(m_after.size());
+    }
+
     void undo() override
     {
         m_doc->m_layers[m_layer].object = m_before;
@@ -336,6 +418,10 @@ public:
     }
 
 private:
+    VectorCommand(const VectorCommand &other)
+        : PixelCommand(other), m_doc(other.m_doc), m_layer(other.m_layer),
+          m_before(other.m_before), m_after(other.m_after) {}
+
     Document *m_doc;
     int m_layer;
     QByteArray m_before;
@@ -344,7 +430,7 @@ private:
 
 // Guarda a lista de camadas antes e depois. QImage compartilha os pixels,
 // então só ocupa memória o que de fato mudou.
-class LayersCommand : public QUndoCommand {
+class LayersCommand : public QUndoCommand, public UndoHistoryEntry {
 public:
     LayersCommand(Document *doc, const QVector<Layer> &after,
                   const QVector<LayerGroup> &afterGroups, int active,
@@ -355,6 +441,24 @@ public:
 
     void undo() override { apply(m_before, m_groupsBefore, m_activeBefore); }
     void redo() override { apply(m_after, m_groupsAfter, m_activeAfter); }
+
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new LayersCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &liveImages,
+                          QSet<qint64> &countedImages) const override
+    {
+        quint64 bytes = sizeof(*this);
+        bytes += retainedLayersBytes(m_before, liveImages, countedImages);
+        bytes += retainedLayersBytes(m_after, liveImages, countedImages);
+        for (const LayerGroup &group : m_groupsBefore)
+            bytes += static_cast<quint64>(group.name.size()) * sizeof(QChar);
+        for (const LayerGroup &group : m_groupsAfter)
+            bytes += static_cast<quint64>(group.name.size()) * sizeof(QChar);
+        return bytes;
+    }
 
     // Junta ajustes seguidos (ex.: arrastar a opacidade) em um passo só.
     int id() const override { return m_mergeKey; }
@@ -368,6 +472,15 @@ public:
     }
 
 private:
+    LayersCommand(const LayersCommand &other)
+        : QUndoCommand(other.text()), m_doc(other.m_doc), m_before(other.m_before),
+          m_after(other.m_after), m_groupsBefore(other.m_groupsBefore),
+          m_groupsAfter(other.m_groupsAfter), m_activeBefore(other.m_activeBefore),
+          m_activeAfter(other.m_activeAfter), m_mergeKey(other.m_mergeKey)
+    {
+        setObsolete(other.isObsolete());
+    }
+
     void apply(const QVector<Layer> &layers, const QVector<LayerGroup> &groups, int active)
     {
         m_doc->m_layers = layers;
@@ -389,7 +502,7 @@ private:
 
 
 // Cores das réguas fazem parte da obra e podem ser desfeitas/refeitas.
-class AnimationCommand : public QUndoCommand {
+class AnimationCommand : public QUndoCommand, public UndoHistoryEntry {
 public:
     AnimationCommand(Document *doc, const AnimationSettings &after)
         : QUndoCommand(Document::tr("Animação")), m_doc(doc), m_before(doc->m_animation),
@@ -399,7 +512,23 @@ public:
     void undo() override { apply(m_before); }
     void redo() override { apply(m_after); }
 
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new AnimationCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &, QSet<qint64> &) const override
+    {
+        return sizeof(*this);
+    }
+
 private:
+    AnimationCommand(const AnimationCommand &other)
+        : QUndoCommand(other.text()), m_doc(other.m_doc),
+          m_before(other.m_before), m_after(other.m_after)
+    {
+        setObsolete(other.isObsolete());
+    }
     void apply(const AnimationSettings &settings)
     {
         m_doc->m_animation = settings;
@@ -410,7 +539,7 @@ private:
     AnimationSettings m_after;
 };
 
-class RulerColorsCommand : public QUndoCommand {
+class RulerColorsCommand : public QUndoCommand, public UndoHistoryEntry {
 public:
     RulerColorsCommand(Document *doc, const QColor &ruler, const QColor &symmetry)
         : QUndoCommand(QObject::tr("Alterar cores das réguas")), m_doc(doc),
@@ -420,7 +549,24 @@ public:
     void undo() override { apply(m_beforeRuler, m_beforeSymmetry); }
     void redo() override { apply(m_afterRuler, m_afterSymmetry); }
 
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new RulerColorsCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &, QSet<qint64> &) const override
+    {
+        return sizeof(*this);
+    }
+
 private:
+    RulerColorsCommand(const RulerColorsCommand &other)
+        : QUndoCommand(other.text()), m_doc(other.m_doc),
+          m_beforeRuler(other.m_beforeRuler), m_beforeSymmetry(other.m_beforeSymmetry),
+          m_afterRuler(other.m_afterRuler), m_afterSymmetry(other.m_afterSymmetry)
+    {
+        setObsolete(other.isObsolete());
+    }
     void apply(const QColor &ruler, const QColor &symmetry)
     {
         m_doc->m_rulerColor = ruler;
@@ -437,7 +583,7 @@ private:
 
 // A tela e todas as camadas são armazenadas em conjunto para que o recorte
 // possa ser desfeito e refeito sem perder os dados que ficaram fora da área.
-class CropCommand : public QUndoCommand {
+class CropCommand : public QUndoCommand, public UndoHistoryEntry {
 public:
     CropCommand(Document *doc, const QSize &afterSize, const QVector<Layer> &afterLayers,
                 const QString &text = QObject::tr("Recortar tela"))
@@ -449,7 +595,28 @@ public:
     void undo() override { apply(m_beforeSize, m_beforeLayers); }
     void redo() override { apply(m_afterSize, m_afterLayers); }
 
+    QUndoCommand *cloneForHistory() const override
+    {
+        return new CropCommand(*this);
+    }
+
+    quint64 retainedBytes(const QSet<qint64> &liveImages,
+                          QSet<qint64> &countedImages) const override
+    {
+        return sizeof(*this)
+            + retainedLayersBytes(m_beforeLayers, liveImages, countedImages)
+            + retainedLayersBytes(m_afterLayers, liveImages, countedImages);
+    }
+
 private:
+    CropCommand(const CropCommand &other)
+        : QUndoCommand(other.text()), m_doc(other.m_doc),
+          m_beforeSize(other.m_beforeSize), m_afterSize(other.m_afterSize),
+          m_beforeLayers(other.m_beforeLayers), m_afterLayers(other.m_afterLayers),
+          m_active(other.m_active)
+    {
+        setObsolete(other.isObsolete());
+    }
     void apply(const QSize &size, const QVector<Layer> &layers)
     {
         m_doc->m_size = size;
