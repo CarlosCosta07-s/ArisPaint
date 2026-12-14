@@ -2024,6 +2024,28 @@ private slots:
         QVERIFY(loaded.layer(1).locked);
     }
 
+    void vectorObjectOnlyChangesRemainUndoable()
+    {
+        Document document;
+        document.reset(QSize(32, 24), Qt::white);
+        const QImage unchanged = document.layer(1).image;
+        const QByteArray firstObject("vector-v1");
+        const QByteArray secondObject("vector-v2");
+
+        document.updateVectorLayer(1, document.rect(), unchanged, firstObject,
+                                   QStringLiteral("Criar objeto vetorial"));
+        QCOMPARE(document.layer(1).object, firstObject);
+
+        document.updateVectorLayer(1, document.rect(), unchanged, secondObject,
+                                   QStringLiteral("Editar dados vetoriais"));
+        QCOMPARE(document.layer(1).object, secondObject);
+
+        document.undoStack()->undo();
+        QCOMPARE(document.layer(1).object, firstObject);
+        document.undoStack()->redo();
+        QCOMPARE(document.layer(1).object, secondObject);
+    }
+
     void sparsePixelEditUndoAndRedoPreserveUntouchedRegions()
     {
         Document document;
