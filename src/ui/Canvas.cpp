@@ -69,8 +69,9 @@ Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
     m_eraser.hardness = 0.9;
     m_vanishingPoint = QPointF(doc->size().width() / 2.0, doc->size().height() / 2.0);
     connect(doc, &Document::pixelsChanged, this, &Canvas::updateImage);
-    connect(doc, &Document::rulerColorsChanged, this,
-            qOverload<>(&Canvas::update));
+    connect(doc, &Document::rulerColorsChanged, this, [this] {
+        update();
+    });
     connect(doc, &Document::replaced, this, [this] {
         m_verticalGuides.clear();
         m_horizontalGuides.clear();
