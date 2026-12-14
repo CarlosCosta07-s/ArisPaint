@@ -143,6 +143,29 @@ private slots:
         QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::white));
     }
 
+    void loadRejectsUnsupportedLayerPixelFormatWithoutReplacingDocument()
+    {
+        Document document;
+        document.reset(QSize(12, 10), Qt::white);
+        const QImage original = document.composite();
+        const QSize originalSize = document.size();
+        const int originalLayers = document.layerCount();
+
+        Layer incompatible;
+        incompatible.name = QStringLiteral("Formato 64 bits");
+        incompatible.image = QImage(12, 10, QImage::Format_RGBA64_Premultiplied);
+        QVERIFY(!incompatible.image.isNull());
+        incompatible.image.fill(Qt::green);
+        QCOMPARE(incompatible.image.depth(), 64);
+
+        document.load(QSize(12, 10), {incompatible});
+
+        QCOMPARE(document.size(), originalSize);
+        QCOMPARE(document.layerCount(), originalLayers);
+        QCOMPARE(document.composite(), original);
+        QVERIFY(document.undoStack()->isClean());
+    }
+
     void cropResizesAllLayersAndUndoRestoresDocument()
     {
         Document doc;
