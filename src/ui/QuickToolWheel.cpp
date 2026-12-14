@@ -32,9 +32,19 @@ int QuickToolWheel::selectedToolId() const
     return m_entries[size_t(m_selectedIndex)].toolId;
 }
 
+void QuickToolWheel::setSelectionOrigin(const QPoint &globalPosition)
+{
+    m_selectionOrigin = globalPosition;
+    m_hasSelectionOrigin = true;
+    m_selectedIndex = -1;
+    update();
+}
+
 void QuickToolWheel::updateSelection(const QPoint &globalPosition)
 {
-    const QPoint delta = globalPosition - mapToGlobal(rect().center());
+    const QPoint origin = m_hasSelectionOrigin
+        ? m_selectionOrigin : mapToGlobal(rect().center());
+    const QPoint delta = globalPosition - origin;
     const qreal distance = std::hypot(qreal(delta.x()), qreal(delta.y()));
     int next = -1;
 
