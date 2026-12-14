@@ -88,6 +88,8 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         spin->setSuffix(tr(" px"));
         spin->setMinimumHeight(34);
     }
+    m_width->setValue(1920);
+    m_height->setValue(1080);
     m_width->setObjectName(QStringLiteral("newCanvasWidth"));
     m_height->setObjectName(QStringLiteral("newCanvasHeight"));
     auto *dimensions = new QWidget(this);
