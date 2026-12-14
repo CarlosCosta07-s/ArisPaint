@@ -216,17 +216,30 @@ void LibraryWindow::buildUi()
     auto *libraryButton = makeNavButton(tr("Minha galeria"), QStringLiteral("libraryHomeButton"));
     libraryButton->setChecked(true);
     auto *recentButton = makeNavButton(tr("Recentes"), QStringLiteral("libraryRecentButton"));
+    auto *favoritesButton = makeNavButton(tr("Favoritos"), QStringLiteral("libraryFavoritesButton"));
     sideLayout->addWidget(libraryButton);
     sideLayout->addWidget(recentButton);
-    connect(libraryButton, &QToolButton::clicked, this, [this, libraryButton, recentButton] {
+    sideLayout->addWidget(favoritesButton);
+    connect(libraryButton, &QToolButton::clicked, this,
+            [this, libraryButton, recentButton, favoritesButton] {
         libraryButton->setChecked(true);
         recentButton->setChecked(false);
-        setLocation(m_rootFolder, false);
+        favoritesButton->setChecked(false);
+        setLocation(m_rootFolder, false, false);
     });
-    connect(recentButton, &QToolButton::clicked, this, [this, libraryButton, recentButton] {
+    connect(recentButton, &QToolButton::clicked, this,
+            [this, libraryButton, recentButton, favoritesButton] {
         libraryButton->setChecked(false);
         recentButton->setChecked(true);
-        setLocation(m_rootFolder, true);
+        favoritesButton->setChecked(false);
+        setLocation(m_rootFolder, true, false);
+    });
+    connect(favoritesButton, &QToolButton::clicked, this,
+            [this, libraryButton, recentButton, favoritesButton] {
+        libraryButton->setChecked(false);
+        recentButton->setChecked(false);
+        favoritesButton->setChecked(true);
+        setLocation(m_rootFolder, false, true);
     });
 
     sideLayout->addSpacing(18);
@@ -243,7 +256,8 @@ void LibraryWindow::buildUi()
     folderButton->setText(tr("Escolher pasta da biblioteca…"));
     folderButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
     folderButton->setMinimumHeight(36);
-    connect(folderButton, &QToolButton::clicked, this, [this, libraryButton, recentButton] {
+    connect(folderButton, &QToolButton::clicked, this,
+            [this, libraryButton, recentButton, favoritesButton] {
         const QString folder = QFileDialog::getExistingDirectory(
             this, tr("Escolher pasta da biblioteca"), m_currentFolder);
         if (!folder.isEmpty()) {
@@ -255,7 +269,8 @@ void LibraryWindow::buildUi()
             m_storagePath->setText(QDir::toNativeSeparators(m_rootFolder));
             libraryButton->setChecked(true);
             recentButton->setChecked(false);
-            setLocation(m_rootFolder, false);
+            favoritesButton->setChecked(false);
+            setLocation(m_rootFolder, false, false);
         }
     });
     sideLayout->addWidget(folderButton);
@@ -367,14 +382,33 @@ void LibraryWindow::buildUi()
         if (!item)
             return;
         const QString path = item->data(Qt::UserRole).toString();
+        const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
         const bool isFolder = item->data(Qt::UserRole + 1).toBool();
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        QStringList favorites = settings.value(
+            QStringLiteral("library/favoriteProjects")).toStringList();
+        const bool isFavorite = favorites.contains(normalizedPath);
         QMenu menu(this);
         QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Abrir"));
+        QAction *favoriteAction = isFolder ? nullptr
+            : menu.addAction(isFavorite ? tr("Remover dos favoritos")
+                                        : tr("Adicionar aos favoritos"));
         QAction *renameAction = menu.addAction(tr("Renomear"));
         QAction *deleteAction = isFolder ? nullptr : menu.addAction(tr("Excluir projeto"));
         QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position));
         if (chosen == openAction) {
             openEntry(item);
+            return;
+        }
+        if (favoriteAction && chosen == favoriteAction) {
+            favorites.removeAll(normalizedPath);
+            if (!isFavorite)
+                favorites.prepend(normalizedPath);
+            while (favorites.size() > 100)
+                favorites.removeLast();
+            settings.setValue(QStringLiteral("library/favoriteProjects"), favorites);
+            refreshProjects();
             return;
         }
         if (chosen == renameAction) {
@@ -398,9 +432,24 @@ void LibraryWindow::buildUi()
             const QString target = info.dir().filePath(targetName);
             const bool renamed = isFolder ? info.dir().rename(info.fileName(), targetName)
                                           : QFile::rename(path, target);
-            if (!renamed)
+            if (!renamed) {
                 QMessageBox::warning(this, tr("Não foi possível renomear"),
                                      tr("O destino já existe ou não permite gravação."));
+            } else if (!isFolder) {
+                const QString renamedPath = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
+                for (const QString &key : {
+                         QStringLiteral("library/favoriteProjects"),
+                         QStringLiteral("library/recentProjects")}) {
+                    QStringList paths = settings.value(key).toStringList();
+                    for (QString &storedPath : paths) {
+                        if (QDir::cleanPath(QFileInfo(storedPath).absoluteFilePath())
+                            == normalizedPath)
+                            storedPath = renamedPath;
+                    }
+                    paths.removeDuplicates();
+                    settings.setValue(key, paths);
+                }
+            }
             refreshProjects();
             return;
         }
@@ -409,9 +458,18 @@ void LibraryWindow::buildUi()
                 tr("Excluir “%1”? Esta ação não pode ser desfeita.")
                     .arg(QFileInfo(path).fileName()),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-            if (!QFile::remove(path))
+            if (!QFile::remove(path)) {
                 QMessageBox::warning(this, tr("Não foi possível excluir"),
                                      tr("O arquivo não pôde ser removido."));
+            } else {
+                for (const QString &key : {
+                         QStringLiteral("library/favoriteProjects"),
+                         QStringLiteral("library/recentProjects")}) {
+                    QStringList paths = settings.value(key).toStringList();
+                    paths.removeAll(normalizedPath);
+                    settings.setValue(key, paths);
+                }
+            }
             refreshProjects();
         }
     });
@@ -513,33 +571,35 @@ void LibraryWindow::refreshProjects()
     QFileInfoList folders;
     QVector<QFileInfo> projects;
 
-    if (m_recentMode) {
+    if (m_recentMode || m_favoritesMode) {
         QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
-        const QStringList recent = settings.value(
-            QStringLiteral("library/recentProjects")).toStringList();
-        QStringList validRecent;
-        validRecent.reserve(recent.size());
+        const QString settingsKey = m_recentMode
+            ? QStringLiteral("library/recentProjects")
+            : QStringLiteral("library/favoriteProjects");
+        const QStringList storedPaths = settings.value(settingsKey).toStringList();
+        QStringList validPaths;
+        validPaths.reserve(storedPaths.size());
 
-        for (const QString &path : recent) {
+        for (const QString &path : storedPaths) {
             const QFileInfo file(path);
             if (!file.exists() || !file.isFile()
                 || file.suffix().compare(QStringLiteral("aris"), Qt::CaseInsensitive) != 0)
                 continue;
 
             const QString absolutePath = QDir::cleanPath(file.absoluteFilePath());
-            if (validRecent.contains(absolutePath))
+            if (validPaths.contains(absolutePath))
                 continue;
 
-            validRecent.append(absolutePath);
+            validPaths.append(absolutePath);
             projects.push_back(QFileInfo(absolutePath));
-            if (projects.size() >= 80)
+            if (projects.size() >= 100)
                 break;
         }
 
-        // Limpa entradas removidas e caminhos duplicados sem reordenar o histórico.
-        if (validRecent != recent)
-            settings.setValue(QStringLiteral("library/recentProjects"), validRecent);
+        // Remove arquivos apagados e caminhos repetidos sem alterar a ordem restante.
+        if (validPaths != storedPaths)
+            settings.setValue(settingsKey, validPaths);
     } else {
         QDir directory(m_currentFolder);
         folders = directory.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot,
@@ -550,9 +610,8 @@ void LibraryWindow::refreshProjects()
             projects.push_back(file);
     }
 
-    // No modo Recentes, a ordem salva representa a última abertura.
-    // Na galeria, a ordenação escolhida pelo usuário continua valendo.
-    if (!m_recentMode) {
+    // Recentes e Favoritos preservam a ordem do usuário; a galeria usa a ordenação escolhida.
+    if (!m_recentMode && !m_favoritesMode) {
         const int sortMode = m_sort ? m_sort->currentData().toInt() : 0;
         std::sort(projects.begin(), projects.end(), [sortMode](const QFileInfo &a,
                                                                const QFileInfo &b) {
@@ -564,7 +623,7 @@ void LibraryWindow::refreshProjects()
         });
     }
 
-    if (!m_recentMode) {
+    if (!m_recentMode && !m_favoritesMode) {
         for (const QFileInfo &folder : folders) {
             auto *item = new QListWidgetItem(
                 style()->standardIcon(QStyle::SP_DirIcon), folder.fileName(), m_projects);
@@ -594,10 +653,12 @@ void LibraryWindow::refreshProjects()
         const int count = m_projects->count();
         m_countLabel->setText(m_recentMode
             ? tr("%1 projetos recentes").arg(count)
-            : tr("%1 itens").arg(count));
+            : (m_favoritesMode ? tr("%1 projetos favoritos").arg(count)
+                               : tr("%1 itens").arg(count)));
     }
     if (m_upButton)
-        m_upButton->setVisible(!m_recentMode && m_currentFolder != m_rootFolder);
+        m_upButton->setVisible(!m_recentMode && !m_favoritesMode
+                               && m_currentFolder != m_rootFolder);
 }
 
 void LibraryWindow::setStackPageAnimated(int index)
@@ -658,23 +719,27 @@ void LibraryWindow::filterProjects()
     setStackPageAnimated(showEmpty ? 1 : 0);
     if (!hasEntries && query.isEmpty()) {
         m_emptyTitle->setText(m_recentMode ? tr("Nenhum projeto recente")
-                                           : tr("Sua galeria está vazia"));
-        m_emptyDescription->setText(
-            tr("Crie sua primeira ilustração ou importe uma imagem para começar."));
+            : (m_favoritesMode ? tr("Nenhum favorito ainda")
+                               : tr("Sua galeria está vazia")));
+        m_emptyDescription->setText(m_favoritesMode
+            ? tr("Adicione projetos aos favoritos pelo menu de contexto de cada desenho.")
+            : tr("Crie sua primeira ilustração ou importe uma imagem para começar."));
     } else if (visible == 0) {
         m_emptyTitle->setText(tr("Nenhum resultado encontrado"));
         m_emptyDescription->setText(tr("Tente outro termo de busca."));
     }
 }
 
-void LibraryWindow::setLocation(const QString &folder, bool recent)
+void LibraryWindow::setLocation(const QString &folder, bool recent, bool favorites)
 {
     m_recentMode = recent;
-    m_currentFolder = recent ? m_rootFolder : QDir::cleanPath(folder);
-    m_locationLabel->setText(recent ? tr("Projetos abertos ou modificados recentemente")
-                                    : (m_currentFolder == m_rootFolder
-                                        ? tr("Seus projetos em um só lugar")
-                                        : QDir::toNativeSeparators(m_currentFolder)));
+    m_favoritesMode = favorites;
+    m_currentFolder = (recent || favorites) ? m_rootFolder : QDir::cleanPath(folder);
+    m_locationLabel->setText(recent ? tr("Projetos abertos recentemente")
+        : (favorites ? tr("Seus projetos marcados como favoritos")
+            : (m_currentFolder == m_rootFolder
+                ? tr("Seus projetos em um só lugar")
+                : QDir::toNativeSeparators(m_currentFolder))));
     refreshProjects();
 }
 
