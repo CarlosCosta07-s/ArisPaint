@@ -5835,8 +5835,6 @@ void MainWindow::discardRecording()
     finishCaptureSegment();
     m_recorder.clear();
     m_recordingActiveElapsedMs = 0;
-    if (m_autoSave)
-        m_autoSave->markRecordingChanged(); // o próximo autosave remove o auxiliar antigo
     bool archiveRemoved = true;
     if (!m_path.isEmpty()) {
         const QString archivePath = m_path + QStringLiteral(".speedpaint");
