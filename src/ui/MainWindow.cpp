@@ -2596,6 +2596,14 @@ void MainWindow::showQuickWheelSettings()
     }
     layout->addWidget(selectionGroup);
 
+    auto *assignmentWarning = new QLabel(
+        tr("Cada posição precisa de uma ferramenta diferente. Ajuste as posições repetidas para salvar."),
+        &dialog);
+    assignmentWarning->setObjectName(QStringLiteral("quickWheelDuplicateWarning"));
+    assignmentWarning->setWordWrap(true);
+    assignmentWarning->hide();
+    layout->addWidget(assignmentWarning);
+
     auto *previewGroup = new QGroupBox(tr("Prévia ao vivo"), &dialog);
     previewGroup->setObjectName(QStringLiteral("quickWheelPreviewGroup"));
     auto *previewLayout = new QHBoxLayout(previewGroup);
@@ -2717,6 +2725,35 @@ void MainWindow::showQuickWheelSettings()
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Salvar configurações"));
+
+    // Em modo personalizado, posições repetidas não são úteis. A validação
+    // acontece enquanto a janela está aberta, sem descartar as escolhas feitas.
+    auto updateAssignmentValidity = [slotCombos, mode, assignmentWarning, buttons] {
+        QSet<int> assigned;
+        bool hasDuplicates = false;
+        for (QComboBox *slot : slotCombos) {
+            const int toolId = slot->currentData().toInt();
+            if (assigned.contains(toolId))
+                hasDuplicates = true;
+            assigned.insert(toolId);
+        }
+
+        const bool invalid = !mode->currentData().toBool() && hasDuplicates;
+        assignmentWarning->setVisible(invalid);
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(!invalid);
+    };
+    for (QComboBox *slot : slotCombos) {
+        connect(slot, qOverload<int>(&QComboBox::currentIndexChanged),
+                &dialog, [updateAssignmentValidity](int) {
+                    updateAssignmentValidity();
+                });
+    }
+    connect(mode, qOverload<int>(&QComboBox::currentIndexChanged),
+            &dialog, [updateAssignmentValidity](int) {
+                updateAssignmentValidity();
+            });
+    updateAssignmentValidity();
+
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);

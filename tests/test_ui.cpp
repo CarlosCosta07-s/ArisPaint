@@ -2924,6 +2924,60 @@ private slots:
             QCOMPARE(wheel->entries()[size_t(i)].toolId, expected[i]);
     }
 
+    void quickWheelCustomSettingsPreventDuplicatesBeforeClosing()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        settings.setValue(QStringLiteral("quickWheel/automatic"), false);
+        settings.setValue(QStringLiteral("quickWheel/tools"), QStringList{
+            QString::number(int(Canvas::Tool::Brush)),
+            QString::number(int(Canvas::Tool::Eraser)),
+            QString::number(int(Canvas::Tool::Pencil)),
+            QString::number(int(Canvas::Tool::Fill)),
+            QString::number(int(Canvas::Tool::Picker)),
+            QString::number(int(Canvas::Tool::Line))
+        });
+
+        MainWindow window;
+        QAction *settingsAction = window.findChild<QAction *>(
+            QStringLiteral("quickWheelSettingsAction"));
+        QVERIFY(settingsAction);
+
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *first = dialog->findChild<QComboBox *>(
+                QStringLiteral("quickWheelSlot1Combo"));
+            auto *second = dialog->findChild<QComboBox *>(
+                QStringLiteral("quickWheelSlot2Combo"));
+            auto *warning = dialog->findChild<QLabel *>(
+                QStringLiteral("quickWheelDuplicateWarning"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(first);
+            QVERIFY(second);
+            QVERIFY(warning);
+            QVERIFY(buttons);
+
+            second->setCurrentIndex(second->findData(first->currentData()));
+            QVERIFY(dialog->isVisible());
+            QVERIFY(!warning->isHidden());
+            QVERIFY(!buttons->button(QDialogButtonBox::Ok)->isEnabled());
+
+            second->setCurrentIndex(second->findData(int(Canvas::Tool::Eraser)));
+            QVERIFY(warning->isHidden());
+            QVERIFY(buttons->button(QDialogButtonBox::Ok)->isEnabled());
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+
+        settingsAction->trigger();
+        const QStringList saved = settings.value(
+            QStringLiteral("quickWheel/tools")).toStringList();
+        QCOMPARE(saved.size(), 6);
+        QCOMPARE(saved.at(0).toInt(), int(Canvas::Tool::Brush));
+        QCOMPARE(saved.at(1).toInt(), int(Canvas::Tool::Eraser));
+        settings.setValue(QStringLiteral("quickWheel/automatic"), true);
+    }
+
     void quickWheelCanBeOpenedByHoldingItsActivationKey()
     {
         MainWindow window;
