@@ -56,7 +56,8 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
     frame.fill(Qt::white);
     const QImage scaled = image.scaled(frameSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     QPainter p(&frame);
-    p.drawImage((m_size.width() - scaled.width()) / 2, (m_size.height() - scaled.height()) / 2, scaled);
+    p.drawImage((frameSize.width() - scaled.width()) / 2,
+               (frameSize.height() - scaled.height()) / 2, scaled);
     p.end();
 
     QByteArray jpeg;
