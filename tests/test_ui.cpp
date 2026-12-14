@@ -3104,6 +3104,78 @@ private slots:
         QCOMPARE(w.document()->layer(2).groupId, groupId);
     }
 
+    void layerPanelFiltersByVisibilityAndLayerFeatures()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(24, 16), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+
+        w.document()->renameLayer(1, QStringLiteral("Line art"));
+        w.document()->renameLayer(2, QStringLiteral("Color"));
+        w.document()->renameLayer(3, QStringLiteral("Sketch"));
+        w.document()->setLayerAlphaLock(1, true);
+        w.document()->setLayerLabelColor(1, QColor("#6795df"));
+        w.document()->setLayerClipping(2, true);
+        QVERIFY(w.document()->addLayerMask(2));
+        w.document()->setLayerVisible(3, false);
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Artwork")));
+
+        const int undoCount = w.document()->undoStack()->count();
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("layerSearchEdit"));
+        auto *filter = w.findChild<QComboBox *>(QStringLiteral("layerStateFilterCombo"));
+        QVERIFY(list);
+        QVERIFY(search);
+        QVERIFY(filter);
+
+        const auto layerIndices = [list] {
+            QVector<int> indices;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (item->data(Qt::UserRole).toInt() == 0)
+                    indices.append(item->data(Qt::UserRole + 1).toInt());
+            }
+            return indices;
+        };
+
+        QCOMPARE(layerIndices(), QVector<int>({3, 2, 1, 0}));
+
+        filter->setCurrentIndex(filter->findData(1));
+        QCOMPARE(layerIndices(), QVector<int>({2, 1, 0}));
+
+        filter->setCurrentIndex(filter->findData(2));
+        QCOMPARE(layerIndices(), QVector<int>({3}));
+
+        filter->setCurrentIndex(filter->findData(3));
+        QCOMPARE(layerIndices(), QVector<int>({2}));
+
+        filter->setCurrentIndex(filter->findData(4));
+        QCOMPARE(layerIndices(), QVector<int>({2}));
+
+        filter->setCurrentIndex(filter->findData(5));
+        QCOMPARE(layerIndices(), QVector<int>({1}));
+
+        filter->setCurrentIndex(filter->findData(6));
+        QCOMPARE(layerIndices(), QVector<int>({1}));
+        search->setText(QStringLiteral("LINE ART"));
+        QCOMPARE(layerIndices(), QVector<int>({1}));
+
+        search->setText(QStringLiteral("não corresponde"));
+        QCOMPARE(layerIndices(), QVector<int>());
+        search->clear();
+        filter->setCurrentIndex(filter->findData(0));
+
+        QCOMPARE(layerIndices(), QVector<int>({3, 2, 1, 0}));
+        QCOMPARE(w.document()->undoStack()->count(), undoCount);
+        QCOMPARE(w.document()->layerCount(), 4);
+        QCOMPARE(w.document()->layer(1).groupId, w.document()->layer(2).groupId);
+    }
+
     void layerPanelDeletesSelectedFoldersAndLayersInOneUndoStep()
     {
         MainWindow w;

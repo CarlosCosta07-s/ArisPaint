@@ -38,6 +38,7 @@ private:
     Canvas *m_canvas;
     QListWidget *m_list;
     QLineEdit *m_search = nullptr;
+    QComboBox *m_stateFilter = nullptr;
     QComboBox *m_blend;
     QSlider *m_opacity;
     QCheckBox *m_clipping;

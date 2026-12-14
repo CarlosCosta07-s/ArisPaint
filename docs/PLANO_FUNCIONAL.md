@@ -52,7 +52,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 4. Camadas e composição
 
-**Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar, pesquisar e operações em lote.
+**Já existe:** camadas raster, grupos, recolher/expandir, visibilidade, modo Solo temporário sem alterar visibilidades persistidas, opacidade individual e de grupo, recorte, bloqueio alfa, modos de mesclagem, mesclar, duplicar, reordenar e operações em lote. A lista combina pesquisa por nome com filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa e etiquetas, inclusive dentro de pastas; filtrar não modifica a obra nem seu histórico.
 
 **Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6.
 

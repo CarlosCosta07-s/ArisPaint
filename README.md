@@ -37,7 +37,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
 - Modo Solo temporário: isola a camada ativa e acompanha a seleção sem alterar as visibilidades salvas ou criar passos no histórico
-- Pesquisa instantânea por nome de camada ou pasta, respeitando pastas recolhidas e sem alterar o documento
+- Pesquisa por nome combinada a filtros de visibilidade efetiva, máscaras, recorte, bloqueio alfa e etiquetas de cor; respeita pastas recolhidas e não altera o documento
 - Reorganização por arrastar e soltar: mova uma ou várias camadas soltas e pastas inteiras como blocos; os grupos permanecem contíguos e cada movimento pode ser desfeito em um passo
 - Visibilidade em lote: mostre ou oculte várias camadas e pastas selecionadas em uma única operação de histórico
 - Opacidade em lote: ajuste várias camadas e pastas selecionadas de uma vez, preservando a opacidade individual dos membros de pastas selecionadas

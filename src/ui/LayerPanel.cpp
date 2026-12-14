@@ -194,7 +194,26 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_search->setPlaceholderText(tr("Pesquisar camadas e pastas…"));
     m_search->setAccessibleName(tr("Pesquisar camadas e pastas"));
     m_search->setMinimumHeight(34);
-    layout->addWidget(m_search);
+
+    m_stateFilter = new QComboBox(this);
+    m_stateFilter->setObjectName(QStringLiteral("layerStateFilterCombo"));
+    m_stateFilter->setAccessibleName(tr("Filtrar camadas por estado"));
+    m_stateFilter->setToolTip(tr("Mostra camadas por visibilidade, máscara, recorte, bloqueio alfa ou etiqueta."));
+    m_stateFilter->setMinimumHeight(34);
+    m_stateFilter->setMinimumWidth(142);
+    m_stateFilter->addItem(tr("Todas"), 0);
+    m_stateFilter->addItem(tr("Visíveis"), 1);
+    m_stateFilter->addItem(tr("Ocultas"), 2);
+    m_stateFilter->addItem(tr("Com máscara"), 3);
+    m_stateFilter->addItem(tr("Recortadas"), 4);
+    m_stateFilter->addItem(tr("Alfa bloqueado"), 5);
+    m_stateFilter->addItem(tr("Etiquetadas"), 6);
+
+    auto *filterRow = new QHBoxLayout;
+    filterRow->setSpacing(6);
+    filterRow->addWidget(m_search, 1);
+    filterRow->addWidget(m_stateFilter);
+    layout->addLayout(filterRow);
 
     auto *top = new QHBoxLayout;
     auto *reorderableList = new ReorderableLayerList;
@@ -210,6 +229,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             reorderItems(sourceRows, targetRow, dropAfter);
         });
     connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
+    connect(m_stateFilter, &QComboBox::currentIndexChanged, this,
+            [this](int) { refresh(); });
     connect(m_list, &QListWidget::customContextMenuRequested, this,
             [this](const QPoint &position) {
         QListWidgetItem *item = m_list->itemAt(position);
@@ -930,28 +951,49 @@ void LayerPanel::refresh()
 
     const QString filter = m_search ? m_search->text().trimmed().toCaseFolded()
                                     : QString();
-    QSet<quint32> matchingGroups;
-    QSet<quint32> matchingGroupNames;
-    for (const LayerGroup &group : m_doc->groups()) {
-        if (filter.isEmpty() || group.name.toCaseFolded().contains(filter)) {
-            matchingGroups.insert(group.id);
-            matchingGroupNames.insert(group.id);
+    const int stateFilter = m_stateFilter ? m_stateFilter->currentData().toInt() : 0;
+    const bool hasActiveFilter = !filter.isEmpty() || stateFilter != 0;
+    const auto matchesLayerState = [this, stateFilter](int index) {
+        const Layer &candidate = m_doc->layer(index);
+        switch (stateFilter) {
+        case 1: return m_doc->isLayerShown(index);
+        case 2: return !m_doc->isLayerShown(index);
+        case 3: return !candidate.mask.isNull();
+        case 4: return clippingBase(m_doc->layers(), index) >= 0;
+        case 5: return candidate.alphaLock;
+        case 6: return candidate.labelColor.isValid();
+        default: return true;
         }
-    }
-    if (!filter.isEmpty()) {
-        for (const Layer &layer : m_doc->layers()) {
-            if (layer.groupId != 0 && layer.name.toCaseFolded().contains(filter))
-                matchingGroups.insert(layer.groupId);
+    };
+
+    QSet<quint32> matchingGroups;
+    for (const LayerGroup &group : m_doc->groups()) {
+        const bool groupNameMatches = filter.isEmpty()
+            || group.name.toCaseFolded().contains(filter);
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            const Layer &candidate = m_doc->layer(i);
+            if (candidate.groupId != group.id || !matchesLayerState(i))
+                continue;
+            if (groupNameMatches || candidate.name.toCaseFolded().contains(filter)) {
+                matchingGroups.insert(group.id);
+                break;
+            }
         }
     }
 
     QSet<quint32> shownGroups;
     for (int i = m_doc->layerCount() - 1; i >= 0; --i) {
         const Layer &layer = m_doc->layer(i);
+        if (!matchesLayerState(i))
+            continue;
+
         const quint32 groupId = layer.groupId;
         if (groupId != 0) {
             const LayerGroup *group = m_doc->group(groupId);
             if (!group || !matchingGroups.contains(groupId))
+                continue;
+            if (!filter.isEmpty() && !group->name.toCaseFolded().contains(filter)
+                && !layer.name.toCaseFolded().contains(filter))
                 continue;
             if (!shownGroups.contains(groupId)) {
                 shownGroups.insert(groupId);
@@ -964,12 +1006,12 @@ void LayerPanel::refresh()
                 header->setData(ItemDataRole, groupId);
                 Qt::ItemFlags headerFlags = header->flags() | Qt::ItemIsUserCheckable
                     | Qt::ItemIsEditable;
-                if (filter.isEmpty()) {
+                if (!hasActiveFilter) {
                     headerFlags |= Qt::ItemIsDragEnabled;
                     header->setToolTip(tr("Arraste para mover a pasta inteira."));
                 } else {
                     headerFlags &= ~Qt::ItemIsDragEnabled;
-                    header->setToolTip(tr("Limpe a pesquisa para reordenar as pastas."));
+                    header->setToolTip(tr("Limpe os filtros para reordenar as pastas."));
                 }
                 header->setFlags(headerFlags);
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
@@ -981,9 +1023,6 @@ void LayerPanel::refresh()
                 header->setFont(font);
             }
             if (m_collapsedGroups.contains(groupId))
-                continue;
-            if (!matchingGroupNames.contains(groupId)
-                && !layer.name.toCaseFolded().contains(filter))
                 continue;
         } else if (!filter.isEmpty() && !layer.name.toCaseFolded().contains(filter)) {
             continue;
@@ -1000,12 +1039,12 @@ void LayerPanel::refresh()
         item->setData(LayerLabelColorRole, layer.labelColor);
         Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
         if (groupId == 0) {
-            if (filter.isEmpty()) {
+            if (!hasActiveFilter) {
                 flags |= Qt::ItemIsDragEnabled;
                 item->setToolTip(tr("Arraste para reordenar esta camada."));
             } else {
                 flags &= ~Qt::ItemIsDragEnabled;
-                item->setToolTip(tr("Limpe a pesquisa para reordenar as camadas."));
+                item->setToolTip(tr("Limpe os filtros para reordenar as camadas."));
             }
         } else {
             flags &= ~Qt::ItemIsDragEnabled;
