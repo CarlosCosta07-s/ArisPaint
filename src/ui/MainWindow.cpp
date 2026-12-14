@@ -65,6 +65,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPropertyAnimation>
+#include <QProgressDialog>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QPushButton>
@@ -5552,8 +5553,27 @@ void MainWindow::exportRecording()
     }
 
     QString error;
-    if (!m_recorder.saveVideo(path, exportOptions, &error)) {
-        QMessageBox::warning(this, tr("Falha ao exportar"), error);
+    QProgressDialog exportProgress(
+        tr("Preparando os quadros e codificando o vídeo…"),
+        tr("Cancelar"), 0, 100, this);
+    exportProgress.setWindowTitle(tr("Exportando speedpaint"));
+    exportProgress.setWindowModality(Qt::WindowModal);
+    exportProgress.setMinimumDuration(0);
+    exportProgress.setAutoClose(false);
+    exportProgress.setAutoReset(false);
+    exportProgress.setValue(0);
+    const bool exported = m_recorder.saveVideo(
+        path, exportOptions, &error, [&exportProgress](int value) {
+            exportProgress.setValue(value);
+            return !exportProgress.wasCanceled();
+        });
+    const bool cancelled = exportProgress.wasCanceled();
+    exportProgress.close();
+    if (!exported) {
+        if (cancelled)
+            statusBar()->showMessage(tr("Exportação cancelada."), 4000);
+        else
+            QMessageBox::warning(this, tr("Falha ao exportar"), error);
         return;
     }
     m_recordingSaved = true;
