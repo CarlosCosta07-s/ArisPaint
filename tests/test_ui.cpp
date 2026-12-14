@@ -3209,6 +3209,44 @@ private slots:
         QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
     }
 
+    void abandonedDrawingRecoverySurvivesCorruptedSpeedpaint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString folder = directory.filePath(QStringLiteral("recovery"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString abandoned = directory.filePath(QStringLiteral("crashed-session.aris"));
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        const QString corruptArchive = abandoned + QStringLiteral(".speedpaint");
+        QFile corrupt(corruptArchive);
+        QVERIFY(corrupt.open(QIODevice::WriteOnly));
+        QCOMPARE(corrupt.write("truncated speedpaint"), qint64(20));
+        corrupt.close();
+
+        MainWindow window;
+        window.startAutoSave(folder);
+        QVERIFY(window.recover(abandoned));
+        QCOMPARE(window.document()->size(), QSize(40, 30));
+        QCOMPARE(window.document()->layerCount(), 3);
+        QVERIFY(window.recordedFrames() <= 1);
+        QVERIFY(!QFile::exists(abandoned));
+
+        // O desenho continua recuperável mesmo sem um Speedpaint válido.
+        const QStringList recoveryProjects = QDir(folder).entryList(
+            {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+        QCOMPARE(recoveryProjects.size(), 1);
+        const QString newRecoveryPath = QDir(folder).filePath(recoveryProjects.first());
+        QVERIFY(QFile::exists(newRecoveryPath));
+        QVERIFY(!QFile::exists(newRecoveryPath + QStringLiteral(".speedpaint")));
+        QVERIFY(!QFile::exists(corruptArchive));
+    }
+
     void openingProjectWithFoldersKeepsLayersAndFolders()
     {
         QTemporaryDir dir;
