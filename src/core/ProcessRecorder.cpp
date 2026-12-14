@@ -13,6 +13,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <limits>
+#include <utility>
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
@@ -60,24 +62,41 @@ void ProcessRecorder::addFrame(const QImage &image)
     if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
         return;
     m_frames.append(jpeg);
+    m_totalBytes += jpeg.size();
 
-    if (m_frames.size() >= m_maxFrames) {
-        QVector<QByteArray> kept;
-        kept.reserve(m_frames.size() / 2 + 1);
-        for (int i = 0; i < m_frames.size(); i += 2)
-            kept.append(m_frames.at(i));
-        // O quadro mais recente é sempre preservado.
-        if (m_frames.size() % 2 == 0)
-            kept.append(m_frames.last());
-        m_frames = kept;
+    if (m_frames.size() >= m_maxFrames || m_totalBytes > m_maxBytes)
+        compactFrames();
+}
+
+void ProcessRecorder::compactFrames()
+{
+    if (m_frames.size() < 2)
+        return;
+
+    QVector<QByteArray> kept;
+    kept.reserve(m_frames.size() / 2 + 1);
+    for (int i = 0; i < m_frames.size(); i += 2)
+        kept.append(m_frames.at(i));
+
+    // Preserva sempre o primeiro e o quadro mais recente da gravação.
+    if (m_frames.size() % 2 == 0)
+        kept.append(m_frames.constLast());
+
+    m_frames = std::move(kept);
+    m_totalBytes = 0;
+    for (const QByteArray &frame : std::as_const(m_frames))
+        m_totalBytes += frame.size();
+
+    // Aumenta o intervalo entre capturas após cada compactação.
+    if (m_stride <= std::numeric_limits<int>::max() / 2)
         m_stride *= 2;
-    }
 }
 
 void ProcessRecorder::clear()
 {
     m_frames.clear();
     m_size = QSize();
+    m_totalBytes = 0;
     m_stride = 1;
     m_skipped = 0;
 }
@@ -172,6 +191,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
 
     m_frames = frames;
     m_size = size;
+    m_totalBytes = totalBytes;
     m_stride = 1;
     m_skipped = 0;
     return true;
