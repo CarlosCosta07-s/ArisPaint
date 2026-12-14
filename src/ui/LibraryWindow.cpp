@@ -280,13 +280,18 @@ void LibraryWindow::buildUi()
     titleRow->addLayout(titleColumn);
     titleRow->addStretch();
 
-    auto *importButton = new QPushButton(tr("Importar imagem"), m_content);
+    auto *importButton = new AnimatedToolButton(m_content);
+    importButton->setAccentColor(QColor("#376cc0"));
+    importButton->setText(tr("Importar imagem"));
+    importButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
     importButton->setObjectName(QStringLiteral("importImageButton"));
     importButton->setMinimumHeight(40);
-    connect(importButton, &QPushButton::clicked, this, &LibraryWindow::importImage);
+    connect(importButton, &QToolButton::clicked, this, &LibraryWindow::importImage);
     titleRow->addWidget(importButton);
 
-    m_newButton = new QToolButton(m_content);
+    m_newButton = new AnimatedToolButton(m_content);
+    static_cast<AnimatedToolButton *>(m_newButton)->setPrimary(true);
+    static_cast<AnimatedToolButton *>(m_newButton)->setAccentColor(QColor("#376cc0"));
     m_newButton->setObjectName(QStringLiteral("newProjectButton"));
     m_newButton->setText(tr("Nova tela"));
     m_newButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -434,12 +439,16 @@ void LibraryWindow::buildUi()
     m_emptyDescription->setWordWrap(true);
     m_emptyDescription->setMaximumWidth(420);
     emptyLayout->addWidget(m_emptyDescription);
-    auto *firstProject = new QPushButton(tr("Criar primeira ilustração"), empty);
+    auto *firstProject = new AnimatedToolButton(empty);
+    firstProject->setPrimary(true);
+    firstProject->setAccentColor(QColor("#376cc0"));
+    firstProject->setText(tr("Criar primeira ilustração"));
+    firstProject->setToolButtonStyle(Qt::ToolButtonTextOnly);
     firstProject->setObjectName(QStringLiteral("emptyCreateProjectButton"));
     firstProject->setProperty("primary", true);
     firstProject->setMinimumHeight(42);
     firstProject->setMaximumWidth(240);
-    connect(firstProject, &QPushButton::clicked,
+    connect(firstProject, &QToolButton::clicked,
             this, &LibraryWindow::createNewDocument);
     emptyLayout->addWidget(firstProject, 0, Qt::AlignHCenter);
     m_stack->addWidget(empty);
