@@ -86,8 +86,12 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
     m_duration->setObjectName(QStringLiteral("videoExportDuration"));
     m_duration->setRange(5, 600);
     m_duration->setSingleStep(5);
+    const qint64 recordingDurationMs = recorder
+        ? qMax<qint64>(0, recorder->durationMs()) : 0;
+    const qint64 recordingDurationSeconds = recordingDurationMs / 1000
+        + (recordingDurationMs % 1000 == 0 ? 0 : 1);
     const int defaultDuration = recorder
-        ? qBound(5, int((recorder->durationMs() + 999) / 1000), 600) : 30;
+        ? int(qBound<qint64>(5, recordingDurationSeconds, 600)) : 30;
     m_duration->setValue(defaultDuration);
     m_duration->setSuffix(tr(" s"));
     form->addRow(tr("Duração:"), m_duration);
