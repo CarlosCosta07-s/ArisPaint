@@ -7,6 +7,7 @@
 
 class Document;
 class QMouseEvent;
+class QCheckBox;
 class QPushButton;
 class QSlider;
 
@@ -22,6 +23,7 @@ public:
     void select(int stroke);
     void setWidth(qreal width);
     void setColor(const QColor &color);
+    void setFilled(bool filled);
     void removeSelected();
     QPointF toWidget(const QPointF &image) const;
 
@@ -64,6 +66,7 @@ private:
     VectorView *m_view;
     QSlider *m_width;
     QPushButton *m_color;
+    QCheckBox *m_fill;
     QPushButton *m_remove;
     bool m_refreshing = false;
 };
