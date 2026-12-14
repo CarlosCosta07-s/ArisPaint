@@ -2836,6 +2836,28 @@ private slots:
         QVERIFY(!QFile::exists(recoveryPath));
     }
 
+    void recoveryReportsLockAcquisitionFailure()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString blockedFolder = directory.filePath(QStringLiteral("not-a-folder"));
+        QFile blocker(blockedFolder);
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        QCOMPARE(blocker.write("file"), qint64(4));
+        blocker.close();
+
+        Document document;
+        document.reset(QSize(16, 16), Qt::white);
+        AutoSave autoSave(&document, blockedFolder);
+        document.addLayer();
+
+        QString error;
+        QVERIFY(!autoSave.saveNow(&error));
+        QVERIFY2(!error.isEmpty(), "A falha para obter a trava precisa ser informada.");
+        QVERIFY(!QFile::exists(autoSave.path()));
+    }
+
     void drawingRulersKeepPointsOnTheirShape()
     {
         DrawingRuler ruler;
