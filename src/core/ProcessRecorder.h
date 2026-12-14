@@ -35,6 +35,7 @@ public:
 
     // MP4/MOV usam FFmpeg quando disponível; AVI continua funcionando sem dependências externas.
     static QString ffmpegExecutable();
+    static bool supportsH264Export();
     bool saveVideo(const QString &path, int fps, QString *error = nullptr,
                    int targetDurationSeconds = 0) const;
 
