@@ -836,7 +836,7 @@ void LibraryWindow::openEntry(QListWidgetItem *item)
             if (!accepted)
                 break;
 
-            const bool hasFfmpeg = !ProcessRecorder::ffmpegExecutable().isEmpty();
+            const bool hasFfmpeg = ProcessRecorder::supportsH264Export();
             const QString defaultExtension = hasFfmpeg
                 ? QStringLiteral("mp4") : QStringLiteral("avi");
             const QString suggestedName = info.completeBaseName()
