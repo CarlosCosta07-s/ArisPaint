@@ -5425,10 +5425,9 @@ void MainWindow::setRecording(bool on)
     if (on) {
         captureFrame();
         statusBar()->showMessage(tr("Gravando o processo do desenho."), 4000);
-    } else {
-        if (m_captureTimer.isActive())
-            m_captureTimer.stop();
-        captureFrame(); // preserva o último estado antes de encerrar a gravação
+    } else if (m_captureTimer.isActive()) {
+        m_captureTimer.stop();
+        captureFrame();
     }
 }
 
