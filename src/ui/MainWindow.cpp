@@ -319,6 +319,7 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(buildBottomBar());
     buildPanels();
     buildToolRail();
+    setWorkspace(m_workspaceSelector ? m_workspaceSelector->currentIndex() : 0);
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
     buildRulerBar();
@@ -1438,17 +1439,15 @@ void MainWindow::togglePanel(Panel panel)
     QDockWidget *dock = m_panelDocks[int(panel)];
     if (!dock)
         return;
-    const bool show = dock->isHidden();
-    closePanels();
-    if (!show)
-        return;
 
-    dock->show();
-    dock->raise();
+    dock->setVisible(dock->isHidden());
+    if (!dock->isHidden())
+        dock->raise();
     if (m_panelButtons[int(panel)])
-        m_panelButtons[int(panel)]->setChecked(true);
+        m_panelButtons[int(panel)]->setChecked(!dock->isHidden());
     if (m_panelButtons[int(Panel::Symmetry)])
-        m_panelButtons[int(Panel::Symmetry)]->setDown(panel == Panel::Symmetry);
+        m_panelButtons[int(Panel::Symmetry)]->setDown(
+            !m_panelDocks[int(Panel::Symmetry)]->isHidden());
 }
 
 void MainWindow::closePanels()
@@ -1470,6 +1469,20 @@ void MainWindow::setWorkspace(int index)
         m_advancedWorkspaceTools->setVisible(workspace != 0);
     if (m_comicWorkspaceTools)
         m_comicWorkspaceTools->setVisible(workspace == 2);
+
+    // Cada perfil abre apenas os painéis necessários à tarefa.
+    if (m_panelDocks[int(Panel::Tools)]) {
+        closePanels();
+        if (workspace >= 1) {
+            m_panelDocks[int(Panel::Brush)]->show();
+            m_panelDocks[int(Panel::Color)]->show();
+            m_panelDocks[int(Panel::Layers)]->show();
+        }
+        if (workspace == 2) {
+            m_panelDocks[int(Panel::Tools)]->show();
+            m_panelDocks[int(Panel::Symmetry)]->show();
+        }
+    }
     m_settings.setValue(QStringLiteral("workspace/current"), workspace);
 }
 
