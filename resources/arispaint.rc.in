@@ -1,0 +1,3 @@
+#include <windows.h>
+
+IDI_ARISPAINT_ICON ICON "@ARISPAINT_ICON_FILE_RC@"
