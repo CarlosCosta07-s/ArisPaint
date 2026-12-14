@@ -31,7 +31,9 @@ public:
           m_maxBytes(qMax<qint64>(1024, maxBytes)) {}
 
     // O primeiro quadro define o tamanho do vídeo; os seguintes são ajustados a ele.
-    void addFrame(const QImage &image);
+    // timestampMs é o tempo ativo da sessão, sem contar pausas entre gestos.
+    // -1 mantém a cadência sintética de 125 ms para chamadas legadas/testes.
+    void addFrame(const QImage &image, qint64 timestampMs = -1);
     void clear();
 
     int frameCount() const { return m_frames.size(); }
@@ -39,6 +41,9 @@ public:
     QSize frameSize() const { return m_size; }
     bool hasFrames() const { return !m_frames.isEmpty(); }
     QImage frameAt(int index) const;
+    qint64 timestampAt(int index) const;
+    qint64 durationMs() const;
+    int frameIndexAtTime(qint64 timestampMs) const;
 
     // Arquivo interno associado ao projeto, usado para reabrir e assistir ao speedpaint.
     bool saveArchive(const QString &path, QString *error = nullptr) const;
@@ -63,6 +68,7 @@ private:
     void compactFrames();
 
     QVector<QByteArray> m_frames;
+    QVector<qint64> m_timestampsMs;
     QSize m_size;
     int m_maxFrames;
     qint64 m_maxBytes;

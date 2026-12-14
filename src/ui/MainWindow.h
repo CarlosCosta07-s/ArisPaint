@@ -9,6 +9,7 @@
 #include "ui/Canvas.h"
 #include "ui/Icons.h"
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QSettings>
 #include <QTimer>
@@ -99,6 +100,8 @@ private:
     void balloonDialog(const QRect &area, int editing = -1);
     void setRecording(bool on);
     void captureFrame();
+    void finishCaptureSegment();
+    qint64 recordingTimelineMs() const;
     void exportRecording();
     void viewSpeedpaint();
     void refreshRecordingActions();
@@ -162,6 +165,8 @@ private:
     QString m_materialFolder;
     ProcessRecorder m_recorder;
     QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
+    QElapsedTimer m_captureSegmentTimer;
+    qint64 m_recordingActiveElapsedMs = 0;
     QAction *m_recordAction = nullptr;
     QAction *m_viewSpeedpaintAction = nullptr;
     bool m_recordingSaved = true;

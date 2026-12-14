@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QElapsedTimer>
 
 class QCheckBox;
 class QComboBox;
@@ -39,4 +40,6 @@ private:
     QComboBox *m_speed = nullptr;
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
+    QElapsedTimer m_playbackClock;
+    qint64 m_playbackStartMs = 0;
 };

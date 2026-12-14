@@ -13,12 +13,15 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <limits>
 #include <utility>
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 1;
+constexpr quint32 ArchiveVersion = 2;
+constexpr quint32 LegacyArchiveVersion = 1;
+constexpr qint64 LegacyFrameIntervalMs = 125;
 constexpr qint64 MaxArchiveBytes = 256LL * 1024 * 1024;
 constexpr int MaxFrameBytes = 8 * 1024 * 1024;
 
@@ -30,7 +33,7 @@ bool fail(QString *error, const QString &message)
 }
 }
 
-void ProcessRecorder::addFrame(const QImage &image)
+void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
 {
     if (image.isNull())
         return;
@@ -61,7 +64,19 @@ void ProcessRecorder::addFrame(const QImage &image)
     // Evita quadros repetidos durante pausas curtas ou movimentos sem alteração visual.
     if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
         return;
+
+    if (timestampMs < 0) {
+        timestampMs = m_timestampsMs.isEmpty()
+            ? 0 : m_timestampsMs.constLast() + LegacyFrameIntervalMs;
+    }
+    if (!m_timestampsMs.isEmpty() && timestampMs <= m_timestampsMs.constLast()) {
+        const qint64 previous = m_timestampsMs.constLast();
+        timestampMs = previous < std::numeric_limits<qint64>::max()
+            ? previous + 1 : previous;
+    }
+
     m_frames.append(jpeg);
+    m_timestampsMs.append(timestampMs);
     m_totalBytes += jpeg.size();
 
     if (m_frames.size() >= m_maxFrames || m_totalBytes > m_maxBytes)
@@ -74,15 +89,22 @@ void ProcessRecorder::compactFrames()
         return;
 
     QVector<QByteArray> kept;
+    QVector<qint64> keptTimestamps;
     kept.reserve(m_frames.size() / 2 + 1);
-    for (int i = 0; i < m_frames.size(); i += 2)
+    keptTimestamps.reserve(m_timestampsMs.size() / 2 + 1);
+    for (int i = 0; i < m_frames.size(); i += 2) {
         kept.append(m_frames.at(i));
+        keptTimestamps.append(m_timestampsMs.at(i));
+    }
 
     // Preserva sempre o primeiro e o quadro mais recente da gravação.
-    if (m_frames.size() % 2 == 0)
+    if (m_frames.size() % 2 == 0) {
         kept.append(m_frames.constLast());
+        keptTimestamps.append(m_timestampsMs.constLast());
+    }
 
     m_frames = std::move(kept);
+    m_timestampsMs = std::move(keptTimestamps);
     m_totalBytes = 0;
     for (const QByteArray &frame : std::as_const(m_frames))
         m_totalBytes += frame.size();
@@ -95,6 +117,7 @@ void ProcessRecorder::compactFrames()
 void ProcessRecorder::clear()
 {
     m_frames.clear();
+    m_timestampsMs.clear();
     m_size = QSize();
     m_totalBytes = 0;
     m_stride = 1;
@@ -108,6 +131,30 @@ QImage ProcessRecorder::frameAt(int index) const
     return QImage::fromData(m_frames.at(index), "JPG");
 }
 
+qint64 ProcessRecorder::timestampAt(int index) const
+{
+    if (index < 0 || index >= m_timestampsMs.size())
+        return -1;
+    return m_timestampsMs.at(index);
+}
+
+qint64 ProcessRecorder::durationMs() const
+{
+    if (m_timestampsMs.size() < 2)
+        return 0;
+    return m_timestampsMs.constLast() - m_timestampsMs.constFirst();
+}
+
+int ProcessRecorder::frameIndexAtTime(qint64 timestampMs) const
+{
+    if (m_timestampsMs.isEmpty())
+        return -1;
+    const auto it = std::upper_bound(m_timestampsMs.cbegin(), m_timestampsMs.cend(),
+                                     timestampMs);
+    const int index = int(std::distance(m_timestampsMs.cbegin(), it)) - 1;
+    return qBound(0, index, m_timestampsMs.size() - 1);
+}
+
 bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
 {
     if (m_frames.isEmpty())
@@ -117,7 +164,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     for (const QByteArray &frame : m_frames) {
         if (frame.isEmpty() || frame.size() > MaxFrameBytes)
             return fail(error, tr("A gravação contém um quadro inválido."));
-        payloadSize += frame.size() + 4;
+        payloadSize += frame.size() + 4 + qint64(sizeof(qint64));
         if (payloadSize > MaxArchiveBytes - 20)
             return fail(error, tr("A gravação excede o limite de 256 MiB."));
     }
@@ -129,8 +176,8 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     QDataStream out(&file);
     out.setVersion(QDataStream::Qt_6_4);
     out << ArchiveMagic << ArchiveVersion << m_size << qint32(m_frames.size());
-    for (const QByteArray &frame : m_frames)
-        out << frame;
+    for (int i = 0; i < m_frames.size(); ++i)
+        out << m_frames.at(i) << m_timestampsMs.at(i);
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -154,20 +201,30 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
     in >> magic >> version >> size >> count;
 
     if (in.status() != QDataStream::Ok || magic != ArchiveMagic
-        || version != ArchiveVersion || size.width() < 2 || size.height() < 2
+        || (version != ArchiveVersion && version != LegacyArchiveVersion)
+        || size.width() < 2 || size.height() < 2
         || size.width() > MaxSide || size.height() > MaxSide
         || count < 1 || count > m_maxFrames)
         return fail(error, tr("O arquivo de speedpaint não é válido ou é incompatível."));
 
     QVector<QByteArray> frames;
+    QVector<qint64> timestamps;
     frames.reserve(count);
+    timestamps.reserve(count);
     qint64 totalBytes = 0;
+    qint64 previousTimestamp = -1;
     for (int i = 0; i < count; ++i) {
         QByteArray jpeg;
+        qint64 timestamp = qint64(i) * LegacyFrameIntervalMs;
         in >> jpeg;
+        if (version >= ArchiveVersion)
+            in >> timestamp;
         if (in.status() != QDataStream::Ok || jpeg.isEmpty()
             || jpeg.size() > MaxFrameBytes)
             return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
+        if (timestamp < 0 || (i == 0 && timestamp != 0)
+            || (i > 0 && timestamp <= previousTimestamp))
+            return fail(error, tr("O arquivo de speedpaint contém tempos inválidos."));
 
         totalBytes += jpeg.size();
         if (totalBytes > MaxArchiveBytes)
@@ -184,12 +241,15 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         if (decoded.isNull())
             return fail(error, tr("Não foi possível decodificar um quadro do speedpaint."));
         frames.append(jpeg);
+        timestamps.append(timestamp);
+        previousTimestamp = timestamp;
     }
 
     if (in.status() != QDataStream::Ok || !file.atEnd())
         return fail(error, tr("O arquivo de speedpaint está incompleto ou contém dados extras."));
 
     m_frames = frames;
+    m_timestampsMs = timestamps;
     m_size = size;
     m_totalBytes = totalBytes;
     m_stride = 1;
@@ -214,18 +274,18 @@ bool ProcessRecorder::saveAvi(const QString &path, int fps, QString *error,
     outputSize.setWidth(qMax(2, outputSize.width() & ~1));
     outputSize.setHeight(qMax(2, outputSize.height() & ~1));
 
-    // Com duração definida, distribui os quadros de toda a gravação ao longo
-    // do vídeo, em vez de simplesmente acelerar a taxa de reprodução.
+    // A duração escolhida redimensiona a linha do tempo, mas preserva a
+    // proporção dos intervalos reais entre quadros.
     QVector<int> order;
     if (targetDurationSeconds > 0) {
         const int duration = qBound(1, targetDurationSeconds, 600);
         const int outputFrames = fps * duration;
+        const qint64 sourceDuration = qMax<qint64>(1, durationMs());
         order.reserve(outputFrames);
         for (int i = 0; i < outputFrames; ++i) {
-            const qreal progress = outputFrames > 1
-                ? qreal(i) / qreal(outputFrames - 1) : 0.0;
-            const int sourceIndex = qRound(progress * qreal(m_frames.size() - 1));
-            order.append(qBound(0, sourceIndex, m_frames.size() - 1));
+            const qint64 elapsed = outputFrames > 1
+                ? (sourceDuration * qint64(i)) / qint64(outputFrames - 1) : 0;
+            order.append(frameIndexAtTime(m_timestampsMs.constFirst() + elapsed));
         }
     } else {
         for (int i = 0; i < m_frames.size(); ++i)

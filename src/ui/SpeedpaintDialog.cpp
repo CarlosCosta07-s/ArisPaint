@@ -291,6 +291,13 @@ void SpeedpaintDialog::showFrame(int index)
         preview->setFrame(frame);
     m_position->setText(tr("%1 / %2")
         .arg(index + 1).arg(m_recorder.frameCount()));
+    const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(index));
+    const qint64 seconds = timestamp / 1000;
+    const QString timeText = QStringLiteral("%1:%2.%3")
+        .arg(seconds / 60, 2, 10, QLatin1Char('0'))
+        .arg(seconds % 60, 2, 10, QLatin1Char('0'))
+        .arg(timestamp % 1000, 3, 10, QLatin1Char('0'));
+    m_position->setToolTip(tr("Tempo ativo: %1").arg(timeText));
     updateFrameNavigationButtons();
 }
 
@@ -321,9 +328,8 @@ void SpeedpaintDialog::updatePlaybackInterval()
 {
     if (!m_speed || !m_timer)
         return;
-    const int percent = m_speed->currentData().toInt();
-    const int interval = qMax(16, 1000 * 100 / (12 * qMax(50, percent)));
-    m_timer->setInterval(interval);
+    // O timer apenas consulta o relógio; os quadros mudam conforme seus tempos reais.
+    m_timer->setInterval(16);
 }
 
 void SpeedpaintDialog::togglePlayback()
@@ -338,20 +344,32 @@ void SpeedpaintDialog::togglePlayback()
 
     if (currentFrameIndex() >= m_recorder.frameCount() - 1)
         m_timeline->setValue(0);
+    m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(currentFrameIndex()));
+    m_playbackClock.start();
     m_playButton->setText(tr("Pausar"));
     m_timer->start();
 }
 
 void SpeedpaintDialog::advanceFrame()
 {
-    if (currentFrameIndex() >= m_recorder.frameCount() - 1) {
+    if (!m_timer || !m_timer->isActive() || !m_playbackClock.isValid())
+        return;
+    const int speedPercent = m_speed ? qMax(50, m_speed->currentData().toInt()) : 100;
+    const qint64 targetTime = m_playbackStartMs
+        + (m_playbackClock.elapsed() * speedPercent) / 100;
+    const qint64 endTime = qMax<qint64>(0,
+        m_recorder.timestampAt(m_recorder.frameCount() - 1));
+    if (targetTime >= endTime) {
         if (m_loop && m_loop->isChecked()) {
+            m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(0));
+            m_playbackClock.restart();
             m_timeline->setValue(0);
             return;
         }
+        m_timeline->setValue(m_recorder.frameCount() - 1);
         m_timer->stop();
         m_playButton->setText(tr("Reproduzir"));
         return;
     }
-    m_timeline->setValue(currentFrameIndex() + 1);
+    m_timeline->setValue(m_recorder.frameIndexAtTime(targetTime));
 }

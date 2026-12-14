@@ -5315,10 +5315,12 @@ void MainWindow::newDocument()
         return;
 
     m_captureTimer.stop();
-    m_recorder.clear();
-    m_recordingSaved = true;
+    finishCaptureSegment();
     if (m_recordAction)
         m_recordAction->setChecked(false);
+    m_recorder.clear();
+    m_recordingActiveElapsedMs = 0;
+    m_recordingSaved = true;
     refreshRecordingActions();
     m_doc.reset(dialog.canvasSize(), dialog.backgroundColor());
     m_canvas->clearSelection();
@@ -5342,10 +5344,12 @@ void MainWindow::open()
 void MainWindow::initializeNewDocument(const QSize &size, const QColor &background)
 {
     m_captureTimer.stop();
-    m_recorder.clear();
-    m_recordingSaved = true;
+    finishCaptureSegment();
     if (m_recordAction)
         m_recordAction->setChecked(false);
+    m_recorder.clear();
+    m_recordingActiveElapsedMs = 0;
+    m_recordingSaved = true;
     refreshRecordingActions();
     m_doc.reset(size, background);
     m_canvas->clearSelection();
@@ -5374,9 +5378,11 @@ void MainWindow::openPath(const QString &path)
 
     m_timeline->setPlaying(false);
     m_captureTimer.stop();
+    finishCaptureSegment();
     if (m_recordAction)
         m_recordAction->setChecked(false);
     m_recorder.clear();
+    m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     m_doc.adopt(candidate);
     m_canvas->clearSelection();
@@ -5406,6 +5412,7 @@ bool MainWindow::save()
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
+        finishCaptureSegment();
     }
     if (m_path.isEmpty())
         return saveAs();
@@ -5538,24 +5545,31 @@ void MainWindow::buildRecordingMenu(QMenu *root)
         captureFrame();
         // Enquanto o gesto estiver ativo, captura a evolução do traço.
         // Quando o usuário soltar, guarda o último estado e encerra o timer.
-        if (!m_canvas->busy())
+        if (!m_canvas->busy()) {
             m_captureTimer.stop();
+            finishCaptureSegment();
+        }
     });
     connect(m_canvas, &Canvas::pressed, this, [this] {
         if (m_recordAction && m_recordAction->isChecked()
-            && !m_captureTimer.isActive())
+            && !m_captureTimer.isActive()) {
+            m_captureSegmentTimer.start();
             m_captureTimer.start();
+        }
     });
     connect(m_doc.undoStack(), &QUndoStack::indexChanged, this, [this] {
         if (!m_recordAction || !m_recordAction->isChecked())
             return;
         captureFrame(); // registra a operação concluída sem esperar o próximo pulso
-        if (!m_canvas->busy())
+        if (!m_canvas->busy()) {
             m_captureTimer.stop();
+            finishCaptureSegment();
+        }
     });
     // Outro desenho: pausa, mas preserva o que já foi gravado.
     connect(&m_doc, &Document::replaced, this, [this] {
         m_captureTimer.stop();
+        finishCaptureSegment();
         if (m_recordAction->isChecked()) {
             m_recordAction->setChecked(false);
             statusBar()->showMessage(tr("Gravação pausada porque outro desenho foi aberto."), 5000);
@@ -5593,6 +5607,8 @@ void MainWindow::buildRecordingMenu(QMenu *root)
 void MainWindow::setRecording(bool on)
 {
     if (on) {
+        finishCaptureSegment();
+        m_recordingActiveElapsedMs = m_recorder.durationMs();
         // Só cria um quadro inicial quando ainda não existe uma gravação carregada.
         if (m_recorder.frameCount() == 0)
             captureFrame();
@@ -5602,13 +5618,28 @@ void MainWindow::setRecording(bool on)
         if (m_captureTimer.isActive())
             m_captureTimer.stop();
         captureFrame();
+        finishCaptureSegment();
     }
+}
+
+qint64 MainWindow::recordingTimelineMs() const
+{
+    return m_recordingActiveElapsedMs
+        + (m_captureSegmentTimer.isValid() ? m_captureSegmentTimer.elapsed() : 0);
+}
+
+void MainWindow::finishCaptureSegment()
+{
+    if (!m_captureSegmentTimer.isValid())
+        return;
+    m_recordingActiveElapsedMs += m_captureSegmentTimer.elapsed();
+    m_captureSegmentTimer.invalidate();
 }
 
 void MainWindow::captureFrame()
 {
     const int before = m_recorder.frameCount();
-    m_recorder.addFrame(m_canvas->speedpaintFrame());
+    m_recorder.addFrame(m_canvas->speedpaintFrame(), recordingTimelineMs());
     // Só o quadro inicial não é um processo que valha a pena proteger.
     if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1)
         m_recordingSaved = false;
@@ -5634,6 +5665,7 @@ void MainWindow::viewSpeedpaint()
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
+        finishCaptureSegment();
     }
     const ProcessRecorder playback = m_recorder;
     SpeedpaintDialog dialog(playback, this);
@@ -5646,6 +5678,7 @@ void MainWindow::exportRecording()
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
+        finishCaptureSegment();
     }
     if (m_recorder.frameCount() < 2) {
         QMessageBox::information(this, tr("Speedpaint"),
@@ -5722,7 +5755,9 @@ void MainWindow::discardRecording()
 {
     m_canvas->finishInteraction();
     m_captureTimer.stop();
+    finishCaptureSegment();
     m_recorder.clear();
+    m_recordingActiveElapsedMs = 0;
     bool archiveRemoved = true;
     if (!m_path.isEmpty()) {
         const QString archivePath = m_path + QStringLiteral(".speedpaint");
@@ -5787,9 +5822,11 @@ bool MainWindow::recover(const QString &recoveryPath)
         return false;
     }
     m_captureTimer.stop();
+    finishCaptureSegment();
     if (m_recordAction)
         m_recordAction->setChecked(false);
     m_recorder.clear();
+    m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     m_doc.adopt(candidate);
     m_canvas->clearSelection();
@@ -5815,6 +5852,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
         captureFrame();
+        finishCaptureSegment();
     }
     if (confirmDiscard()
         && (m_recordingSaved

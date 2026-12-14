@@ -3613,6 +3613,90 @@ private slots:
         QCOMPARE(qFromLittleEndian<quint32>(timedData.constData() + 48), quint32(30));
     }
 
+    void processRecordingPreservesTimingAcrossArchiveAndVideoExport()
+    {
+        ProcessRecorder recorder;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 100);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 1900);
+
+        QCOMPARE(recorder.durationMs(), qint64(1900));
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+        QCOMPARE(recorder.timestampAt(1), qint64(100));
+        QCOMPARE(recorder.timestampAt(2), qint64(1900));
+        QCOMPARE(recorder.frameIndexAtTime(99), 0);
+        QCOMPARE(recorder.frameIndexAtTime(100), 1);
+        QCOMPARE(recorder.frameIndexAtTime(1899), 1);
+        QCOMPARE(recorder.frameIndexAtTime(1900), 2);
+        QCOMPARE(recorder.frameIndexAtTime(5000), 2);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString archivePath = directory.filePath(QStringLiteral("timed.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(archivePath, &error), qPrintable(error));
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restored.durationMs(), qint64(1900));
+        QCOMPARE(restored.timestampAt(1), qint64(100));
+
+        const QString videoPath = directory.filePath(QStringLiteral("timed.avi"));
+        QVERIFY2(restored.saveAvi(videoPath, 2, &error, 0, 2), qPrintable(error));
+        QFile video(videoPath);
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray data = video.readAll();
+        QCOMPARE(qFromLittleEndian<quint32>(data.constData() + 48), quint32(4));
+        const int movi = data.indexOf(QByteArray("movi"));
+        QVERIFY(movi >= 0);
+        int offset = movi + 4;
+        QVector<QColor> colors;
+        while (offset + 8 <= data.size() && data.mid(offset, 4) == QByteArray("00dc")) {
+            const quint32 size = qFromLittleEndian<quint32>(data.constData() + offset + 4);
+            QVERIFY(offset + 8 + int(size) <= data.size());
+            const QImage decoded = QImage::fromData(data.mid(offset + 8, int(size)), "JPG");
+            QVERIFY(!decoded.isNull());
+            colors.append(decoded.pixelColor(decoded.width() / 2, decoded.height() / 2));
+            offset += 8 + int(size) + int(size & 1U);
+        }
+        QCOMPARE(colors.size(), 4);
+        QVERIFY(colors.at(0).red() > colors.at(0).green());
+        QVERIFY(colors.at(1).green() > colors.at(1).red());
+        QVERIFY(colors.at(2).green() > colors.at(2).blue());
+        QVERIFY(colors.at(3).blue() > colors.at(3).green());
+    }
+
+    void processRecordingLoadsLegacyArchiveWithSyntheticTiming()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("legacy.speedpaint"));
+        QImage frame(32, 24, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        QByteArray jpeg;
+        QBuffer jpegBuffer(&jpeg);
+        QVERIFY(jpegBuffer.open(QIODevice::WriteOnly));
+        QVERIFY(frame.save(&jpegBuffer, "JPG", 88));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x53504452) << quint32(1) << frame.size() << qint32(2)
+            << jpeg << jpeg;
+        file.close();
+
+        ProcessRecorder restored;
+        QString error;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        QCOMPARE(restored.timestampAt(0), qint64(0));
+        QCOMPARE(restored.timestampAt(1), qint64(125));
+    }
+
     void processRecordingExportOptionsSetFpsAndResolution()
     {
         ProcessRecorder recorder;
