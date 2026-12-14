@@ -42,5 +42,6 @@ private:
     QTimer *m_timer = nullptr;
     QElapsedTimer m_playbackClock;
     qint64 m_playbackStartMs = 0;
+    int m_playbackSpeedPercent = 200;
     bool m_loopResetPending = false;
 };

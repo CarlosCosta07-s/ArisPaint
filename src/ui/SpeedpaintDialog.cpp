@@ -328,6 +328,21 @@ void SpeedpaintDialog::updatePlaybackInterval()
 {
     if (!m_speed || !m_timer)
         return;
+
+    const int requestedSpeed = qMax(50, m_speed->currentData().toInt());
+    if (m_timer->isActive() && m_playbackClock.isValid()) {
+        // Trocar a velocidade ancora o relógio no ponto atual, sem retroceder
+        // nem avançar o desenho de forma abrupta.
+        const qint64 elapsed = m_playbackClock.elapsed();
+        const qint64 currentTime = m_playbackStartMs
+            + (elapsed * m_playbackSpeedPercent) / 100;
+        const qint64 firstTime = qMax<qint64>(0, m_recorder.timestampAt(0));
+        const qint64 lastTime = qMax<qint64>(firstTime,
+            m_recorder.timestampAt(m_recorder.frameCount() - 1));
+        m_playbackStartMs = qBound(firstTime, currentTime, lastTime);
+        m_playbackClock.restart();
+    }
+    m_playbackSpeedPercent = requestedSpeed;
     // O timer apenas consulta o relógio; os quadros mudam conforme seus tempos reais.
     m_timer->setInterval(16);
 }
@@ -347,6 +362,7 @@ void SpeedpaintDialog::togglePlayback()
         m_timeline->setValue(0);
     m_loopResetPending = false;
     m_playbackStartMs = qMax<qint64>(0, m_recorder.timestampAt(currentFrameIndex()));
+    m_playbackSpeedPercent = m_speed ? qMax(50, m_speed->currentData().toInt()) : 100;
     m_playbackClock.start();
     m_playButton->setText(tr("Pausar"));
     m_timer->start();
@@ -366,9 +382,8 @@ void SpeedpaintDialog::advanceFrame()
         m_loopResetPending = false;
         return;
     }
-    const int speedPercent = m_speed ? qMax(50, m_speed->currentData().toInt()) : 100;
     const qint64 targetTime = m_playbackStartMs
-        + (m_playbackClock.elapsed() * speedPercent) / 100;
+        + (m_playbackClock.elapsed() * m_playbackSpeedPercent) / 100;
     const qint64 endTime = qMax<qint64>(0,
         m_recorder.timestampAt(m_recorder.frameCount() - 1));
     if (targetTime >= endTime) {
