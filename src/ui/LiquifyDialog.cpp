@@ -18,7 +18,6 @@ LiquifyView::LiquifyView(const Document &doc, const QImage &coverage, QWidget *p
     , m_doc(doc)
     , m_coverage(coverage)
     , m_liquify(doc.activeLayer().image)
-    , m_layer(m_liquify.source())
     , m_composed(Document::blankImage(doc.size()))
 {
     setMouseTracking(true);
@@ -32,7 +31,6 @@ LiquifyView::LiquifyView(const Document &doc, const QImage &coverage, QWidget *p
 void LiquifyView::reset()
 {
     m_liquify.reset();
-    m_layer = m_liquify.source();
     compose(m_doc.rect());
     update();
     emit changed();
@@ -60,31 +58,41 @@ void LiquifyView::compose(const QRect &area)
 {
     if (area.isEmpty())
         return;
-    {
-        QPainter p(&m_layer);
-        p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.drawImage(area.topLeft(), m_liquify.result(), area);
-        if (!m_coverage.isNull()) {
-            // original × (1 − seleção) + deformado × seleção
-            QImage inside = m_liquify.result().copy(area);
+
+    // Gera somente a região alterada. Não mantém uma cópia integral extra da
+    // camada ativa durante a sessão de liquefação.
+    QImage part;
+    if (m_coverage.isNull()) {
+        part = m_liquify.result().copy(area);
+    } else {
+        // original × (1 − seleção) + deformado × seleção
+        part = m_liquify.source().copy(area);
+        QImage inside = m_liquify.result().copy(area);
+        if (part.isNull() || inside.isNull())
+            return;
+
+        {
             QPainter mask(&inside);
             mask.setCompositionMode(QPainter::CompositionMode_DestinationIn);
             mask.drawImage(QPoint(0, 0), m_coverage, area);
-            mask.end();
-            p.drawImage(area.topLeft(), m_liquify.source(), area);
-            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-            p.drawImage(area.topLeft(), m_coverage, area);
-            p.setCompositionMode(QPainter::CompositionMode_Plus);
-            p.drawImage(area.topLeft(), inside);
         }
+
+        QPainter merge(&part);
+        merge.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+        merge.drawImage(QPoint(0, 0), m_coverage, area);
+        merge.setCompositionMode(QPainter::CompositionMode_Plus);
+        merge.drawImage(QPoint(0, 0), inside);
     }
+
+    if (part.isNull())
+        return;
+
     QPainter p(&m_composed);
     p.setClipRect(area);
     p.setCompositionMode(QPainter::CompositionMode_Source);
     p.fillRect(area, Qt::transparent);
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
     p.translate(area.topLeft());
-    const QImage part = m_layer.copy(area); // composeLayers espera só o recorte
     composeLayers(p, m_doc.layers(), m_doc.groups(), area, m_doc.activeIndex(), &part);
 }
 
