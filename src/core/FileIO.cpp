@@ -535,6 +535,12 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         }
     }
 
+    // O formato .aris não permite bytes extras após a última página.
+    // Rejeitar dados residuais evita aceitar arquivos parcialmente corrompidos
+    // ou extensões não reconhecidas como se fossem projetos íntegros.
+    if (in.status() != QDataStream::Ok || !file.atEnd())
+        return fail(error, invalid);
+
     doc.load(size, layers, groups, rulerColor, symmetryRulerColor);
     doc.loadAnimation(animation);
     doc.setPages(pages, current);
