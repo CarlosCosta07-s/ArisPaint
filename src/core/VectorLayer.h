@@ -44,7 +44,7 @@ namespace VectorLayer {
 void paint(QPainter &p, const VectorStroke &stroke);
 QImage render(const QSize &page, const QVector<VectorStroke> &strokes);
 QRect bounds(const VectorStroke &stroke); // área que o traço ocupa
-qreal distance(const VectorStroke &stroke, const QPointF &point); // até a linha central
+qreal distance(const VectorStroke &stroke, const QPointF &point); // distância ao contorno visível; negativa dentro
 // Reduz os pontos sem afastar a linha mais que "tolerance" pixels.
 QVector<QPointF> simplify(const QVector<QPointF> &points, qreal tolerance = 1.5);
 // Simplifica a geometria mantendo alinhado o perfil de espessura por ponto.
