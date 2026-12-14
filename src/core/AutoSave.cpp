@@ -2,6 +2,7 @@
 
 #include "core/Document.h"
 #include "core/FileIO.h"
+#include "core/ProcessRecorder.h"
 
 #include <QDir>
 #include <QFile>
@@ -12,8 +13,9 @@ namespace {
 QString lockPath(const QString &path) { return path + QStringLiteral(".lock"); }
 }
 
-AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent)
-    : QObject(parent), m_doc(doc)
+AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent,
+                   ProcessRecorder *recorder)
+    : QObject(parent), m_doc(doc), m_recorder(recorder)
 {
     QDir().mkpath(folder);
     m_path = QDir(folder).filePath(
@@ -24,39 +26,108 @@ AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent)
 
     connect(doc->undoStack(), &QUndoStack::indexChanged, this, [this] { m_changed = true; });
     connect(doc->undoStack(), &QUndoStack::cleanChanged, this, [this](bool clean) {
-        if (clean && m_doc && !m_doc->undoHistoryTrimming())
+        if (!clean || !m_doc || m_doc->undoHistoryTrimming())
+            return;
+        m_changed = false;
+        // Um undo pode deixar o desenho limpo, mas o Speedpaint ainda contém
+        // operações que precisam sobreviver a uma queda do aplicativo.
+        if (!m_recordingChanged && !m_forceSave)
             remove();
     });
     connect(doc, &Document::undoHistoryTrimmed, this, [this](int) {
         // A reconstrução do histórico pode emitir sinais transitórios; só o estado
         // consolidado decide se a cópia de recuperação ainda é necessária.
-        if (m_doc && m_doc->undoStack()->isClean())
-            remove();
+        if (m_doc && m_doc->undoStack()->isClean()) {
+            m_changed = false;
+            if (!m_recordingChanged && !m_forceSave)
+                remove();
+        }
     });
     connect(doc, &Document::replaced, this, [this] { remove(); });
 }
 
+void AutoSave::markRecordingChanged()
+{
+    if (m_recorder)
+        m_recordingChanged = true;
+}
+
+void AutoSave::markRecoveryChanged()
+{
+    m_forceSave = true;
+    m_changed = true;
+}
+
 bool AutoSave::saveNow(QString *error)
 {
-    if (!m_doc || m_doc->undoStack()->isClean() || !m_changed)
+    if (!m_doc)
+        return false;
+    const bool documentChanged = m_changed && !m_doc->undoStack()->isClean();
+    if (!documentChanged && !m_recordingChanged && !m_forceSave)
         return false;
     if (!m_lockAcquired) {
         if (error)
             *error = tr("Não foi possível proteger o arquivo de recuperação desta sessão.");
         return false;
     }
-    if (!FileIO::saveProject(*m_doc, m_path, error))
+
+    const QString archivePath = m_path + QStringLiteral(".speedpaint");
+    const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
+    const bool hasSpeedpaint = m_recorder && m_recorder->frameCount() > 1;
+    if (m_recorder && hasSpeedpaint
+        && !m_recorder->saveArchive(pendingArchivePath, error))
         return false;
+
+    // O arquivo auxiliar é preparado antes do projeto. Só depois do projeto
+    // estar salvo o auxiliar antigo é substituído pelo novo, evitando que uma
+    // falha na escrita do desenho deixe um vídeo parcialmente atualizado.
+    if (!FileIO::saveProject(*m_doc, m_path, error)) {
+        if (hasSpeedpaint)
+            QFile::remove(pendingArchivePath);
+        return false;
+    }
+
+    if (m_recorder) {
+        if (hasSpeedpaint) {
+            if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+                QFile::remove(pendingArchivePath);
+                if (error)
+                    *error = tr("Não foi possível substituir o arquivo de recuperação do Speedpaint.");
+                return false;
+            }
+            if (!QFile::rename(pendingArchivePath, archivePath)) {
+                QFile::remove(pendingArchivePath);
+                if (error)
+                    *error = tr("Não foi possível finalizar o arquivo de recuperação do Speedpaint.");
+                return false;
+            }
+        } else {
+            QFile::remove(pendingArchivePath);
+            if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+                if (error)
+                    *error = tr("Não foi possível remover o Speedpaint antigo da recuperação.");
+                return false;
+            }
+        }
+    }
+
     m_changed = false;
+    m_recordingChanged = false;
+    m_forceSave = false;
     return true;
 }
 
 void AutoSave::remove()
 {
     // Nunca remova um arquivo sem possuir a trava correspondente.
-    if (m_lockAcquired)
+    if (m_lockAcquired) {
         QFile::remove(m_path);
+        QFile::remove(m_path + QStringLiteral(".speedpaint"));
+        QFile::remove(m_path + QStringLiteral(".speedpaint.pending"));
+    }
     m_changed = true;
+    m_recordingChanged = false;
+    m_forceSave = false;
 }
 
 QStringList AutoSave::orphans(const QString &folder)
@@ -82,5 +153,7 @@ void AutoSave::discard(const QString &path)
     if (!lock.tryLock(0))
         return;
     QFile::remove(path);
+    QFile::remove(path + QStringLiteral(".speedpaint"));
+    QFile::remove(path + QStringLiteral(".speedpaint.pending"));
     // O destrutor da trava remove seu próprio arquivo de lock.
 }
