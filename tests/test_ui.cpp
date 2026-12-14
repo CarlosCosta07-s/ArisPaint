@@ -2210,6 +2210,18 @@ private slots:
         QVERIFY(pixel(w, 45, 100).lightness() < 100);
     }
 
+    void drawingRulerMenuOffersSeparateArtworkColorControls()
+    {
+        MainWindow w;
+        auto *rulerColor = w.findChild<QAction *>(QStringLiteral("rulerColorAction"));
+        auto *symmetryColor = w.findChild<QAction *>(
+            QStringLiteral("symmetryRulerColorAction"));
+        QVERIFY(rulerColor);
+        QVERIFY(symmetryColor);
+        QCOMPARE(rulerColor->text(), QStringLiteral("Cor da régua..."));
+        QCOMPARE(symmetryColor->text(), QStringLiteral("Cor da régua de simetria..."));
+    }
+
     void symmetryOriginCanBeDraggedAndMirrorAxesRotated()
     {
         MainWindow w;
