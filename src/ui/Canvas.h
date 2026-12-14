@@ -55,6 +55,8 @@ public:
     void setPlaybackImage(const QImage &image); // nula = volta a editar
     QVector<Layer> shownLayers() const;
     QImage shownComposite() const;
+    // Captura o resultado visual do desenho, incluindo o traço ainda em andamento.
+    QImage speedpaintFrame() const;
     // Limites da seleção, ou a página inteira sem seleção.
     QRect selectionArea() const { return editable(); }
     // Apaga de uma imagem do tamanho da página o que está fora da seleção.
