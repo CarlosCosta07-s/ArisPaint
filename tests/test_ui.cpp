@@ -3496,6 +3496,38 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void speedpaintPlaybackHandlesTimestampsNearIntegerLimit()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max() - 1);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max());
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *play = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPlayButton"));
+        QVERIFY(timeline);
+        QVERIFY(play);
+
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        timeline->setValue(1);
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        play->click();
+        QVERIFY(dialog.isPlaying());
+
+        // O relógio deve saturar no fim da linha do tempo em vez de transbordar
+        // para um timestamp negativo e voltar ao começo da gravação.
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.isPlaying(), 1000);
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+    }
+
     void videoExportDialogShowsRealRecordingFrames()
     {
         ProcessRecorder recorder;
