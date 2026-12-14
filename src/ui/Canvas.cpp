@@ -2552,10 +2552,17 @@ void Canvas::release()
     if (action == Action::Painting) {
         if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
             if (m_ruler.active()) {
-                for (const QPointF &point : m_ruler.path(m_start, m_rulerLast,
-                                                         m_ruler.constrain(m_start, m_end, m_rulerAxis)))
+                const QPointF finalTarget = m_ruler.constrain(m_start, m_end, m_rulerAxis);
+                for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, finalTarget)) {
                     m_stroke->addPoint(point, m_endPressure, m_endStylusRotation,
                                        m_endTiltAngle, m_endTiltMagnitude);
+                    if (m_vectorStroke) {
+                        m_vectorPath.append(point);
+                        m_vectorPressures.append(qBound(
+                            qreal(0.0), m_endPressure, qreal(1.0)));
+                    }
+                }
+                m_rulerLast = finalTarget;
             } else {
                 m_stroke->addPoint(m_end, m_endPressure, m_endStylusRotation,
                                    m_endTiltAngle, m_endTiltMagnitude);
