@@ -20,6 +20,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -73,6 +74,25 @@ QString quickWheelUsageScopeForPath(const QString &path)
     const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
     return QString::fromLatin1(QCryptographicHash::hash(
         normalizedPath.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+void moveQuickWheelUsageSettings(QSettings &settings,
+                                 const QString &oldProjectPath,
+                                 const QString &newProjectPath)
+{
+    const QString oldGroup = QStringLiteral("quickWheel/artworkUsage/%1")
+        .arg(quickWheelUsageScopeForPath(oldProjectPath));
+    const QString newGroup = QStringLiteral("quickWheel/artworkUsage/%1")
+        .arg(quickWheelUsageScopeForPath(newProjectPath));
+    const QString oldPrefix = oldGroup + QLatin1Char('/');
+    const QStringList keys = settings.allKeys();
+    for (const QString &key : keys) {
+        if (!key.startsWith(oldPrefix))
+            continue;
+        const QString suffix = key.mid(oldPrefix.size());
+        settings.setValue(newGroup + QLatin1Char('/') + suffix, settings.value(key));
+    }
+    settings.remove(oldGroup);
 }
 
 QPixmap projectPreview(const QString &path, QWidget *owner)
@@ -477,21 +497,8 @@ void LibraryWindow::buildUi()
                         tr("O projeto foi renomeado, mas o arquivo de speedpaint permaneceu "
                            "com o nome antigo."));
                 }
+                moveQuickWheelUsageSettings(settings, path, target);
                 const QString renamedPath = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
-                const QString oldUsageGroup = QStringLiteral("quickWheel/artworkUsage/%1")
-                    .arg(quickWheelUsageScopeForPath(path));
-                const QString newUsageGroup = QStringLiteral("quickWheel/artworkUsage/%1")
-                    .arg(quickWheelUsageScopeForPath(target));
-                const QStringList storedKeys = settings.allKeys();
-                for (const QString &storedKey : storedKeys) {
-                    const QString oldPrefix = oldUsageGroup + QLatin1Char('/');
-                    if (storedKey.startsWith(oldPrefix)) {
-                        const QString suffix = storedKey.mid(oldPrefix.size());
-                        settings.setValue(newUsageGroup + QLatin1Char('/') + suffix,
-                                          settings.value(storedKey));
-                    }
-                }
-                settings.remove(oldUsageGroup);
                 for (const QString &key : {
                          QStringLiteral("library/favoriteProjects"),
                          QStringLiteral("library/recentProjects")}) {
@@ -503,6 +510,16 @@ void LibraryWindow::buildUi()
                     }
                     paths.removeDuplicates();
                     settings.setValue(key, paths);
+                }
+            } else {
+                // Renomear uma pasta também atualiza o histórico dos projetos contidos nela.
+                QDirIterator projects(target, {QStringLiteral("*.aris")},
+                                      QDir::Files, QDirIterator::Subdirectories);
+                while (projects.hasNext()) {
+                    const QString newProjectPath = projects.next();
+                    const QString relativePath = QDir(target).relativeFilePath(newProjectPath);
+                    const QString oldProjectPath = QDir(path).filePath(relativePath);
+                    moveQuickWheelUsageSettings(settings, oldProjectPath, newProjectPath);
                 }
             }
             refreshProjects();
