@@ -10,6 +10,9 @@ QVector<Unit> units(const QVector<Layer> &layers)
 {
     QVector<Unit> result;
     for (int i = 0; i < layers.size(); ++i) {
+        // Uma camada de ajuste altera a renderização, mas não é um quadro.
+        if (layers.at(i).adjustmentLayer)
+            continue;
         const quint32 group = layers.at(i).groupId;
         if (group != 0 && !result.isEmpty() && result.constLast().groupId == group)
             result.last().last = i;
