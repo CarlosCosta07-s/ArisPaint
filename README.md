@@ -41,9 +41,9 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 
 ## Arquivos e formatos
 
-O ArisPaint trabalha com projetos próprios <code>.aris</code>, abre e exporta arquivos PSD de 8 bits e permite exportar imagens em PNG, animações em GIF e vídeos em AVI. Também oferece exportação de sequências PNG.
+O ArisPaint trabalha com projetos próprios <code>.aris</code>, abre e exporta arquivos PSD de 8 bits e permite exportar imagens em PNG, animações em GIF e vídeos em AVI, MP4 e MOV. Também oferece exportação de sequências PNG.
 
-As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris.speedpaint</code> ao lado do projeto. Na biblioteca, abra a visualização ampliada de um desenho para reproduzir o time-lapse ou salvar um vídeo com duração escolhida. A gravação registra também os traços enquanto estão sendo feitos, e acompanha o projeto quando ele é renomeado pela biblioteca. No momento, o formato de vídeo exportado é AVI.
+As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris.speedpaint</code> ao lado do projeto. Na biblioteca, abra a visualização ampliada de um desenho para reproduzir o time-lapse ou salvar um vídeo com duração escolhida. A gravação registra também os traços enquanto estão sendo feitos, e acompanha o projeto quando ele é renomeado pela biblioteca. AVI é gerado pelo próprio ArisPaint. MP4 e MOV usam codificação H.264 por meio do FFmpeg: quando o programa é encontrado ao lado do executável ou no <code>PATH</code>, esses formatos aparecem na exportação; sem ele, AVI continua disponível.
 
 ## Download
 
