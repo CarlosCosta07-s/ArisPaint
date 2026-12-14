@@ -1305,6 +1305,22 @@ void MainWindow::setWorkspace(int index)
     m_settings.setValue(QStringLiteral("workspace/current"), workspace);
 }
 
+void MainWindow::refreshFavoriteTools()
+{
+    if (!m_favoritesArea)
+        return;
+
+    const QStringList favoriteIds =
+        m_settings.value(QStringLiteral("workspace/favoriteTools")).toStringList();
+    int visibleCount = 0;
+    for (QToolButton *button : std::as_const(m_favoriteToolButtons)) {
+        const bool favorite = favoriteIds.contains(button->property("toolId").toString());
+        button->setVisible(favorite);
+        visibleCount += favorite ? 1 : 0;
+    }
+    m_favoritesArea->setVisible(visibleCount > 0);
+}
+
 // Cada painel abre junto do botão correspondente, sempre dentro da área de desenho.
 void MainWindow::placeOverlays()
 {
@@ -2376,6 +2392,31 @@ void MainWindow::buildPanels()
         tr("Pesquise pelo nome da ferramenta, pela categoria ou pelo atalho do teclado."));
     toolsLayout->addWidget(toolSearch);
 
+    m_favoritesArea = new QWidget;
+    m_favoritesArea->setObjectName(QStringLiteral("favoriteToolsArea"));
+    auto *favoritesLayout = new QVBoxLayout(m_favoritesArea);
+    favoritesLayout->setContentsMargins(0, 0, 0, 0);
+    favoritesLayout->setSpacing(3);
+    auto *favoritesTitle = new QLabel(tr("Favoritas"));
+    favoritesTitle->setObjectName(QStringLiteral("favoriteToolsTitle"));
+    favoritesLayout->addWidget(favoritesTitle);
+    auto *favoritesScroll = new QScrollArea;
+    favoritesScroll->setObjectName(QStringLiteral("favoriteToolsScroll"));
+    favoritesScroll->setWidgetResizable(true);
+    favoritesScroll->setFrameShape(QFrame::NoFrame);
+    favoritesScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    favoritesScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    favoritesScroll->setMinimumHeight(78);
+    auto *favoritesContent = new QWidget;
+    auto *favoritesRow = new QHBoxLayout(favoritesContent);
+    favoritesRow->setContentsMargins(2, 2, 2, 2);
+    favoritesRow->setSpacing(5);
+    favoritesRow->setSizeConstraint(QLayout::SetMinimumSize);
+    favoritesScroll->setWidget(favoritesContent);
+    favoritesLayout->addWidget(favoritesScroll);
+    m_favoritesArea->setMaximumHeight(108);
+    toolsLayout->addWidget(m_favoritesArea);
+
     auto *toolTabs = new QTabWidget;
     toolTabs->setObjectName(QStringLiteral("toolCategoryTabs"));
     toolTabs->setDocumentMode(true);
@@ -2429,6 +2470,51 @@ void MainWindow::buildPanels()
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         button->setAccessibleName(action->text());
         button->setObjectName(QStringLiteral("toolButton_%1").arg(action->data().toInt()));
+        button->setToolTip(action->toolTip() + QLatin1Char('\n')
+                           + tr("Clique com o botão direito para gerenciar favoritas."));
+        button->setContextMenuPolicy(Qt::ActionsContextMenu);
+        const QString toolId = QString::number(action->data().toInt());
+        const QString favoriteKey = QStringLiteral("workspace/favoriteTools");
+        const QStringList favoriteIds = m_settings.value(favoriteKey).toStringList();
+        auto *favoriteAction = new QAction(button);
+        favoriteAction->setObjectName(
+            QStringLiteral("favoriteToolAction_%1").arg(toolId));
+        favoriteAction->setCheckable(true);
+        favoriteAction->setChecked(favoriteIds.contains(toolId));
+        favoriteAction->setText(favoriteAction->isChecked()
+                                    ? tr("Remover das favoritas")
+                                    : tr("Adicionar às favoritas"));
+        button->addAction(favoriteAction);
+        connect(favoriteAction, &QAction::toggled, this,
+                [this, favoriteAction, toolId, favoriteKey](bool favorite) {
+            QStringList ids = m_settings.value(favoriteKey).toStringList();
+            if (favorite) {
+                if (!ids.contains(toolId))
+                    ids.append(toolId);
+            } else {
+                ids.removeAll(toolId);
+            }
+            m_settings.setValue(favoriteKey, ids);
+            favoriteAction->setText(favorite ? tr("Remover das favoritas")
+                                             : tr("Adicionar às favoritas"));
+            refreshFavoriteTools();
+        });
+
+        auto *favoriteButton = new QToolButton(favoritesContent);
+        favoriteButton->setDefaultAction(action);
+        favoriteButton->setObjectName(
+            QStringLiteral("favoriteToolButton_%1").arg(toolId));
+        favoriteButton->setProperty("toolId", toolId);
+        favoriteButton->setIconSize(QSize(22, 22));
+        favoriteButton->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        favoriteButton->setMinimumSize(78, 68);
+        favoriteButton->setMaximumWidth(92);
+        favoriteButton->setFocusPolicy(Qt::NoFocus);
+        favoriteButton->setToolTip(action->toolTip());
+        connect(favoriteButton, &QToolButton::clicked, this, [this] { closePanels(); });
+        favoritesRow->addWidget(favoriteButton);
+        m_favoriteToolButtons.append(favoriteButton);
+
         connect(button, &QToolButton::clicked, this, [this] { closePanels(); });
         const int position = entriesByCategory[category].size();
         categoryGrids[category]->addWidget(button, position / 4, position % 4);
@@ -2493,6 +2579,7 @@ void MainWindow::buildPanels()
         toolTabs->setVisible(visibleCategories > 0);
     });
     toolsLayout->addStretch();
+    refreshFavoriteTools();
     m_optionsBar = new QFrame(centralWidget());
     m_optionsBar->setObjectName(QStringLiteral("panel"));
     auto *options = new QHBoxLayout(m_optionsBar);

@@ -175,6 +175,51 @@ private slots:
         QVERIFY(!brushButton->isHidden());
     }
 
+    void favoriteToolsCanBeAddedRemovedAndPersisted()
+    {
+        const QString toolId = QString::number(int(Canvas::Tool::Brush));
+        const QString favoriteActionName =
+            QStringLiteral("favoriteToolAction_%1").arg(toolId);
+        const QString favoriteButtonName =
+            QStringLiteral("favoriteToolButton_%1").arg(toolId);
+
+        {
+            MainWindow w;
+            auto *area = w.findChild<QWidget *>(QStringLiteral("favoriteToolsArea"));
+            auto *toggle = w.findChild<QAction *>(favoriteActionName);
+            auto *favoriteButton = w.findChild<QToolButton *>(favoriteButtonName);
+            QVERIFY(area);
+            QVERIFY(toggle);
+            QVERIFY(favoriteButton);
+            QVERIFY(area->isHidden());
+            QVERIFY(favoriteButton->isHidden());
+            QVERIFY(!toggle->isChecked());
+
+            toggle->setChecked(true);
+            QVERIFY(toggle->isChecked());
+            QVERIFY(!area->isHidden());
+            QVERIFY(!favoriteButton->isHidden());
+        }
+
+        {
+            MainWindow restored;
+            auto *area = restored.findChild<QWidget *>(QStringLiteral("favoriteToolsArea"));
+            auto *toggle = restored.findChild<QAction *>(favoriteActionName);
+            auto *favoriteButton = restored.findChild<QToolButton *>(favoriteButtonName);
+            QVERIFY(area);
+            QVERIFY(toggle);
+            QVERIFY(favoriteButton);
+            QVERIFY(toggle->isChecked());
+            QVERIFY(!area->isHidden());
+            QVERIFY(!favoriteButton->isHidden());
+
+            toggle->setChecked(false);
+            QVERIFY(!toggle->isChecked());
+            QVERIFY(area->isHidden());
+            QVERIFY(favoriteButton->isHidden());
+        }
+    }
+
     void toolsDrawAndUndo_data()
     {
         QTest::addColumn<int>("tool");

@@ -4,7 +4,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 ## 0. Espaços de trabalho e organização da interface
 
-**Já existe:** biblioteca de ferramentas organizada em abas por tarefa (Desenho, Seleção, Formas e Outros), com pesquisa por nome, categoria ou atalho. A busca ignora diferenças entre maiúsculas/minúsculas e acentuação, filtra visualmente os botões sem desativar ações ou atalhos, e oferece estado vazio quando não há resultados.
+**Já existe:** biblioteca de ferramentas organizada em abas por tarefa (Desenho, Seleção, Formas e Outros), com pesquisa por nome, categoria ou atalho. Favoritas podem ser adicionadas pelo menu de contexto, aparecem em uma faixa dedicada e permanecem salvas entre sessões. A busca ignora diferenças entre maiúsculas/minúsculas e acentuação, filtra visualmente os botões sem desativar ações ou atalhos, e oferece estado vazio quando não há resultados.
 
 **Já existe:** seletor persistente entre os espaços Essencial, Ilustração e Quadrinhos. O modo Essencial mantém à vista os controles fundamentais; Ilustração revela os atalhos de precisão e visualização; Quadrinhos acrescenta acesso direto à criação de quadros de página e balões. A mudança de espaço organiza apenas os atalhos da barra superior: ferramentas, menus, comandos e atalhos de teclado continuam disponíveis.
 

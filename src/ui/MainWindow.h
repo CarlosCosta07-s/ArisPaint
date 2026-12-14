@@ -113,6 +113,7 @@ private:
     void activateBrushPreset(int index);
     void applyBrushSettings(const BrushSettings &settings);
     void refreshBrushPreview();
+    void refreshFavoriteTools();
 
     Document m_doc;
     QMenu *m_rulerMenu = nullptr;
@@ -221,6 +222,8 @@ private:
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
     QWidget *m_comicWorkspaceTools = nullptr;
+    QWidget *m_favoritesArea = nullptr;
+    QList<QToolButton *> m_favoriteToolButtons;
     QToolButton *m_brushButton = nullptr;
     QToolButton *m_eraserButton = nullptr;
     QFrame *m_transformBar = nullptr;
