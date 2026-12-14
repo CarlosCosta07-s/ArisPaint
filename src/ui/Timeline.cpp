@@ -193,22 +193,12 @@ void Timeline::rebuild()
                 << double(l.opacity) << qint32(l.blend) << l.clipping
                 << l.adjustments.enabled << qint32(l.adjustments.brightness)
                 << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
-                << qint32(l.adjustments.saturation)
-                << qint32(l.adjustments.shadowsCyanRed)
-                << qint32(l.adjustments.shadowsMagentaGreen)
-                << qint32(l.adjustments.shadowsYellowBlue)
-                << qint32(l.adjustments.midtonesCyanRed)
-                << qint32(l.adjustments.midtonesMagentaGreen)
-                << qint32(l.adjustments.midtonesYellowBlue)
-                << qint32(l.adjustments.highlightsCyanRed)
-                << qint32(l.adjustments.highlightsMagentaGreen)
-                << qint32(l.adjustments.highlightsYellowBlue)
-                << l.adjustments.preserveLuminosity << l.adjustmentLayer
-                << l.effects.outlineEnabled << l.effects.outlineColor
-                << qint32(l.effects.outlineSize)
+                << qint32(l.adjustments.saturation) << l.adjustmentLayer
                 << l.effects.shadowEnabled << l.effects.shadowColor
                 << qint32(l.effects.shadowOffsetX) << qint32(l.effects.shadowOffsetY)
                 << qint32(l.effects.shadowBlur) << qint32(l.effects.shadowOpacity)
+                << l.effects.outlineEnabled << l.effects.outlineColor
+                << qint32(l.effects.outlineSize)
                 << l.effects.glowEnabled << l.effects.glowColor
                 << qint32(l.effects.glowSize) << qint32(l.effects.glowOpacity);
         }

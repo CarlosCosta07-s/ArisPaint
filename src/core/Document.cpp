@@ -124,7 +124,7 @@ QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
             glow = Filters::apply(glow, Filters::Type::Blur, effects.glowSize);
         painter.drawImage(0, 0, glow);
     }
-    if (effects.outlineEnabled) {
+    if (effects.outlineEnabled && effects.outlineSize > 0) {
         const QImage outlined = Filters::apply(input, Filters::Type::Outline,
                                                effects.outlineSize, 0, 1.0,
                                                effects.outlineColor);

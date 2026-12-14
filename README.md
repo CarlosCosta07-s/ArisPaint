@@ -69,7 +69,7 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 14 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 13
+- Projeto `.aris` versão 15 com pastas, máscaras, bloqueios, objetos editáveis, animação, camadas de ajuste, equilíbrio de cores e efeitos por camada; mantém compatibilidade com projetos das versões 1 a 14
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows

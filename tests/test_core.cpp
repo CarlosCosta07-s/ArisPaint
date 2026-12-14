@@ -2130,6 +2130,68 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(0, 0), QColor(Qt::red));
     }
 
+    void projectVersionFourteenLoadsLegacyLayerEffects()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("version-14.aris"));
+        const QSize size(4, 4);
+        QImage image = Document::blankImage(size);
+        image.fill(QColor(80, 110, 150, 255));
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        buffer.close();
+
+        Document defaults;
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x41524953) << quint32(14) << size << qint32(1);
+        out << QStringLiteral("Camada v14") << true << double(1.0)
+            << qint32(QPainter::CompositionMode_SourceOver) << png
+            << false << false << quint32(0) // clipping, alpha lock, group
+            << false << true // sem máscara, máscara ativa
+            << QColor() << false << QByteArray() << false; // etiqueta, bloqueio, objeto, ajuste
+        out << false << qint32(0) << qint32(0) << qint32(0) << qint32(0);
+        for (int i = 0; i < 9; ++i)
+            out << qint32(0);
+        out << true; // preservar luminosidade
+        // Layout legado da versão 14: sombra primeiro, depois contorno.
+        out << true << QColor(25, 35, 45, 210)
+            << qint32(5) << qint32(-6) << qint32(7) << qint32(80)
+            << true << QColor(210, 45, 55, 255) << qint32(8);
+        out << qint32(0); // sem pastas
+        out << defaults.rulerColor() << defaults.symmetryRulerColor();
+        const AnimationSettings animation = defaults.animation();
+        out << animation.enabled << qint32(animation.fps) << animation.background;
+        file.close();
+        QCOMPARE(out.status(), QDataStream::Ok);
+
+        Document loaded;
+        QString error;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        const LayerEffects effects = loaded.layer(0).effects;
+        QVERIFY(effects.shadowEnabled);
+        QCOMPARE(effects.shadowColor, QColor(25, 35, 45, 210));
+        QCOMPARE(effects.shadowOffsetX, 5);
+        QCOMPARE(effects.shadowOffsetY, -6);
+        QCOMPARE(effects.shadowBlur, 7);
+        QCOMPARE(effects.shadowOpacity, 80);
+        QVERIFY(effects.outlineEnabled);
+        QCOMPARE(effects.outlineColor, QColor(210, 45, 55, 255));
+        QCOMPARE(effects.outlineSize, 8);
+        QVERIFY(!effects.glowEnabled);
+
+        const QString upgradedPath = dir.filePath(QStringLiteral("upgraded-v15.aris"));
+        QVERIFY2(FileIO::saveProject(loaded, upgradedPath, &error), qPrintable(error));
+        Document upgraded;
+        QVERIFY2(FileIO::loadProject(upgraded, upgradedPath, &error), qPrintable(error));
+        QVERIFY(upgraded.layer(0).effects == effects);
+    }
+
     void layerLabelColorsAreUndoableAndDoNotChangePixels()
     {
         Document doc;
