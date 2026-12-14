@@ -177,7 +177,7 @@ private slots:
 
     void favoriteToolsCanBeAddedRemovedAndPersisted()
     {
-        const QString toolId = QString::number(int(Canvas::Tool::Brush));
+        const QString toolId = QString::number(int(Canvas::Tool::Bezier));
         const QString favoriteActionName =
             QStringLiteral("favoriteToolAction_%1").arg(toolId);
         const QString favoriteButtonName =
@@ -212,6 +212,8 @@ private slots:
             QVERIFY(toggle->isChecked());
             QVERIFY(!area->isHidden());
             QVERIFY(!favoriteButton->isHidden());
+            favoriteButton->click();
+            QCOMPARE(restored.canvas()->tool(), Canvas::Tool::Bezier);
 
             toggle->setChecked(false);
             QVERIFY(!toggle->isChecked());

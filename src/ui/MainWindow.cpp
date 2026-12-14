@@ -2472,7 +2472,7 @@ void MainWindow::buildPanels()
         button->setObjectName(QStringLiteral("toolButton_%1").arg(action->data().toInt()));
         button->setToolTip(action->toolTip() + QLatin1Char('\n')
                            + tr("Clique com o botão direito para gerenciar favoritas."));
-        button->setContextMenuPolicy(Qt::ActionsContextMenu);
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
         const QString toolId = QString::number(action->data().toInt());
         const QString favoriteKey = QStringLiteral("workspace/favoriteTools");
         const QStringList favoriteIds = m_settings.value(favoriteKey).toStringList();
@@ -2484,7 +2484,12 @@ void MainWindow::buildPanels()
         favoriteAction->setText(favoriteAction->isChecked()
                                     ? tr("Remover das favoritas")
                                     : tr("Adicionar às favoritas"));
-        button->addAction(favoriteAction);
+        connect(button, &QWidget::customContextMenuRequested, this,
+                [button, favoriteAction](const QPoint &position) {
+            QMenu menu(button);
+            menu.addAction(favoriteAction);
+            menu.exec(button->mapToGlobal(position));
+        });
         connect(favoriteAction, &QAction::toggled, this,
                 [this, favoriteAction, toolId, favoriteKey](bool favorite) {
             QStringList ids = m_settings.value(favoriteKey).toStringList();
@@ -2510,6 +2515,7 @@ void MainWindow::buildPanels()
         favoriteButton->setMinimumSize(78, 68);
         favoriteButton->setMaximumWidth(92);
         favoriteButton->setFocusPolicy(Qt::NoFocus);
+        favoriteButton->setAccessibleName(tr("%1, ferramenta favorita").arg(action->text()));
         favoriteButton->setToolTip(action->toolTip());
         connect(favoriteButton, &QToolButton::clicked, this, [this] { closePanels(); });
         favoritesRow->addWidget(favoriteButton);
