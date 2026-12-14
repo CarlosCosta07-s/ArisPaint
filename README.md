@@ -34,6 +34,7 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 | **Cores e acabamento** | Paletas, harmonias cromáticas, degradês, filtros, níveis, curvas e ajustes de cor. |
 | **Precisão e formas** | Linhas, formas geométricas, curvas Bézier, réguas, guias, grade, simetria e transformação com alças. |
 | **Camadas** | Grupos, máscaras, modos de mesclagem, bloqueios, efeitos e ajustes não destrutivos. |
+| **Roda rápida** | Acesso por tecla pressionada, com seis posições personalizáveis ou seleção automática das ferramentas mais usadas em cada ilustração. |
 | **Vetor** | Traços com largura variável pela pressão, formas fechadas editáveis por nós e preenchimento configurável. |
 | **Quadrinhos** | Quadros de página e balões de fala com diferentes formatos. |
 | **Speedpaint** | Gravação automática do processo, reprodução na biblioteca ou no editor, controle de velocidade, repetição opcional e exportação em vídeo. |
