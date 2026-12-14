@@ -3747,6 +3747,82 @@ private slots:
         QCOMPARE(w.recordedFrames(), 0);
     }
 
+    void speedpaintArchiveRepeatedSavesAndReopeningKeepLatestFrames()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("repeated-speedpaint-saves.aris"));
+
+        Document source;
+        source.reset(QSize(240, 120), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 20;
+        canvas->settings().hardness = 1.0;
+        canvas->setColor(Qt::black);
+
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        auto *save = window.findChild<QAction *>(QStringLiteral("saveAction"));
+        if (!save) {
+            for (QAction *action : window.findChildren<QAction *>()) {
+                if (action->text() == QStringLiteral("Salvar")) {
+                    save = action;
+                    break;
+                }
+            }
+        }
+        QVERIFY(record);
+        QVERIFY(save);
+        QVERIFY(record->isChecked());
+
+        drag(canvas, QPointF(20, 25), QPointF(220, 25));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+        record->setChecked(false);
+        save->trigger();
+
+        ProcessRecorder firstSave;
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY2(firstSave.loadArchive(archivePath, &error), qPrintable(error));
+        const int firstFrameCount = firstSave.frameCount();
+        QVERIFY(firstFrameCount >= 2);
+        QImage firstLatest = firstSave.frameAt(firstFrameCount - 1);
+        QVERIFY(!firstLatest.isNull());
+        QVERIFY(firstLatest.pixelColor(120, 25).red() < 100);
+        QVERIFY(firstLatest.pixelColor(120, 90).red() > 220);
+
+        record->setChecked(true);
+        QCOMPARE(window.recordedFrames(), firstFrameCount);
+        drag(canvas, QPointF(20, 90), QPointF(220, 90));
+        QTRY_VERIFY(window.recordedFrames() > firstFrameCount);
+        record->setChecked(false);
+        save->trigger();
+
+        ProcessRecorder secondSave;
+        QVERIFY2(secondSave.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(secondSave.frameCount() > firstFrameCount);
+        const QImage secondLatest = secondSave.frameAt(secondSave.frameCount() - 1);
+        QVERIFY(!secondLatest.isNull());
+        QVERIFY(secondLatest.pixelColor(120, 25).red() < 100);
+        QVERIFY(secondLatest.pixelColor(120, 90).red() < 100);
+
+        MainWindow reopened;
+        reopened.openPath(projectPath);
+        QCOMPARE(reopened.recordedFrames(), secondSave.frameCount());
+        auto *reopenedRecord = reopened.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(reopenedRecord);
+        QVERIFY(reopenedRecord->isChecked());
+    }
+
     void processRecordingCapturesUndoAndRedoStates()
     {
         QTemporaryDir directory;
