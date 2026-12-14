@@ -6,7 +6,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QTimer>
 #include <QUuid>
 
 namespace {
@@ -25,14 +24,14 @@ AutoSave::AutoSave(Document *doc, const QString &folder, QObject *parent)
 
     connect(doc->undoStack(), &QUndoStack::indexChanged, this, [this] { m_changed = true; });
     connect(doc->undoStack(), &QUndoStack::cleanChanged, this, [this](bool clean) {
-        if (!clean)
-            return;
-        // clear() pode marcar a pilha limpa momentaneamente durante a limitação
-        // do histórico; confira o estado final depois que a reconstrução terminar.
-        QTimer::singleShot(0, this, [this] {
-            if (m_doc && m_doc->undoStack()->isClean())
-                remove();
-        });
+        if (clean && m_doc && !m_doc->undoHistoryTrimming())
+            remove();
+    });
+    connect(doc, &Document::undoHistoryTrimmed, this, [this](int) {
+        // A reconstrução do histórico pode emitir sinais transitórios; só o estado
+        // consolidado decide se a cópia de recuperação ainda é necessária.
+        if (m_doc && m_doc->undoStack()->isClean())
+            remove();
     });
     connect(doc, &Document::replaced, this, [this] { remove(); });
 }
