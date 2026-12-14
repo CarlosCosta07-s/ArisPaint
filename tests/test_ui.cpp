@@ -2802,10 +2802,10 @@ private slots:
         QCOMPARE(w.recordedFrames(), 2);
 
         record->setChecked(true);
-        QCOMPARE(w.recordedFrames(), 3);
+        QCOMPARE(w.recordedFrames(), 2); // retomar não duplica o último quadro
         w.document()->reset(QSize(50, 50), Qt::white);
         QVERIFY(!record->isChecked());
-        QCOMPARE(w.recordedFrames(), 3);
+        QCOMPARE(w.recordedFrames(), 2);
         w.findChild<QAction *>(QStringLiteral("discardRecordingAction"))->trigger();
         QCOMPARE(w.recordedFrames(), 0);
     }
