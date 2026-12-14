@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <QSet>
 #include <QHash>
 #include <QTransform>
@@ -233,37 +234,75 @@ void applyLayerMask(QImage &image, const QImage &mask)
 
 class PixelCommand : public QUndoCommand {
 public:
-    PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after, const QString &text)
-        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_area(area),
-          m_mask(false), m_before(doc->m_layers[layer].image.copy(area)), m_after(after) {}
+    PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
+                 const QString &text)
+        : PixelCommand(doc, layer, area, after, text, false) {}
 
     PixelCommand(Document *doc, int layer, const QRect &area, const QImage &after,
                  const QString &text, bool mask)
-        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_area(area), m_mask(mask),
-          m_before(mask ? doc->m_layers[layer].mask.copy(area)
-                        : doc->m_layers[layer].image.copy(area)), m_after(after) {}
+        : QUndoCommand(text), m_doc(doc), m_layer(layer), m_mask(mask)
+    {
+        const QImage &source = mask ? doc->m_layers[layer].mask
+                                    : doc->m_layers[layer].image;
+        constexpr int TileSide = 128;
 
-    void undo() override { write(m_before); }
-    void redo() override { write(m_after); }
+        // Guarda somente blocos que realmente mudaram. Um traço fino e comprido
+        // não precisa manter todo o retângulo vazio entre seus pontos extremos.
+        for (int y = 0; y < area.height(); y += TileSide) {
+            for (int x = 0; x < area.width(); x += TileSide) {
+                const QRect local(x, y,
+                                  qMin(TileSide, area.width() - x),
+                                  qMin(TileSide, area.height() - y));
+                const QRect documentArea = local.translated(area.topLeft());
+                QImage beforeTile = source.copy(documentArea);
+                QImage afterTile = after.copy(local);
+                if (beforeTile.isNull() || afterTile.isNull()
+                    || beforeTile == afterTile) {
+                    continue;
+                }
+
+                m_changedArea = m_changedArea.isEmpty()
+                    ? documentArea : m_changedArea.united(documentArea);
+                m_tiles.append({documentArea, std::move(beforeTile),
+                                std::move(afterTile)});
+            }
+        }
+
+        // Não cria passos inúteis quando a operação não alterou nenhum pixel.
+        if (m_tiles.isEmpty())
+            setObsolete(true);
+    }
+
+    void undo() override { write(true); }
+    void redo() override { write(false); }
 
 private:
-    void write(const QImage &pixels)
+    struct Tile {
+        QRect area;
+        QImage before;
+        QImage after;
+    };
+
+    void write(bool before)
     {
+        if (m_tiles.isEmpty())
+            return;
+
         QImage &target = m_mask ? m_doc->m_layers[m_layer].mask
                                 : m_doc->m_layers[m_layer].image;
-        QPainter p(&target);
-        p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.drawImage(m_area.topLeft(), pixels);
-        p.end();
-        emit m_doc->pixelsChanged(m_area);
+        QPainter painter(&target);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        for (const Tile &tile : m_tiles)
+            painter.drawImage(tile.area.topLeft(), before ? tile.before : tile.after);
+        painter.end();
+        emit m_doc->pixelsChanged(m_changedArea);
     }
 
     Document *m_doc;
     int m_layer;
-    QRect m_area;
     bool m_mask;
-    QImage m_before;
-    QImage m_after;
+    QRect m_changedArea;
+    QVector<Tile> m_tiles;
 };
 
 class VectorCommand : public PixelCommand {
