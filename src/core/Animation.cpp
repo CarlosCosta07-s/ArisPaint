@@ -34,7 +34,8 @@ int unitOf(const QVector<Unit> &list, int layer)
 
 QVector<bool> shownLayers(const Document &doc, int unit, bool background)
 {
-    const QVector<Unit> list = units(doc.layers());
+    const QVector<Layer> &layers = doc.layers();
+    const QVector<Unit> list = units(layers);
     QVector<bool> shown(doc.layerCount(), false);
     auto show = [&](int u) {
         if (u < 0 || u >= list.size())
@@ -45,6 +46,17 @@ QVector<bool> shownLayers(const Document &doc, int unit, bool background)
     show(unit);
     if (background && firstFrame(doc) == 1)
         show(0);
+    // Ajustes acima de um raster mostrado entram na composição daquele quadro.
+    for (int i = 0; i < layers.size(); ++i) {
+        if (!layers.at(i).adjustmentLayer)
+            continue;
+        for (int below = 0; below < i; ++below) {
+            if (shown.at(below)) {
+                shown[i] = true;
+                break;
+            }
+        }
+    }
     return shown;
 }
 

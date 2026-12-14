@@ -499,37 +499,49 @@ bool save(const Document &doc, const QString &path, QString *error)
 {
     const QSize size = doc.size();
     QVector<Record> records; // de baixo para cima
-    quint32 open = 0;
-    for (int i = 0; i < doc.layerCount(); ++i) {
-        const Layer &layer = doc.layer(i);
-        if (layer.groupId != 0 && layer.groupId != open) {
-            records.append(record(QStringLiteral("</Layer group>"), nullptr, "norm", 1.0, true, 3));
-            open = layer.groupId;
-        }
-        Layer exported = layer;
-        if (exported.adjustments.enabled) {
-            if (exported.adjustments.brightness != 0 || exported.adjustments.contrast != 0)
-                exported.image = Filters::apply(exported.image, Filters::Type::BrightnessContrast,
-                                                exported.adjustments.brightness,
-                                                exported.adjustments.contrast);
-            if (exported.adjustments.hue != 0 || exported.adjustments.saturation != 0)
-                exported.image = Filters::apply(exported.image, Filters::Type::HueSaturation,
-                                                exported.adjustments.hue,
-                                                exported.adjustments.saturation);
-            exported.adjustments = {};
-        }
-        records.append(record(exported.name, &exported, blendKey(exported.blend),
-                              exported.opacity, exported.visible, 0));
-        const bool last = i + 1 == doc.layerCount() || doc.layer(i + 1).groupId != layer.groupId;
-        if (layer.groupId != 0 && last) {
-            const LayerGroup *group = doc.group(layer.groupId);
-            if (group)
-                records.append(record(group->name, nullptr, "norm", group->opacity,
-                                      group->visible, 1));
-            open = 0;
+    bool hasAdjustmentLayer = false;
+    for (const Layer &layer : doc.layers())
+        hasAdjustmentLayer = hasAdjustmentLayer || layer.adjustmentLayer;
+
+    if (hasAdjustmentLayer) {
+        // PSD não representa o nó de ajuste deste documento; achata para manter a aparência.
+        Layer flattened;
+        flattened.name = Document::tr("Composição");
+        flattened.image = doc.composite();
+        records.append(record(flattened.name, &flattened, "norm", 1.0, true, 0));
+    } else {
+        quint32 open = 0;
+        for (int i = 0; i < doc.layerCount(); ++i) {
+            const Layer &layer = doc.layer(i);
+            if (layer.groupId != 0 && layer.groupId != open) {
+                records.append(record(QStringLiteral("</Layer group>"), nullptr, "norm", 1.0, true, 3));
+                open = layer.groupId;
+            }
+            Layer exported = layer;
+            if (exported.adjustments.enabled) {
+                if (exported.adjustments.brightness != 0 || exported.adjustments.contrast != 0)
+                    exported.image = Filters::apply(exported.image, Filters::Type::BrightnessContrast,
+                                                    exported.adjustments.brightness,
+                                                    exported.adjustments.contrast);
+                if (exported.adjustments.hue != 0 || exported.adjustments.saturation != 0)
+                    exported.image = Filters::apply(exported.image, Filters::Type::HueSaturation,
+                                                    exported.adjustments.hue,
+                                                    exported.adjustments.saturation);
+                exported.adjustments = {};
+            }
+            records.append(record(exported.name, &exported, blendKey(exported.blend),
+                                  exported.opacity, exported.visible, 0));
+            const bool last = i + 1 == doc.layerCount()
+                || doc.layer(i + 1).groupId != layer.groupId;
+            if (layer.groupId != 0 && last) {
+                const LayerGroup *group = doc.group(layer.groupId);
+                if (group)
+                    records.append(record(group->name, nullptr, "norm", group->opacity,
+                                          group->visible, 1));
+                open = 0;
+            }
         }
     }
-
     QByteArray layerInfo;
     put16(layerInfo, -int(records.size())); // negativo: a composição tem transparência
     for (const Record &r : records)

@@ -50,6 +50,8 @@ QString cleanItemName(QString text, int kind)
     text = text.trimmed();
     if (kind == LayerItem && text.startsWith(QStringLiteral("↳")))
         text = text.mid(1).trimmed();
+    if (kind == LayerItem && text.startsWith(QStringLiteral("◇")))
+        text = text.mid(1).trimmed();
     if (kind == GroupItem && (text.startsWith(QStringLiteral("▾"))
                               || text.startsWith(QStringLiteral("▸"))))
         text = text.mid(1).trimmed();
@@ -59,7 +61,8 @@ QString cleanItemName(QString text, int kind)
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
 QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
-                     const QColor &labelColor, const LayerAdjustments &adjustments)
+                     const QColor &labelColor, const LayerAdjustments &adjustments,
+                     bool adjustmentLayer)
 {
     QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
@@ -100,6 +103,14 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
         p.setPen(QPen(labelColor.darker(135), 1));
         p.setBrush(labelColor);
         p.drawRoundedRect(marker, 2, 2);
+    }
+    if (adjustmentLayer) {
+        const QRect badge(48, 2, 25, 15);
+        p.setPen(QPen(QColor("#9b83d4"), 1));
+        p.setBrush(QColor("#302a42"));
+        p.drawRoundedRect(badge, 4, 4);
+        p.setPen(QColor("#e7ddff"));
+        p.drawText(badge, Qt::AlignCenter, QStringLiteral("fx"));
     }
     p.end();
     return QIcon(canvas);
@@ -225,6 +236,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_stateFilter->addItem(tr("Etiquetadas"), 6);
     m_stateFilter->addItem(tr("Bloqueadas"), 7);
     m_stateFilter->addItem(tr("Com ajustes"), 8);
+    m_stateFilter->addItem(tr("Camadas de ajuste"), 9);
 
     auto *filterRow = new QHBoxLayout;
     filterRow->setSpacing(6);
@@ -337,6 +349,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     };
     addButton(Icons::Id::Add, tr("Nova camada"), QStringLiteral("addLayerButton"),
               [doc] { doc->addLayer(); });
+    addButton(Icons::Id::Opacity, tr("Nova camada de ajuste: afeta a composição abaixo"),
+              QStringLiteral("addAdjustmentLayerButton"), [doc] { doc->addAdjustmentLayer(); });
     addButton(Icons::Id::Duplicate, tr("Duplicar camada"),
               QStringLiteral("duplicateLayerButton"), [doc] { doc->duplicateLayer(); });
     addButton(Icons::Id::Up, tr("Subir camada ou pasta"),
@@ -605,7 +619,9 @@ void LayerPanel::editLayerAdjustments()
     const LayerAdjustments initial = m_doc->layer(index).adjustments;
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("layerAdjustmentsDialog"));
-    dialog.setWindowTitle(tr("Ajustes não destrutivos da camada"));
+    dialog.setWindowTitle(m_doc->layer(index).adjustmentLayer
+        ? tr("Ajuste da composição abaixo")
+        : tr("Ajustes não destrutivos da camada"));
     dialog.setMinimumWidth(410);
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout;
@@ -1096,6 +1112,7 @@ void LayerPanel::refresh()
         case 6: return candidate.labelColor.isValid();
         case 7: return candidate.locked;
         case 8: return candidate.adjustments.enabled;
+        case 9: return candidate.adjustmentLayer;
         default: return true;
         }
     };
@@ -1165,8 +1182,9 @@ void LayerPanel::refresh()
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
-                           layer.adjustments),
-            (groupId != 0 ? QStringLiteral("↳ ") : QString()) + layer.name, m_list);
+                           layer.adjustments, layer.adjustmentLayer),
+            (groupId != 0 ? QStringLiteral("↳ ") : QString())
+                + (layer.adjustmentLayer ? QStringLiteral("◇ ") : QString()) + layer.name, m_list);
         item->setSizeHint(QSize(0, 62));
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
@@ -1197,6 +1215,8 @@ void LayerPanel::refresh()
             hint += tr("\nEdição bloqueada: pixels e máscara não podem ser alterados.");
         if (layer.adjustments.enabled)
             hint += tr("\nAjustes não destrutivos de cor ativos.");
+        if (layer.adjustmentLayer)
+            hint += tr("\nEsta camada modifica a composição abaixo. Pintura direta não é permitida.");
         item->setToolTip(hint);
         item->setFlags(flags);
         item->setCheckState(layer.visible ? Qt::Checked : Qt::Unchecked);
@@ -1255,6 +1275,8 @@ void LayerPanel::refreshProperties()
             m_alphaLock->setEnabled(false);
             m_layerLocked->setEnabled(false);
             m_layerAdjustmentsButton->setEnabled(false);
+            if (auto *mergeButton = findChild<QToolButton *>(QStringLiteral("mergeLayerButton")))
+                mergeButton->setEnabled(false);
             m_maskEnabled->setEnabled(false);
             m_editMask->setEnabled(false);
             m_addMaskButton->setEnabled(false);
@@ -1267,14 +1289,23 @@ void LayerPanel::refreshProperties()
         }
         m_selectedGroupId = 0;
     }
-    m_opacity->setValue(qRound(m_doc->activeLayer().opacity * 100));
-    m_blend->setEnabled(true);
-    m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(m_doc->activeLayer().blend))));
-    m_clipping->setChecked(m_doc->activeLayer().clipping);
+    const Layer &activeLayer = m_doc->activeLayer();
+    const bool adjustmentLayer = activeLayer.adjustmentLayer;
+    m_opacity->setValue(qRound(activeLayer.opacity * 100));
+    m_blend->setEnabled(!adjustmentLayer);
+    m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(activeLayer.blend))));
+    m_clipping->setChecked(activeLayer.clipping);
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
-    m_alphaLock->setChecked(m_doc->activeLayer().alphaLock);
-    m_layerLocked->setEnabled(true);
-    m_layerLocked->setChecked(m_doc->activeLayer().locked);
+    m_alphaLock->setChecked(activeLayer.alphaLock);
+    m_alphaLock->setEnabled(!adjustmentLayer);
+    m_layerLocked->setEnabled(!adjustmentLayer);
+    m_layerLocked->setChecked(activeLayer.locked);
+    if (auto *mergeButton = findChild<QToolButton *>(QStringLiteral("mergeLayerButton"))) {
+        const int index = m_doc->activeIndex();
+        mergeButton->setEnabled(index > 0 && !activeLayer.adjustmentLayer
+            && !m_doc->layer(index - 1).adjustmentLayer
+            && activeLayer.groupId == m_doc->layer(index - 1).groupId);
+    }
     m_layerAdjustmentsButton->setEnabled(true);
     const Layer &active = m_doc->activeLayer();
     const bool hasMask = !active.mask.isNull();

@@ -5,7 +5,7 @@
 class Document;
 
 // Leitura e gravação de arquivos PSD (8 bits, RGB ou tons de cinza).
-// Guarda camadas, pastas, máscaras, opacidade, visibilidade, recorte e mesclagem.
+// Com camadas de ajuste independentes, exporta uma composição achatada para preservar a aparência.
 namespace Psd {
 
 bool save(const Document &doc, const QString &path, QString *error);

@@ -3279,6 +3279,29 @@ private slots:
         QCOMPARE(w.document()->layer(1).groupId, w.document()->layer(2).groupId);
     }
 
+    void layerPanelCreatesIndependentAdjustmentLayer()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::transparent);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *add = w.findChild<QToolButton *>(QStringLiteral("addAdjustmentLayerButton"));
+        QVERIFY(add && add->isEnabled());
+        add->click();
+
+        QCOMPARE(w.document()->layerCount(), 3);
+        QVERIFY(w.document()->activeLayer().adjustmentLayer);
+        QVERIFY(w.document()->activeLayer().adjustments.enabled);
+        const QImage before = w.document()->activeLayer().image.copy();
+        QImage attempted(w.document()->size(), QImage::Format_ARGB32_Premultiplied);
+        attempted.fill(Qt::red);
+        w.document()->replacePixels(w.document()->activeIndex(), w.document()->rect(),
+                                    attempted, QStringLiteral("Pintura bloqueada"));
+        QCOMPARE(w.document()->activeLayer().image, before);
+        auto *merge = w.findChild<QToolButton *>(QStringLiteral("mergeLayerButton"));
+        QVERIFY(merge && !merge->isEnabled());
+    }
+
     void layerAdjustmentDialogStoresEditableParameters()
     {
         MainWindow w;

@@ -40,6 +40,7 @@ struct Layer {
     bool locked = false; // protege pixels e máscara sem bloquear propriedades
     QByteArray object; // texto ou balão editável (ver LayerObject)
     LayerAdjustments adjustments;
+    bool adjustmentLayer = false; // afeta a composição abaixo, sem armazenar pixels de arte
 };
 
 struct LayerGroup {
@@ -109,6 +110,7 @@ public:
     QUndoStack *undoStack() { return &m_undo; }
 
     void addLayer();
+    void addAdjustmentLayer();
     void duplicateLayer();
     void removeLayer();
     void moveLayer(int delta);

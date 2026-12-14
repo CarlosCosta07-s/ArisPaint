@@ -52,7 +52,7 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Planejado:** deformação livre.
 
-**Já existe (animação):** linha do tempo com um quadro por camada ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, papel de seda, fundo fixo, velocidade salva no projeto, reprodução e exportação em GIF, AVI e sequência PNG.
+**Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, papel de seda, fundo fixo, velocidade salva no projeto, reprodução e exportação em GIF, AVI e sequência PNG. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
 
 **Planejado (animação):** duração por quadro, áudio e mais quadros que o limite de camadas.
 
@@ -62,7 +62,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** máscaras raster por camada, edição com pincel/lápis/borracha, controle de visibilidade, inversão, histórico e persistência no projeto `.aris` versão 6. O bloqueio de edição protege os pixels e a máscara sem restringir visibilidade, opacidade ou organização; o estado é persistido na versão 8 do formato.
 
-**Planejado:** máscaras de recorte independentes, camadas de ajuste não destrutivas, efeitos de camada editáveis, modos de mesclagem por matiz e saturação e visualizações de composição.
+**Já existe:** ajustes não destrutivos por camada para brilho, contraste, matiz e saturação, além de camadas de ajuste independentes que afetam a composição abaixo de sua posição. Os nós de ajuste têm opacidade e máscara próprias, não aceitam pintura direta, entram no histórico e são persistidos no formato .aris versão 12. Não contam como quadros separados na animação; cada quadro inclui apenas os ajustes que afetam o conteúdo selecionado. A exportação PSD com esses nós achata a composição para preservar a aparência.
+
+**Planejado:** máscaras de recorte independentes, efeitos de camada editáveis, modos de mesclagem por matiz e saturação e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 
@@ -104,13 +106,13 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** gravação do processo de desenho com exportação em vídeo AVI (Motion JPEG).
 
-**Planejado:** linha do tempo, quadros, duração por quadro, duplicação e agrupamento de quadros, sobreposição de quadros anteriores/posteriores, pré-visualização, áudio de referência, exportação GIF/vídeo da animação.
+**Planejado:** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores, áudio de referência e controles extras de exportação.
 
 ## 10. Arquivos, cor e publicação
 
 **Já existe:** projeto nativo ArisPaint, abertura de imagens e exportação achatada em formatos comuns.
 
-**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ao exportar, os ajustes não destrutivos de cor por camada são aplicados aos pixels; o PSD mantém a aparência, mas não os parâmetros reeditáveis.
+**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Quando há camadas de ajuste independentes, a composição é exportada achatada para preservar a aparência; os parâmetros desses ajustes não são mantidos no PSD.
 
 **Planejado:** PSD de 16 bits e compressão ZIP, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
 

@@ -193,7 +193,7 @@ void Timeline::rebuild()
                 << double(l.opacity) << qint32(l.blend) << l.clipping
                 << l.adjustments.enabled << qint32(l.adjustments.brightness)
                 << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
-                << qint32(l.adjustments.saturation);
+                << qint32(l.adjustments.saturation) << l.adjustmentLayer;
         }
         for (const LayerGroup &g : m_doc->groups())
             out << g.id << g.visible << double(g.opacity);

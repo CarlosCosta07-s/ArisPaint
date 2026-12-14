@@ -205,12 +205,12 @@ private:
 
 int clippingBase(const QVector<Layer> &layers, int i)
 {
-    if (i <= 0 || !layers[i].clipping)
+    if (i <= 0 || i >= layers.size() || !layers[i].clipping)
         return -1;
     int base = i - 1;
-    while (base > 0 && layers[base].clipping)
+    while (base > 0 && (layers[base].clipping || layers[base].adjustmentLayer))
         --base;
-    return base;
+    return layers[base].adjustmentLayer ? -1 : base;
 }
 
 void composeLayers(QPainter &p, const QVector<Layer> &layers,
@@ -219,6 +219,8 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
 {
     auto pixels = [&](int i) {
         const Layer &sourceLayer = layers.at(i);
+        if (sourceLayer.adjustmentLayer)
+            return Document::blankImage(area.size());
         QImage image = (i == replaced && replacement)
             ? *replacement : sourceLayer.image.copy(area);
         const LayerAdjustments &adjustments = sourceLayer.adjustments;
@@ -254,14 +256,18 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                                      [id](const LayerGroup &group) { return group.id == id; });
         return it == groups.cend() ? nullptr : &(*it);
     };
+    const bool soloAdjustment = soloLayer >= 0 && soloLayer < layers.size()
+        && layers.at(soloLayer).adjustmentLayer;
     const quint32 soloGroupId = soloLayer >= 0 && soloLayer < layers.size()
         ? layers.at(soloLayer).groupId : 0;
     auto groupIsVisible = [&findGroup, soloGroupId](quint32 id) {
         const LayerGroup *group = findGroup(id);
         return !group || group->visible || (soloGroupId != 0 && id == soloGroupId);
     };
-    auto drawLayer = [&](QPainter &target, int index) {
-        if (soloLayer >= 0 && index != soloLayer)
+
+    auto drawLayer = [&](QImage &target, int index) {
+        if (soloLayer >= 0 && index != soloLayer
+            && !(soloAdjustment && index < soloLayer))
             return;
         const Layer &layer = layers.at(index);
         const int base = clippingBase(layers, index);
@@ -270,6 +276,65 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             || (base >= 0 && !soloTarget
                 && (!layers.at(base).visible || !groupIsVisible(layers.at(base).groupId))))
             return;
+
+        if (layer.adjustmentLayer) {
+            if (!layer.adjustments.enabled)
+                return;
+            QImage adjusted = target;
+            if (adjusted.isNull())
+                return;
+            if (layer.adjustments.brightness != 0 || layer.adjustments.contrast != 0)
+                adjusted = Filters::apply(adjusted, Filters::Type::BrightnessContrast,
+                                          layer.adjustments.brightness,
+                                          layer.adjustments.contrast);
+            if (layer.adjustments.hue != 0 || layer.adjustments.saturation != 0)
+                adjusted = Filters::apply(adjusted, Filters::Type::HueSaturation,
+                                          layer.adjustments.hue,
+                                          layer.adjustments.saturation);
+
+            const QImage maskImage = !layer.mask.isNull() && layer.maskEnabled
+                ? layer.mask.copy(area) : QImage();
+            const QImage baseImage = base >= 0 ? pixels(base) : QImage();
+            qreal baseOpacity = 1.0;
+            if (base >= 0) {
+                baseOpacity = layers.at(base).opacity;
+                if (layers.at(base).groupId != layer.groupId) {
+                    const LayerGroup *baseGroup = findGroup(layers.at(base).groupId);
+                    if (baseGroup)
+                        baseOpacity *= baseGroup->opacity;
+                }
+            }
+            const int layerOpacity = qRound(qBound(qreal(0.0), layer.opacity, qreal(1.0)) * 255);
+            for (int y = 0; y < target.height(); ++y) {
+                QRgb *destination = reinterpret_cast<QRgb *>(target.scanLine(y));
+                const QRgb *filtered = reinterpret_cast<const QRgb *>(adjusted.constScanLine(y));
+                const QRgb *maskLine = maskImage.isNull() ? nullptr
+                    : reinterpret_cast<const QRgb *>(maskImage.constScanLine(y));
+                const QRgb *baseLine = baseImage.isNull() ? nullptr
+                    : reinterpret_cast<const QRgb *>(baseImage.constScanLine(y));
+                for (int x = 0; x < target.width(); ++x) {
+                    int factor = layerOpacity;
+                    if (maskLine)
+                        factor = factor * qRed(maskLine[x]) / 255;
+                    if (baseLine) {
+                        factor = factor * qAlpha(baseLine[x]) / 255;
+                        factor = qRound(factor * baseOpacity);
+                    }
+                    if (factor <= 0)
+                        continue;
+                    const QRgb original = destination[x];
+                    const QRgb changed = filtered[x];
+                    auto mix = [factor](int a, int b) {
+                        return (a * (255 - factor) + b * factor + 127) / 255;
+                    };
+                    destination[x] = qRgba(mix(qRed(original), qRed(changed)),
+                                           mix(qGreen(original), qGreen(changed)),
+                                           mix(qBlue(original), qBlue(changed)),
+                                           mix(qAlpha(original), qAlpha(changed)));
+                }
+            }
+            return;
+        }
 
         QImage image = pixels(index);
         qreal opacity = layer.opacity;
@@ -285,15 +350,19 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                     opacity *= baseGroup->opacity;
             }
         }
-        target.setOpacity(opacity);
-        target.setCompositionMode(layer.blend);
-        target.drawImage(0, 0, image);
+        QPainter targetPainter(&target);
+        targetPainter.setOpacity(opacity);
+        targetPainter.setCompositionMode(layer.blend);
+        targetPainter.drawImage(0, 0, image);
     };
 
+    QImage result = Document::blankImage(area.size());
+    if (result.isNull())
+        return;
     for (int i = 0; i < layers.size();) {
         const quint32 groupId = layers.at(i).groupId;
         if (groupId == 0) {
-            drawLayer(p, i);
+            drawLayer(result, i);
             ++i;
             continue;
         }
@@ -305,20 +374,19 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
         if (group && (group->visible || groupId == soloGroupId)) {
             QImage groupImage = Document::blankImage(area.size());
             if (!groupImage.isNull()) {
-                QPainter groupPainter(&groupImage);
                 for (int member = i; member <= last; ++member)
-                    drawLayer(groupPainter, member);
-                groupPainter.end();
-
-                p.setOpacity(group->opacity);
-                p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-                p.drawImage(0, 0, groupImage);
+                    drawLayer(groupImage, member);
+                QPainter groupPainter(&result);
+                groupPainter.setOpacity(group->opacity);
+                groupPainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                groupPainter.drawImage(0, 0, groupImage);
             }
         }
         i = last + 1;
     }
     p.setOpacity(1);
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    p.drawImage(0, 0, result);
 }
 
 Document::Document(QObject *parent) : QObject(parent)
@@ -988,6 +1056,22 @@ void Document::addLayer()
     changeLayers(next, m_active + 1, tr("Nova camada"));
 }
 
+void Document::addAdjustmentLayer()
+{
+    const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
+    if (m_layers.size() >= MaxLayers
+        || !fitsMemoryBudget(m_size, nextCount, countLayerMasks(m_layers)))
+        return;
+    QVector<Layer> next = m_layers;
+    Layer created{tr("Ajuste %1").arg(m_layers.size()), blankImage(m_size), true, 1.0,
+                  QPainter::CompositionMode_SourceOver, false, false, 0, {}, true};
+    created.groupId = activeLayer().groupId;
+    created.adjustmentLayer = true;
+    created.adjustments.enabled = true;
+    next.insert(m_active + 1, created);
+    changeLayers(next, m_active + 1, tr("Nova camada de ajuste"));
+}
+
 void Document::duplicateLayer()
 {
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
@@ -1347,7 +1431,9 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
 
 void Document::mergeDown()
 {
-    if (m_active == 0 || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)
+    if (m_active == 0 || m_layers.at(m_active).adjustmentLayer
+        || m_layers.at(m_active - 1).adjustmentLayer
+        || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)
         return;
     QVector<Layer> next = m_layers;
     const quint32 mergedGroup = next.at(m_active).groupId;
@@ -1543,7 +1629,7 @@ void Document::updateObjectLayer(int index, const QImage &image, const QString &
                                  const QByteArray &object)
 {
     if (index < 0 || index >= m_layers.size() || image.size() != m_size
-        || m_layers.at(index).locked)
+        || m_layers.at(index).locked || m_layers.at(index).adjustmentLayer)
         return;
     QVector<Layer> next = m_layers;
     next[index].image = image;
@@ -1623,7 +1709,7 @@ void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)
 {
     if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
-        || area.isEmpty())
+        || m_layers.at(layer).adjustmentLayer || area.isEmpty())
         return;
     Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
     m_undo.push(new PixelCommand(this, layer, area, pixels, text));

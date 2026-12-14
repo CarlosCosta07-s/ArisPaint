@@ -3070,6 +3070,10 @@ bool Canvas::beginTransform()
 {
     if (m_editingMask)
         return false;
+    if (m_doc->activeLayer().adjustmentLayer) {
+        emit message(tr("Uma camada de ajuste não contém pixels para transformar. Selecione uma camada raster."));
+        return false;
+    }
     if (m_transforming)
         return true;
     release();
@@ -3500,6 +3504,10 @@ void Canvas::previewLayer(const QImage &filtered)
 {
     if (m_editingMask)
         return;
+    if (m_doc->activeLayer().adjustmentLayer) {
+        emit message(tr("Use os controles de ajustes desta camada em vez de aplicar um filtro raster."));
+        return;
+    }
     finishInteraction();
     const Layer &layer = m_doc->activeLayer();
     if (filtered.size() != layer.image.size())

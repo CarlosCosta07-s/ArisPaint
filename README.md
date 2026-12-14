@@ -35,6 +35,8 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Estabilização independente por pincel e borracha, combinando suavização básica com correção constante e reforço automático em movimentos rápidos; valores salvos nos presets
 - Camadas com visibilidade, opacidade, modos de mesclagem, duplicar e mesclar
 - Máscaras raster por camada: branco revela, preto oculta, cinza controla a transparência; pinte a máscara com pincel, lápis e borracha, inverta, ative/desative e desfaça alterações
+- Ajustes não destrutivos por camada: brilho, contraste, matiz e saturação editáveis, com ativação independente, histórico e persistência; os pixels originais permanecem intactos
+- Camadas de ajuste independentes: modificam a composição das camadas abaixo, com opacidade e máscara próprias, sem contar como quadro separado na animação; pintura direta é bloqueada
 - Bloqueio independente de edição por camada: protege pixels e máscara sem impedir visibilidade, opacidade, mesclagem ou organização; pode ser desfeito e é persistido no projeto
 - Pastas de camadas: agrupar camadas contíguas, recolher/expandir, renomear, ocultar/mostrar em conjunto, mover a pasta inteira e ajustar opacidade real do grupo
 - Modo Solo temporário: isola a camada ativa e acompanha a seleção sem alterar as visibilidades salvas ou criar passos no histórico
@@ -58,15 +60,15 @@ Software livre de desenho e ilustração para PC (Windows e Linux), escrito em C
 - Filtros de efeito: contorno, brilho difuso, mapa de degradê, ruído e aberração cromática
 - Mais modos de mesclagem: clarear cor, queimar cor, luz direta, luz suave, diferença e exclusão
 - Régua de perspectiva com 1, 2 ou 3 pontos de fuga arrastáveis: o traço segue a direção em que você começa
-- Abre e exporta PSD (8 bits) com camadas, pastas, máscaras e modos de mesclagem; os ajustes de cor por camada são aplicados aos pixels exportados, sem manter os parâmetros editáveis no PSD
+- Abre e exporta PSD (8 bits) com camadas, pastas, máscaras e modos de mesclagem; ajustes por camada são aplicados aos pixels e, quando existem camadas de ajuste independentes, a composição é exportada achatada para preservar a aparência
 - Texto e balões continuam editáveis: toque neles com a mesma ferramenta, mesmo depois de mover ou reabrir o projeto
-- Animação: cada camada ou pasta é um quadro, com linha do tempo, papel de seda, fundo fixo, reprodução e exportação em GIF, AVI ou sequência PNG
+- Animação: cada camada raster ou pasta é um quadro, com linha do tempo, papel de seda, fundo fixo, reprodução e exportação em GIF, AVI ou sequência PNG; camadas de ajuste afetam o conteúdo do quadro sem criar quadros extras
 - Liquefazer: empurrar, inflar, encolher, girar e restaurar, respeitando a seleção
 - Biblioteca de materiais: pontos, linhas, hachura, quadriculado, xadrez e linhas de velocidade e foco, com escala, ângulo e cor, preenchendo a seleção em uma camada nova; importe seus próprios padrões
 - Retícula (trama de pontos) com espaçamento e ângulo ajustáveis
 - Desfazer e refazer (60 passos)
 - Recorte da tela à seleção, em todas as camadas e com desfazer/refazer
-- Projeto `.aris` versão 8 com pastas, opacidade de grupo, máscaras raster, etiquetas de cor e bloqueio de edição por camada; mantém compatibilidade com projetos das versões 1 a 7
+- Projeto `.aris` versão 12 com pastas, máscaras, bloqueios, objetos editáveis, animação e camadas de ajuste independentes; mantém compatibilidade com projetos das versões 1 a 11
 - Limites de segurança: até 32 milhões de pixels por tela e 512 MiB para os dados raster das camadas
 
 ## Baixar para Windows

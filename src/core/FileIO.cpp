@@ -16,7 +16,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 11; // 11: ajustes não destrutivos por camada
+constexpr quint32 Version = 12; // 12: camadas de ajuste independentes
 
 bool fail(QString *error, const QString &message)
 {
@@ -70,7 +70,7 @@ bool saveProject(const Document &doc, const QString &path, QString *error)
         out << hasMask << l.maskEnabled;
         if (hasMask)
             out << maskPng;
-        out << l.labelColor << l.locked << l.object
+        out << l.labelColor << l.locked << l.object << l.adjustmentLayer
             << l.adjustments.enabled << qint32(l.adjustments.brightness)
             << qint32(l.adjustments.contrast) << qint32(l.adjustments.hue)
             << qint32(l.adjustments.saturation);
@@ -161,6 +161,8 @@ bool loadProject(Document &doc, const QString &path, QString *error)
             in >> l.locked;
         if (version >= 9)
             in >> l.object;
+        if (version >= 12)
+            in >> l.adjustmentLayer;
         if (version >= 11) {
             qint32 brightness = 0, contrast = 0, hue = 0, saturation = 0;
             in >> l.adjustments.enabled >> brightness >> contrast >> hue >> saturation;

@@ -1,4 +1,5 @@
 #include <QImageReader>
+#include "core/Animation.h"
 #include "core/Gif.h"
 #include "core/LayerObject.h"
 #include "core/Liquify.h"
@@ -2670,6 +2671,117 @@ private slots:
         QCOMPARE(found.balloon.body, balloon.body);
         QCOMPARE(found.balloon.text, balloon.text);
         QCOMPARE(LayerObject::unpack(QByteArray("lixo"), drawn).kind, LayerObject::Kind::None);
+    }
+
+    void adjustmentLayerAffectsOnlyLayersBelowAndPersists()
+    {
+        Document doc;
+        doc.reset(QSize(4, 1), Qt::transparent);
+        QImage lower(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        lower.fill(QColor(40, 60, 80, 255));
+        doc.replacePixels(1, doc.rect(), lower, QStringLiteral("Base"));
+        const QImage lowerOriginal = doc.layer(1).image.copy();
+
+        doc.addAdjustmentLayer();
+        const int adjustmentIndex = doc.activeIndex();
+        QVERIFY(doc.layer(adjustmentIndex).adjustmentLayer);
+        LayerAdjustments settings = doc.layer(adjustmentIndex).adjustments;
+        settings.enabled = true;
+        settings.brightness = 30;
+        doc.setLayerAdjustments(adjustmentIndex, settings);
+
+        QImage upper(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        upper.fill(Qt::transparent);
+        upper.setPixelColor(0, 0, Qt::white);
+        doc.addImageLayer(upper, {0, 0}, QStringLiteral("Topo"));
+        const int upperIndex = doc.activeIndex();
+        const QImage upperOriginal = doc.layer(upperIndex).image.copy();
+
+        const QImage composite = doc.composite();
+        QCOMPARE(composite.pixelColor(0, 0), QColor(Qt::white));
+        QVERIFY(composite.pixelColor(1, 0) != QColor(40, 60, 80, 255));
+        QCOMPARE(doc.layer(1).image, lowerOriginal);
+        QCOMPARE(doc.layer(upperIndex).image, upperOriginal);
+
+        const QVector<Animation::Unit> frames = Animation::units(doc.layers());
+        QCOMPARE(frames.size(), 3);
+        const QVector<bool> lowerFrame = Animation::shownLayers(doc, 1, false);
+        QVERIFY(lowerFrame.at(adjustmentIndex));
+        const QImage renderedLower = Animation::render(doc, lowerFrame);
+        QVERIFY(renderedLower.pixelColor(1, 0) != QColor(40, 60, 80, 255));
+        const QVector<bool> upperFrame = Animation::shownLayers(doc, 2, false);
+        QVERIFY(!upperFrame.at(adjustmentIndex));
+        QCOMPARE(Animation::render(doc, upperFrame).pixelColor(0, 0), QColor(Qt::white));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("adjustment-layer.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QVERIFY(loaded.layer(adjustmentIndex).adjustmentLayer);
+        QVERIFY(loaded.layer(adjustmentIndex).adjustments == settings);
+        QCOMPARE(loaded.composite(), composite);
+    }
+
+    void adjustmentLayerMaskAndOpacityControlEffectStrength()
+    {
+        Document doc;
+        doc.reset(QSize(2, 1), Qt::transparent);
+        QImage base(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        base.fill(QColor(30, 50, 70, 255));
+        doc.replacePixels(1, doc.rect(), base, QStringLiteral("Base"));
+        doc.addAdjustmentLayer();
+        const int index = doc.activeIndex();
+        LayerAdjustments settings = doc.layer(index).adjustments;
+        settings.enabled = true;
+        settings.brightness = 35;
+        doc.setLayerAdjustments(index, settings);
+        QVERIFY(doc.addLayerMask(index));
+        QImage mask(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        mask.setPixelColor(0, 0, Qt::black);
+        mask.setPixelColor(1, 0, Qt::white);
+        doc.replaceMaskPixels(index, doc.rect(), mask, QStringLiteral("Máscara"));
+        doc.setLayerOpacity(index, 0.5);
+
+        const QImage result = doc.composite();
+        QCOMPARE(result.pixelColor(0, 0), QColor(30, 50, 70, 255));
+        QVERIFY(result.pixelColor(1, 0) != QColor(30, 50, 70, 255));
+        QVERIFY(result.pixelColor(1, 0).red() < 255);
+
+        settings.enabled = false;
+        doc.setLayerAdjustments(index, settings);
+        QCOMPARE(doc.composite().pixelColor(0, 0), QColor(30, 50, 70, 255));
+        QCOMPARE(doc.composite().pixelColor(1, 0), QColor(30, 50, 70, 255));
+        doc.undoStack()->undo();
+        QVERIFY(doc.composite().pixelColor(1, 0) != QColor(30, 50, 70, 255));
+    }
+
+    void psdExportFlattensIndependentAdjustmentLayers()
+    {
+        Document doc;
+        doc.reset(QSize(10, 8), Qt::transparent);
+        QImage pixels(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(QColor(45, 65, 85, 255));
+        doc.replacePixels(1, doc.rect(), pixels, QStringLiteral("Base"));
+        doc.addAdjustmentLayer();
+        LayerAdjustments settings = doc.activeLayer().adjustments;
+        settings.brightness = 24;
+        settings.saturation = 30;
+        doc.setLayerAdjustments(doc.activeIndex(), settings);
+        const QImage expected = doc.composite();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("adjustment-layer.psd"));
+        QString error;
+        QVERIFY2(Psd::save(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(Psd::load(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 1);
+        QVERIFY(!loaded.layer(0).adjustmentLayer);
+        QCOMPARE(loaded.composite(), expected);
     }
 
     void mergingAdjustedLayerPreservesItsCompositeAppearance()
