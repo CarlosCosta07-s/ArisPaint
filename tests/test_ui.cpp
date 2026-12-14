@@ -962,12 +962,15 @@ private slots:
     void brushColorPickupCanSampleVisibleCompositionOnEmptyLayer()
     {
         MainWindow w;
+        qInfo() << "pickup-stage: window constructed";
         w.document()->reset(QSize(80, 60), Qt::transparent);
+        qInfo() << "pickup-stage: document reset";
         QImage underlay(80, 60, QImage::Format_ARGB32_Premultiplied);
         underlay.fill(Qt::red);
         w.document()->replacePixels(0, w.document()->rect(), underlay,
                                     QStringLiteral("Cor de baixo"));
         w.document()->setActiveIndex(1);
+        qInfo() << "pickup-stage: layers prepared";
 
         auto *pickup = w.findChild<QSlider *>(
             QStringLiteral("brushColorPickupSlider"));
@@ -986,14 +989,19 @@ private slots:
         settings.colorPickup = 100.0;
         settings.colorPickupVisibleLayers = false;
         w.canvas()->setColor(Qt::green);
+        qInfo() << "pickup-stage: brush configured";
 
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
+        qInfo() << "pickup-stage: window shown";
         w.canvas()->fitToWindow();
         visibleLayers->setChecked(true);
+        qInfo() << "pickup-stage: visible layers enabled";
         drag(w.canvas(), QPointF(22, 30), QPointF(58, 30));
+        qInfo() << "pickup-stage: drag finished";
 
         const QColor painted = w.document()->layer(1).image.pixelColor(40, 30);
+        qInfo() << "pickup-stage: image read";
         QVERIFY(painted.red() > 240);
         QVERIFY(painted.green() < 15);
         QVERIFY(painted.blue() < 15);
