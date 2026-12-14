@@ -89,6 +89,7 @@ Os botões de navegação ficam desativados automaticamente nos limites da grava
 
 | Atalho | Ação |
 |---|---|
+| **Q (segurar, padrão)** | Abrir a roda rápida; mova o cursor para escolher e solte para ativar. A tecla pode ser alterada em Configurações. |
 | **B / P / E** | Pincel / lápis / borracha |
 | **G / I / D** | Balde / conta-gotas / degradê |
 | **L / C / R / O** | Linha / curva Bézier / retângulo / elipse |
