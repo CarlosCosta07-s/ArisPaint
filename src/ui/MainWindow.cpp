@@ -302,6 +302,9 @@ MainWindow::MainWindow(QWidget *parent)
       m_brushPresetStore(m_settings),
       m_colorPaletteStore(m_settings)
 {
+    setDockNestingEnabled(true);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -1440,9 +1443,16 @@ void MainWindow::togglePanel(Panel panel)
     if (!dock)
         return;
 
-    dock->setVisible(dock->isHidden());
-    if (!dock->isHidden())
+    if (dock->isHidden()) {
+        dock->show();
         dock->raise();
+    } else if (!dock->isVisible()) {
+        // Um painel em segundo plano numa pilha de abas deve ser trazido à frente,
+        // não fechado pelo primeiro clique.
+        dock->raise();
+    } else {
+        dock->hide();
+    }
     if (m_panelButtons[int(panel)])
         m_panelButtons[int(panel)]->setChecked(!dock->isHidden());
     if (m_panelButtons[int(Panel::Symmetry)])
