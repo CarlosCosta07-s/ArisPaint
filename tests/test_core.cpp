@@ -2937,6 +2937,18 @@ private slots:
             stroke, QSize(40, 40), false, false, 4, QPointF(0.5, 0.5), 0.0);
         QCOMPARE(radial.size(), 4);
 
+        VectorStroke diameter;
+        diameter.points = {{10, 20}, {30, 20}};
+        diameter.width = 4;
+        const auto sameFootprint = VectorLayer::symmetryCopies(
+            diameter, QSize(40, 40), false, false, 2, QPointF(0.5, 0.5), 0.0);
+        QCOMPARE(sameFootprint.size(), 1); // rotação de 180° só inverte a ordem dos nós
+
+        diameter.widths = {2, 6};
+        const auto differentPressure = VectorLayer::symmetryCopies(
+            diameter, QSize(40, 40), false, false, 2, QPointF(0.5, 0.5), 0.0);
+        QCOMPARE(differentPressure.size(), 2); // o perfil assimétrico continua distinto
+
         VectorStroke onAxis;
         onAxis.points = {{20, 8}, {20, 14}};
         const auto deduplicated = VectorLayer::symmetryCopies(
