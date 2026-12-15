@@ -2777,7 +2777,10 @@ void Canvas::release()
     if (action == Action::Painting) {
         m_predictionVisible = false;
         update();
-        if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
+        const bool stabilizerEnabled = m_activeStabilizer > 0.0
+            || m_activeConstantStabilizer > 0.0
+            || m_activeFastStabilizer > 0.0;
+        if (stabilizerEnabled && m_smoothed != m_end) { // completa o traço até o cursor
             if (m_ruler.active()) {
                 const QPointF finalTarget = m_ruler.constrain(m_start, m_end, m_rulerAxis);
                 for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, finalTarget)) {

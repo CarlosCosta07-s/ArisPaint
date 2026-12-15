@@ -3204,6 +3204,33 @@ private slots:
         QVERIFY(pixel(w, 150, 75).lightness() < 100);
     }
 
+    void constantStabilizerCompletesFinalSegmentWithLegacyCorrectionDisabled()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(110, 80), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->fitToWindow();
+
+        BrushSettings &brush = window.canvas()->settings();
+        brush.size = 10.0;
+        brush.hardness = 1.0;
+        brush.pressureSize = false;
+        brush.antialias = false;
+        brush.stabilizer = 0.0;
+        brush.constantStabilizer = 100.0;
+        brush.fastStabilizer = 0.0;
+        window.canvas()->setColor(Qt::black);
+        window.canvas()->setTool(Canvas::Tool::Brush);
+
+        const QPoint start = window.canvas()->toWidget(QPointF(15.0, 25.0)).toPoint();
+        const QPoint end = window.canvas()->toWidget(QPointF(90.0, 25.0)).toPoint();
+        QTest::mousePress(window.canvas(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseRelease(window.canvas(), Qt::LeftButton, Qt::NoModifier, end);
+
+        QVERIFY(pixel(window, 90, 25).lightness() < 100);
+    }
+
     void mouseReleasePositionCompletesTheFinalBrushSegment()
     {
         MainWindow window;
