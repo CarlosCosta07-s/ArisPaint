@@ -3859,7 +3859,16 @@ private slots:
 
         QCOMPARE(window.recordedFrames(), 2);
         QVERIFY(!window.isWindowModified());
-        QVERIFY(!QFileInfo::exists(pendingPath));
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        // O principal continua sendo reproduzido, mas o temporário anterior
+        // permanece íntegro como cópia até uma gravação confirmar a substituição.
+        ProcessRecorder preservedPending;
+        QVERIFY2(preservedPending.loadArchive(pendingPath, &error), qPrintable(error));
+        QCOMPARE(preservedPending.frameCount(), 3);
+        const QColor preservedLatest = preservedPending.frameAt(2).pixelColor(40, 30);
+        QVERIFY(preservedLatest.blue() > preservedLatest.red());
+
         ProcessRecorder restored;
         QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
         QCOMPARE(restored.frameCount(), 2);

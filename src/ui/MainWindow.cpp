@@ -5477,24 +5477,19 @@ void MainWindow::openPath(const QString &path)
                     tr("O Speedpaint principal foi aberto, mas o temporário mais "
                        "recente está inválido: %1").arg(pendingError), 8000);
             }
-        } else if (pendingInfo.exists() && recordingLoaded) {
-            if (pendingInfo.lastModified() < primaryInfo.lastModified()) {
-                // O auxiliar principal é comprovadamente mais recente; elimine
-                // apenas o temporário obsoleto para não reaparecer na próxima abertura.
-                if (!QFile::remove(pendingArchivePath)) {
-                    statusBar()->showMessage(
-                        tr("O Speedpaint foi aberto, mas um temporário antigo não "
-                           "pôde ser removido: %1").arg(pendingArchivePath), 8000);
-                }
-            } else {
-                // Datas iguais não permitem estabelecer a ordem com segurança.
-                // Preserve ambos para não descartar uma gravação possivelmente nova.
-                statusBar()->showMessage(
-                    tr("O Speedpaint principal foi aberto. Um temporário com a mesma "
-                       "data foi mantido para verificação: %1").arg(pendingArchivePath),
-                    8000);
-            }
+        } else if (pendingInfo.exists() && recordingLoaded
+                   && pendingInfo.lastModified() == primaryInfo.lastModified()) {
+            // Datas iguais não permitem estabelecer a ordem com segurança.
+            // Preserve ambos para não descartar uma gravação possivelmente nova.
+            statusBar()->showMessage(
+                tr("O Speedpaint principal foi aberto. Um temporário com a mesma "
+                   "data foi mantido para verificação: %1").arg(pendingArchivePath),
+                8000);
         }
+        // Mesmo quando os metadados indicam que o principal é mais recente,
+        // mantenha o temporário antigo como cópia de segurança. Uma diferença
+        // de relógio ou de resolução do sistema de arquivos não prova a ordem
+        // absoluta; uma gravação bem-sucedida substituirá esse arquivo depois.
 
         if (!recordingLoaded && !recordingError.isEmpty()) {
             statusBar()->showMessage(
