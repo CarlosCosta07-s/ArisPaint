@@ -489,6 +489,32 @@ QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color)
 
 namespace {
 
+QRect brushTipAlphaBounds(const QImage &image)
+{
+    if (image.isNull())
+        return {};
+
+    int left = image.width();
+    int top = image.height();
+    int right = -1;
+    int bottom = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(row[x]) == 0)
+                continue;
+            left = qMin(left, x);
+            top = qMin(top, y);
+            right = qMax(right, x);
+            bottom = qMax(bottom, y);
+        }
+    }
+
+    // Uma máscara vazia não pinta nada; usar a imagem completa evita passo nulo.
+    return right < left || bottom < top
+        ? image.rect() : QRect(QPoint(left, top), QPoint(right, bottom));
+}
+
 // Recolore a máscara já preparada em um buffer reutilizável, sem alocar uma
 // nova imagem para cada carimbo quando a mistura de tinta muda de cor.
 void tintBrushTipImageInto(const QImage &alphaSource, const QColor &color, QImage &target)
@@ -528,6 +554,7 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
     m_color.setAlpha(255);
     m_wetColor = m_color;
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
+    m_customTipAlphaBounds = brushTipAlphaBounds(m_customTip);
     if (m_settings.textureIntensity > 0.0) {
         const QImage sourceTexture = m_settings.customTexture.isNull()
             ? brushTextureMask(m_settings.texturePattern)
@@ -587,10 +614,12 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
             // Pontas personalizadas podem ser muito mais largas em um eixo.
             // O passo acompanha a projeção real da imagem na direção do traço,
             // não apenas seu maior lado.
+            const QRect tipBounds = m_customTipAlphaBounds.isEmpty()
+                ? m_customTip.rect() : m_customTipAlphaBounds;
             const qreal scaleToSize = diameter
                 / qMax(m_customTip.width(), m_customTip.height());
-            const qreal width = m_customTip.width() * scaleToSize;
-            const qreal height = m_customTip.height() * scaleToSize;
+            const qreal width = tipBounds.width() * scaleToSize;
+            const qreal height = tipBounds.height() * scaleToSize;
             const qreal angle = qDegreesToRadians(directionDegrees - stampRotation);
             footprintAlongPath = qAbs(qCos(angle)) * width
                 + qAbs(qSin(angle)) * height;

@@ -128,6 +128,7 @@ private:
     QImage m_pickupSource;
     QImage m_buffer;
     QImage m_customTip;
+    QRect m_customTipAlphaBounds;
     QImage m_tintedTipBuffer;
     QImage m_textureAlphaMask;
     QImage m_stampBuffer;

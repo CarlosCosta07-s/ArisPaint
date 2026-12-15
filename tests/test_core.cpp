@@ -522,8 +522,12 @@ private slots:
         settings.hardness = 1.0;
         settings.pressureSize = false;
         settings.antialias = false;
-        settings.customTip = QImage(4, 32, QImage::Format_ARGB32_Premultiplied);
-        settings.customTip.fill(Qt::white);
+        settings.customTip = QImage(32, 32, QImage::Format_ARGB32_Premultiplied);
+        settings.customTip.fill(Qt::transparent);
+        for (int y = 0; y < settings.customTip.height(); ++y) {
+            settings.customTip.setPixelColor(15, y, Qt::white);
+            settings.customTip.setPixelColor(16, y, Qt::white);
+        }
 
         Stroke horizontal(QSize(144, 48), settings, Qt::black);
         horizontal.addPoint(QPointF(10.0, 24.0), 1.0);
