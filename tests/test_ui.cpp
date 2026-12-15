@@ -3667,7 +3667,7 @@ private slots:
         QVERIFY(!window.saveAs());
         QVERIFY(fileDialogShown);
         QVERIFY(warningShown);
-        QVERIFY(QFileInfo::isFile(projectPath));
+        QVERIFY(QFileInfo(projectPath).isFile());
         QVERIFY(window.windowTitle().contains(QStringLiteral("Destino.aris")));
         QVERIFY(window.isWindowModified());
 
@@ -3678,7 +3678,7 @@ private slots:
         QVERIFY(window.save());
 
         const QString archivePath = projectPath + QStringLiteral(".speedpaint");
-        QVERIFY(QFileInfo::isFile(archivePath));
+        QVERIFY(QFileInfo(archivePath).isFile());
         ProcessRecorder restored;
         QString error;
         QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
