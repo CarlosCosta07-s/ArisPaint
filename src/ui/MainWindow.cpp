@@ -3740,6 +3740,7 @@ void MainWindow::filterLibraryDialog()
         tr("Criar camada de ajuste"), QDialogButtonBox::ActionRole);
     adjustmentButton->setObjectName(QStringLiteral("createFilterAdjustmentButton"));
     adjustmentButton->hide();
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     root->addWidget(buttons);
 
     connect(category, qOverload<int>(&QComboBox::currentIndexChanged),

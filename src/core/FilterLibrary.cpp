@@ -311,6 +311,54 @@ QImage motionEffect(const QImage &source, int amount, int mode)
     return output;
 }
 
+
+QImage godRays(const QImage &source, int amount)
+{
+    QImage base = normal(source);
+    if (base.isNull())
+        return {};
+    QImage highlights = base.copy();
+    for (int y = 0; y < highlights.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(highlights.scanLine(y));
+        for (int x = 0; x < highlights.width(); ++x) {
+            const QRgb px = qUnpremultiply(line[x]);
+            const int luminance = qGray(px);
+            const int coverage = qBound(0, (luminance - 165) * 255 / 90, 255);
+            line[x] = qPremultiply(qRgba(qRed(px), qGreen(px), qBlue(px),
+                                         qAlpha(px) * coverage / 255));
+        }
+    }
+
+    const QPointF origin(base.width() * 0.5, base.height() * 0.22);
+    const int samples = qBound(6, amount / 8 + 6, 18);
+    QImage rays(highlights.size(), QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < rays.height(); ++y) {
+        QRgb *out = reinterpret_cast<QRgb *>(rays.scanLine(y));
+        for (int x = 0; x < rays.width(); ++x) {
+            qint64 red = 0, green = 0, blue = 0, alpha = 0;
+            for (int i = 0; i < samples; ++i) {
+                const qreal t = qreal(i) / qMax(1, samples - 1) * 0.42;
+                const qreal sx = x + (origin.x() - x) * t;
+                const qreal sy = y + (origin.y() - y) * t;
+                const QRgb px = sample(highlights, sx, sy);
+                red += qRed(px);
+                green += qGreen(px);
+                blue += qBlue(px);
+                alpha += qAlpha(px);
+            }
+            out[x] = qRgba(int(red / samples), int(green / samples),
+                           int(blue / samples), int(alpha / samples));
+        }
+    }
+    const int radius = qBound(1, amount / 32, 4);
+    rays = blur(rays, radius, 1);
+    QPainter painter(&base);
+    painter.setCompositionMode(QPainter::CompositionMode_Plus);
+    painter.setOpacity(qBound(0, amount, 100) / 100.0);
+    painter.drawImage(0, 0, rays);
+    return base;
+}
+
 QImage lightEffect(const QImage &source, int amount, int mode)
 {
     QImage base=normal(source);
@@ -471,7 +519,7 @@ QImage applyExtended(const QImage &source, Type type, int a, int b, qreal,
     case Type::Watercolor: return oilSketch(input,a,true);
     case Type::PaperTexture: return grain(input,qBound(0,a,100)/3+2,4421);
     case Type::CrossFilter: return lightEffect(input,a,3);
-    case Type::GodRays: return lightEffect(input,a,1);
+    case Type::GodRays: return godRays(input,a);
     case Type::LensFlare: return lightEffect(input,a,2);
     case Type::StainedGlass: {
         QImage result=pixelCells(input,a,1);
