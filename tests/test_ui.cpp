@@ -6947,6 +6947,53 @@ private slots:
         QVERIFY(w.canvas()->hasReferenceImage());
     }
 
+    void recentColorHistoryLoadsUpToOneHundredEntriesAndCanBeCleared()
+    {
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+        const QString key = QStringLiteral("color/recentColors");
+        QStringList stored;
+        for (int i = 0; i < 101; ++i) {
+            const QColor color = QColor::fromHsv(i * 3, 255, 255, 64 + (i % 192));
+            stored.append(color.name(QColor::HexArgb));
+            if (i == 3)
+                stored.append(stored.first()); // Duplicatas não ocupam posições extras.
+        }
+        stored.append(QStringLiteral("cor-inválida"));
+        settings.setValue(key, stored);
+
+        MainWindow window;
+        auto *history = window.findChild<QWidget *>(
+            QStringLiteral("recentColorHistoryGrid"));
+        auto *clear = window.findChild<QPushButton *>(
+            QStringLiteral("clearRecentColorsButton"));
+        QVERIFY(history);
+        QVERIFY(history->layout());
+        QVERIFY(clear);
+        QCOMPARE(history->layout()->count(), 100);
+
+        auto *first = window.findChild<QToolButton *>(
+            QStringLiteral("recentColorButton_0"));
+        auto *last = window.findChild<QToolButton *>(
+            QStringLiteral("recentColorButton_99"));
+        QVERIFY(first);
+        QVERIFY(last);
+        QCOMPARE(first->toolTip(), stored.first().toUpper());
+        QCOMPARE(first->accessibleName(),
+                 QStringLiteral("Cor recente %1").arg(stored.first()));
+
+        clear->click();
+        QCOMPARE(history->layout()->count(), 0);
+        QVERIFY(!settings.contains(key));
+
+        MainWindow reopened;
+        auto *reopenedHistory = reopened.findChild<QWidget *>(
+            QStringLiteral("recentColorHistoryGrid"));
+        QVERIFY(reopenedHistory);
+        QVERIFY(reopenedHistory->layout());
+        QCOMPARE(reopenedHistory->layout()->count(), 0);
+    }
+
     void colorPalettesCanBeCreatedEditedAndPersisted()
     {
         MainWindow first;
