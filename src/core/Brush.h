@@ -139,6 +139,7 @@ private:
     qreal m_lastTiltAngle = 0;
     qreal m_lastTiltMagnitude = 0;
     qreal m_carry = 0;
+    qreal m_nextDabSpacing = 1.0;
     qreal m_strokeLength = 0.0;
     qreal m_lastDirectionDegrees = 0.0;
     quint32 m_randomState = 0x9e3779b9U;

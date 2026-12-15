@@ -567,6 +567,14 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
     tiltMagnitude = std::isfinite(tiltMagnitude)
         ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
     const bool taperEnabled = m_settings.fadeStart > 0.0 || m_settings.fadeEnd > 0.0;
+    const auto spacingForPressure = [this](qreal value) {
+        const qreal sizeScale = m_settings.pressureSize
+            ? qMax(m_settings.pressureSizeMinimum / 100.0,
+                   pressureResponse(value, m_settings.pressureCurve))
+            : qreal(1.0);
+        return qMax(qreal(0.5),
+                    m_settings.size * sizeScale * m_settings.spacing / 100.0);
+    };
     QRect dirty;
     if (!m_started) {
         m_started = true;
@@ -584,16 +592,18 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
         const qreal startScale = m_settings.fadeStart > 0.0 ? qreal(0.1) : qreal(1.0);
         dirty = dab(pos, pressure, 0.0, stylusRotation, tiltAngle,
                     tiltMagnitude, startScale);
+        m_nextDabSpacing = spacingForPressure(pressure);
     } else {
-        // Carimbos a distância regular, mesmo entre eventos distantes.
-        const qreal spacing = qMax(0.5, m_settings.size * m_settings.spacing / 100.0);
+        // A distância entre carimbos acompanha o diâmetro real do pincel:
+        // reduzir a pressão reduz também o passo, evitando falhas em linhas finas.
         const QPointF delta = pos - m_last;
         const qreal length = QLineF(m_last, pos).length();
         const qreal directionDegrees = length > 0.0001
-            ? qRadiansToDegrees(std::atan2(delta.y(), delta.x())) : 0.0;
-        qreal at = spacing - m_carry;
-        for (; at <= length; at += spacing) {
-            const qreal t = at / length;
+            ? qRadiansToDegrees(std::atan2(delta.y(), delta.x())) : m_lastDirectionDegrees;
+        qreal at = m_nextDabSpacing - m_carry;
+        qreal lastDabAt = -1.0;
+        while (at <= length) {
+            const qreal t = length > 0.0001 ? at / length : 0.0;
             const QPointF dabPosition = m_last + delta * t;
             const qreal dabDistance = m_strokeLength + at;
             const qreal dabPressure = m_lastPressure + (pressure - m_lastPressure) * t;
@@ -614,10 +624,17 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
             dirty |= dab(dabPosition, dabPressure, directionDegrees,
                          dabStylusRotation, dabTiltAngle, dabTiltMagnitude,
                          startScale);
+            lastDabAt = at;
+            m_nextDabSpacing = spacingForPressure(dabPressure);
+            at += m_nextDabSpacing;
         }
-        m_carry = length - (at - spacing);
+        if (lastDabAt >= 0.0)
+            m_carry = length - lastDabAt;
+        else
+            m_carry += length;
         m_strokeLength += length;
-        m_lastDirectionDegrees = directionDegrees;
+        if (length > 0.0001)
+            m_lastDirectionDegrees = directionDegrees;
     }
     m_last = pos;
     m_lastPressure = pressure;

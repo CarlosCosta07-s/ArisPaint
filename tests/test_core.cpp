@@ -514,6 +514,26 @@ private slots:
         QCOMPARE(actual.bounds(), expected.bounds());
     }
 
+    void pressureSensitiveSpacingPreventsGapsInThinStrokes()
+    {
+        BrushSettings settings;
+        settings.size = 80.0;
+        settings.spacing = 20.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = true;
+        settings.pressureSizeMinimum = 5.0;
+        settings.pressureCurve = PressureCurve::Linear;
+        settings.antialias = false;
+
+        Stroke stroke(QSize(200, 40), settings, Qt::black);
+        stroke.addPoint(QPointF(10.0, 20.0), 0.1);
+        stroke.addPoint(QPointF(190.0, 20.0), 0.1);
+
+        for (int x = 16; x <= 184; ++x)
+            QVERIFY2(stroke.buffer().pixelColor(x, 20).alpha() > 0,
+                     qPrintable(QStringLiteral("Gap at x=%1").arg(x)));
+    }
+
     void brushPressureSamplingIsIndependentOfInputEventDensity()
     {
         BrushSettings settings;
