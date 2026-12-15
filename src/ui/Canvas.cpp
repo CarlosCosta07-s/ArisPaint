@@ -2388,7 +2388,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask && !m_vectorStroke) {
             m_smartShapePoints.append(at);
-            m_smartShapePressures.append(strokePressure);
+            m_smartShapePressures.append(initialPressure);
         }
         m_stroke = std::make_unique<Stroke>(
             m_doc->size(), brush, m_color, m_activePickupSource);
@@ -2637,7 +2637,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         } else {
             if (m_vectorStroke) {
                 m_vectorPath.append(m_smoothed);
-                m_vectorPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
+                m_vectorPressures.append(strokePressure);
             }
             updateImage(m_stroke->addPoint(
                 m_smoothed, strokePressure, stylusRotation, tiltAngle, tiltMagnitude));
