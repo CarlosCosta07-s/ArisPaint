@@ -439,6 +439,7 @@ MainWindow::MainWindow(QWidget *parent)
     setProjectPath(QString());
     updateLayerCount();
     setColor(m_canvas->color());
+    m_recordColorHistory = true;
     setSecondaryColor(m_secondary);
     setMinimumSize(900, 640);
     const QByteArray savedGeometry = m_settings.value(
@@ -5961,7 +5962,8 @@ void MainWindow::setColor(const QColor &color)
     painter.end();
     m_panelButtons[int(Panel::Color)]->setIcon(QIcon(pixmap));
     refreshBrushPreview();
-    addRecentColor(color);
+    if (m_recordColorHistory)
+        addRecentColor(color);
 }
 
 void MainWindow::addRecentColor(const QColor &color)
