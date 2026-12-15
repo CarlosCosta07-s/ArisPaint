@@ -53,6 +53,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QResizeEvent>
 #include <QSpinBox>
 #include <QSettings>
 #include <QStandardPaths>
@@ -1547,6 +1548,39 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
     else
         editor->openPath(path);
     editor->offerRecovery();
+}
+
+void LibraryWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    const int availableWidth = width();
+
+    if (m_locationLabel)
+        m_locationLabel->setVisible(availableWidth >= 980);
+    if (m_storagePath)
+        m_storagePath->setVisible(availableWidth >= 1040);
+    if (m_sort)
+        m_sort->setVisible(availableWidth >= 900);
+    if (m_upButton)
+        m_upButton->setText(availableWidth < 900 ? tr("‹") : tr("‹  Voltar"));
+    if (m_search)
+        m_search->setMaximumWidth(availableWidth < 1100 ? 180 : 260);
+    if (m_inspector)
+        m_inspector->setFixedWidth(qBound(176, availableWidth / 6, 232));
+
+    if (QWidget *actionBar = findChild<QWidget *>(QStringLiteral("libraryActionBar"))) {
+        if (auto *box = qobject_cast<QHBoxLayout *>(actionBar->layout())) {
+            const int margin = availableWidth < 1000 ? 14 : 24;
+            box->setContentsMargins(margin, 12, margin, 12);
+            box->setSpacing(availableWidth < 1000 ? 6 : 8);
+        }
+        const int buttonWidth = availableWidth < 1000 ? 76 : 82;
+        for (QToolButton *button : actionBar->findChildren<QToolButton *>()) {
+            button->setMinimumWidth(button == m_editButton
+                ? (availableWidth < 1000 ? 108 : 124) : buttonWidth);
+            button->setMinimumHeight(availableWidth < 1000 ? 36 : 38);
+        }
+    }
 }
 
 void LibraryWindow::showEvent(QShowEvent *event)
