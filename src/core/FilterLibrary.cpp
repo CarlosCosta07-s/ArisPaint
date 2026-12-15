@@ -277,6 +277,38 @@ QImage colorEffect(const QImage &source, int type, int amount)
     return image;
 }
 
+
+QImage motionBlur(const QImage &source, int amount, int angleDegrees)
+{
+    const QImage input = normal(source);
+    if (input.isNull())
+        return {};
+    const int radius = qBound(1, amount, 36);
+    const qreal angle = qDegreesToRadians(qreal(angleDegrees));
+    const qreal dx = std::cos(angle);
+    const qreal dy = std::sin(angle);
+    const int step = qMax(1, radius / 12);
+    QImage output(input.size(), QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < input.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(output.scanLine(y));
+        for (int x = 0; x < input.width(); ++x) {
+            qint64 red = 0, green = 0, blue = 0, alpha = 0;
+            int count = 0;
+            for (int offset = -radius; offset <= radius; offset += step) {
+                const QRgb px = sample(input, x + dx * offset, y + dy * offset);
+                red += qRed(px);
+                green += qGreen(px);
+                blue += qBlue(px);
+                alpha += qAlpha(px);
+                ++count;
+            }
+            line[x] = qRgba(int(red / count), int(green / count),
+                            int(blue / count), int(alpha / count));
+        }
+    }
+    return output;
+}
+
 QImage motionEffect(const QImage &source, int amount, int mode)
 {
     const QImage input=normal(source);
