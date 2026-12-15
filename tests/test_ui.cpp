@@ -29,6 +29,7 @@
 #include <QDialog>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QFileDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QMessageBox>
@@ -3619,6 +3620,69 @@ private slots:
         QCOMPARE(savedRecording.timestampAt(0), qint64(0));
         for (int i = 1; i < savedRecording.frameCount(); ++i)
             QVERIFY(savedRecording.timestampAt(i) > savedRecording.timestampAt(i - 1));
+    }
+
+    void saveAsKeepsWrittenProjectPathWhenSpeedpaintCommitFails()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("Destino.aris"));
+        const QString blockedArchivePath = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY(QDir().mkpath(blockedArchivePath));
+
+        MainWindow window;
+        window.initializeNewDocument(QSize(180, 100), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->setTool(Canvas::Tool::Brush);
+        window.canvas()->settings().size = 18;
+        window.canvas()->settings().hardness = 1.0;
+        window.canvas()->setColor(Qt::black);
+        drag(window.canvas(), QPointF(20, 50), QPointF(160, 50));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        bool fileDialogShown = false;
+        bool warningShown = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            fileDialogShown = true;
+            dialog->selectFile(projectPath);
+            QTimer::singleShot(0, &window, [&] {
+                for (QWidget *widget : QApplication::topLevelWidgets()) {
+                    auto *warning = qobject_cast<QMessageBox *>(widget);
+                    if (!warning
+                        || warning->windowTitle()
+                            != QStringLiteral("Não foi possível atualizar o Speedpaint"))
+                        continue;
+                    warningShown = true;
+                    warning->accept();
+                    return;
+                }
+            });
+            dialog->accept();
+        });
+
+        QVERIFY(!window.saveAs());
+        QVERIFY(fileDialogShown);
+        QVERIFY(warningShown);
+        QVERIFY(QFileInfo::isFile(projectPath));
+        QVERIFY(window.windowTitle().contains(QStringLiteral("Destino.aris")));
+        QVERIFY(window.isWindowModified());
+
+        // Depois que o destino auxiliar deixa de bloquear a gravação, Salvar
+        // deve concluir o par no mesmo projeto, não voltar ao caminho anterior.
+        QDir blockedArchiveDirectory(blockedArchivePath);
+        QVERIFY(blockedArchiveDirectory.removeRecursively());
+        QVERIFY(window.save());
+
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFileInfo::isFile(archivePath));
+        ProcessRecorder restored;
+        QString error;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(restored.frameCount() >= 2);
     }
 
     void openingProjectRecoversValidPendingSpeedpaintWhenPrimaryIsCorrupt()
