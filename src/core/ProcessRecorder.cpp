@@ -501,7 +501,8 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
             if (nextSnapshotBytes > MaxProjectSnapshotBytes)
                 return fail(error, tr("O histórico editável excede o limite de armazenamento."));
 
-            QByteArray snapshotData(int(snapshotLength), Qt::Uninitialized);
+            QByteArray snapshotData;
+            snapshotData.resize(int(snapshotLength));
             if (in.readRawData(snapshotData.data(), int(snapshotLength))
                 != int(snapshotLength)) {
                 return fail(error, tr("Um estado editável do speedpaint está incompleto."));

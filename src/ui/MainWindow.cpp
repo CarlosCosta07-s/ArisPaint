@@ -5421,6 +5421,7 @@ void MainWindow::openPath(const QString &path)
     if (m_recordAction)
         m_recordAction->setChecked(false);
     m_recorder.clear();
+    m_projectSnapshotLimitWarned = false;
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     m_doc->adopt(candidate);
@@ -5788,7 +5789,7 @@ void MainWindow::setRecording(bool on)
         // Inicia a linha do tempo e guarda o primeiro estado editável do projeto.
         if (m_recorder.frameCount() == 0) {
             captureFrame();
-            captureProjectSnapshot();
+            captureProjectSnapshot(true);
         }
         statusBar()->showMessage(tr("Gravando speedpaint automaticamente."), 4000);
     } else {
@@ -5828,7 +5829,7 @@ void MainWindow::captureFrame()
     refreshRecordingActions();
 }
 
-void MainWindow::captureProjectSnapshot()
+void MainWindow::captureProjectSnapshot(bool initial)
 {
     if (!m_recordAction || !m_recordAction->isChecked() || m_recorder.frameCount() == 0)
         return;
@@ -5868,7 +5869,7 @@ void MainWindow::captureProjectSnapshot()
     }
 
     m_projectSnapshotLimitWarned = false;
-    if (m_recorder.projectSnapshotCount() > 1 || m_recorder.durationMs() > 0) {
+    if (!initial) {
         m_recordingSaved = false;
         if (m_autoSave)
             m_autoSave->markRecordingChanged();
