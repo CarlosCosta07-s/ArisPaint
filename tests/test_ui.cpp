@@ -3814,6 +3814,9 @@ private slots:
         const QString staleArchive = projectPath + QStringLiteral(".speedpaint");
         QVERIFY2(staleRecording.saveArchive(staleArchive, &error), qPrintable(error));
         QVERIFY(QFileInfo::exists(staleArchive));
+        const QString stalePendingArchive = staleArchive + QStringLiteral(".pending");
+        QVERIFY2(staleRecording.saveArchive(stalePendingArchive, &error), qPrintable(error));
+        QVERIFY(QFileInfo::exists(stalePendingArchive));
 
         QAction *saveAction = nullptr;
         for (QAction *action : window.findChildren<QAction *>()) {
@@ -3825,6 +3828,7 @@ private slots:
         QVERIFY(saveAction);
         saveAction->trigger();
         QVERIFY(!QFileInfo::exists(staleArchive));
+        QVERIFY(!QFileInfo::exists(stalePendingArchive));
     }
 
     void discardingSpeedpaintImmediatelyClearsProjectAndRecoveryArchives()
