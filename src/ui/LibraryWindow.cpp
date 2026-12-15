@@ -216,7 +216,7 @@ public:
             painter->drawImage(target, page);
         }
         if (selected || (option.state & QStyle::State_MouseOver)) {
-            painter->setPen(QPen(selected ? QColor(157, 144, 255) : QColor(106, 102, 146),
+            painter->setPen(QPen(selected ? QColor(115, 184, 255) : QColor(116, 122, 135),
                                  selected ? 3 : 2));
             painter->setBrush(Qt::NoBrush);
             painter->drawRoundedRect(QRectF(target).adjusted(-4, -4, 4, 4), 8, 8);
