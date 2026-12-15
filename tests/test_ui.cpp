@@ -4667,6 +4667,49 @@ private slots:
         QCOMPARE(duration->value(), 600);
     }
 
+    void speedpaintDialogSavesEditableArtworkAtSelectedPoint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(48, 32), Qt::white);
+        QString error;
+        const QByteArray initialState = FileIO::projectData(document, true, &error);
+        QVERIFY2(!initialState.isEmpty(), qPrintable(error));
+
+        ProcessRecorder recorder;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::white);
+        recorder.addFrame(frame, 0);
+        QVERIFY(recorder.addProjectSnapshot(initialState, 0));
+
+        document.addLayer();
+        const QByteArray laterState = FileIO::projectData(document, true, &error);
+        QVERIFY2(!laterState.isEmpty(), qPrintable(error));
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 1000);
+        QVERIFY(recorder.addProjectSnapshot(laterState, 1000));
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *saveArtwork = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintSaveArtworkButton"));
+        QVERIFY(timeline);
+        QVERIFY(saveArtwork);
+
+        timeline->setValue(1);
+        QVERIFY(saveArtwork->isEnabled());
+
+        const QString path = directory.filePath(QStringLiteral("etapa-editavel.aris"));
+        QVERIFY2(dialog.saveCurrentArtworkState(path, &error), qPrintable(error));
+
+        Document restored;
+        QVERIFY2(FileIO::loadProject(restored, path, &error), qPrintable(error));
+        QCOMPARE(restored.layerCount(), 3);
+    }
+
     void speedpaintDialogSavesTheCurrentlySelectedFrame()
     {
         ProcessRecorder recorder;

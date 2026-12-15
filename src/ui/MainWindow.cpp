@@ -5357,6 +5357,7 @@ void MainWindow::newDocument()
     if (m_recordAction)
         m_recordAction->setChecked(false);
     m_recorder.clear();
+    m_projectSnapshotLimitWarned = false;
     m_recordingActiveElapsedMs = 0;
     m_recordingSaved = true;
     refreshRecordingActions();
@@ -5734,6 +5735,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
         if (!m_recordAction || !m_recordAction->isChecked())
             return;
         captureFrame(); // registra a operação concluída sem esperar o próximo pulso
+        captureProjectSnapshot(); // estado editável após a operação concluída
         if (!m_canvas->busy()) {
             m_captureTimer.stop();
             finishCaptureSegment();
@@ -5783,9 +5785,11 @@ void MainWindow::setRecording(bool on)
         finishCaptureSegment();
         m_recordingActiveElapsedMs = qMax(m_recordingActiveElapsedMs,
                                            m_recorder.durationMs());
-        // Só cria um quadro inicial quando ainda não existe uma gravação carregada.
-        if (m_recorder.frameCount() == 0)
+        // Inicia a linha do tempo e guarda o primeiro estado editável do projeto.
+        if (m_recorder.frameCount() == 0) {
             captureFrame();
+            captureProjectSnapshot();
+        }
         statusBar()->showMessage(tr("Gravando speedpaint automaticamente."), 4000);
     } else {
         m_canvas->finishInteraction();
@@ -5822,6 +5826,54 @@ void MainWindow::captureFrame()
         updateUnsavedIndicator();
     }
     refreshRecordingActions();
+}
+
+void MainWindow::captureProjectSnapshot()
+{
+    if (!m_recordAction || !m_recordAction->isChecked() || m_recorder.frameCount() == 0)
+        return;
+
+    // Evita serializar documentos gigantes a cada operação. A captura visual
+    // continua funcionando mesmo quando o histórico editável excede este limite.
+    const QSize size = m_doc->size();
+    const quint64 pixels = quint64(qMax(0, size.width()))
+        * quint64(qMax(0, size.height()));
+    const quint64 estimatedRasterBytes = pixels
+        * quint64(qMax(1, m_doc->layerCount()))
+        * quint64(qMax(1, m_doc->pageCount())) * 4ULL;
+    constexpr quint64 MaxSnapshotEstimate = 96ULL * 1024ULL * 1024ULL;
+    if (estimatedRasterBytes > MaxSnapshotEstimate) {
+        if (!m_projectSnapshotLimitWarned) {
+            statusBar()->showMessage(
+                tr("A gravação visual continua ativa, mas este projeto é grande demais "
+                   "para guardar etapas editáveis no Speedpaint."), 7000);
+            m_projectSnapshotLimitWarned = true;
+        }
+        return;
+    }
+
+    QString error;
+    const QByteArray snapshot = FileIO::projectData(*m_doc, true, &error);
+    if (snapshot.isEmpty()
+        || !m_recorder.addProjectSnapshot(snapshot, recordingTimelineMs())) {
+        if (!m_projectSnapshotLimitWarned) {
+            statusBar()->showMessage(
+                error.isEmpty()
+                    ? tr("O espaço reservado para etapas editáveis do Speedpaint foi atingido.")
+                    : tr("Não foi possível guardar esta etapa editável: %1").arg(error),
+                7000);
+            m_projectSnapshotLimitWarned = true;
+        }
+        return;
+    }
+
+    m_projectSnapshotLimitWarned = false;
+    if (m_recorder.projectSnapshotCount() > 1 || m_recorder.durationMs() > 0) {
+        m_recordingSaved = false;
+        if (m_autoSave)
+            m_autoSave->markRecordingChanged();
+        updateUnsavedIndicator();
+    }
 }
 
 void MainWindow::refreshRecordingActions()

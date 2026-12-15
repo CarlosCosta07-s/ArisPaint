@@ -34,6 +34,10 @@ public:
     // timestampMs é o tempo ativo da sessão, sem contar pausas entre gestos.
     // -1 mantém a cadência sintética de 125 ms para chamadas legadas/testes.
     void addFrame(const QImage &image, qint64 timestampMs = -1);
+    // Guarda estados editáveis do projeto em pontos concluídos do processo.
+    bool addProjectSnapshot(const QByteArray &projectData, qint64 timestampMs = -1);
+    QByteArray projectSnapshotAtTime(qint64 timestampMs) const;
+    int projectSnapshotCount() const { return m_projectSnapshots.size(); }
     void clear();
 
     int frameCount() const { return m_frames.size(); }
@@ -65,9 +69,17 @@ public:
                    const ProgressCallback &progress = {}) const;
 
 private:
+    struct ProjectSnapshot {
+        QByteArray data;
+        qint64 timestampMs = 0;
+    };
+
     void compactFrames();
+    void compactProjectSnapshots();
 
     QVector<QByteArray> m_frames;
+    QVector<ProjectSnapshot> m_projectSnapshots;
+    qint64 m_projectSnapshotBytes = 0;
     QVector<qint64> m_timestampsMs;
     qint64 m_timestampOriginMs = -1;
     QSize m_size;

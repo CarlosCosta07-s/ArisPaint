@@ -1,6 +1,8 @@
 #include "ui/SpeedpaintDialog.h"
 
 #include "core/ProcessRecorder.h"
+#include "core/FileIO.h"
+#include "core/Document.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -119,6 +121,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
             m_playButton->setText(tr("Reproduzir"));
         }
         showFrame(index);
+        updateArtworkStateAvailability();
     });
     connect(m_timeline, &QSlider::sliderPressed, this, [this] {
         if (m_timer && m_timer->isActive()) {
@@ -158,7 +161,33 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     connect(m_nextFrameButton, &QPushButton::clicked, this,
             [this] { stepFrame(1); });
 
-    auto *saveFrameButton = new QPushButton(tr("Salvar quadro…"), this);
+    m_saveArtworkButton = new QPushButton(tr("Salvar arte neste ponto…"), this);
+    m_saveArtworkButton->setObjectName(QStringLiteral("speedpaintSaveArtworkButton"));
+    m_saveArtworkButton->setToolTip(
+        tr("Salvar uma cópia editável do projeto no estado correspondente ao ponto selecionado."));
+    connect(m_saveArtworkButton, &QPushButton::clicked, this, [this] {
+        const QString suggestedName = QStringLiteral("Speedpaint-etapa-%1.aris")
+            .arg(currentFrameIndex() + 1, 4, 10, QLatin1Char('0'));
+        QString path = QFileDialog::getSaveFileName(
+            this, tr("Salvar arte neste ponto"), suggestedName,
+            tr("Projeto ArisPaint (*.aris)"));
+        if (path.isEmpty())
+            return;
+        if (QFileInfo(path).suffix().isEmpty())
+            path += QStringLiteral(".aris");
+
+        QString error;
+        if (!saveCurrentArtworkState(path, &error)) {
+            QMessageBox::warning(this, tr("Não foi possível salvar a etapa"), error);
+            return;
+        }
+        QMessageBox::information(
+            this, tr("Etapa salva"),
+            tr("Uma cópia editável da arte foi salva em %1.")
+                .arg(QFileInfo(path).fileName()));
+    });
+
+    auto *saveFrameButton = new QPushButton(tr("Salvar quadro PNG…"), this);
     saveFrameButton->setObjectName(QStringLiteral("speedpaintSaveFrameButton"));
     saveFrameButton->setToolTip(tr("Salvar como PNG a etapa atualmente selecionada."));
     connect(saveFrameButton, &QPushButton::clicked, this, [this] {
@@ -207,6 +236,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_previousFrameButton);
     controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
+    controls->addWidget(m_saveArtworkButton);
     controls->addWidget(saveFrameButton);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
@@ -278,6 +308,7 @@ QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; ba
 
     updatePlaybackInterval();
     showFrame(0);
+    updateArtworkStateAvailability();
 }
 
 int SpeedpaintDialog::currentFrameIndex() const
@@ -290,9 +321,33 @@ bool SpeedpaintDialog::isPlaying() const
     return m_timer && m_timer->isActive();
 }
 
-bool SpeedpaintDialog::saveCurrentFrame(const QString &path, QString *error) const
+bool SpeedpaintDialog::saveCurrentArtworkState(const QString &path, QString *error) const
 {
-    const QImage frame = m_recorder.frameAt(currentFrameIndex());
+    const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
+    const QByteArray snapshot = m_recorder.projectSnapshotAtTime(timestamp);
+    if (snapshot.isEmpty()) {
+        if (error)
+            *error = tr("Não existe um estado editável salvo para este ponto da reprodução.");
+        return false;
+    }
+
+    Document document;
+    if (!FileIO::loadData(document, snapshot, error))
+        return false;
+    return FileIO::saveProject(document, path, error);
+}
+
+void SpeedpaintDialog::updateArtworkStateAvailability()
+{
+    if (!m_saveArtworkButton || !m_timeline)
+        return;
+    const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
+    m_saveArtworkButton->setEnabled(
+        !m_recorder.projectSnapshotAtTime(timestamp).isEmpty());
+}
+
+bool SpeedpaintDialog::saveCurrentFrame(const QString &path, QString *error) const
+{    const QImage frame = m_recorder.frameAt(currentFrameIndex());
     if (frame.isNull()) {
         if (error)
             *error = tr("O quadro selecionado não está disponível.");

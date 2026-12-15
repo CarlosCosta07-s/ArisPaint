@@ -4730,6 +4730,50 @@ private slots:
         QCOMPARE(movFile.read(4), QByteArray("ftyp"));
     }
 
+    void processRecordingPreservesEditableProjectSnapshots()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(48, 32), Qt::white);
+        QString error;
+        const QByteArray initialState = FileIO::projectData(document, true, &error);
+        QVERIFY2(!initialState.isEmpty(), qPrintable(error));
+
+        ProcessRecorder recorder;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::white);
+        recorder.addFrame(frame, 1000);
+        QVERIFY(recorder.addProjectSnapshot(initialState, 1000));
+
+        document.addLayer();
+        const QByteArray laterState = FileIO::projectData(document, true, &error);
+        QVERIFY2(!laterState.isEmpty(), qPrintable(error));
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 1500);
+        QVERIFY(recorder.addProjectSnapshot(laterState, 1500));
+
+        QCOMPARE(recorder.projectSnapshotCount(), 2);
+        QCOMPARE(recorder.projectSnapshotAtTime(0), initialState);
+        QCOMPARE(recorder.projectSnapshotAtTime(499), initialState);
+        QCOMPARE(recorder.projectSnapshotAtTime(500), laterState);
+
+        const QString archivePath = directory.filePath(QStringLiteral("editable.speedpaint"));
+        QVERIFY2(recorder.saveArchive(archivePath, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restored.projectSnapshotCount(), 2);
+        QCOMPARE(restored.projectSnapshotAtTime(0), initialState);
+        QCOMPARE(restored.projectSnapshotAtTime(500), laterState);
+
+        Document recovered;
+        QVERIFY2(FileIO::loadData(
+            recovered, restored.projectSnapshotAtTime(500), &error), qPrintable(error));
+        QCOMPARE(recovered.layerCount(), 3);
+    }
+
     void processRecordingArchiveCanBeSavedAndReopened()
     {
         QTemporaryDir directory;

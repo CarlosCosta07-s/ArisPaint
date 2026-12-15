@@ -14,15 +14,21 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <utility>
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 2;
+constexpr quint32 ArchiveVersion = 3;
+constexpr quint32 TimestampedArchiveVersion = 2;
 constexpr quint32 LegacyArchiveVersion = 1;
 constexpr qint64 LegacyFrameIntervalMs = 125;
 constexpr qint64 MaxArchiveBytes = 256LL * 1024 * 1024;
+constexpr qint64 MaxArchiveSafetyMarginBytes = 1024LL * 1024;
+constexpr qint64 MaxProjectSnapshotBytes = 16LL * 1024 * 1024;
+constexpr qint64 MaxSingleProjectSnapshotBytes = 8LL * 1024 * 1024;
+constexpr int MaxProjectSnapshots = 64;
 constexpr int MaxFrameBytes = 8 * 1024 * 1024;
 
 bool fail(QString *error, const QString &message)
@@ -99,9 +105,110 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
     m_frames.append(jpeg);
     m_timestampsMs.append(timestampMs);
     m_totalBytes += jpeg.size();
+    compactProjectSnapshots();
 
     if (m_frames.size() >= m_maxFrames || m_totalBytes > m_maxBytes)
         compactFrames();
+}
+
+bool ProcessRecorder::addProjectSnapshot(const QByteArray &projectData, qint64 timestampMs)
+{
+    if (projectData.isEmpty() || projectData.size() > MaxSingleProjectSnapshotBytes
+        || m_frames.isEmpty() || m_timestampOriginMs < 0) {
+        return false;
+    }
+
+    qint64 relativeTimestamp = timestampMs < 0
+        ? m_timestampsMs.constLast()
+        : qMax<qint64>(0, timestampMs - m_timestampOriginMs);
+    relativeTimestamp = qMin(relativeTimestamp, m_timestampsMs.constLast());
+
+    if (!m_projectSnapshots.isEmpty()) {
+        const qint64 lastTimestamp = m_projectSnapshots.constLast().timestampMs;
+        if (relativeTimestamp < lastTimestamp)
+            return false;
+        if (relativeTimestamp == lastTimestamp) {
+            m_projectSnapshotBytes -= m_projectSnapshots.last().data.size();
+            m_projectSnapshots.last().data = projectData;
+            m_projectSnapshotBytes += projectData.size();
+            compactProjectSnapshots();
+            return !m_projectSnapshots.isEmpty()
+                && m_projectSnapshots.constLast().timestampMs == relativeTimestamp;
+        }
+    }
+
+    ProjectSnapshot snapshot;
+    snapshot.data = projectData;
+    snapshot.timestampMs = relativeTimestamp;
+    m_projectSnapshots.append(std::move(snapshot));
+    m_projectSnapshotBytes += projectData.size();
+    compactProjectSnapshots();
+    return !m_projectSnapshots.isEmpty()
+        && m_projectSnapshots.constLast().timestampMs == relativeTimestamp;
+}
+
+QByteArray ProcessRecorder::projectSnapshotAtTime(qint64 timestampMs) const
+{
+    if (m_projectSnapshots.isEmpty()
+        || timestampMs < m_projectSnapshots.constFirst().timestampMs) {
+        return {};
+    }
+
+    const auto it = std::upper_bound(
+        m_projectSnapshots.cbegin(), m_projectSnapshots.cend(), timestampMs,
+        [](qint64 time, const ProjectSnapshot &snapshot) {
+            return time < snapshot.timestampMs;
+        });
+    if (it == m_projectSnapshots.cbegin())
+        return {};
+    return std::prev(it)->data;
+}
+
+void ProcessRecorder::compactProjectSnapshots()
+{
+    const qint64 availableForSnapshots = MaxArchiveBytes
+        - m_totalBytes - MaxArchiveSafetyMarginBytes;
+    const qint64 budget = qMax<qint64>(
+        0, qMin(MaxProjectSnapshotBytes, availableForSnapshots));
+
+    while (!m_projectSnapshots.isEmpty()
+           && (m_projectSnapshots.size() > MaxProjectSnapshots
+               || m_projectSnapshotBytes > budget)) {
+        if (m_projectSnapshots.size() == 1) {
+            if (m_projectSnapshotBytes > budget) {
+                m_projectSnapshots.clear();
+                m_projectSnapshotBytes = 0;
+            }
+            break;
+        }
+
+        QVector<ProjectSnapshot> kept;
+        kept.reserve(m_projectSnapshots.size() / 2 + 1);
+        for (int i = 0; i < m_projectSnapshots.size(); i += 2)
+            kept.append(m_projectSnapshots.at(i));
+        if ((m_projectSnapshots.size() % 2) == 0)
+            kept.append(m_projectSnapshots.constLast());
+
+        qint64 keptBytes = 0;
+        for (const ProjectSnapshot &snapshot : std::as_const(kept))
+            keptBytes += snapshot.data.size();
+
+        if (keptBytes > budget) {
+            const ProjectSnapshot latest = m_projectSnapshots.constLast();
+            if (latest.data.size() <= budget) {
+                kept = {latest};
+                keptBytes = latest.data.size();
+            } else {
+                kept.clear();
+                keptBytes = 0;
+            }
+        }
+
+        if (kept.size() == m_projectSnapshots.size())
+            break;
+        m_projectSnapshots = std::move(kept);
+        m_projectSnapshotBytes = keptBytes;
+    }
 }
 
 void ProcessRecorder::compactFrames()
@@ -153,9 +260,25 @@ void ProcessRecorder::compactFrames()
         }
     }
 
+    if (timestampOffset > 0) {
+        QVector<ProjectSnapshot> rebased;
+        rebased.reserve(m_projectSnapshots.size());
+        qint64 rebasedBytes = 0;
+        for (ProjectSnapshot snapshot : std::as_const(m_projectSnapshots)) {
+            if (snapshot.timestampMs < timestampOffset)
+                continue;
+            snapshot.timestampMs -= timestampOffset;
+            rebasedBytes += snapshot.data.size();
+            rebased.append(std::move(snapshot));
+        }
+        m_projectSnapshots = std::move(rebased);
+        m_projectSnapshotBytes = rebasedBytes;
+    }
+
     m_frames = std::move(kept);
     m_timestampsMs = std::move(keptTimestamps);
     m_totalBytes = keptBytes;
+    compactProjectSnapshots();
 
     // Aumenta o intervalo entre capturas após cada compactação.
     if (m_stride <= std::numeric_limits<int>::max() / 2)
@@ -166,6 +289,8 @@ void ProcessRecorder::clear()
 {
     m_frames.clear();
     m_timestampsMs.clear();
+    m_projectSnapshots.clear();
+    m_projectSnapshotBytes = 0;
     m_timestampOriginMs = -1;
     m_size = QSize();
     m_totalBytes = 0;
@@ -214,7 +339,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         || m_timestampsMs.constFirst() != 0)
         return fail(error, tr("A gravação contém uma linha do tempo ou dimensões inválidas."));
 
-    qint64 payloadSize = 0;
+    qint64 payloadSize = sizeof(qint32); // contagem dos estados editáveis
     qint64 frameBytes = 0;
     qint64 previousTimestamp = -1;
     for (int i = 0; i < m_frames.size(); ++i) {
@@ -232,6 +357,25 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         previousTimestamp = timestamp;
     }
 
+    qint64 previousSnapshotTimestamp = -1;
+    qint64 snapshotBytes = 0;
+    for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots)) {
+        if (snapshot.data.isEmpty()
+            || snapshot.data.size() > MaxSingleProjectSnapshotBytes
+            || snapshot.timestampMs < 0
+            || snapshot.timestampMs <= previousSnapshotTimestamp
+            || snapshot.timestampMs > m_timestampsMs.constLast()) {
+            return fail(error, tr("O histórico editável contém um estado ou timestamp inválido."));
+        }
+        snapshotBytes += snapshot.data.size();
+        payloadSize += snapshot.data.size() + 4 + qint64(sizeof(qint64));
+        if (snapshotBytes > MaxProjectSnapshotBytes
+            || payloadSize > MaxArchiveBytes - 20) {
+            return fail(error, tr("O histórico editável excede o limite de armazenamento."));
+        }
+        previousSnapshotTimestamp = snapshot.timestampMs;
+    }
+
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return fail(error, file.errorString());
@@ -241,6 +385,9 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     out << ArchiveMagic << ArchiveVersion << m_size << qint32(m_frames.size());
     for (int i = 0; i < m_frames.size(); ++i)
         out << m_frames.at(i) << m_timestampsMs.at(i);
+    out << qint32(m_projectSnapshots.size());
+    for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots))
+        out << snapshot.data << snapshot.timestampMs;
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -264,7 +411,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
     in >> magic >> version >> size >> count;
 
     if (in.status() != QDataStream::Ok || magic != ArchiveMagic
-        || (version != ArchiveVersion && version != LegacyArchiveVersion)
+        || version < LegacyArchiveVersion || version > ArchiveVersion
         || size.width() < 2 || size.height() < 2
         || size.width() > MaxSide || size.height() > MaxSide
         || count < 1 || count > m_maxFrames)
@@ -284,7 +431,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         // Valida o comprimento e os bytes disponíveis antes de alocar o quadro.
         // Isso evita que um arquivo truncado ou adulterado provoque uma grande
         // alocação de memória apenas por declarar um QByteArray enorme.
-        const qint64 timestampBytes = version >= ArchiveVersion
+        const qint64 timestampBytes = version >= TimestampedArchiveVersion
             ? qint64(sizeof(qint64)) : 0;
         const qint64 remainingBytes = file.bytesAvailable();
         if (in.status() != QDataStream::Ok || frameLength == 0
@@ -301,7 +448,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         jpeg.resize(int(frameLength));
         if (in.readRawData(jpeg.data(), int(frameLength)) != int(frameLength))
             return fail(error, tr("O arquivo de speedpaint está incompleto."));
-        if (version >= ArchiveVersion)
+        if (version >= TimestampedArchiveVersion)
             in >> timestamp;
         if (in.status() != QDataStream::Ok)
             return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
@@ -326,11 +473,63 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         previousTimestamp = timestamp;
     }
 
+    QVector<ProjectSnapshot> projectSnapshots;
+    qint64 projectSnapshotBytes = 0;
+    if (version >= ArchiveVersion) {
+        qint32 snapshotCount = 0;
+        in >> snapshotCount;
+        if (in.status() != QDataStream::Ok
+            || snapshotCount < 0 || snapshotCount > MaxProjectSnapshots) {
+            return fail(error, tr("O arquivo de speedpaint contém uma contagem inválida de estados editáveis."));
+        }
+
+        projectSnapshots.reserve(snapshotCount);
+        qint64 previousSnapshotTimestamp = -1;
+        for (int i = 0; i < snapshotCount; ++i) {
+            quint32 snapshotLength = 0;
+            in >> snapshotLength;
+            const qint64 remainingBytes = file.bytesAvailable();
+            const qint64 timestampBytes = qint64(sizeof(qint64));
+            if (in.status() != QDataStream::Ok || snapshotLength == 0
+                || snapshotLength > MaxSingleProjectSnapshotBytes
+                || remainingBytes < timestampBytes
+                || qint64(snapshotLength) > remainingBytes - timestampBytes) {
+                return fail(error, tr("Um estado editável do speedpaint está incompleto."));
+            }
+
+            const qint64 nextSnapshotBytes = projectSnapshotBytes + snapshotLength;
+            if (nextSnapshotBytes > MaxProjectSnapshotBytes)
+                return fail(error, tr("O histórico editável excede o limite de armazenamento."));
+
+            QByteArray snapshotData(int(snapshotLength), Qt::Uninitialized);
+            if (in.readRawData(snapshotData.data(), int(snapshotLength))
+                != int(snapshotLength)) {
+                return fail(error, tr("Um estado editável do speedpaint está incompleto."));
+            }
+            qint64 timestamp = -1;
+            in >> timestamp;
+            if (in.status() != QDataStream::Ok || timestamp < 0
+                || timestamp <= previousSnapshotTimestamp
+                || timestamp > timestamps.constLast()) {
+                return fail(error, tr("O histórico editável contém tempos inválidos."));
+            }
+
+            ProjectSnapshot snapshot;
+            snapshot.data = std::move(snapshotData);
+            snapshot.timestampMs = timestamp;
+            projectSnapshots.append(std::move(snapshot));
+            projectSnapshotBytes = nextSnapshotBytes;
+            previousSnapshotTimestamp = timestamp;
+        }
+    }
+
     if (in.status() != QDataStream::Ok || !file.atEnd())
         return fail(error, tr("O arquivo de speedpaint está incompleto ou contém dados extras."));
 
     m_frames = frames;
     m_timestampsMs = timestamps;
+    m_projectSnapshots = std::move(projectSnapshots);
+    m_projectSnapshotBytes = projectSnapshotBytes;
     m_timestampOriginMs = 0;
     m_size = size;
     m_totalBytes = totalBytes;

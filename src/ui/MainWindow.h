@@ -54,6 +54,7 @@ public:
     bool recover(const QString &recoveryPath);
     Document *document() { return m_doc; }
     int recordedFrames() const { return m_recorder.frameCount(); }
+    int recordedProjectSnapshots() const { return m_recorder.projectSnapshotCount(); }
     Canvas *canvas() { return m_canvas; }
     void togglePanel(Panel panel);
     void closePanels();
@@ -102,6 +103,7 @@ private:
     void balloonDialog(const QRect &area, int editing = -1);
     void setRecording(bool on);
     void captureFrame();
+    void captureProjectSnapshot();
     void finishCaptureSegment();
     qint64 recordingTimelineMs() const;
     void exportRecording();
@@ -172,6 +174,7 @@ private:
     QAction *m_recordAction = nullptr;
     QAction *m_viewSpeedpaintAction = nullptr;
     bool m_recordingSaved = true;
+    bool m_projectSnapshotLimitWarned = false;
     Canvas *m_canvas;
     BrushPreviewWidget *m_brushPreview = nullptr;
     ColorPicker *m_picker = nullptr;

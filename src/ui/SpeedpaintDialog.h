@@ -20,9 +20,11 @@ public:
     int currentFrameIndex() const;
     bool isPlaying() const;
     bool saveCurrentFrame(const QString &path, QString *error = nullptr) const;
+    bool saveCurrentArtworkState(const QString &path, QString *error = nullptr) const;
 
 private:
     void showFrame(int index);
+    void updateArtworkStateAvailability();
     void stepFrame(int delta);
     void updateFrameNavigationButtons();
     void updatePlaybackInterval();
@@ -38,6 +40,7 @@ private:
     QPushButton *m_restartButton = nullptr;
     QPushButton *m_previousFrameButton = nullptr;
     QPushButton *m_nextFrameButton = nullptr;
+    QPushButton *m_saveArtworkButton = nullptr;
     QComboBox *m_speed = nullptr;
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
