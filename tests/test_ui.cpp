@@ -3447,6 +3447,105 @@ private slots:
         QVERIFY(window.recordedFrames() >= 2);
     }
 
+    void cancellingCloseKeepsSpeedpaintRecordingActiveAndExcludesDialogTime()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("close-cancel.aris"));
+
+        Document source;
+        source.reset(QSize(220, 110), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->settings().hardness = 1.0;
+        canvas->setColor(Qt::black);
+
+        auto drawTimedStroke = [canvas](int y) {
+            const QPoint start = canvas->toWidget(QPointF(25, y)).toPoint();
+            const QPoint end = canvas->toWidget(QPointF(195, y)).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+            for (int step = 1; step <= 6; ++step) {
+                const QPoint point(
+                    start.x() + (end.x() - start.x()) * step / 6,
+                    start.y() + (end.y() - start.y()) * step / 6);
+                QMouseEvent move(QEvent::MouseMove, point, canvas->mapToGlobal(point),
+                                 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(canvas, &move);
+                QTest::qWait(30);
+            }
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+        };
+
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        QVERIFY(record->isChecked());
+
+        drawTimedStroke(28);
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+        const int framesBeforeClose = window.recordedFrames();
+
+        bool confirmationShown = false;
+        QTimer::singleShot(0, &window, [&confirmationShown] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *box = qobject_cast<QMessageBox *>(widget);
+                if (!box || box->windowTitle() != QStringLiteral("Alterações não salvas"))
+                    continue;
+                confirmationShown = true;
+                for (QAbstractButton *button : box->buttons()) {
+                    if (button->text() == QStringLiteral("Cancelar")) {
+                        button->click();
+                        return;
+                    }
+                }
+            }
+        });
+
+        QVERIFY(!window.close());
+        QVERIFY(confirmationShown);
+        QVERIFY(window.isVisible());
+        QVERIFY(record->isChecked());
+        QCOMPARE(window.recordedFrames(), framesBeforeClose);
+
+        // O tempo gasto sem desenhar depois de cancelar o fechamento não deve
+        // entrar na duração nem gerar quadros por conta própria.
+        QTest::qWait(500);
+        QCOMPARE(window.recordedFrames(), framesBeforeClose);
+
+        // O próximo gesto precisa iniciar outro segmento de captura normalmente.
+        drawTimedStroke(78);
+        QTRY_VERIFY(window.recordedFrames() > framesBeforeClose);
+        record->setChecked(false);
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+        saveAction->trigger();
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(projectPath + QStringLiteral(".speedpaint"),
+                                      &error), qPrintable(error));
+        QVERIFY(restored.frameCount() > framesBeforeClose);
+        for (int i = 1; i < restored.frameCount(); ++i)
+            QVERIFY(restored.timestampAt(i) > restored.timestampAt(i - 1));
+        QVERIFY2(restored.durationMs() < 700,
+                 qPrintable(QStringLiteral("Duração após cancelar fechamento: %1 ms")
+                                .arg(restored.durationMs())));
+    }
+
     void openingProjectRestoresItsSpeedpaintRecording()
     {
         QTemporaryDir directory;
