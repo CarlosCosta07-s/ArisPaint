@@ -2366,7 +2366,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_activeFastStabilizer = brush.fastStabilizer;
         m_stabilizerClock.start();
         m_lastStabilizerWidgetPosition = pos;
-        m_lastStabilizerTimeMs = 0;
+        m_lastStabilizerTimeNs = 0;
         m_activeStrokeSettings = brush;
         m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
@@ -2565,18 +2565,21 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     }
     case Action::Painting: {
         // A correção rápida usa velocidade medida na superfície da tela, não no documento.
-        const qint64 nowMs = m_stabilizerClock.isValid()
-            ? m_stabilizerClock.elapsed() : 0;
-        const qint64 elapsedMs = qMax(qint64(1), nowMs - m_lastStabilizerTimeMs);
+        const qint64 nowNs = m_stabilizerClock.isValid()
+            ? m_stabilizerClock.nsecsElapsed() : 0;
+        const qint64 elapsedNs = qMax(qint64(1), nowNs - m_lastStabilizerTimeNs);
+        const qreal elapsedMs = qMax(qreal(0.01), elapsedNs / 1000000.0);
         const qreal screenDistance =
             QLineF(m_lastStabilizerWidgetPosition, pos).length();
         const qreal speedPixelsPerMs = screenDistance / elapsedMs;
         m_lastStabilizerWidgetPosition = pos;
-        m_lastStabilizerTimeMs = nowMs;
+        m_lastStabilizerTimeNs = nowNs;
         const QPointF previousSmoothed = m_smoothed;
-        const qreal smoothing = strokeStabilizerAlpha(
+        const qreal baseSmoothing = strokeStabilizerAlpha(
             m_activeStabilizer, m_activeConstantStabilizer,
             m_activeFastStabilizer, speedPixelsPerMs);
+        const qreal smoothing = timeAdjustedStrokeStabilizerAlpha(
+            baseSmoothing, elapsedMs);
         m_smoothed += (at - m_smoothed) * smoothing;
         m_predictionStart = m_smoothed;
         m_predictionEnd = predictStrokePoint(

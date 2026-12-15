@@ -14,6 +14,9 @@ enum class PressureCurve { Linear = 0, Sensitive = 1, Firm = 2, S = 3 };
 // Combina a suavização legada com correções constantes e dependentes da velocidade.
 qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
                             qreal fastCorrection, qreal speedPixelsPerMs);
+// Ajusta a resposta do filtro exponencial pelo tempo real entre eventos.
+// O valor de referência de strokeStabilizerAlpha corresponde a 60 Hz.
+qreal timeAdjustedStrokeStabilizerAlpha(qreal alphaAt60Hz, qreal elapsedMs);
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);

@@ -149,6 +149,25 @@ qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
     return qBound(qreal(0.02), (1.0 - legacy) * (1.0 - combined), qreal(1.0));
 }
 
+qreal timeAdjustedStrokeStabilizerAlpha(qreal alphaAt60Hz, qreal elapsedMs)
+{
+    if (!std::isfinite(alphaAt60Hz) || !std::isfinite(elapsedMs) || elapsedMs <= 0.0)
+        return 0.0;
+
+    const qreal referenceAlpha = qBound(qreal(0.0), alphaAt60Hz, qreal(1.0));
+    if (referenceAlpha >= 1.0)
+        return 1.0;
+
+    // A resposta base é definida para 60 eventos por segundo. Reescalar a
+    // parte restante do filtro por potência mantém a mesma resposta temporal
+    // quando o tablet envia mais ou menos eventos no mesmo intervalo.
+    constexpr qreal ReferenceFrameMs = 1000.0 / 60.0;
+    const qreal elapsed = qBound(qreal(0.0), elapsedMs, qreal(250.0));
+    const qreal remaining = std::pow(1.0 - referenceAlpha,
+                                     elapsed / ReferenceFrameMs);
+    return qBound(qreal(0.0), 1.0 - remaining, qreal(1.0));
+}
+
 QPointF predictStrokePoint(const QPointF &previous, const QPointF &current,
                            qreal elapsedMs, qreal horizonMs, qreal maxDistance)
 {

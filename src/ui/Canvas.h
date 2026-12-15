@@ -304,7 +304,7 @@ private:
     qreal m_activeFastStabilizer = 0.0;
     QElapsedTimer m_stabilizerClock;
     QPointF m_lastStabilizerWidgetPosition;
-    qint64 m_lastStabilizerTimeMs = 0;
+    qint64 m_lastStabilizerTimeNs = 0;
     bool m_strokePredictionEnabled = true;
     bool m_predictionVisible = false;
     QPointF m_predictionStart;

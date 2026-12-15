@@ -1348,6 +1348,31 @@ private slots:
                 <= legacy);
     }
 
+    void strokeStabilizerIsIndependentOfInputEventRate()
+    {
+        constexpr qreal ReferenceFrameMs = 1000.0 / 60.0;
+        const qreal alphaAtSixtyHz = 0.42;
+        const qreal expected = timeAdjustedStrokeStabilizerAlpha(
+            alphaAtSixtyHz, ReferenceFrameMs);
+
+        for (const int eventsPerFrame : {1, 2, 4, 8, 16, 32}) {
+            const qreal eventInterval = ReferenceFrameMs / eventsPerFrame;
+            const qreal perEventAlpha = timeAdjustedStrokeStabilizerAlpha(
+                alphaAtSixtyHz, eventInterval);
+            const qreal remaining = std::pow(1.0 - perEventAlpha, eventsPerFrame);
+            const qreal accumulatedResponse = 1.0 - remaining;
+            QVERIFY(qAbs(accumulatedResponse - expected) < 0.000001);
+        }
+
+        QVERIFY(timeAdjustedStrokeStabilizerAlpha(alphaAtSixtyHz, 1.0)
+                < expected);
+        QVERIFY(timeAdjustedStrokeStabilizerAlpha(alphaAtSixtyHz, 2.0 * ReferenceFrameMs)
+                > expected);
+        QCOMPARE(timeAdjustedStrokeStabilizerAlpha(alphaAtSixtyHz, 0.0), qreal(0.0));
+        QCOMPARE(timeAdjustedStrokeStabilizerAlpha(
+                     alphaAtSixtyHz, std::numeric_limits<qreal>::quiet_NaN()), qreal(0.0));
+    }
+
     void smartShapeDetectorRecognizesLinesRectanglesAndEllipses()
     {
         QVector<QPointF> linePoints;
