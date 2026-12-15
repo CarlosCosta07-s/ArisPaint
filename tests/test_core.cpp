@@ -483,6 +483,37 @@ private slots:
         QVERIFY(stroke.bounds().contains(QPoint(40, 25)));
     }
 
+    void strokeRejectsNonFiniteCoordinatesAndPreservesLastValidPressure()
+    {
+        BrushSettings settings;
+        settings.size = 8.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = true;
+        settings.pressureSizeMinimum = 10.0;
+
+        const qreal nan = std::numeric_limits<qreal>::quiet_NaN();
+        Stroke actual(QSize(64, 48), settings, Qt::black);
+        Stroke expected(QSize(64, 48), settings, Qt::black);
+
+        actual.addPoint(QPointF(8.0, 20.0), 0.8);
+        expected.addPoint(QPointF(8.0, 20.0), 0.8);
+        const QImage beforeInvalidCoordinate = actual.buffer();
+        const QRect boundsBeforeInvalidCoordinate = actual.bounds();
+
+        actual.addPoint(QPointF(nan, 24.0), 0.2);
+        QCOMPARE(actual.buffer(), beforeInvalidCoordinate);
+        QCOMPARE(actual.bounds(), boundsBeforeInvalidCoordinate);
+
+        actual.addPoint(QPointF(24.0, 20.0), nan);
+        expected.addPoint(QPointF(24.0, 20.0), 0.8);
+
+        actual.addPoint(QPointF(48.0, 20.0), 0.4);
+        expected.addPoint(QPointF(48.0, 20.0), 0.4);
+
+        QCOMPARE(actual.buffer(), expected.buffer());
+        QCOMPARE(actual.bounds(), expected.bounds());
+    }
+
     void mirrorPaintsBothSides()
     {
         BrushSettings s;
