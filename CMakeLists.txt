@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets Network)
 
 add_library(arispaint_lib STATIC
     src/core/AutoSave.cpp
@@ -59,7 +59,7 @@ add_library(arispaint_lib STATIC
     src/ui/UiKit.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)
-target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets)
+target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets Qt6::Network)
 target_compile_definitions(arispaint_lib PUBLIC ARISPAINT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(arispaint_lib PUBLIC /utf-8 /W3)
@@ -108,7 +108,7 @@ install(TARGETS ArisPaint RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(name test_core test_ui test_library)
+    foreach(name test_core test_ui test_library test_updater)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE arispaint_lib Qt6::Test)
         add_test(NAME ${name} COMMAND ${name})
