@@ -75,8 +75,8 @@ QRect Smudge::dab(const QPointF &pos)
 
     for (int y = area.top(); y <= area.bottom(); ++y) {
         QRgb *line = reinterpret_cast<QRgb *>(m_image.scanLine(y));
-        const QRgb *carried = reinterpret_cast<const QRgb *>(
-            m_carried.constScanLine(y - patch.top()));
+        QRgb *carriedLine = reinterpret_cast<QRgb *>(
+            m_carried.scanLine(y - patch.top()));
         for (int x = area.left(); x <= area.right(); ++x) {
             const qreal dx = x - patch.left() + 0.5 - radius;
             const qreal dy = y - patch.top() + 0.5 - radius;
@@ -84,9 +84,7 @@ QRect Smudge::dab(const QPointF &pos)
             if (d >= 1.0)
                 continue;
             const int w = qRound(256 * m_strength * qMin(1.0, (1.0 - d) * 2.0));
-            QRgb &source = m_carried.scanLine(y - patch.top())
-                ? reinterpret_cast<QRgb *>(m_carried.scanLine(y - patch.top()))[x - patch.left()]
-                : *reinterpret_cast<QRgb *>(m_carried.scanLine(y - patch.top()));
+            QRgb &source = carriedLine[x - patch.left()];
             const QRgb under = line[x];
             auto mix = [w](int a, int b) { return (a * (256 - w) + b * w) >> 8; };
             line[x] = qRgba(mix(qRed(under), qRed(source)),
