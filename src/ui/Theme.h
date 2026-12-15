@@ -37,7 +37,7 @@ QPushButton:pressed { background: #2d5578; }
 QPushButton:checked { background: #243d56; border-color: #73b8ff; }
 QPushButton:disabled { color: #777c86; background: #292b30; border-color: #2f2d43; }
 QPushButton[primary="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2678c8, stop:1 #4a9cf0); border: 1px solid #73b8ff; color: #ffffff; font-weight: 600; }
-QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #b56cf0); }
+QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #79bdff); }
 QPushButton[primary="true"]:pressed { background: #245c91; }
 QDialogButtonBox QPushButton { min-width: 72px; }
 

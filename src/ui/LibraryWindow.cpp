@@ -224,7 +224,7 @@ public:
         if (view && view->selectionMode() == QAbstractItemView::MultiSelection) {
             const QRectF mark(target.right() - 26, target.top() + 6, 20, 20);
             painter->setPen(QPen(Qt::white, 2));
-            painter->setBrush(selected ? QColor(124, 108, 242) : QColor(20, 19, 28, 150));
+            painter->setBrush(selected ? QColor(76, 159, 255) : QColor(20, 19, 28, 150));
             painter->drawEllipse(mark);
             if (selected)
                 painter->drawPolyline(QPolygonF({mark.topLeft() + QPointF(5, 10),
@@ -321,7 +321,7 @@ QPixmap folderPixmap()
     painter.setBrush(QColor("#245c91"));
     painter.drawRoundedRect(QRectF(20, 24, 52, 24), 8, 8);
     painter.drawRoundedRect(QRectF(20, 34, 104, 72), 9, 9);
-    painter.setBrush(QColor("#8476f5"));
+    painter.setBrush(QColor("#63adff"));
     painter.drawRoundedRect(QRectF(20, 46, 104, 62), 9, 9);
     return pixmap;
 }
@@ -774,7 +774,7 @@ QToolButton, QPushButton { color: #e8e9ed; background: #303238; border: 1px soli
 QToolButton:hover, QPushButton:hover { background: #3a3d44; border-color: #646a78; }
 QToolButton:checked { background: #243d56; color: #ffffff; border-color: #73b8ff; }
 QToolButton[primary="true"], QPushButton[primary="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2678c8, stop:1 #4a9cf0); color: #ffffff; border: 1px solid #73b8ff; }
-QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #b56cf0); }
+QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #79bdff); }
 #newProjectButton { padding-left: 18px; padding-right: 18px; min-width: 112px; }
 #newProjectButton::menu-button { width: 32px; border: none; }
 QToolButton:disabled { color: #777c86; }
