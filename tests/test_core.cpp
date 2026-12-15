@@ -514,6 +514,26 @@ private slots:
         QCOMPARE(actual.bounds(), expected.bounds());
     }
 
+    void customBrushTipSpacingUsesItsProjectedFootprint()
+    {
+        BrushSettings settings;
+        settings.size = 32.0;
+        settings.spacing = 50.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.customTip = QImage(4, 32, QImage::Format_ARGB32_Premultiplied);
+        settings.customTip.fill(Qt::white);
+
+        Stroke horizontal(QSize(144, 48), settings, Qt::black);
+        horizontal.addPoint(QPointF(10.0, 24.0), 1.0);
+        horizontal.addPoint(QPointF(134.0, 24.0), 1.0);
+
+        for (int x = 14; x <= 130; ++x)
+            QVERIFY2(horizontal.buffer().pixelColor(x, 24).alpha() > 0,
+                     qPrintable(QStringLiteral("Custom tip gap at x=%1").arg(x)));
+    }
+
     void pressureSensitiveSpacingPreventsGapsInThinStrokes()
     {
         BrushSettings settings;
