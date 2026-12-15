@@ -3634,6 +3634,22 @@ void MainWindow::filterLibraryDialog()
     categoryRow->addWidget(category, 1);
     root->addLayout(categoryRow);
 
+    auto *searchRow = new QHBoxLayout;
+    auto *search = new QLineEdit(&dialog);
+    search->setObjectName(QStringLiteral("filterLibrarySearch"));
+    search->setPlaceholderText(tr("Buscar filtro pelo nome ou descrição…"));
+    auto *favoritesOnly = new QCheckBox(tr("Somente favoritos"), &dialog);
+    favoritesOnly->setObjectName(QStringLiteral("filterLibraryFavoritesOnly"));
+    searchRow->addWidget(search, 1);
+    searchRow->addWidget(favoritesOnly);
+    root->addLayout(searchRow);
+
+    QSet<int> favorites;
+    const QVariantList savedFavorites =
+        m_settings.value(QStringLiteral("filters/favorites")).toList();
+    for (const QVariant &value : savedFavorites)
+        favorites.insert(value.toInt());
+
     auto *content = new QHBoxLayout;
     auto *list = new QListWidget(&dialog);
     list->setObjectName(QStringLiteral("filterLibraryList"));
@@ -3679,14 +3695,23 @@ void MainWindow::filterLibraryDialog()
     auto reloadList = [&] {
         list->clear();
         const int selectedCategory = category->currentData().toInt();
+        const QString query = search->text().trimmed();
         for (const Filters::Preset &preset : presets) {
             if (selectedCategory >= 0 && int(preset.category) != selectedCategory)
                 continue;
+            if (favoritesOnly->isChecked() && !favorites.contains(preset.id))
+                continue;
+            const QString presetName = QString::fromUtf8(preset.name);
+            const QString presetDescription = QString::fromUtf8(preset.description);
+            if (!query.isEmpty()
+                && !presetName.contains(query, Qt::CaseInsensitive)
+                && !presetDescription.contains(query, Qt::CaseInsensitive))
+                continue;
             auto *item = new QListWidgetItem(
                 QStringLiteral("%1. %2").arg(preset.id + 1, 2, 10, QLatin1Char('0'))
-                    .arg(QString::fromUtf8(preset.name)), list);
+                    .arg(presetName), list);
             item->setData(Qt::UserRole, preset.id);
-            item->setToolTip(QString::fromUtf8(preset.description));
+            item->setToolTip(presetDescription);
         }
         if (list->count() > 0)
             list->setCurrentRow(0);
@@ -3694,22 +3719,28 @@ void MainWindow::filterLibraryDialog()
 
     QPushButton *applyButton = nullptr;
     QPushButton *adjustmentButton = nullptr;
+    QPushButton *favoriteButton = nullptr;
     int selectedAction = 0;
     auto updatePreview = [&] {
         const QListWidgetItem *item = list->currentItem();
         if (!item) {
-            preview->setText(tr("Nenhum filtro nesta categoria."));
+            preview->setText(tr("Nenhum filtro corresponde à busca."));
             preview->setPixmap(QPixmap());
             name->clear();
             description->clear();
             applyButton->setEnabled(false);
             adjustmentButton->setVisible(false);
+            favoriteButton->setEnabled(false);
+            favoriteButton->setText(tr("☆ Adicionar aos favoritos"));
             return;
         }
         const int id = item->data(Qt::UserRole).toInt();
         const Filters::Preset *preset = Filters::preset(id);
         if (!preset)
             return;
+        favoriteButton->setEnabled(true);
+        favoriteButton->setText(favorites.contains(id)
+            ? tr("★ Remover dos favoritos") : tr("☆ Adicionar aos favoritos"));
         const QImage result = Filters::applyPreset(thumbnailSource, id, strength->value());
         if (result.isNull()) {
             preview->setText(tr("Prévia indisponível."));
@@ -3740,11 +3771,39 @@ void MainWindow::filterLibraryDialog()
         tr("Criar camada de ajuste"), QDialogButtonBox::ActionRole);
     adjustmentButton->setObjectName(QStringLiteral("createFilterAdjustmentButton"));
     adjustmentButton->hide();
+    favoriteButton = new QPushButton(tr("☆ Adicionar aos favoritos"), &dialog);
+    favoriteButton->setObjectName(QStringLiteral("toggleFilterFavoriteButton"));
+    favoriteButton->setEnabled(false);
+    buttons->addButton(favoriteButton, QDialogButtonBox::ActionRole);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     root->addWidget(buttons);
 
     connect(category, qOverload<int>(&QComboBox::currentIndexChanged),
             &dialog, [&] { reloadList(); updatePreview(); });
+    connect(search, &QLineEdit::textChanged, &dialog, [&] {
+        reloadList();
+        updatePreview();
+    });
+    connect(favoritesOnly, &QCheckBox::toggled, &dialog, [&] {
+        reloadList();
+        updatePreview();
+    });
+    connect(favoriteButton, &QPushButton::clicked, &dialog, [&] {
+        const QListWidgetItem *item = list->currentItem();
+        if (!item)
+            return;
+        const int id = item->data(Qt::UserRole).toInt();
+        if (favorites.contains(id))
+            favorites.remove(id);
+        else
+            favorites.insert(id);
+        QVariantList saved;
+        for (int favorite : favorites)
+            saved.append(favorite);
+        m_settings.setValue(QStringLiteral("filters/favorites"), saved);
+        reloadList();
+        updatePreview();
+    });
     connect(list, &QListWidget::currentItemChanged, &dialog,
             [&](QListWidgetItem *, QListWidgetItem *) { updatePreview(); });
     connect(strength, &QSlider::valueChanged, &dialog, [&](int value) {
