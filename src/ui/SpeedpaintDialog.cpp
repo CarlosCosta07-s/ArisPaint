@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSlider>
+#include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <limits>
@@ -101,7 +102,8 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     auto *heading = new QLabel(tr("Reprodução do processo"), this);
     heading->setObjectName(QStringLiteral("speedpaintHeading"));
     auto *description = new QLabel(
-        tr("Assista à evolução do desenho, quadro a quadro, ou acelere a reprodução."),
+        tr("Revise a gravação contínua do processo de desenho. Esta linha do tempo é "
+           "independente da animação quadro a quadro."),
         this);
     description->setObjectName(QStringLiteral("speedpaintDescription"));
 

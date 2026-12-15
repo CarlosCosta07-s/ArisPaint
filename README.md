@@ -39,7 +39,7 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 | **Roda rápida** | Acesso por tecla pressionada, com até seis posições personalizáveis ou seleção automática das ferramentas mais usadas em cada ilustração. |
 | **Vetor** | Traços com largura variável pela pressão, formas fechadas editáveis por nós e preenchimento configurável. |
 | **Quadrinhos** | Quadros de página e balões de fala com diferentes formatos. |
-| **Speedpaint** | Gravação automática e independente da animação quadro a quadro. Registra visualmente a evolução dos traços e mantém etapas concluídas como estados editáveis; permite reprodução acelerada, navegação pelo processo, exportação do arquivo de gravação e geração de vídeos AVI, MP4 ou MOV. MP4/MOV aceitam música de fundo com volume ajustável; o vídeo exportado pode ser compartilhado como arquivo comum. |
+| **Speedpaint** | Gravação automática e independente da animação quadro a quadro. Registra visualmente a evolução dos traços e mantém etapas concluídas como estados editáveis; permite reprodução acelerada, navegação pelo processo, exportação e reabertura de arquivos de processo <code>.speedpaint</code> e geração de vídeos AVI, MP4 ou MOV. MP4/MOV aceitam música de fundo com volume ajustável; o vídeo exportado pode ser compartilhado como arquivo comum. |
 | **Animação** | Linha do tempo, papel de seda, reprodução e exportação de animações. |
 
 ## Arquivos e formatos

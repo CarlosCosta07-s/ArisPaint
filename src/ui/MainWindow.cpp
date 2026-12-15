@@ -5984,7 +5984,7 @@ void MainWindow::open()
         ? QFileInfo(m_path).absolutePath() : m_defaultProjectFolder;
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Abrir"), initialDirectory,
-        tr("Projetos e imagens (*.aris *.psd *.png *.jpg *.jpeg *.bmp)"));
+        tr("Projetos, gravações e imagens (*.aris *.speedpaint *.psd *.png *.jpg *.jpeg *.bmp)"));
     if (!path.isEmpty())
         openPath(path);
 }
@@ -6010,8 +6010,22 @@ void MainWindow::initializeNewDocument(const QSize &size, const QColor &backgrou
 
 void MainWindow::openPath(const QString &path)
 {
-    // Valida e carrega em um documento temporário. O documento atual só é
-    // substituído depois que o arquivo foi lido e o usuário confirmou descarte.
+    if (QFileInfo(path).suffix().compare(
+            QStringLiteral("speedpaint"), Qt::CaseInsensitive) == 0) {
+        ProcessRecorder recorder;
+        QString recordingError;
+        if (!recorder.loadArchive(path, &recordingError)) {
+            QMessageBox::warning(this, tr("Não foi possível abrir o processo"),
+                                 recordingError);
+            return;
+        }
+        SpeedpaintDialog playback(recorder, this);
+        playback.exec();
+        return;
+    }
+
+    // Valida e carrega o projeto em um documento temporário. O documento atual
+    // só é substituído depois que o arquivo foi lido e o usuário confirmou descarte.
     Document candidate;
     QString error;
     const bool project = QFileInfo(path).suffix().compare("aris", Qt::CaseInsensitive) == 0;

@@ -1,5 +1,7 @@
 #include <QAction>
 #include "ui/LibraryWindow.h"
+#include "ui/VideoExportDialog.h"
+#include "core/ProcessRecorder.h"
 #include "ui/NewCanvasDialog.h"
 #include "core/Document.h"
 #include "core/FileIO.h"
@@ -26,6 +28,35 @@ class LibraryWindowTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void speedpaintVideoExportOffersBackgroundMusicOptions()
+    {
+        ProcessRecorder recorder;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        VideoExportDialog dialog(recorder);
+        auto *audioPath = dialog.findChild<QLineEdit *>(
+            QStringLiteral("videoExportBackgroundAudioPath"));
+        auto *audioVolume = dialog.findChild<QSpinBox *>(
+            QStringLiteral("videoExportBackgroundAudioVolume"));
+        auto *chooseAudio = dialog.findChild<QPushButton *>(
+            QStringLiteral("videoExportChooseAudioButton"));
+        auto *audioNote = dialog.findChild<QLabel *>(
+            QStringLiteral("videoExportAudioNote"));
+
+        QVERIFY(audioPath);
+        QVERIFY(audioVolume);
+        QVERIFY(chooseAudio);
+        QVERIFY(audioNote);
+        QCOMPARE(dialog.options().backgroundAudioPath, QString());
+        QCOMPARE(audioVolume->value(), 70);
+        QCOMPARE(dialog.options().backgroundAudioVolume, 70);
+        QCOMPARE(chooseAudio->isEnabled(), ProcessRecorder::supportsH264Export());
+    }
+
     void startsWithAnEmptyLibrary()
     {
         QTemporaryDir folder;

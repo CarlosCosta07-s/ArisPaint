@@ -29,6 +29,8 @@ private:
     void updateFrameNavigationButtons();
     void updatePlaybackInterval();
     void togglePlayback();
+    void exportProcessArchive();
+    void exportVideo();
     void advanceFrame();
     void setTimelineFrame(int index);
 
