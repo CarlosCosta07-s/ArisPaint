@@ -3820,6 +3820,54 @@ private slots:
         QVERIFY(latest.blue() > latest.red());
     }
 
+    void openingProjectKeepsNewerPrimaryWhenPendingIsOlder()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("older-pending.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        ProcessRecorder stalePending;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        stalePending.addFrame(frame);
+        frame.fill(Qt::green);
+        stalePending.addFrame(frame);
+        frame.fill(Qt::blue);
+        stalePending.addFrame(frame);
+        QVERIFY2(stalePending.saveArchive(pendingPath, &error), qPrintable(error));
+
+        QTest::qWait(30);
+        ProcessRecorder currentArchive;
+        frame.fill(Qt::red);
+        currentArchive.addFrame(frame);
+        frame.fill(Qt::yellow);
+        currentArchive.addFrame(frame);
+        QVERIFY2(currentArchive.saveArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(QFileInfo(archivePath).lastModified()
+                > QFileInfo(pendingPath).lastModified());
+
+        MainWindow window;
+        window.openPath(projectPath);
+
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(!window.isWindowModified());
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        const QColor latest = restored.frameAt(1).pixelColor(40, 30);
+        QVERIFY(latest.red() > 200);
+        QVERIFY(latest.green() > 200);
+        QVERIFY(latest.blue() < 80);
+    }
+
     void openingProjectRestoresItsSpeedpaintRecording()
     {
         QTemporaryDir directory;
