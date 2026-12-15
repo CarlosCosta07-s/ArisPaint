@@ -472,6 +472,17 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
                 blue = snap(blue);
                 break;
             }
+            case Type::Threshold: {
+                const int v = qGray(r, g, blue) >= qBound(1, a, 254) ? 255 : 0;
+                r = g = blue = v;
+                break;
+            }
+            case Type::GrayLevels: {
+                const int steps = qBound(2, a, 16) - 1;
+                const int v = qRound(qRound(qGray(r, g, blue) * steps / 255.0) * 255.0 / steps);
+                r = g = blue = v;
+                break;
+            }
             case Type::Curves:
             case Type::Blur:
             case Type::Sharpen:

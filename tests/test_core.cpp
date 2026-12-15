@@ -2,6 +2,7 @@
 #include "core/Pages.h"
 #include <QImageReader>
 #include "core/Animation.h"
+#include "core/Manga.h"
 #include "core/AnimationExport.h"
 #include "core/Gif.h"
 #include "core/LayerObject.h"
@@ -3622,6 +3623,117 @@ private slots:
         track.path = dir.filePath(QStringLiteral("naoexiste.wav"));
         QVERIFY(!AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4,
                                        dir.filePath(QStringLiteral("x.mp4")), &error));
+    }
+
+    void mangaManuscriptComputesBleedMarginsAndGuides()
+    {
+        Manga::Manuscript m;
+        m.trimWidthMm = 25.4; // 1 polegada
+        m.trimHeightMm = 50.8;
+        m.dpi = 100;
+        m.bleedMm = 2.54;
+        m.safeMarginMm = 5.08;
+        QCOMPARE(Manga::mmToPx(25.4, 100), 100);
+        QCOMPARE(Manga::canvasSize(m), QSize(100 + 20, 200 + 20));
+        QCOMPARE(Manga::trimRect(m), QRect(10, 10, 100, 200));
+        QCOMPARE(Manga::safeRect(m), QRect(30, 30, 60, 160));
+        const QImage guides = Manga::guides(m);
+        QCOMPARE(guides.size(), Manga::canvasSize(m));
+        QVERIFY(qAlpha(guides.pixel(2, 2)) > 0);      // sangria tingida
+        QCOMPARE(qAlpha(guides.pixel(60, 100)), 0);   // dentro do papel, livre
+        QVERIFY(qAlpha(guides.pixel(60, 10)) > 0);    // linha de corte
+        QVERIFY(Manga::papers().size() >= 5);
+    }
+
+    void mangaTonesAndSpeedLinesDrawInk()
+    {
+        auto coverage = [](const QImage &image) {
+            qint64 ink = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    ink += qAlpha(image.pixel(x, y)) > 127;
+            return double(ink) / (image.width() * image.height());
+        };
+        Manga::Tone tone;
+        tone.dpi = 300;
+        tone.lpi = 50;
+        tone.density = 30;
+        const QSize size(300, 300);
+        const double dots = coverage(Manga::tone(size, tone));
+        QVERIFY2(dots > 0.2 && dots < 0.4, qPrintable(QString::number(dots)));
+        tone.shape = Manga::ToneShape::Lines;
+        tone.density = 50;
+        const double lines = coverage(Manga::tone(size, tone));
+        QVERIFY2(lines > 0.4 && lines < 0.6, qPrintable(QString::number(lines)));
+        tone.density = 70;
+        QVERIFY(coverage(Manga::tone(size, tone)) > lines);
+
+        Manga::SpeedLines focus;
+        focus.clearRadius = 40;
+        const QImage rays = Manga::speedLines(QSize(400, 400), focus);
+        QVERIFY(coverage(rays) > 0.02);
+        QCOMPARE(qAlpha(rays.pixel(200, 200)), 0); // miolo livre
+        focus.kind = Manga::SpeedLineKind::Motion;
+        QVERIFY(coverage(Manga::speedLines(QSize(400, 400), focus)) > 0.01);
+        focus.kind = Manga::SpeedLineKind::Impact;
+        QVERIFY(coverage(Manga::speedLines(QSize(400, 400), focus)) > 0.01);
+        QCOMPARE(Manga::speedLines(QSize(400, 400), focus), Manga::speedLines(QSize(400, 400), focus));
+    }
+
+    void mangaDividePanelsCutsOnlyTheChosenPanel()
+    {
+        // Dois quadros lado a lado e uma faixa branca no meio.
+        QImage frames(200, 100, QImage::Format_ARGB32_Premultiplied);
+        frames.fill(Qt::transparent);
+        for (int y = 0; y < 100; ++y)
+            for (int x = 95; x < 105; ++x)
+                frames.setPixel(x, y, qRgba(255, 255, 255, 255));
+        Manga::Divide cut;
+        cut.point = {0.25, 0.5};
+        cut.angle = 0;
+        cut.gutter = 10;
+        cut.border = 2;
+        cut.onlyPanelAtPoint = true;
+        const QImage one = Manga::dividePanels(frames, cut);
+        QVERIFY(!one.isNull());
+        QCOMPARE(QColor(one.pixel(20, 50)), QColor(Qt::white));   // calha no quadro da esquerda
+        QCOMPARE(QColor(one.pixel(20, 42)), QColor(Qt::black));   // borda
+        QCOMPARE(qAlpha(one.pixel(20, 20)), 0);                    // resto do quadro intacto
+        QCOMPARE(qAlpha(one.pixel(150, 50)), 0);                   // outro quadro intocado
+        cut.onlyPanelAtPoint = false;
+        const QImage both = Manga::dividePanels(frames, cut);
+        QCOMPARE(QColor(both.pixel(150, 50)), QColor(Qt::white));
+        cut.onlyPanelAtPoint = true;
+        cut.point = {0.5, 0.5}; // ponto sobre a faixa branca: nenhum quadro
+        QVERIFY(Manga::dividePanels(frames, cut).isNull());
+        cut.point = {0.25, 0.5};
+        cut.angle = 90; // corte vertical
+        QCOMPARE(QColor(Manga::dividePanels(frames, cut).pixel(50, 20)), QColor(Qt::white));
+    }
+
+    void mangaBlackAndWhiteAndGrayLevelsFilters()
+    {
+        QImage image(4, 1, QImage::Format_ARGB32_Premultiplied);
+        image.setPixelColor(0, 0, QColor(10, 10, 10));
+        image.setPixelColor(1, 0, QColor(100, 100, 100));
+        image.setPixelColor(2, 0, QColor(160, 160, 160));
+        image.setPixelColor(3, 0, QColor(250, 250, 250));
+        const QImage bw = Filters::apply(image, Filters::Type::Threshold, 128);
+        QCOMPARE(bw.pixelColor(1, 0), QColor(Qt::black));
+        QCOMPARE(bw.pixelColor(2, 0), QColor(Qt::white));
+        const QImage levels = Filters::apply(image, Filters::Type::GrayLevels, 3);
+        QCOMPARE(levels.pixelColor(0, 0), QColor(Qt::black));
+        QCOMPARE(levels.pixelColor(1, 0).red(), 128);
+        QCOMPARE(levels.pixelColor(3, 0), QColor(Qt::white));
+
+        Document doc;
+        doc.reset(QSize(20, 20), Qt::white);
+        QString error;
+        QVERIFY2(Pages::addBlank(doc, QSize(64, 90), &error), qPrintable(error));
+        QCOMPARE(doc.size(), QSize(64, 90));
+        QCOMPARE(doc.pageCount(), 2);
+        QVERIFY(Pages::goTo(doc, 0));
+        QCOMPARE(doc.size(), QSize(20, 20));
     }
 
     void textAndBalloonsStayEditableUntilThePixelsChange()

@@ -79,6 +79,25 @@ bool add(Document &doc, bool duplicate, QString *error)
     return open(doc, pages, index, true, error);
 }
 
+bool addBlank(Document &doc, const QSize &size, QString *error)
+{
+    if (doc.pageCount() >= Max)
+        return fail(error, "Limite de páginas atingido.");
+    QVector<QByteArray> pages;
+    if (!stored(doc, pages, error))
+        return false;
+    Document blank;
+    blank.reset(size, Qt::white);
+    if (blank.size() != size)
+        return fail(error, "O tamanho do manuscrito é grande demais para a memória disponível.");
+    const QByteArray page = FileIO::projectData(blank, false, error);
+    if (page.isEmpty())
+        return false;
+    const int index = doc.currentPage() + 1;
+    pages.insert(index, page);
+    return open(doc, pages, index, true, error);
+}
+
 bool remove(Document &doc, QString *error)
 {
     if (doc.pageCount() <= 1)

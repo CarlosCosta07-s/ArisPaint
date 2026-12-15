@@ -27,6 +27,7 @@ add_library(arispaint_lib STATIC
     src/core/Psd.cpp
     src/core/LayerObject.cpp
     src/core/Animation.cpp
+    src/core/Manga.cpp
     src/core/AnimationExport.cpp
     src/core/AutoAction.cpp
     src/core/Pages.cpp
@@ -42,6 +43,7 @@ add_library(arispaint_lib STATIC
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
     src/ui/Navigator.cpp
+    src/ui/MangaDialogs.cpp
     src/ui/LibraryWindow.cpp
     src/ui/ArtworkViewerDialog.cpp
     src/ui/NewCanvasDialog.cpp

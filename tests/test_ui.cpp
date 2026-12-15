@@ -28,6 +28,7 @@
 #include <QMouseEvent>
 #include <QComboBox>
 #include "core/Animation.h"
+#include "core/Manga.h"
 #include <QCheckBox>
 #include <QDialog>
 #include <QDateTime>
@@ -5630,6 +5631,72 @@ private slots:
         doc->undoStack()->undo();
         doc->undoStack()->undo();
         QVERIFY(w.findChild<QToolButton *>(QStringLiteral("audioTracksButton")));
+    }
+
+    void mangaMenuCreatesManuscriptTonesAndSpeedLines()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        for (const char *name : {"mangaManuscriptAction", "mangaDivideAction", "mangaToneAction",
+                                 "mangaSpeedLinesAction", "mangaThresholdAction"})
+            QVERIFY2(w.findChild<QAction *>(QString::fromLatin1(name)), name);
+
+        // Novo manuscrito: página própria, com tamanho, quadros e guias.
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            dialog->findChild<QComboBox *>(QStringLiteral("manuscriptPaper"))->setCurrentIndex(5);
+            dialog->findChild<QComboBox *>(QStringLiteral("manuscriptDpi"))->setCurrentIndex(0);
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("mangaManuscriptAction"))->trigger();
+        QCOMPARE(doc->pageCount(), 2);
+        const Manga::Manuscript m = [] {
+            Manga::Manuscript spec;
+            spec.trimWidthMm = 100;
+            spec.trimHeightMm = 148;
+            spec.dpi = 150;
+            return spec;
+        }();
+        QCOMPARE(doc->size(), Manga::canvasSize(m));
+        QStringList names;
+        for (int i = 0; i < doc->layerCount(); ++i)
+            names << doc->layer(i).name;
+        QVERIFY(names.contains(QStringLiteral("Quadros")));
+        QVERIFY(names.contains(QStringLiteral("Guias do manuscrito")));
+        QVERIFY(!doc->activeLayer().locked); // a camada ativa é a de desenho
+
+        // Dividir um quadro altera a camada de quadros.
+        const int framesIndex = names.indexOf(QStringLiteral("Quadros"));
+        doc->setActiveIndex(framesIndex);
+        const QImage before = doc->activeLayer().image;
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("mangaDivideAction"))->trigger();
+        QVERIFY(doc->layer(framesIndex).image != before);
+        doc->undoStack()->undo();
+        QVERIFY(doc->layer(framesIndex).image == before);
+
+        const int layers = doc->layerCount();
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("mangaToneAction"))->trigger();
+        QCOMPARE(doc->layerCount(), layers + 1);
+        QVERIFY(doc->activeLayer().name.startsWith(QStringLiteral("Retícula")));
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("mangaSpeedLinesAction"))->trigger();
+        QCOMPARE(doc->layerCount(), layers + 2);
     }
 
     void textLayersCanBeEditedAgain()

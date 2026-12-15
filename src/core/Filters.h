@@ -9,7 +9,7 @@ namespace Filters {
 
 enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, ColorBalance, Blur,
                   Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint, Halftone,
-                  GradientMap, Noise, ChromaticAberration, Outline, Glow };
+                  GradientMap, Noise, ChromaticAberration, Outline, Glow, Threshold, GrayLevels };
 
 struct ColorBalanceSettings {
     int shadowsCyanRed = 0;
@@ -26,6 +26,8 @@ struct ColorBalanceSettings {
 
 enum class CurveChannel { RGB, Red, Green, Blue };
 
+// Preto e branco usa "a" como limiar (1 a 254); tons de cinza em níveis usa "a" como
+// quantidade de tons (2 a 16).
 // Posterizar usa "a" como tons por canal, nitidez como intensidade (%) e
 // pixelizar como lado do bloco. Retícula usa "a" como espaçamento dos pontos e
 // "b" como ângulo da trama, e devolve pontos pretos sobre transparência.

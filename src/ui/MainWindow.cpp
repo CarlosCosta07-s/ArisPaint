@@ -1,4 +1,5 @@
 #include "ui/LiquifyDialog.h"
+#include "ui/MangaDialogs.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
 #include "ui/VectorDialog.h"
@@ -839,6 +840,8 @@ QMenu *MainWindow::buildMenus()
         {Filters::Type::Outline, tr("Contorno…")},
         {Filters::Type::Glow, tr("Brilho difuso…")},
         {Filters::Type::Grayscale, tr("Tons de cinza")},
+        {Filters::Type::GrayLevels, tr("Tons de cinza em níveis…")},
+        {Filters::Type::Threshold, tr("Preto e branco…")},
         {Filters::Type::Sepia, tr("Sépia")},
         {Filters::Type::Invert, tr("Inverter cores")},
     };
@@ -893,6 +896,30 @@ QMenu *MainWindow::buildMenus()
     QMenu *comic = root->addMenu(tr("Quadrinhos"));
     QAction *frames = add(comic, tr("Quadros de página…"), QKeySequence(), [this] { frameDialog(); });
     frames->setIcon(Icons::icon(Icons::Id::Frames));
+    add(comic, tr("Novo manuscrito de mangá…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        if (MangaUi::newManuscript(this, *m_doc))
+            afterPageChange();
+    })->setObjectName(QStringLiteral("mangaManuscriptAction"));
+    add(comic, tr("Dividir quadro…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        MangaUi::dividePanels(this, *m_doc);
+    })->setObjectName(QStringLiteral("mangaDivideAction"));
+    comic->addSeparator();
+    add(comic, tr("Retícula…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        MangaUi::addTone(this, *m_doc);
+    })->setObjectName(QStringLiteral("mangaToneAction"));
+    add(comic, tr("Linhas de movimento…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        MangaUi::addSpeedLines(this, *m_doc);
+    })->setObjectName(QStringLiteral("mangaSpeedLinesAction"));
+    add(comic, tr("Preto e branco…"), QKeySequence(),
+        [this] { runFilter(Filters::Type::Threshold, tr("Preto e branco…")); })
+        ->setObjectName(QStringLiteral("mangaThresholdAction"));
+    add(comic, tr("Tons de cinza em níveis…"), QKeySequence(),
+        [this] { runFilter(Filters::Type::GrayLevels, tr("Tons de cinza em níveis…")); });
+    comic->addSeparator();
     QAction *materials = add(comic, tr("Materiais e padrões…"), QKeySequence(),
         [this] { materialDialog(); });
     materials->setObjectName(QStringLiteral("materialsAction"));
@@ -3488,6 +3515,15 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         third->setProperty("decimals", 2);
     } else if (type == Filters::Type::Posterize) {
         first = add(tr("Tons por canal"), 2, 16, 4);
+    } else if (type == Filters::Type::Threshold) {
+        first = add(tr("Limiar"), 1, 254, 128);
+        first->setObjectName(QStringLiteral("thresholdSlider"));
+        auto *hint = new QLabel(tr("Tons mais claros que o limiar viram branco; os outros, preto."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
+    } else if (type == Filters::Type::GrayLevels) {
+        first = add(tr("Quantidade de tons"), 2, 16, 5);
+        first->setObjectName(QStringLiteral("grayLevelsSlider"));
     } else if (type == Filters::Type::Halftone) {
         first = add(tr("Espaçamento dos pontos"), 4, 40, 10);
         second = add(tr("Ângulo da trama"), 0, 90, 45);
