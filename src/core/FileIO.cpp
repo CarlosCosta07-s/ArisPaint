@@ -18,7 +18,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 18; // 18: várias páginas
+constexpr quint32 Version = 19; // 19: animação com duração, papel de seda, áudio
 
 bool fail(QString *error, const QString &message)
 {
@@ -175,6 +175,15 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
         out << group.id << group.name << group.visible << double(group.opacity);
     out << doc.rulerColor() << doc.symmetryRulerColor();
     out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
+    {
+        const AnimationSettings &a = doc.animation();
+        out << a.loop << qint32(a.onionBefore) << qint32(a.onionAfter)
+            << qint32(a.audio.size());
+        for (const AudioTrack &t : a.audio)
+            out << t.path << qint32(t.offsetMs) << qint32(t.volume);
+        for (int i = 0; i < doc.layerCount(); ++i)
+            out << qint32(doc.layer(i).frameHold);
+    }
     if (withPages) {
         out << qint32(doc.pageCount()) << qint32(doc.currentPage());
         for (int i = 0; i < doc.pageCount(); ++i)
@@ -514,6 +523,29 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         qint32 fps = 8;
         in >> animation.enabled >> fps >> animation.background;
         animation.fps = fps;
+    }
+    if (version >= 19) {
+        qint32 before = 1, after = 1, tracks = 0;
+        in >> animation.loop >> before >> after >> tracks;
+        if (in.status() != QDataStream::Ok || tracks < 0
+            || tracks > AnimationSettings::MaxAudioTracks) {
+            return fail(error, invalid);
+        }
+        animation.onionBefore = before;
+        animation.onionAfter = after;
+        for (int i = 0; i < tracks; ++i) {
+            AudioTrack t;
+            qint32 offset = 0, volume = 100;
+            in >> t.path >> offset >> volume;
+            t.offsetMs = offset;
+            t.volume = volume;
+            animation.audio.append(t);
+        }
+        for (Layer &layer : layers) {
+            qint32 hold = 1;
+            in >> hold;
+            layer.frameHold = qBound(1, int(hold), AnimationSettings::MaxHold);
+        }
     }
     if (in.status() != QDataStream::Ok
         || !rulerColor.isValid() || !symmetryRulerColor.isValid())

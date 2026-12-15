@@ -1185,18 +1185,30 @@ void Document::adopt(const Document &other)
     setPages(other.m_pages, other.m_page);
 }
 
+static AnimationSettings normalizedAnimation(AnimationSettings a)
+{
+    a.fps = qBound(1, a.fps, 30);
+    a.onionBefore = qBound(0, a.onionBefore, AnimationSettings::MaxOnion);
+    a.onionAfter = qBound(0, a.onionAfter, AnimationSettings::MaxOnion);
+    if (a.audio.size() > AnimationSettings::MaxAudioTracks)
+        a.audio.resize(AnimationSettings::MaxAudioTracks);
+    for (AudioTrack &t : a.audio) {
+        t.offsetMs = qBound(0, t.offsetMs, 3600000);
+        t.volume = qBound(0, t.volume, 200);
+    }
+    return a;
+}
+
 void Document::setAnimation(const AnimationSettings &settings)
 {
-    AnimationSettings next = settings;
-    next.fps = qBound(1, next.fps, 30);
+    const AnimationSettings next = normalizedAnimation(settings);
     if (!(next == m_animation))
         pushUndoCommand(new AnimationCommand(this, next));
 }
 
 void Document::loadAnimation(const AnimationSettings &settings)
 {
-    m_animation = settings;
-    m_animation.fps = qBound(1, m_animation.fps, 30);
+    m_animation = normalizedAnimation(settings);
     emit animationChanged();
 }
 
@@ -2149,6 +2161,16 @@ void Document::setLayerLocked(int i, bool locked)
     next[i].locked = locked;
     changeLayers(next, m_active, locked ? tr("Bloquear edição da camada")
                                         : tr("Desbloquear edição da camada"));
+}
+
+void Document::setLayerFrameHold(int i, int hold)
+{
+    hold = qBound(1, hold, AnimationSettings::MaxHold);
+    if (i < 0 || i >= m_layers.size() || m_layers.at(i).frameHold == hold)
+        return;
+    QVector<Layer> next = m_layers;
+    next[i].frameHold = hold;
+    changeLayers(next, m_active, tr("Duração do quadro"));
 }
 
 void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)

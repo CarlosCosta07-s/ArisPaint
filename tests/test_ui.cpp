@@ -27,6 +27,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QComboBox>
+#include "core/Animation.h"
 #include <QCheckBox>
 #include <QDialog>
 #include <QDateTime>
@@ -5582,6 +5583,53 @@ private slots:
         QTRY_COMPARE(list->count(), 1);
         doc->undoStack()->undo();
         QTRY_COMPARE(list->count(), 2);
+    }
+
+    void animationTimelineControlsHoldOnionLoopAndPreview()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("frameList"));
+        QTRY_COMPARE(list->count(), 1);
+        w.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        w.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 3);
+
+        auto *hold = w.findChild<QSpinBox *>(QStringLiteral("frameHoldSpin"));
+        QVERIFY(hold && hold->isEnabled());
+        hold->setValue(4);
+        QCOMPARE(Animation::holds(*doc).value(2), 4);
+        auto *info = w.findChild<QLabel *>(QStringLiteral("animationInfo"));
+        QTRY_VERIFY(info->text().contains(QStringLiteral("3")));
+
+        w.findChild<QSpinBox *>(QStringLiteral("onionBeforeSpin"))->setValue(3);
+        w.findChild<QSpinBox *>(QStringLiteral("onionAfterSpin"))->setValue(0);
+        w.findChild<QCheckBox *>(QStringLiteral("loopCheck"))->setChecked(false);
+        QCOMPARE(doc->animation().onionBefore, 3);
+        QCOMPARE(doc->animation().onionAfter, 0);
+        QVERIFY(!doc->animation().loop);
+
+        // Sem repetição a reprodução para sozinha no último quadro.
+        w.findChild<QSpinBox *>(QStringLiteral("fpsSpin"))->setValue(30);
+        hold->setValue(1);
+        auto *play = w.findChild<QToolButton *>(QStringLiteral("playButton"));
+        play->click();
+        QTRY_COMPARE_WITH_TIMEOUT(play->text(), QStringLiteral("Reproduzir"), 3000);
+
+        w.findChild<QToolButton *>(QStringLiteral("previewAnimationButton"))->click();
+        auto *preview = w.findChild<QDialog *>(QStringLiteral("animationPreview"));
+        QVERIFY(preview && preview->isVisible());
+        QVERIFY(preview->findChild<QSlider *>(QStringLiteral("previewSlider")));
+        preview->close();
+
+        // O desfazer devolve as configurações da animação.
+        doc->undoStack()->undo();
+        doc->undoStack()->undo();
+        QVERIFY(w.findChild<QToolButton *>(QStringLiteral("audioTracksButton")));
     }
 
     void textLayersCanBeEditedAgain()

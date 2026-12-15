@@ -85,4 +85,40 @@ QVector<QImage> frames(const Document &doc)
     return result;
 }
 
+
+QVector<int> holds(const Document &doc)
+{
+    QVector<int> result;
+    const QVector<Unit> list = units(doc.layers());
+    for (int unit = firstFrame(doc); unit < list.size(); ++unit)
+        result.append(qBound(1, doc.layer(list.at(unit).last).frameHold, AnimationSettings::MaxHold));
+    return result;
+}
+
+QVector<int> tickMap(const QVector<int> &holds)
+{
+    QVector<int> map;
+    for (int i = 0; i < holds.size(); ++i)
+        for (int n = 0; n < qMax(1, holds.at(i)); ++n)
+            map.append(i);
+    return map;
+}
+
+QVector<QImage> expand(const QVector<QImage> &frames, const QVector<int> &holds)
+{
+    QVector<QImage> result;
+    for (int i = 0; i < frames.size(); ++i)
+        for (int n = 0; n < qMax(1, holds.value(i, 1)); ++n)
+            result.append(frames.at(i));
+    return result;
+}
+
+int durationMs(const QVector<int> &holds, int fps)
+{
+    int ticks = 0;
+    for (int h : holds)
+        ticks += qMax(1, h);
+    return int(qint64(ticks) * 1000 / qMax(1, fps));
+}
+
 }

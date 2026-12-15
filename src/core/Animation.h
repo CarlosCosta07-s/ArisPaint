@@ -9,14 +9,35 @@ struct Layer;
 
 // Animação feita com as próprias camadas: cada camada solta ou pasta é um
 // quadro, de baixo para cima. A de baixo pode ser um fundo fixo.
+struct AudioTrack {
+    QString path;       // arquivo de áudio no disco (referência, não é embutido)
+    int offsetMs = 0;   // onde a faixa começa na linha do tempo
+    int volume = 100;   // 0 a 200 %
+
+    bool operator==(const AudioTrack &o) const
+    {
+        return path == o.path && offsetMs == o.offsetMs && volume == o.volume;
+    }
+};
+
 struct AnimationSettings {
+    static constexpr int MaxOnion = 3;
+    static constexpr int MaxHold = 24;
+    static constexpr int MaxAudioTracks = 8;
+
     bool enabled = false;
     int fps = 8;
     bool background = true; // a primeira camada/pasta aparece em todos os quadros
+    bool loop = true;       // a reprodução recomeça sozinha
+    int onionBefore = 1;    // quadros anteriores sobrepostos (0 a MaxOnion)
+    int onionAfter = 1;     // quadros seguintes sobrepostos (0 a MaxOnion)
+    QVector<AudioTrack> audio;
 
     bool operator==(const AnimationSettings &o) const
     {
-        return enabled == o.enabled && fps == o.fps && background == o.background;
+        return enabled == o.enabled && fps == o.fps && background == o.background
+            && loop == o.loop && onionBefore == o.onionBefore && onionAfter == o.onionAfter
+            && audio == o.audio;
     }
 };
 
@@ -37,5 +58,13 @@ QVector<bool> shownLayers(const Document &doc, int unit, bool background);
 QImage render(const Document &doc, const QVector<bool> &shown);
 // Todos os quadros, já com o fundo.
 QVector<QImage> frames(const Document &doc);
+// Duração de cada quadro, em tempos (1 = um quadro do fps), na ordem de frames().
+QVector<int> holds(const Document &doc);
+// Repete cada quadro pela sua duração; as imagens são compartilhadas, não copiadas.
+QVector<QImage> expand(const QVector<QImage> &frames, const QVector<int> &holds);
+// Para cada tempo da reprodução, o índice do quadro mostrado.
+QVector<int> tickMap(const QVector<int> &holds);
+// Duração total da animação, em milissegundos.
+int durationMs(const QVector<int> &holds, int fps);
 
 }

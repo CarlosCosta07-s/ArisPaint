@@ -2,12 +2,18 @@
 
 #include "core/Animation.h"
 #include "core/Document.h"
+#include "core/AnimationExport.h"
 #include "core/Gif.h"
 #include "core/ProcessRecorder.h"
 #include "ui/Canvas.h"
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QPushButton>
+#include <QSlider>
+#include <QListWidget>
 #include <QDataStream>
 #include <QDir>
 #include <QFileDialog>
@@ -54,25 +60,69 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
             &QToolButton::clicked, this, [this] { moveFrame(-1); });
     connect(button(QStringLiteral("→"), QStringLiteral("frameRightButton"), tr("Mover para depois")),
             &QToolButton::clicked, this, [this] { moveFrame(1); });
+    connect(button(tr("Prévia"), QStringLiteral("previewAnimationButton"),
+                   tr("Assistir a animação em uma janela maior")),
+            &QToolButton::clicked, this, &Timeline::previewAnimation);
     bar->addStretch();
+    m_info = new QLabel;
+    m_info->setObjectName(QStringLiteral("animationInfo"));
+    bar->addWidget(m_info);
     bar->addWidget(new QLabel(tr("Quadros/s")));
     m_fps = new QSpinBox;
     m_fps->setObjectName(QStringLiteral("fpsSpin"));
     m_fps->setRange(1, 30);
     bar->addWidget(m_fps);
+    m_loop = new QCheckBox(tr("Repetir"));
+    m_loop->setObjectName(QStringLiteral("loopCheck"));
+    m_loop->setToolTip(tr("A reprodução recomeça quando chega ao último quadro."));
+    m_loop->setChecked(true);
+    bar->addWidget(m_loop);
+    connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
+                   tr("GIF, vídeo MP4/WebM/AVI ou sequência de imagens")),
+            &QToolButton::clicked, this, &Timeline::exportAnimation);
+    layout->addLayout(bar);
+
+    auto *options = new QHBoxLayout;
+    options->setSpacing(6);
+    auto spin = [&](const QString &label, const QString &name, int min, int max,
+                    const QString &tip) {
+        options->addWidget(new QLabel(label));
+        auto *s = new QSpinBox;
+        s->setObjectName(name);
+        s->setRange(min, max);
+        s->setToolTip(tip);
+        options->addWidget(s);
+        return s;
+    };
+    m_hold = spin(tr("Duração do quadro"), QStringLiteral("frameHoldSpin"), 1,
+                  AnimationSettings::MaxHold,
+                  tr("Por quantos tempos (1/FPS) este quadro fica na tela."));
+    m_hold->setSuffix(tr(" tempo(s)"));
+    options->addSpacing(12);
     m_onion = new QCheckBox(tr("Papel de seda"));
     m_onion->setObjectName(QStringLiteral("onionCheck"));
-    m_onion->setToolTip(tr("Mostra o quadro anterior em vermelho e o seguinte em verde."));
+    m_onion->setToolTip(tr("Mostra os quadros vizinhos: anteriores em vermelho, seguintes em verde."));
     m_onion->setChecked(true);
+    options->addWidget(m_onion);
+    m_onionBefore = spin(tr("Antes"), QStringLiteral("onionBeforeSpin"), 0,
+                         AnimationSettings::MaxOnion, tr("Quantos quadros anteriores aparecem."));
+    m_onionAfter = spin(tr("Depois"), QStringLiteral("onionAfterSpin"), 0,
+                        AnimationSettings::MaxOnion, tr("Quantos quadros seguintes aparecem."));
+    options->addSpacing(12);
     m_background = new QCheckBox(tr("Fundo fixo"));
     m_background->setObjectName(QStringLiteral("fixedBackgroundCheck"));
     m_background->setToolTip(tr("A camada ou pasta de baixo aparece em todos os quadros."));
-    bar->addWidget(m_onion);
-    bar->addWidget(m_background);
-    connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
-                   tr("GIF, vídeo AVI ou sequência de imagens")),
-            &QToolButton::clicked, this, &Timeline::exportAnimation);
-    layout->addLayout(bar);
+    options->addWidget(m_background);
+    options->addStretch();
+    m_audioButton = new QToolButton;
+    m_audioButton->setObjectName(QStringLiteral("audioTracksButton"));
+    m_audioButton->setText(tr("Áudio…"));
+    m_audioButton->setToolTip(tr("Faixas de áudio incluídas nos vídeos exportados"));
+    m_audioButton->setFocusPolicy(Qt::NoFocus);
+    m_audioButton->setMinimumHeight(30);
+    connect(m_audioButton, &QToolButton::clicked, this, &Timeline::editAudio);
+    options->addWidget(m_audioButton);
+    layout->addLayout(options);
 
     m_list = new QListWidget;
     m_list->setObjectName(QStringLiteral("frameList"));
@@ -100,17 +150,43 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
         m_doc->setAnimation(s);
     });
     connect(m_onion, &QCheckBox::toggled, this, [this] { rebuild(); });
+    connect(m_loop, &QCheckBox::toggled, this, [this](bool on) {
+        AnimationSettings s = m_doc->animation();
+        s.loop = on;
+        m_doc->setAnimation(s);
+    });
+    connect(m_onionBefore, &QSpinBox::valueChanged, this, [this](int n) {
+        AnimationSettings s = m_doc->animation();
+        s.onionBefore = n;
+        m_doc->setAnimation(s);
+    });
+    connect(m_onionAfter, &QSpinBox::valueChanged, this, [this](int n) {
+        AnimationSettings s = m_doc->animation();
+        s.onionAfter = n;
+        m_doc->setAnimation(s);
+    });
+    connect(m_hold, &QSpinBox::valueChanged, this, [this](int hold) {
+        const auto units = Animation::units(m_doc->layers());
+        const int unit = Animation::unitOf(units, m_doc->activeIndex());
+        if (unit >= Animation::firstFrame(*m_doc))
+            m_doc->setLayerFrameHold(units.at(unit).last, hold);
+    });
 
     m_refresh.setSingleShot(true);
     m_refresh.setInterval(150);
     connect(&m_refresh, &QTimer::timeout, this, &Timeline::rebuild);
     connect(&m_play, &QTimer::timeout, this, [this] {
-        if (m_playback.isEmpty())
+        if (m_playback.isEmpty() || m_playMap.isEmpty())
             return;
-        m_position = (m_position + 1) % m_playback.size();
-        m_canvas->setPlaybackImage(m_playback.at(m_position));
+        if (m_position + 1 >= m_playMap.size() && !m_doc->animation().loop) {
+            setPlaying(false);
+            return;
+        }
+        m_position = (m_position + 1) % m_playMap.size();
+        const int frame = m_playMap.at(m_position);
+        m_canvas->setPlaybackImage(m_playback.at(frame));
         const QSignalBlocker block(m_list);
-        m_list->setCurrentRow(m_position);
+        m_list->setCurrentRow(frame);
     });
     auto changed = [this] {
         setPlaying(false);
@@ -159,9 +235,20 @@ void Timeline::sync()
         return;
     }
     {
-        const QSignalBlocker a(m_fps), b(m_background);
+        const QSignalBlocker a(m_fps), b(m_background), c(m_loop), d(m_onionBefore),
+            e(m_onionAfter), f(m_hold);
         m_fps->setValue(settings.fps);
         m_background->setChecked(settings.background);
+        m_loop->setChecked(settings.loop);
+        m_onionBefore->setValue(settings.onionBefore);
+        m_onionAfter->setValue(settings.onionAfter);
+        m_hold->setValue(frameHold());
+        m_hold->setEnabled(currentFrame() >= 0);
+        m_audioButton->setText(settings.audio.isEmpty()
+            ? tr("Áudio…") : tr("Áudio (%1)…").arg(settings.audio.size()));
+        const int ms = Animation::durationMs(Animation::holds(*m_doc), settings.fps);
+        m_info->setText(tr("%1 quadros · %2 s").arg(frameCount())
+                            .arg(QString::number(ms / 1000.0, 'f', 1)));
     }
     const auto units = Animation::units(m_doc->layers());
     const int unit = Animation::unitOf(units, m_doc->activeIndex());
@@ -259,8 +346,12 @@ void Timeline::rebuild()
             p.setOpacity(opacity);
             p.drawImage(0, 0, art);
         };
-        ghost(current - 1, QColor(235, 60, 70), 0.32);
-        ghost(current + 1, QColor(40, 170, 90), 0.22);
+        const AnimationSettings &s = m_doc->animation();
+        // Quanto mais longe o quadro, mais apagado ele aparece.
+        for (int n = s.onionBefore; n >= 1; --n)
+            ghost(current - n, QColor(235, 60, 70), 0.32 / n);
+        for (int n = s.onionAfter; n >= 1; --n)
+            ghost(current + n, QColor(40, 170, 90), 0.22 / n);
     }
     const int unit = Animation::unitOf(units, m_doc->activeIndex());
     m_canvas->setFrameView(Animation::shownLayers(*m_doc, unit, true), onion);
@@ -324,11 +415,20 @@ void Timeline::setPlaying(bool on)
         return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     m_playback = Animation::frames(*m_doc);
+    m_playMap = Animation::tickMap(Animation::holds(*m_doc));
     QApplication::restoreOverrideCursor();
-    m_position = qMax(0, currentFrame());
-    m_canvas->setPlaybackImage(m_playback.value(m_position));
+    m_position = qMax(0, m_playMap.indexOf(qMax(0, currentFrame())));
+    m_canvas->setPlaybackImage(m_playback.value(m_playMap.value(m_position)));
     m_playButton->setText(tr("Parar"));
     m_play.start(1000 / m_doc->animation().fps);
+}
+
+int Timeline::frameHold() const
+{
+    const auto units = Animation::units(m_doc->layers());
+    const int unit = Animation::unitOf(units, m_doc->activeIndex());
+    return unit < 0 ? 1 : qBound(1, m_doc->layer(units.at(unit).last).frameHold,
+                                 AnimationSettings::MaxHold);
 }
 
 void Timeline::exportAnimation()
@@ -338,44 +438,211 @@ void Timeline::exportAnimation()
     QString filter;
     QString path = QFileDialog::getSaveFileName(
         this, tr("Exportar animação"), QString(),
-        tr("GIF animado (*.gif);;Vídeo AVI (*.avi);;Sequência de imagens PNG (*.png)"), &filter);
+        tr("GIF animado (*.gif);;Vídeo MP4 (*.mp4);;Vídeo WebM (*.webm);;Vídeo AVI (*.avi);;Sequência de imagens PNG (*.png)"),
+        &filter);
     if (path.isEmpty())
         return;
-    QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix != QStringLiteral("gif") && suffix != QStringLiteral("avi")
-        && suffix != QStringLiteral("png")) {
-        suffix = filter.contains(QStringLiteral("*.avi")) ? QStringLiteral("avi")
+    bool known = false;
+    AnimationExport::Format format =
+        AnimationExport::formatForSuffix(QFileInfo(path).suffix(), &known);
+    if (!known) {
+        const QString suffix = filter.contains(QStringLiteral("*.mp4")) ? QStringLiteral("mp4")
+            : filter.contains(QStringLiteral("*.webm")) ? QStringLiteral("webm")
+            : filter.contains(QStringLiteral("*.avi")) ? QStringLiteral("avi")
             : filter.contains(QStringLiteral("*.png")) ? QStringLiteral("png")
                                                        : QStringLiteral("gif");
         path += QLatin1Char('.') + suffix;
+        format = AnimationExport::formatForSuffix(suffix);
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const QVector<QImage> frames = Animation::frames(*m_doc);
-    const int fps = m_doc->animation().fps;
+    const QVector<QImage> frames =
+        Animation::expand(Animation::frames(*m_doc), Animation::holds(*m_doc));
     QString error;
-    bool ok = true;
-    if (suffix == QStringLiteral("gif")) {
-        ok = Gif::save(frames, fps, path, &error);
-    } else if (suffix == QStringLiteral("avi")) {
-        ProcessRecorder video(int(frames.size()) + 4);
-        for (const QImage &frame : frames) {
-            QImage flat(frame.size(), QImage::Format_RGB32);
-            flat.fill(Qt::white);
-            QPainter(&flat).drawImage(0, 0, frame);
-            video.addFrame(flat);
-        }
-        ok = video.saveAvi(path, fps, &error, 0);
-    } else {
-        const QFileInfo info(path);
-        for (int i = 0; i < frames.size() && ok; ++i) {
-            const QString name = info.dir().filePath(QStringLiteral("%1_%2.png")
-                .arg(info.completeBaseName()).arg(i + 1, 3, 10, QLatin1Char('0')));
-            ok = frames.at(i).save(name, "PNG");
-            if (!ok)
-                error = tr("Não foi possível gravar %1.").arg(name);
-        }
-    }
+    const bool ok = AnimationExport::save(frames, m_doc->animation().fps,
+                                          m_doc->animation().audio, format, path, &error);
     QApplication::restoreOverrideCursor();
     if (!ok)
         QMessageBox::warning(this, tr("Não foi possível exportar"), error);
+}
+
+void Timeline::previewAnimation()
+{
+    setPlaying(false);
+    m_canvas->finishInteraction();
+    if (frameCount() < 1)
+        return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const QVector<QImage> frames = Animation::frames(*m_doc);
+    const QVector<int> map = Animation::tickMap(Animation::holds(*m_doc));
+    QApplication::restoreOverrideCursor();
+    const int fps = m_doc->animation().fps;
+    const bool loop = m_doc->animation().loop;
+
+    auto *dialog = new QDialog(this);
+    dialog->setObjectName(QStringLiteral("animationPreview"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Prévia da animação"));
+    auto *box = new QVBoxLayout(dialog);
+    auto *view = new QLabel;
+    view->setObjectName(QStringLiteral("previewView"));
+    view->setAlignment(Qt::AlignCenter);
+    view->setMinimumSize(480, 320);
+    box->addWidget(view, 1);
+    auto *row = new QHBoxLayout;
+    auto *toggle = new QPushButton(tr("Pausar"));
+    toggle->setObjectName(QStringLiteral("previewPlayButton"));
+    auto *slider = new QSlider(Qt::Horizontal);
+    slider->setObjectName(QStringLiteral("previewSlider"));
+    slider->setRange(0, int(map.size()) - 1);
+    auto *label = new QLabel;
+    row->addWidget(toggle);
+    row->addWidget(slider, 1);
+    row->addWidget(label);
+    box->addLayout(row);
+
+    auto *timer = new QTimer(dialog);
+    timer->setInterval(1000 / qMax(1, fps));
+    auto show = [=](int tick) {
+        const int frame = map.value(tick);
+        const QSize target = view->size() - QSize(4, 4);
+        const QPixmap pixmap = QPixmap::fromImage(
+            frames.value(frame).scaled(target.expandedTo(QSize(1, 1)), Qt::KeepAspectRatio,
+                                       Qt::SmoothTransformation));
+        QPixmap page(pixmap.size());
+        page.fill(Qt::white);
+        QPainter(&page).drawPixmap(0, 0, pixmap);
+        view->setPixmap(page);
+        label->setText(tr("Quadro %1/%2").arg(frame + 1).arg(frames.size()));
+        const QSignalBlocker block(slider);
+        slider->setValue(tick);
+    };
+    auto *tick = new int(0);
+    connect(dialog, &QObject::destroyed, dialog, [tick] { delete tick; });
+    connect(timer, &QTimer::timeout, dialog, [=] {
+        if (*tick + 1 >= map.size() && !loop) {
+            timer->stop();
+            toggle->setText(tr("Reproduzir"));
+            return;
+        }
+        *tick = (*tick + 1) % map.size();
+        show(*tick);
+    });
+    connect(slider, &QSlider::valueChanged, dialog, [=](int value) {
+        *tick = value;
+        show(value);
+    });
+    connect(toggle, &QPushButton::clicked, dialog, [=] {
+        if (timer->isActive()) {
+            timer->stop();
+            toggle->setText(tr("Reproduzir"));
+        } else {
+            if (*tick + 1 >= map.size())
+                *tick = -1;
+            timer->start();
+            toggle->setText(tr("Pausar"));
+        }
+    });
+    dialog->resize(720, 520);
+    dialog->show();
+    show(0);
+    timer->start();
+}
+
+void Timeline::editAudio()
+{
+    AnimationSettings settings = m_doc->animation();
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("audioTracksDialog"));
+    dialog.setWindowTitle(tr("Faixas de áudio"));
+    auto *box = new QVBoxLayout(&dialog);
+    auto *hint = new QLabel(tr("As faixas entram nos vídeos MP4 e WebM (é preciso ter o FFmpeg instalado). "
+                               "O arquivo de áudio fica onde está; o projeto guarda só o caminho."));
+    hint->setWordWrap(true);
+    box->addWidget(hint);
+    auto *list = new QListWidget;
+    list->setObjectName(QStringLiteral("audioTrackList"));
+    box->addWidget(list);
+    auto *form = new QHBoxLayout;
+    auto *offset = new QSpinBox;
+    offset->setObjectName(QStringLiteral("audioOffsetSpin"));
+    offset->setRange(0, 3600000);
+    offset->setSingleStep(100);
+    offset->setSuffix(tr(" ms"));
+    auto *volume = new QSpinBox;
+    volume->setObjectName(QStringLiteral("audioVolumeSpin"));
+    volume->setRange(0, 200);
+    volume->setSuffix(QStringLiteral(" %"));
+    form->addWidget(new QLabel(tr("Início")));
+    form->addWidget(offset);
+    form->addWidget(new QLabel(tr("Volume")));
+    form->addWidget(volume);
+    form->addStretch();
+    auto *add = new QPushButton(tr("Adicionar…"));
+    add->setObjectName(QStringLiteral("audioAddButton"));
+    auto *remove = new QPushButton(tr("Remover"));
+    remove->setObjectName(QStringLiteral("audioRemoveButton"));
+    form->addWidget(add);
+    form->addWidget(remove);
+    box->addLayout(form);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    box->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    bool filling = false;
+    auto refresh = [&] {
+        filling = true;
+        const int row = list->currentRow();
+        list->clear();
+        for (const AudioTrack &t : std::as_const(settings.audio))
+            list->addItem(QFileInfo(t.path).fileName());
+        list->setCurrentRow(qMin(row, int(settings.audio.size()) - 1));
+        const bool has = list->currentRow() >= 0;
+        offset->setEnabled(has);
+        volume->setEnabled(has);
+        remove->setEnabled(has);
+        add->setEnabled(settings.audio.size() < AnimationSettings::MaxAudioTracks);
+        if (has) {
+            offset->setValue(settings.audio.at(list->currentRow()).offsetMs);
+            volume->setValue(settings.audio.at(list->currentRow()).volume);
+        }
+        filling = false;
+    };
+    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
+        if (filling || row < 0)
+            return;
+        filling = true;
+        offset->setValue(settings.audio.at(row).offsetMs);
+        volume->setValue(settings.audio.at(row).volume);
+        filling = false;
+    });
+    connect(offset, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0)
+            settings.audio[list->currentRow()].offsetMs = v;
+    });
+    connect(volume, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0)
+            settings.audio[list->currentRow()].volume = v;
+    });
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        const QString path = QFileDialog::getOpenFileName(
+            &dialog, tr("Adicionar faixa de áudio"), QString(),
+            tr("Áudio (*.mp3 *.wav *.ogg *.flac *.m4a *.aac);;Todos os arquivos (*)"));
+        if (path.isEmpty())
+            return;
+        AudioTrack t;
+        t.path = path;
+        settings.audio.append(t);
+        refresh();
+        list->setCurrentRow(settings.audio.size() - 1);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (list->currentRow() >= 0) {
+            settings.audio.removeAt(list->currentRow());
+            refresh();
+        }
+    });
+    refresh();
+    if (dialog.exec() == QDialog::Accepted)
+        m_doc->setAnimation(settings);
 }

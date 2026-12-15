@@ -115,6 +115,7 @@ struct Layer {
     LayerAdjustments adjustments;
     bool adjustmentLayer = false; // afeta a composição abaixo, sem armazenar pixels de arte
     LayerEffects effects; // efeitos visuais não destrutivos, calculados na composição
+    int frameHold = 1;    // animação: por quantos tempos o quadro permanece na tela
 };
 
 struct LayerGroup {
@@ -228,6 +229,7 @@ public:
     void setLayerClipping(int i, bool clipping);
     void setLayerAlphaLock(int i, bool lock);
     void setLayerLocked(int i, bool locked);
+    void setLayerFrameHold(int i, int hold); // duração do quadro na animação
     void setLayerAdjustments(int i, const LayerAdjustments &adjustments);
     void setLayerEffects(int i, const LayerEffects &effects);
     bool addLayerMask(int i);

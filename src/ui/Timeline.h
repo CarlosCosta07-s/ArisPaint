@@ -8,6 +8,7 @@
 class Canvas;
 class Document;
 class QCheckBox;
+class QLabel;
 class QListWidget;
 class QSpinBox;
 class QToolButton;
@@ -28,6 +29,9 @@ public:
     void moveFrame(int delta);
     void setPlaying(bool on);
     void exportAnimation();
+    void previewAnimation();
+    void editAudio();
+    int frameHold() const; // duração do quadro atual, em tempos
 
 private:
     void sync();    // mostra na tela o quadro da camada ativa
@@ -40,9 +44,16 @@ private:
     QSpinBox *m_fps;
     QCheckBox *m_onion;
     QCheckBox *m_background;
+    QCheckBox *m_loop;
+    QSpinBox *m_hold;
+    QSpinBox *m_onionBefore;
+    QSpinBox *m_onionAfter;
+    QToolButton *m_audioButton;
+    QLabel *m_info;
     QTimer m_play;
     QTimer m_refresh;
     QVector<QImage> m_playback;
+    QVector<int> m_playMap; // tempo da reprodução -> quadro mostrado
     QHash<QByteArray, QImage> m_thumbnails;
     int m_position = 0;
     bool m_updating = false;

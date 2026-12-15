@@ -1,0 +1,181 @@
+#include "core/AnimationExport.h"
+
+#include "core/Gif.h"
+#include "core/ProcessRecorder.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QPainter>
+#include <QProcess>
+#include <QTemporaryDir>
+
+namespace AnimationExport {
+
+namespace {
+
+QString tr(const char *text) { return QCoreApplication::translate("AnimationExport", text); }
+
+bool fail(QString *error, const QString &message)
+{
+    if (error)
+        *error = message;
+    return false;
+}
+
+QImage flattened(const QImage &frame)
+{
+    QImage flat(frame.size(), QImage::Format_RGB32);
+    flat.fill(Qt::white);
+    QPainter(&flat).drawImage(0, 0, frame);
+    return flat;
+}
+
+}
+
+Format formatForSuffix(const QString &suffix, bool *known)
+{
+    const QString s = suffix.toLower();
+    if (known)
+        *known = true;
+    if (s == QLatin1String("gif"))
+        return Format::Gif;
+    if (s == QLatin1String("avi"))
+        return Format::Avi;
+    if (s == QLatin1String("mp4") || s == QLatin1String("mov"))
+        return Format::Mp4;
+    if (s == QLatin1String("webm"))
+        return Format::WebM;
+    if (s == QLatin1String("png"))
+        return Format::PngSequence;
+    if (known)
+        *known = false;
+    return Format::Gif;
+}
+
+bool needsFfmpeg(Format format)
+{
+    return format == Format::Mp4 || format == Format::WebM;
+}
+
+QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
+                            const QVector<AudioTrack> &audio, int durationMs,
+                            const QString &output)
+{
+    QStringList args{QStringLiteral("-y"), QStringLiteral("-hide_banner"),
+                     QStringLiteral("-loglevel"), QStringLiteral("error"),
+                     QStringLiteral("-framerate"), QString::number(fps),
+                     QStringLiteral("-i"), framePattern};
+    QStringList graph;
+    QStringList mixed;
+    int input = 1;
+    for (const AudioTrack &track : audio) {
+        args << QStringLiteral("-i") << track.path;
+        graph << QStringLiteral("[%1:a]adelay=%2:all=1,volume=%3[a%1]")
+                     .arg(input).arg(track.offsetMs)
+                     .arg(QString::number(track.volume / 100.0, 'f', 2));
+        mixed << QStringLiteral("[a%1]").arg(input);
+        ++input;
+    }
+    if (!audio.isEmpty()) {
+        graph << QStringLiteral("%1amix=inputs=%2:normalize=0:duration=longest[aout]")
+                     .arg(mixed.join(QString())).arg(mixed.size());
+        args << QStringLiteral("-filter_complex") << graph.join(QLatin1Char(';'))
+             << QStringLiteral("-map") << QStringLiteral("0:v")
+             << QStringLiteral("-map") << QStringLiteral("[aout]");
+    }
+    if (format == Format::WebM) {
+        args << QStringLiteral("-c:v") << QStringLiteral("libvpx-vp9")
+             << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p")
+             << QStringLiteral("-b:v") << QStringLiteral("0")
+             << QStringLiteral("-crf") << QStringLiteral("30");
+        if (!audio.isEmpty())
+            args << QStringLiteral("-c:a") << QStringLiteral("libopus");
+    } else {
+        args << QStringLiteral("-c:v") << QStringLiteral("libx264")
+             << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p")
+             << QStringLiteral("-crf") << QStringLiteral("18")
+             << QStringLiteral("-movflags") << QStringLiteral("+faststart");
+        if (!audio.isEmpty())
+            args << QStringLiteral("-c:a") << QStringLiteral("aac");
+    }
+    // O vídeo termina junto com a última imagem, mesmo que o áudio seja maior.
+    args << QStringLiteral("-t") << QString::number(durationMs / 1000.0, 'f', 3) << output;
+    return args;
+}
+
+bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &audio,
+          Format format, const QString &path, QString *error)
+{
+    if (frames.isEmpty())
+        return fail(error, tr("A animação não tem quadros."));
+    switch (format) {
+    case Format::Gif:
+        return Gif::save(frames, fps, path, error);
+    case Format::Avi: {
+        ProcessRecorder video(int(frames.size()) + 4);
+        for (const QImage &frame : frames)
+            video.addFrame(flattened(frame));
+        return video.saveAvi(path, fps, error, 0);
+    }
+    case Format::PngSequence: {
+        const QFileInfo info(path);
+        for (int i = 0; i < frames.size(); ++i) {
+            const QString name = info.dir().filePath(QStringLiteral("%1_%2.png")
+                .arg(info.completeBaseName()).arg(i + 1, 3, 10, QLatin1Char('0')));
+            if (!frames.at(i).save(name, "PNG"))
+                return fail(error, tr("Não foi possível gravar %1.").arg(name));
+        }
+        return true;
+    }
+    case Format::Mp4:
+    case Format::WebM:
+        break;
+    }
+
+    const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
+    if (ffmpeg.isEmpty())
+        return fail(error, tr("Para exportar em MP4 ou WebM, instale o FFmpeg ou coloque ffmpeg ao lado do ArisPaint. GIF, AVI e PNG funcionam sem ele."));
+    QVector<AudioTrack> usable;
+    for (const AudioTrack &track : audio) {
+        if (!QFileInfo::exists(track.path))
+            return fail(error, tr("A faixa de áudio %1 não foi encontrada.").arg(track.path));
+        usable.append(track);
+    }
+    QTemporaryDir dir;
+    if (!dir.isValid())
+        return fail(error, tr("Não foi possível criar a pasta temporária para a exportação."));
+    for (int i = 0; i < frames.size(); ++i) {
+        // Dimensões pares são exigidas pelo H.264 em yuv420p.
+        QImage flat = flattened(frames.at(i));
+        const QSize even(flat.width() & ~1, flat.height() & ~1);
+        if (even.isEmpty())
+            return fail(error, tr("A tela é pequena demais para vídeo."));
+        if (even != flat.size())
+            flat = flat.copy(0, 0, even.width(), even.height());
+        if (!flat.save(dir.filePath(QStringLiteral("f%1.png").arg(i + 1, 6, 10, QLatin1Char('0'))), "PNG"))
+            return fail(error, tr("Não foi possível gravar os quadros temporários."));
+    }
+    const int duration = int(qint64(frames.size()) * 1000 / qMax(1, fps));
+    QProcess process;
+    process.setProgram(ffmpeg);
+    process.setArguments(ffmpegArguments(format, dir.filePath(QStringLiteral("f%06d.png")), fps,
+                                         usable, duration, path));
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start();
+    if (!process.waitForStarted(5000))
+        return fail(error, tr("Não foi possível iniciar o FFmpeg."));
+    if (!process.waitForFinished(10 * 60 * 1000)) {
+        process.kill();
+        process.waitForFinished();
+        return fail(error, tr("O FFmpeg demorou demais e foi interrompido."));
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        QFile::remove(path);
+        return fail(error, tr("O FFmpeg não conseguiu criar o vídeo: %1")
+                               .arg(QString::fromLocal8Bit(process.readAll()).trimmed().right(300)));
+    }
+    return true;
+}
+
+}

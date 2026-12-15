@@ -2,6 +2,7 @@
 #include "core/Pages.h"
 #include <QImageReader>
 #include "core/Animation.h"
+#include "core/AnimationExport.h"
 #include "core/Gif.h"
 #include "core/LayerObject.h"
 #include "core/Liquify.h"
@@ -3519,6 +3520,108 @@ private slots:
         QCOMPARE(reader.nextImageDelay(), 100);
         const QImage second = reader.read().convertToFormat(QImage::Format_RGB32);
         QCOMPARE(second.pixelColor(25, 15), QColor(Qt::blue));
+    }
+
+    void animationHoldsOnionAudioPersistAndExpand()
+    {
+        Document doc;
+        doc.reset(QSize(40, 30), Qt::white);
+        QImage dot(10, 10, QImage::Format_ARGB32_Premultiplied);
+        dot.fill(Qt::red);
+        doc.addImageLayer(dot, {2, 2}, QStringLiteral("a"));
+        dot.fill(Qt::blue);
+        doc.addImageLayer(dot, {20, 12}, QStringLiteral("b"));
+        doc.removeRange(1, 1);
+        AnimationSettings settings;
+        settings.enabled = true;
+        settings.fps = 12;
+        settings.loop = false;
+        settings.onionBefore = 3;
+        settings.onionAfter = 0;
+        AudioTrack track;
+        track.path = QStringLiteral("/tmp/som.wav");
+        track.offsetMs = 500;
+        track.volume = 150;
+        settings.audio.append(track);
+        doc.setAnimation(settings);
+        doc.setLayerFrameHold(1, 3);
+        doc.setLayerFrameHold(2, 99); // limitado a MaxHold
+        QCOMPARE(Animation::holds(doc), (QVector<int>{3, AnimationSettings::MaxHold}));
+        const QVector<int> map = Animation::tickMap(Animation::holds(doc));
+        QCOMPARE(map.size(), 3 + AnimationSettings::MaxHold);
+        QCOMPARE(map.at(2), 0);
+        QCOMPARE(map.at(3), 1);
+        QCOMPARE(Animation::expand(Animation::frames(doc), Animation::holds(doc)).size(), map.size());
+        QCOMPARE(Animation::durationMs({6, 6}, 12), 1000);
+
+        doc.undoStack()->undo(); // desfaz a duração do quadro 2
+        QCOMPARE(Animation::holds(doc).value(1), 1);
+        doc.undoStack()->redo();
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("h.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QVERIFY(loaded.animation() == doc.animation());
+        QVERIFY(!loaded.animation().loop);
+        QCOMPARE(loaded.animation().audio.size(), 1);
+        QCOMPARE(loaded.animation().audio.at(0).volume, 150);
+        QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
+    }
+
+    void animationExportsVideoWithAudioWhenFfmpegExists()
+    {
+        bool known = false;
+        QCOMPARE(AnimationExport::formatForSuffix(QStringLiteral("MP4"), &known),
+                 AnimationExport::Format::Mp4);
+        QVERIFY(known);
+        AnimationExport::formatForSuffix(QStringLiteral("xyz"), &known);
+        QVERIFY(!known);
+        AudioTrack track;
+        track.path = QStringLiteral("a.wav");
+        track.offsetMs = 250;
+        track.volume = 50;
+        const QStringList args = AnimationExport::ffmpegArguments(
+            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 1000,
+            QStringLiteral("o.mp4"));
+        QVERIFY(args.join(' ').contains("adelay=250"));
+        QVERIFY(args.join(' ').contains("volume=0.50"));
+        QVERIFY(args.contains(QStringLiteral("aac")));
+
+        const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
+        if (ffmpeg.isEmpty() || !ProcessRecorder::supportsH264Export())
+            QSKIP("Sem FFmpeg com libx264 neste ambiente.");
+        QTemporaryDir dir;
+        const QString wav = dir.filePath(QStringLiteral("t.wav"));
+        QProcess make;
+        make.start(ffmpeg, {QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+                            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
+                            QStringLiteral("sine=frequency=440:duration=1"), wav});
+        QVERIFY(make.waitForFinished(20000));
+        QVERIFY(QFileInfo::exists(wav));
+        QVector<QImage> frames;
+        for (int i = 0; i < 6; ++i) {
+            QImage image(33, 21, QImage::Format_ARGB32_Premultiplied); // tamanho ímpar
+            image.fill(i % 2 ? Qt::red : Qt::blue);
+            frames.append(image);
+        }
+        track.path = wav;
+        QString error;
+        const QString out = dir.filePath(QStringLiteral("o.mp4"));
+        QVERIFY2(AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4, out, &error),
+                 qPrintable(error));
+        QVERIFY(QFileInfo(out).size() > 500);
+        QProcess probe;
+        probe.start(ffmpeg, {QStringLiteral("-hide_banner"), QStringLiteral("-i"), out});
+        QVERIFY(probe.waitForFinished(20000));
+        const QByteArray info = probe.readAllStandardError();
+        QVERIFY2(info.contains("Audio:"), info.constData());
+        QVERIFY2(info.contains("Video:"), info.constData());
+        track.path = dir.filePath(QStringLiteral("naoexiste.wav"));
+        QVERIFY(!AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4,
+                                       dir.filePath(QStringLiteral("x.mp4")), &error));
     }
 
     void textAndBalloonsStayEditableUntilThePixelsChange()
