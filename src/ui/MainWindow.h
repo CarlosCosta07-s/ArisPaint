@@ -297,6 +297,7 @@ private:
     QListView *m_presetList = nullptr;
     QGridLayout *m_recentLayout = nullptr;
     QList<QColor> m_recent;
+    bool m_recordColorHistory = false; // ignora a cor padrão aplicada durante a inicialização.
     QLabel *m_title = nullptr;
     QLabel *m_zoomLabel = nullptr;
 };
