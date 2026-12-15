@@ -2,6 +2,7 @@
 #include "ui/LibraryWindow.h"
 #include "ui/UiKit.h"
 #include "ui/Icons.h"
+#include "ui/UpdateManager.h"
 
 #include <QApplication>
 #include <QLibraryInfo>
@@ -28,6 +29,9 @@ int main(int argc, char *argv[])
     }
 
     UiKit::apply(app);
+
+    UpdateManager updateManager(&app);
+    updateManager.start();
 
     if (app.arguments().size() > 1) {
         MainWindow window;
