@@ -114,7 +114,7 @@ private:
     void textDialog(const QPoint &position, int editing = -1);
     void newDocument();
     void open();
-    bool save();
+    bool save(bool *projectSaved = nullptr);
     bool saveAs();
     void exportAs();
     bool confirmDiscard();
