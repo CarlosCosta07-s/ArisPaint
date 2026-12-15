@@ -5432,6 +5432,7 @@ void MainWindow::openPath(const QString &path)
         const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
         QString recordingError;
         bool recordingLoaded = false;
+        bool recordingPromotionFailed = false;
 
         if (QFileInfo::exists(archivePath))
             recordingLoaded = m_recorder.loadArchive(archivePath, &recordingError);
@@ -5446,6 +5447,7 @@ void MainWindow::openPath(const QString &path)
                 if (!AtomicFile::replaceFromFile(
                         pendingArchivePath, archivePath, &promoteError)) {
                     m_recordingSaved = false;
+                    recordingPromotionFailed = true;
                     recordingError = tr("A gravação foi recuperada do temporário, "
                                         "mas não pôde ser confirmada: %1")
                         .arg(promoteError);
@@ -5465,6 +5467,11 @@ void MainWindow::openPath(const QString &path)
             statusBar()->showMessage(
                 tr("O projeto abriu, mas o speedpaint não pôde ser carregado: %1")
                     .arg(recordingError), 7000);
+        } else if (recordingPromotionFailed) {
+            statusBar()->showMessage(
+                tr("Speedpaint recuperado, mas a cópia principal não foi atualizada. "
+                   "Salve o projeto para confirmar a gravação: %1")
+                    .arg(recordingError), 8000);
         }
     }
     refreshRecordingActions();
