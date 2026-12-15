@@ -6030,6 +6030,7 @@ bool MainWindow::recover(const QString &recoveryPath)
     const QFileInfo pendingRecoveryInfo(pendingRecoveryArchive);
     bool recoveredSpeedpaint = recoveryArchiveInfo.exists()
         && recoveredRecorder.loadArchive(recoveryArchive, &recordingError);
+    bool ignoredInvalidNewerPending = false;
 
     // A cópia temporária pode conter quadros de uma tentativa posterior mesmo
     // quando o auxiliar principal continua válido. Priorize-a somente quando
@@ -6050,6 +6051,10 @@ bool MainWindow::recover(const QString &recoveryPath)
                 recordingError = tr("Arquivo principal: %1; cópia temporária: %2")
                     .arg(recordingError, pendingError);
             }
+        } else {
+            // Preserve o histórico principal válido, mas informe que a cópia
+            // temporária mais recente não pôde ser aproveitada.
+            ignoredInvalidNewerPending = true;
         }
     }
 
@@ -6088,9 +6093,16 @@ bool MainWindow::recover(const QString &recoveryPath)
             tr("Desenho recuperado, mas o Speedpaint não pôde ser restaurado: %1")
                 .arg(recordingError), 8000);
     } else if (!transferred) {
+        QString message = tr("Desenho recuperado. A cópia original foi mantida porque a nova cópia "
+                             "de recuperação não pôde ser confirmada.");
+        if (ignoredInvalidNewerPending)
+            message += tr(" A cópia temporária inválida foi ignorada; o Speedpaint principal foi recuperado.");
+        statusBar()->showMessage(message, 8000);
+    } else if (ignoredInvalidNewerPending) {
         statusBar()->showMessage(
-            tr("Desenho recuperado. A cópia original foi mantida porque a nova cópia "
-               "de recuperação não pôde ser confirmada."), 8000);
+            tr("Desenho e Speedpaint recuperados. A cópia temporária inválida foi ignorada; "
+               "o Speedpaint principal foi preservado."),
+            8000);
     } else {
         statusBar()->showMessage(
             recoveredSpeedpaint
