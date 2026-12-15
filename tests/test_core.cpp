@@ -4617,6 +4617,12 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("cancelled-speedpaint.avi"));
+        const QByteArray previousVideo("previous complete video");
+        QFile previous(path);
+        QVERIFY(previous.open(QIODevice::WriteOnly));
+        QCOMPARE(previous.write(previousVideo), qint64(previousVideo.size()));
+        previous.close();
+
         QString error;
         QVector<int> progressValues;
         const bool saved = recorder.saveVideo(
@@ -4631,7 +4637,54 @@ private slots:
         QVERIFY(progressValues.last() >= 70);
         for (int i = 1; i < progressValues.size(); ++i)
             QVERIFY(progressValues.at(i) >= progressValues.at(i - 1));
-        QVERIFY(!QFile::exists(path));
+
+        QFile preserved(path);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), previousVideo);
+    }
+
+    void processRecordingMp4CancellationPreservesExistingDestination()
+    {
+        if (!ProcessRecorder::supportsH264Export())
+            QSKIP("FFmpeg com suporte a libx264 não está disponível neste ambiente.");
+
+        ProcessRecorder recorder;
+        QImage frame(128, 96, QImage::Format_RGB32);
+        for (const Qt::GlobalColor color : {Qt::red, Qt::green, Qt::blue}) {
+            frame.fill(color);
+            recorder.addFrame(frame);
+        }
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("existing-speedpaint.mp4"));
+        const QByteArray previousVideo("previous complete H264 video");
+        QFile previous(path);
+        QVERIFY(previous.open(QIODevice::WriteOnly));
+        QCOMPARE(previous.write(previousVideo), qint64(previousVideo.size()));
+        previous.close();
+
+        VideoExportOptions options;
+        options.fps = 24;
+        options.targetDurationSeconds = 2;
+        QVector<int> progressValues;
+        QString error;
+        const bool saved = recorder.saveVideo(
+            path, options, &error, [&progressValues](int value) {
+                progressValues.append(value);
+                return value < 99;
+            });
+
+        QVERIFY(!saved);
+        QCOMPARE(error, QStringLiteral("Exportação cancelada pelo usuário."));
+        QVERIFY(!progressValues.isEmpty());
+        QVERIFY(progressValues.last() >= 99);
+        for (int i = 1; i < progressValues.size(); ++i)
+            QVERIFY(progressValues.at(i) >= progressValues.at(i - 1));
+
+        QFile preserved(path);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), previousVideo);
     }
 
     void processRecordingExportsMp4WhenH264EncoderIsAvailable()

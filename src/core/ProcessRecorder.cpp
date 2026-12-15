@@ -726,14 +726,27 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
     const qint64 encodedSize = encodedFile.size();
     while (!encodedFile.atEnd()) {
         const QByteArray chunk = encodedFile.read(1024 * 1024);
-        if (chunk.isEmpty() && encodedFile.error() != QFile::NoError) {
+        if (chunk.isEmpty()) {
             destination.cancelWriting();
-            return fail(error, encodedFile.errorString());
+            const QString reason = encodedFile.error() == QFile::NoError
+                ? tr("O arquivo temporário de vídeo terminou antes do esperado.")
+                : encodedFile.errorString();
+            return fail(error, reason);
         }
-        if (destination.write(chunk) != chunk.size()) {
-            destination.cancelWriting();
-            return fail(error, destination.errorString());
+
+        // QIODevice pode aceitar menos bytes do que os solicitados. Continue
+        // escrevendo o restante do bloco antes de avançar o progresso.
+        qsizetype writtenBytes = 0;
+        while (writtenBytes < chunk.size()) {
+            const qint64 written = destination.write(
+                chunk.constData() + writtenBytes, chunk.size() - writtenBytes);
+            if (written <= 0) {
+                destination.cancelWriting();
+                return fail(error, destination.errorString());
+            }
+            writtenBytes += qsizetype(written);
         }
+
         copiedBytes += chunk.size();
         const int percent = encodedSize > 0
             ? int(copiedBytes * 9 / encodedSize) : 9;
@@ -741,6 +754,10 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
             destination.cancelWriting();
             return fail(error, tr("Exportação cancelada pelo usuário."));
         }
+    }
+    if (copiedBytes != encodedSize) {
+        destination.cancelWriting();
+        return fail(error, tr("O vídeo temporário foi copiado de forma incompleta."));
     }
     if (!destination.commit())
         return fail(error, destination.errorString());
