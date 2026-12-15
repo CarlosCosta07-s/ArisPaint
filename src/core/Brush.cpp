@@ -771,7 +771,10 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
         const qreal length = QLineF(m_last, pos).length();
         const qreal directionDegrees = length > 0.0001
             ? qRadiansToDegrees(std::atan2(delta.y(), delta.x())) : m_lastDirectionDegrees;
-        qreal at = m_nextDabSpacing - m_carry;
+        // Uma queda abrupta de pressão pode reduzir o próximo espaçamento
+        // abaixo da distância já acumulada. Nesse caso, o próximo carimbo deve
+        // ficar no início do segmento atual, nunca retroceder antes de m_last.
+        qreal at = qMax(qreal(0.0), m_nextDabSpacing - m_carry);
         qreal lastDabAt = -1.0;
         while (at <= length) {
             const qreal t = length > 0.0001 ? at / length : 0.0;
@@ -824,8 +827,20 @@ QRect Stroke::finish()
         return {};
     m_finished = true;
 
-    if (!m_started || (m_settings.fadeStart <= 0.0 && m_settings.fadeEnd <= 0.0))
+    if (!m_started)
         return {};
+
+    if (m_settings.fadeStart <= 0.0 && m_settings.fadeEnd <= 0.0) {
+        // Sem afunilamento, o espaçamento pode terminar entre dois carimbos.
+        // Completa a ponta do traço no ponto real de soltura da caneta.
+        if (m_strokeLength <= 0.5 || m_carry <= 0.01)
+            return {};
+        const QRect dirty = dab(m_last, m_lastPressure, m_lastDirectionDegrees,
+                                m_lastStylusRotation, m_lastTiltAngle,
+                                m_lastTiltMagnitude, 1.0);
+        m_bounds |= dirty;
+        return dirty;
+    }
 
     // Garante um carimbo no ponto final, para que o afilamento alcance a ponta
     // mesmo quando o espaçamento não coincide com o último evento da caneta.

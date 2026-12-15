@@ -1134,6 +1134,43 @@ private slots:
         QVERIFY(texturedPixels > 0);
     }
 
+    void strokeFinishAlwaysReachesTheFinalInputPoint()
+    {
+        BrushSettings settings;
+        settings.size = 8.0;
+        settings.spacing = 200.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+
+        Stroke stroke(QSize(120, 48), settings, Qt::black);
+        stroke.addPoint(QPointF(12.0, 24.0), 1.0);
+        stroke.addPoint(QPointF(92.0, 24.0), 1.0);
+
+        QCOMPARE(stroke.buffer().pixelColor(92, 24).alpha(), 0);
+        const QRect finishedBounds = stroke.finish();
+        QVERIFY(!finishedBounds.isEmpty());
+        QVERIFY(stroke.buffer().pixelColor(92, 24).alpha() > 0);
+        QVERIFY(stroke.bounds().right() >= 95);
+    }
+
+    void strokeFinishDoesNotAddDuplicateWhenSpacingLandsOnEndpoint()
+    {
+        BrushSettings settings;
+        settings.size = 8.0;
+        settings.spacing = 100.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+
+        Stroke stroke(QSize(120, 48), settings, Qt::black);
+        stroke.addPoint(QPointF(12.0, 24.0), 1.0);
+        stroke.addPoint(QPointF(20.0, 24.0), 1.0);
+        const QImage beforeFinish = stroke.buffer();
+        QCOMPARE(stroke.finish(), QRect());
+        QCOMPARE(stroke.buffer(), beforeFinish);
+    }
+
     void brushSpacingControlsStampDistance()
     {
         BrushSettings settings;
