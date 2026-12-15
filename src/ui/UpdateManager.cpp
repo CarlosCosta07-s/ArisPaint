@@ -365,26 +365,39 @@ void UpdateManager::downloadAsset(const QJsonObject &asset)
     connect(m_downloadReply, &QIODevice::readyRead, this, [this] {
         if (!m_downloadReply || !m_outputFile)
             return;
-        const QByteArray bytes = m_downloadReply->readAll();
-        if (bytes.size() > m_expectedSize - m_downloadBytesReceived) {
-            m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
-            m_downloadReply->abort();
-            return;
+        constexpr qint64 ChunkSize = 64 * 1024;
+        while (m_downloadReply && m_outputFile
+               && m_downloadReply->bytesAvailable() > 0) {
+            const QByteArray bytes = m_downloadReply->read(
+                qMin(ChunkSize, m_downloadReply->bytesAvailable()));
+            if (bytes.isEmpty())
+                break;
+            if (bytes.size() > m_expectedSize - m_downloadBytesReceived) {
+                m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
+                m_downloadReply->abort();
+                return;
+            }
+            if (m_outputFile->write(bytes) != bytes.size()) {
+                m_downloadError = tr("Não foi possível gravar o pacote baixado.");
+                m_downloadReply->abort();
+                return;
+            }
+            m_downloadBytesReceived += bytes.size();
         }
-        if (m_outputFile->write(bytes) != bytes.size()) {
-            m_downloadError = tr("Não foi possível gravar o pacote baixado.");
-            m_downloadReply->abort();
-            return;
-        }
-        m_downloadBytesReceived += bytes.size();
     });
     connect(m_downloadReply, &QNetworkReply::downloadProgress, this,
             [this](qint64 received, qint64 total) {
+        if (m_expectedSize > 0 && received > m_expectedSize) {
+            m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
+            if (m_downloadReply)
+                m_downloadReply->abort();
+            return;
+        }
         if (!m_progress)
             return;
         if (total > 0) {
-            const int percent = int(qBound<qint64>(qint64(0), received * 100 / total, qint64(100)));
-            m_progress->setValue(percent);
+            const qreal ratio = qreal(received) / qreal(total);
+            m_progress->setValue(qBound(0, qRound(ratio * 100.0), 100));
         } else {
             m_progress->setRange(0, 0);
         }
@@ -410,13 +423,20 @@ void UpdateManager::finishDownload(QNetworkReply *reply)
     if (m_outputFile) {
         if (reply->error() == QNetworkReply::NoError
             && m_downloadError.isEmpty()) {
-            const QByteArray remaining = reply->readAll();
-            if (remaining.size() > m_expectedSize - m_downloadBytesReceived) {
-                m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
-            } else if (!remaining.isEmpty()
-                       && m_outputFile->write(remaining) != remaining.size()) {
-                m_downloadError = tr("Não foi possível concluir a gravação do pacote.");
-            } else {
+            constexpr qint64 ChunkSize = 64 * 1024;
+            while (reply->bytesAvailable() > 0 && m_downloadError.isEmpty()) {
+                const QByteArray remaining = reply->read(
+                    qMin(ChunkSize, reply->bytesAvailable()));
+                if (remaining.isEmpty())
+                    break;
+                if (remaining.size() > m_expectedSize - m_downloadBytesReceived) {
+                    m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
+                    break;
+                }
+                if (m_outputFile->write(remaining) != remaining.size()) {
+                    m_downloadError = tr("Não foi possível concluir a gravação do pacote.");
+                    break;
+                }
                 m_downloadBytesReceived += remaining.size();
             }
         }
