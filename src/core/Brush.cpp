@@ -441,6 +441,36 @@ QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color)
     return tinted;
 }
 
+namespace {
+
+// Recolore a máscara já preparada em um buffer reutilizável, sem alocar uma
+// nova imagem para cada carimbo quando a mistura de tinta muda de cor.
+void tintBrushTipImageInto(const QImage &alphaSource, const QColor &color, QImage &target)
+{
+    if (alphaSource.isNull())
+        return;
+    if (target.size() != alphaSource.size()
+        || target.format() != QImage::Format_ARGB32_Premultiplied) {
+        target = QImage(alphaSource.size(), QImage::Format_ARGB32_Premultiplied);
+    }
+    if (target.isNull())
+        return;
+
+    const int colorAlpha = color.alpha();
+    for (int y = 0; y < alphaSource.height(); ++y) {
+        const QRgb *sourceRow = reinterpret_cast<const QRgb *>(
+            alphaSource.constScanLine(y));
+        QRgb *targetRow = reinterpret_cast<QRgb *>(target.scanLine(y));
+        for (int x = 0; x < alphaSource.width(); ++x) {
+            const int alpha = qAlpha(sourceRow[x]) * colorAlpha / 255;
+            targetRow[x] = qPremultiply(qRgba(color.red(), color.green(),
+                                               color.blue(), alpha));
+        }
+    }
+}
+
+} // namespace
+
 Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color,
                const QImage &pickupSource)
     : m_settings(normalizedBrushSettings(settings)),
@@ -654,7 +684,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         ? qMax(minimumOpacity, response) : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
     QColor stampColor = m_color;
-    QImage stampCustomTip = m_customTip;
+    const QImage *stampCustomTip = &m_customTip;
 
     auto samplePickupColor = [&](const QPointF &center) {
         if (m_pickupSource.isNull() || m_settings.colorPickup <= 0.0)
@@ -890,12 +920,15 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
 
         m_wetColor = stampColor;
         m_wetColorStarted = true;
-        stampCustomTip = m_customTip;
-        if (!stampCustomTip.isNull() && stampColor != m_color)
-            stampCustomTip = tintBrushTipImage(m_settings.customTip, stampColor);
+        stampCustomTip = &m_customTip;
+        if (!m_customTip.isNull() && stampColor != m_color) {
+            tintBrushTipImageInto(m_customTip, stampColor, m_tintedTipBuffer);
+            if (!m_tintedTipBuffer.isNull())
+                stampCustomTip = &m_tintedTipBuffer;
+        }
 
         for (const QPointF &copy : symmetryPoints(center, m_buffer.size(), m_settings))
-            dirty |= paintAt(copy, stampColor, stampCustomTip);
+            dirty |= paintAt(copy, stampColor, *stampCustomTip);
     }
     return dirty;
 }
