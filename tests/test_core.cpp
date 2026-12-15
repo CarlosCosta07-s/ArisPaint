@@ -1727,7 +1727,8 @@ private slots:
         const QColor transition = first.buffer().pixelColor(52, 24);
         QVERIFY(transition.red() > 0);
         QVERIFY(transition.blue() > 0);
-        QVERIFY(transition.green() < 20);
+        // OKLab interpolation keeps the red/blue transition more perceptually even.
+        QVERIFY(transition.green() > 20);
     }
 
     void brushCustomTipRetintsAcrossColorPickupWithoutChangingPreviousDabs()
