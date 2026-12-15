@@ -2366,7 +2366,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         m_activeFastStabilizer = brush.fastStabilizer;
         m_stabilizerClock.start();
         m_lastStabilizerWidgetPosition = pos;
-        m_lastStabilizerTimeNs = 0;
+        // O primeiro evento de movimento representa a primeira amostra completa
+        // do filtro (60 Hz). Sem essa janela inicial, um evento imediato após o
+        // pressionamento mal desloca o traço e a prévia ao vivo fica incompleta.
+        constexpr qint64 ReferenceFrameNs = 1000000000LL / 60LL;
+        m_lastStabilizerTimeNs = m_stabilizerClock.nsecsElapsed() - ReferenceFrameNs;
         m_activeStrokeSettings = brush;
         m_activeStrokeColor = m_color;
         m_strokeOpacity = brush.opacity;
