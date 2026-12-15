@@ -2613,7 +2613,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             && (m_smartShapePoints.isEmpty()
                 || QLineF(m_smartShapePoints.constLast(), m_smoothed).length() >= 1.25)) {
             m_smartShapePoints.append(m_smoothed);
-            m_smartShapePressures.append(pressure);
+            m_smartShapePressures.append(strokePressure);
         }
         if (m_ruler.active()) {
             // Em perspectiva, espera o traço andar um pouco para saber a direção.
