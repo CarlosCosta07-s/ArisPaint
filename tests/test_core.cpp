@@ -1621,6 +1621,31 @@ private slots:
         QVERIFY(star.path.elementCount() >= 10);
     }
 
+    void wetColorMixingUsesPerceptualInterpolation()
+    {
+        const QColor red(Qt::red);
+        const QColor blue(Qt::blue);
+
+        QCOMPARE(blendWetColorsPerceptually(red, blue, 0.0), red);
+        QCOMPARE(blendWetColorsPerceptually(red, blue, 1.0), blue);
+        QCOMPARE(blendWetColorsPerceptually(red, blue, -1.0), red);
+        QCOMPARE(blendWetColorsPerceptually(
+                     red, blue, std::numeric_limits<qreal>::quiet_NaN()), red);
+
+        const QColor midpoint = blendWetColorsPerceptually(red, blue, 0.5);
+        const QColor reverseMidpoint = blendWetColorsPerceptually(blue, red, 0.5);
+        QCOMPARE(midpoint, reverseMidpoint);
+        QVERIFY(qAbs(midpoint.red() - 140) <= 2);
+        QVERIFY(qAbs(midpoint.green() - 83) <= 2);
+        QVERIFY(qAbs(midpoint.blue() - 162) <= 2);
+
+        const QColor quarter = blendWetColorsPerceptually(red, blue, 0.25);
+        const QColor threeQuarter = blendWetColorsPerceptually(red, blue, 0.75);
+        QVERIFY(quarter.red() > midpoint.red());
+        QVERIFY(threeQuarter.blue() > midpoint.blue());
+        QCOMPARE(midpoint.alpha(), 255);
+    }
+
     void brushColorPickupAndWetMixAreDeterministic()
     {
         QImage source(96, 48, QImage::Format_ARGB32_Premultiplied);

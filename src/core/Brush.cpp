@@ -36,6 +36,71 @@ QColor blendOpaqueColors(const QColor &first, const QColor &second, qreal amount
         qRound(first.blue() * (1.0 - t) + second.blue() * t));
 }
 
+struct OklabColor {
+    qreal lightness;
+    qreal a;
+    qreal b;
+};
+
+qreal srgbToLinear(qreal value)
+{
+    const qreal channel = qBound(qreal(0.0), value, qreal(1.0));
+    return channel <= 0.04045
+        ? channel / 12.92
+        : std::pow((channel + 0.055) / 1.055, 2.4);
+}
+
+qreal linearToSrgb(qreal value)
+{
+    const qreal channel = qBound(qreal(0.0), value, qreal(1.0));
+    return channel <= 0.0031308
+        ? channel * 12.92
+        : 1.055 * std::pow(channel, 1.0 / 2.4) - 0.055;
+}
+
+OklabColor toOklab(const QColor &color)
+{
+    const qreal red = srgbToLinear(color.redF());
+    const qreal green = srgbToLinear(color.greenF());
+    const qreal blue = srgbToLinear(color.blueF());
+
+    const qreal l = std::cbrt(0.4122214708 * red
+                              + 0.5363325363 * green + 0.0514459929 * blue);
+    const qreal m = std::cbrt(0.2119034982 * red
+                              + 0.6806995451 * green + 0.1073969566 * blue);
+    const qreal s = std::cbrt(0.0883024619 * red
+                              + 0.2817188376 * green + 0.6299787005 * blue);
+    return {
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    };
+}
+
+QColor fromOklab(const OklabColor &color, qreal alpha)
+{
+    const qreal l = color.lightness + 0.3963377774 * color.a
+        + 0.2158037573 * color.b;
+    const qreal m = color.lightness - 0.1055613458 * color.a
+        - 0.0638541728 * color.b;
+    const qreal s = color.lightness - 0.0894841775 * color.a
+        - 1.2914855480 * color.b;
+
+    const qreal l3 = l * l * l;
+    const qreal m3 = m * m * m;
+    const qreal s3 = s * s * s;
+    const qreal red = 4.0767416621 * l3 - 3.3077115913 * m3
+        + 0.2309699292 * s3;
+    const qreal green = -1.2684380046 * l3 + 2.6097574011 * m3
+        - 0.3413193965 * s3;
+    const qreal blue = -0.0041960863 * l3 - 0.7034186147 * m3
+        + 1.7076147010 * s3;
+
+    return QColor::fromRgbF(linearToSrgb(red), linearToSrgb(green),
+                            linearToSrgb(blue),
+                            qBound(qreal(0.0), alpha, qreal(1.0)));
+}
+
 qreal pressureResponse(qreal pressure, PressureCurve curve)
 {
     const qreal value = qBound(qreal(0.0), pressure, qreal(1.0));
@@ -129,6 +194,33 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
 }
 
 } // namespace
+
+QColor blendWetColorsPerceptually(const QColor &first, const QColor &second,
+                                  qreal amount)
+{
+    if (!first.isValid())
+        return second;
+    if (!second.isValid())
+        return first;
+
+    const qreal t = std::isfinite(amount)
+        ? qBound(qreal(0.0), amount, qreal(1.0)) : qreal(0.0);
+    if (t <= 0.0)
+        return first;
+    if (t >= 1.0)
+        return second;
+
+    const OklabColor from = toOklab(first);
+    const OklabColor to = toOklab(second);
+    const OklabColor mixed{
+        from.lightness + (to.lightness - from.lightness) * t,
+        from.a + (to.a - from.a) * t,
+        from.b + (to.b - from.b) * t
+    };
+    const qreal alpha = first.alphaF()
+        + (second.alphaF() - first.alphaF()) * t;
+    return fromOklab(mixed, alpha);
+}
 
 qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
                             qreal fastCorrection, qreal speedPixelsPerMs)
@@ -1031,8 +1123,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         if (!stampColor.isValid())
             stampColor = m_color;
         if (m_wetColorStarted && m_settings.wetMix > 0.0)
-            stampColor = blendOpaqueColors(stampColor, m_wetColor,
-                                            m_settings.wetMix / 100.0);
+            stampColor = blendWetColorsPerceptually(
+                stampColor, m_wetColor, m_settings.wetMix / 100.0);
         const bool varyColor = m_settings.hueVariation > 0.0
             || m_settings.saturationVariation > 0.0
             || m_settings.valueVariation > 0.0;

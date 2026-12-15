@@ -22,6 +22,9 @@ qreal smoothStrokePressure(qreal previousPressure, qreal inputPressure,
                            qreal alphaAt60Hz, qreal elapsedMs);
 qreal smoothStrokeAngle(qreal previousAngle, qreal inputAngle,
                         qreal alphaAt60Hz, qreal elapsedMs);
+// Interpolates wet paint colors in perceptually uniform OKLab space.
+QColor blendWetColorsPerceptually(const QColor &first, const QColor &second,
+                                  qreal amount);
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);
