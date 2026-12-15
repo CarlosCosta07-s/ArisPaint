@@ -3859,6 +3859,7 @@ private slots:
 
         QCOMPARE(window.recordedFrames(), 2);
         QVERIFY(!window.isWindowModified());
+        QVERIFY(!QFileInfo::exists(pendingPath));
         ProcessRecorder restored;
         QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
         QCOMPARE(restored.frameCount(), 2);

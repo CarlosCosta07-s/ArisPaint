@@ -5470,6 +5470,29 @@ void MainWindow::openPath(const QString &path)
                     recordingError = tr("Arquivo principal: %1; arquivo temporário: %2")
                         .arg(recordingError, pendingError);
                 }
+            } else {
+                // O arquivo principal já foi validado; um temporário mais
+                // recente, mas inválido, não deve bloquear a abertura.
+                statusBar()->showMessage(
+                    tr("O Speedpaint principal foi aberto, mas o temporário mais "
+                       "recente está inválido: %1").arg(pendingError), 8000);
+            }
+        } else if (pendingInfo.exists() && recordingLoaded) {
+            if (pendingInfo.lastModified() < primaryInfo.lastModified()) {
+                // O auxiliar principal é comprovadamente mais recente; elimine
+                // apenas o temporário obsoleto para não reaparecer na próxima abertura.
+                if (!QFile::remove(pendingArchivePath)) {
+                    statusBar()->showMessage(
+                        tr("O Speedpaint foi aberto, mas um temporário antigo não "
+                           "pôde ser removido: %1").arg(pendingArchivePath), 8000);
+                }
+            } else {
+                // Datas iguais não permitem estabelecer a ordem com segurança.
+                // Preserve ambos para não descartar uma gravação possivelmente nova.
+                statusBar()->showMessage(
+                    tr("O Speedpaint principal foi aberto. Um temporário com a mesma "
+                       "data foi mantido para verificação: %1").arg(pendingArchivePath),
+                    8000);
             }
         }
 
