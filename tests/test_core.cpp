@@ -1486,6 +1486,36 @@ private slots:
         QVERIFY(transition.green() < 20);
     }
 
+    void brushCustomTipRetintsAcrossColorPickupWithoutChangingPreviousDabs()
+    {
+        QImage tip(8, 8, QImage::Format_ARGB32_Premultiplied);
+        tip.fill(Qt::white);
+
+        QImage source(64, 48, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::blue);
+        for (int y = 0; y < source.height(); ++y) {
+            for (int x = 0; x < 32; ++x)
+                source.setPixelColor(x, y, Qt::red);
+        }
+
+        BrushSettings settings;
+        settings.size = 16.0;
+        settings.spacing = 50.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.colorPickup = 100.0;
+        settings.customTip = tip;
+
+        Stroke stroke(QSize(64, 48), settings, Qt::green, source);
+        stroke.addPoint(QPointF(16.0, 24.0), 1.0);
+        QCOMPARE(stroke.buffer().pixelColor(16, 24), QColor(Qt::red));
+
+        stroke.addPoint(QPointF(48.0, 24.0), 1.0);
+        QCOMPARE(stroke.buffer().pixelColor(16, 24), QColor(Qt::red));
+        QCOMPARE(stroke.buffer().pixelColor(48, 24), QColor(Qt::blue));
+    }
+
     void brushStartAndEndFadeTaperStrokeDeterministically()
     {
         BrushSettings settings;
