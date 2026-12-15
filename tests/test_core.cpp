@@ -2861,7 +2861,7 @@ private slots:
         QVERIFY(!QFile::exists(autoSave.path()));
     }
 
-    void atomicFileReplacementPreservesDestinationOnPreparationFailure()
+    void atomicFileReplacementRejectsMissingOrEmptyPreparedFile()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2877,11 +2877,21 @@ private slots:
         QVERIFY(!AtomicFile::replaceFromFile(
             directory.filePath(QStringLiteral("missing.pending")), destination, &error));
         QVERIFY(!error.isEmpty());
+
+        QFile emptyFile(prepared);
+        QVERIFY(emptyFile.open(QIODevice::WriteOnly));
+        emptyFile.close();
+        error.clear();
+        QVERIFY(!AtomicFile::replaceFromFile(prepared, destination, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(QFileInfo::exists(prepared)); // preserva o arquivo para diagnóstico ou nova tentativa
+
         QFile preserved(destination);
         QVERIFY(preserved.open(QIODevice::ReadOnly));
         QCOMPARE(preserved.readAll(), QByteArray("previous archive"));
         preserved.close();
 
+        QVERIFY(QFile::remove(prepared));
         QFile newFile(prepared);
         QVERIFY(newFile.open(QIODevice::WriteOnly));
         QCOMPARE(newFile.write("replacement archive"), qint64(19));

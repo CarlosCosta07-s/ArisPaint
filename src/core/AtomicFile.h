@@ -21,6 +21,12 @@ inline bool replaceFromFile(const QString &preparedPath, const QString &destinat
     }
 
     const qint64 expectedBytes = source.size();
+    if (expectedBytes <= 0) {
+        if (error)
+            *error = QStringLiteral("O arquivo preparado está vazio ou tem tamanho inválido.");
+        return false;
+    }
+
     QSaveFile destination(destinationPath);
     if (!destination.open(QIODevice::WriteOnly)) {
         if (error)
