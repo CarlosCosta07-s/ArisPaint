@@ -504,7 +504,8 @@ void UpdateManager::applyDownloadedUpdate()
             QStringLiteral("/VERYSILENT"),
             QStringLiteral("/SUPPRESSMSGBOXES"),
             QStringLiteral("/NORESTART"),
-            QStringLiteral("/CLOSEAPPLICATIONS")
+            QStringLiteral("/CLOSEAPPLICATIONS"),
+            QStringLiteral("/DIR=\"%1\"").arg(QDir::toNativeSeparators(appDirectory))
         };
     } else {
         if (!directoryIsWritable(QFileInfo(appDirectory).absolutePath())) {
