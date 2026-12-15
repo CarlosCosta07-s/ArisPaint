@@ -477,7 +477,15 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
     if (m_finished)
         return {};
 
-    pressure = qBound(0.0, pressure, 1.0);
+    // Eventos inválidos não podem contaminar a geometria ou a semente aleatória.
+    if (!std::isfinite(pos.x()) || !std::isfinite(pos.y()))
+        return {};
+
+    // Alguns dispositivos enviam pressão não finita em eventos intermediários.
+    // Nesse caso, mantém a última pressão válida em vez de criar um salto no pincel.
+    pressure = std::isfinite(pressure)
+        ? qBound(qreal(0.0), pressure, qreal(1.0))
+        : (m_started ? m_lastPressure : qreal(1.0));
     stylusRotation = finiteAngle(stylusRotation);
     tiltAngle = finiteAngle(tiltAngle);
     tiltMagnitude = std::isfinite(tiltMagnitude)
