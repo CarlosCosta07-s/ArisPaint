@@ -4550,6 +4550,37 @@ private slots:
         QVERIFY(colors.at(3).blue() > colors.at(3).green());
     }
 
+    void processRecordingLoadsTimestampedArchiveWithoutEditableSnapshots()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("timestamped-v2.speedpaint"));
+
+        QImage frame(32, 24, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        QByteArray jpeg;
+        QBuffer jpegBuffer(&jpeg);
+        QVERIFY(jpegBuffer.open(QIODevice::WriteOnly));
+        QVERIFY(frame.save(&jpegBuffer, "JPG", 88));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << quint32(0x53504452) << quint32(2) << frame.size() << qint32(2)
+            << jpeg << qint64(0) << jpeg << qint64(275);
+        file.close();
+
+        ProcessRecorder restored;
+        QString error;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        QCOMPARE(restored.timestampAt(0), qint64(0));
+        QCOMPARE(restored.timestampAt(1), qint64(275));
+        QCOMPARE(restored.projectSnapshotCount(), 0);
+        QVERIFY(restored.projectSnapshotAtTime(275).isEmpty());
+    }
+
     void processRecordingLoadsLegacyArchiveWithSyntheticTiming()
     {
         QTemporaryDir directory;
@@ -4772,6 +4803,37 @@ private slots:
         QVERIFY2(FileIO::loadData(
             recovered, restored.projectSnapshotAtTime(500), &error), qPrintable(error));
         QCOMPARE(recovered.layerCount(), 3);
+    }
+
+    void processRecordingCompactsEditableSnapshotsWithinStorageBudget()
+    {
+        ProcessRecorder recorder;
+        QImage frame(24, 16, QImage::Format_RGB32);
+        const QByteArray checkpoint(3 * 1024 * 1024, 'x');
+
+        for (int index = 0; index < 6; ++index) {
+            frame.fill(QColor::fromHsv(index * 45, 220, 230));
+            recorder.addFrame(frame, qint64(index) * 1000);
+            QVERIFY(recorder.addProjectSnapshot(checkpoint, qint64(index) * 1000));
+        }
+
+        // Seis estados de 3 MiB ultrapassam o teto de 16 MiB. A compactação
+        // reduz o histórico, mas mantém o estado mais recente disponível.
+        QVERIFY(recorder.projectSnapshotCount() < 6);
+        QVERIFY(recorder.projectSnapshotCount() >= 1);
+        QCOMPARE(recorder.projectSnapshotAtTime(5000), checkpoint);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString archivePath = directory.filePath(
+            QStringLiteral("bounded-editable-history.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(archivePath, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(restored.projectSnapshotCount() >= 1);
+        QCOMPARE(restored.projectSnapshotAtTime(5000), checkpoint);
     }
 
     void processRecordingArchiveCanBeSavedAndReopened()
