@@ -84,8 +84,8 @@ bool AutoSave::saveNow(QString *error)
     // estar salvo o auxiliar antigo é substituído pelo novo, evitando que uma
     // falha na escrita do desenho deixe um vídeo parcialmente atualizado.
     if (!FileIO::saveProject(*m_doc, m_path, error)) {
-        if (hasSpeedpaint)
-            QFile::remove(pendingArchivePath);
+        // Preserve o arquivo completo preparado para uma nova tentativa ou
+        // para recuperação, mesmo quando o snapshot do projeto falha.
         return false;
     }
 

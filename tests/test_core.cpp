@@ -2996,6 +2996,53 @@ private slots:
         autoSave.remove();
     }
 
+    void recoveryKeepsPreparedSpeedpaintWhenProjectSnapshotFails()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        ProcessRecorder recorder;
+        AutoSave autoSave(&document, directory.path(), nullptr, &recorder);
+
+        document.addLayer();
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+        autoSave.markRecordingChanged();
+        autoSave.markRecoveryChanged();
+
+        const QString recoveryPath = autoSave.path();
+        const QString archivePath = recoveryPath + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QVERIFY(QDir().mkpath(recoveryPath));
+
+        QString error;
+        QVERIFY(!autoSave.saveNow(&error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        ProcessRecorder staged;
+        QVERIFY2(staged.loadArchive(pendingPath, &error), qPrintable(error));
+        QCOMPARE(staged.frameCount(), 2);
+
+        QDir blockedProjectDirectory(recoveryPath);
+        QVERIFY(blockedProjectDirectory.removeRecursively());
+        QVERIFY2(autoSave.saveNow(&error), qPrintable(error));
+        QVERIFY(QFileInfo(recoveryPath).isFile());
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(!QFileInfo::exists(pendingPath));
+
+        ProcessRecorder committed;
+        QVERIFY2(committed.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(committed.frameCount(), 2);
+
+        autoSave.remove();
+    }
+
     void drawingRulersKeepPointsOnTheirShape()
     {
         DrawingRuler ruler;

@@ -5508,11 +5508,8 @@ bool MainWindow::save(bool *projectSaved)
         return false;
     }
     if (!FileIO::saveProject(*m_doc, m_path, &error)) {
-        // Só remova o temporário quando esta tentativa realmente preparou
-        // uma nova gravação. Sem Speedpaint atual, um .pending preexistente
-        // ainda pode ser a única cópia recuperável da sessão anterior.
-        if (hasSpeedpaint)
-            QFile::remove(pendingArchivePath);
+        // A gravação preparada é um arquivo completo. Preserve-a mesmo que o
+        // projeto falhe, pois pode ser a única cópia válida do processo.
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }

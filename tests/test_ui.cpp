@@ -3905,6 +3905,76 @@ private slots:
         QVERIFY(latest.blue() > latest.red());
     }
 
+    void failedProjectSaveWithCurrentSpeedpaintPreservesPendingArchive()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("blocked-recording.aris"));
+
+        Document document;
+        document.reset(QSize(180, 100), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->setTool(Canvas::Tool::Brush);
+        window.canvas()->settings().size = 18;
+        window.canvas()->settings().hardness = 1.0;
+        window.canvas()->setColor(Qt::black);
+        drag(window.canvas(), QPointF(20, 50), QPointF(160, 50));
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        // Falha apenas o arquivo do projeto; o temporário do Speedpaint deve
+        // continuar íntegro e disponível para uma nova tentativa.
+        QVERIFY(QFile::remove(projectPath));
+        QVERIFY(QDir().mkpath(projectPath));
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+
+        bool warningShown = false;
+        QTimer::singleShot(0, &window, [&warningShown] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *warning = qobject_cast<QMessageBox *>(widget);
+                if (!warning
+                    || warning->windowTitle() != QStringLiteral("Não foi possível salvar"))
+                    continue;
+                warningShown = true;
+                warning->accept();
+                return;
+            }
+        });
+
+        saveAction->trigger();
+        QVERIFY(warningShown);
+
+        const QString pendingPath = projectPath + QStringLiteral(".speedpaint.pending");
+        QVERIFY(QFileInfo(pendingPath).isFile());
+        ProcessRecorder staged;
+        QVERIFY2(staged.loadArchive(pendingPath, &error), qPrintable(error));
+        QVERIFY(staged.frameCount() >= 2);
+
+        // Retire o bloqueio e repita o salvamento pelo mesmo destino.
+        QVERIFY(QDir(projectPath).removeRecursively());
+        saveAction->trigger();
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(!QFileInfo::exists(pendingPath));
+
+        ProcessRecorder committed;
+        QVERIFY2(committed.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(committed.frameCount() >= 2);
+    }
+
     void discardingSpeedpaintImmediatelyClearsProjectAndRecoveryArchives()
     {
         QTemporaryDir directory;
