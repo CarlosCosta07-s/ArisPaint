@@ -3644,11 +3644,19 @@ void MainWindow::filterLibraryDialog()
     searchRow->addWidget(favoritesOnly);
     root->addLayout(searchRow);
 
-    QSet<int> favorites;
+    QSet<QString> favorites;
     const QVariantList savedFavorites =
         m_settings.value(QStringLiteral("filters/favorites")).toList();
-    for (const QVariant &value : savedFavorites)
-        favorites.insert(value.toInt());
+    for (const QVariant &value : savedFavorites) {
+        bool isLegacyId = false;
+        const int legacyId = value.toInt(&isLegacyId);
+        if (isLegacyId) {
+            if (const Filters::Preset *legacyPreset = Filters::preset(legacyId))
+                favorites.insert(QString::fromUtf8(legacyPreset->name));
+        } else if (!value.toString().isEmpty()) {
+            favorites.insert(value.toString());
+        }
+    }
 
     auto *content = new QHBoxLayout;
     auto *list = new QListWidget(&dialog);
@@ -3699,9 +3707,9 @@ void MainWindow::filterLibraryDialog()
         for (const Filters::Preset &preset : presets) {
             if (selectedCategory >= 0 && int(preset.category) != selectedCategory)
                 continue;
-            if (favoritesOnly->isChecked() && !favorites.contains(preset.id))
-                continue;
             const QString presetName = QString::fromUtf8(preset.name);
+            if (favoritesOnly->isChecked() && !favorites.contains(presetName))
+                continue;
             const QString presetDescription = QString::fromUtf8(preset.description);
             if (!query.isEmpty()
                 && !presetName.contains(query, Qt::CaseInsensitive)
@@ -3739,7 +3747,7 @@ void MainWindow::filterLibraryDialog()
         if (!preset)
             return;
         favoriteButton->setEnabled(true);
-        favoriteButton->setText(favorites.contains(id)
+        favoriteButton->setText(favorites.contains(QString::fromUtf8(preset->name))
             ? tr("★ Remover dos favoritos") : tr("☆ Adicionar aos favoritos"));
         const QImage result = Filters::applyPreset(thumbnailSource, id, strength->value());
         if (result.isNull()) {
@@ -3793,12 +3801,18 @@ void MainWindow::filterLibraryDialog()
         if (!item)
             return;
         const int id = item->data(Qt::UserRole).toInt();
-        if (favorites.contains(id))
-            favorites.remove(id);
+        const Filters::Preset *preset = Filters::preset(id);
+        if (!preset)
+            return;
+        const QString favoriteName = QString::fromUtf8(preset->name);
+        if (favorites.contains(favoriteName))
+            favorites.remove(favoriteName);
         else
-            favorites.insert(id);
+            favorites.insert(favoriteName);
+        QStringList orderedFavorites = favorites.values();
+        orderedFavorites.sort(Qt::CaseInsensitive);
         QVariantList saved;
-        for (int favorite : favorites)
+        for (const QString &favorite : orderedFavorites)
             saved.append(favorite);
         m_settings.setValue(QStringLiteral("filters/favorites"), saved);
         reloadList();
