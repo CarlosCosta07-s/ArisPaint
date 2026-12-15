@@ -43,6 +43,7 @@ add_library(arispaint_lib STATIC
     resources/arispaint_icon.qrc
     src/ui/LayerPanel.cpp
     src/ui/MainWindow.cpp
+    src/ui/UpdateManager.cpp
     src/ui/Navigator.cpp
     src/ui/MangaDialogs.cpp
     src/ui/LibraryWindow.cpp
