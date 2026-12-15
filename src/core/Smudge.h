@@ -23,6 +23,7 @@ private:
     QImage m_carried;
     int m_side;
     qreal m_strength;
-    QPointF m_last;
+    QPointF m_lastInput;
+    qreal m_distanceSinceDab = 0.0;
     QRect m_bounds;
 };
