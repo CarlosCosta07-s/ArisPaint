@@ -3641,6 +3641,17 @@ private slots:
         drag(window.canvas(), QPointF(20, 50), QPointF(160, 50));
         QTRY_VERIFY(window.recordedFrames() >= 2);
 
+        auto *saveAsAction = static_cast<QAction *>(nullptr);
+        auto *saveAction = static_cast<QAction *>(nullptr);
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar como…"))
+                saveAsAction = action;
+            else if (action->text() == QStringLiteral("Salvar"))
+                saveAction = action;
+        }
+        QVERIFY(saveAsAction);
+        QVERIFY(saveAction);
+
         bool fileDialogShown = false;
         bool warningShown = false;
         QTimer::singleShot(0, &window, [&] {
@@ -3649,6 +3660,13 @@ private slots:
                 return;
             fileDialogShown = true;
             dialog->selectFile(projectPath);
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            if (!buttons)
+                return;
+            auto *confirm = buttons->button(QDialogButtonBox::Save);
+            if (!confirm)
+                return;
+
             QTimer::singleShot(0, &window, [&] {
                 for (QWidget *widget : QApplication::topLevelWidgets()) {
                     auto *warning = qobject_cast<QMessageBox *>(widget);
@@ -3661,10 +3679,10 @@ private slots:
                     return;
                 }
             });
-            dialog->accept();
+            confirm->click();
         });
 
-        QVERIFY(!window.saveAs());
+        saveAsAction->trigger();
         QVERIFY(fileDialogShown);
         QVERIFY(warningShown);
         QVERIFY(QFileInfo(projectPath).isFile());
@@ -3675,7 +3693,7 @@ private slots:
         // deve concluir o par no mesmo projeto, não voltar ao caminho anterior.
         QDir blockedArchiveDirectory(blockedArchivePath);
         QVERIFY(blockedArchiveDirectory.removeRecursively());
-        QVERIFY(window.save());
+        saveAction->trigger();
 
         const QString archivePath = projectPath + QStringLiteral(".speedpaint");
         QVERIFY(QFileInfo(archivePath).isFile());
