@@ -5429,18 +5429,50 @@ void MainWindow::openPath(const QString &path)
     setQuickWheelUsageScope(project ? path : QString(), false);
     if (project) {
         const QString archivePath = path + QStringLiteral(".speedpaint");
-        if (QFileInfo::exists(archivePath)) {
-            QString recordingError;
-            if (!m_recorder.loadArchive(archivePath, &recordingError))
-                statusBar()->showMessage(
-                    tr("O projeto abriu, mas o speedpaint não pôde ser carregado: %1")
-                        .arg(recordingError), 7000);
+        const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
+        QString recordingError;
+        bool recordingLoaded = false;
+
+        if (QFileInfo::exists(archivePath))
+            recordingLoaded = m_recorder.loadArchive(archivePath, &recordingError);
+
+        // Se o arquivo principal estiver ausente ou inválido, aproveita o
+        // temporário validado antes de substituir o auxiliar danificado.
+        if (!recordingLoaded && QFileInfo::exists(pendingArchivePath)) {
+            QString pendingError;
+            if (m_recorder.loadArchive(pendingArchivePath, &pendingError)) {
+                recordingLoaded = true;
+                QString promoteError;
+                if (!AtomicFile::replaceFromFile(
+                        pendingArchivePath, archivePath, &promoteError)) {
+                    m_recordingSaved = false;
+                    recordingError = tr("A gravação foi recuperada do temporário, "
+                                        "mas não pôde ser confirmada: %1")
+                        .arg(promoteError);
+                } else {
+                    statusBar()->showMessage(
+                        tr("Speedpaint recuperado do arquivo temporário."), 5000);
+                }
+            } else if (recordingError.isEmpty()) {
+                recordingError = pendingError;
+            } else {
+                recordingError = tr("Arquivo principal: %1; arquivo temporário: %2")
+                    .arg(recordingError, pendingError);
+            }
+        }
+
+        if (!recordingLoaded && !recordingError.isEmpty()) {
+            statusBar()->showMessage(
+                tr("O projeto abriu, mas o speedpaint não pôde ser carregado: %1")
+                    .arg(recordingError), 7000);
         }
     }
     refreshRecordingActions();
     m_canvas->fitToWindow();
     if (m_recordAction)
         m_recordAction->setChecked(true); // continua a gravação após abrir o projeto
+    if (!m_recordingSaved)
+        updateUnsavedIndicator();
 }
 
 bool MainWindow::save()
