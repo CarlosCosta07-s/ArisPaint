@@ -534,6 +534,41 @@ private slots:
                      qPrintable(QStringLiteral("Gap at x=%1").arg(x)));
     }
 
+    void pressureDrivenSpacingIsIndependentOfInputEventDensity()
+    {
+        BrushSettings settings;
+        settings.size = 80.0;
+        settings.spacing = 20.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = true;
+        settings.pressureSizeMinimum = 5.0;
+        settings.antialias = false;
+
+        const PressureCurve curves[] = {
+            PressureCurve::Linear,
+            PressureCurve::Sensitive,
+            PressureCurve::Firm,
+            PressureCurve::S
+        };
+        for (const PressureCurve curve : curves) {
+            settings.pressureCurve = curve;
+            Stroke sparse(QSize(220, 64), settings, Qt::black);
+            sparse.addPoint(QPointF(15.0, 32.0), 0.08);
+            sparse.addPoint(QPointF(205.0, 32.0), 0.96);
+
+            Stroke dense(QSize(220, 64), settings, Qt::black);
+            for (int i = 0; i <= 64; ++i) {
+                const qreal progress = i / 64.0;
+                dense.addPoint(QPointF(15.0 + 190.0 * progress, 32.0),
+                               0.08 + 0.88 * progress);
+            }
+
+            QVERIFY2(sparse.buffer() == dense.buffer(),
+                     "Pressure-dependent spacing changed with event density.");
+            QCOMPARE(sparse.bounds(), dense.bounds());
+        }
+    }
+
     void brushPressureSamplingIsIndependentOfInputEventDensity()
     {
         BrushSettings settings;
