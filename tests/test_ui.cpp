@@ -3203,6 +3203,32 @@ private slots:
         // A zero-pressure endpoint incorrectly made the last part of the line taper.
         QVERIFY(pixel(w, 150, 75).lightness() < 100);
     }
+
+    void mouseReleasePositionCompletesTheFinalBrushSegment()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(100, 80), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->fitToWindow();
+
+        BrushSettings &brush = window.canvas()->settings();
+        brush.size = 10.0;
+        brush.hardness = 1.0;
+        brush.pressureSize = false;
+        brush.antialias = false;
+        window.canvas()->setStabilizer(0.0);
+
+        const QPoint start = window.canvas()->toWidget(QPointF(15.0, 40.0)).toPoint();
+        const QPoint end = window.canvas()->toWidget(QPointF(80.0, 40.0)).toPoint();
+        QTest::mousePress(window.canvas(), Qt::LeftButton, Qt::NoModifier, start);
+        // Alguns dispositivos emitem o release em uma posição mais recente,
+        // sem mandar um MouseMove correspondente.
+        QTest::mouseRelease(window.canvas(), Qt::LeftButton, Qt::NoModifier, end);
+
+        QVERIFY(pixel(window, 65, 40).lightness() < 100);
+        QVERIFY(pixel(window, 80, 40).lightness() < 100);
+    }
     void gradientToolCreatesLinearBlendAndUndo()
     {
         MainWindow w;
