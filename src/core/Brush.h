@@ -20,6 +20,8 @@ qreal timeAdjustedStrokeStabilizerAlpha(qreal alphaAt60Hz, qreal elapsedMs);
 // Smooths pressure with the same time-normalized response as the stroke stabilizer.
 qreal smoothStrokePressure(qreal previousPressure, qreal inputPressure,
                            qreal alphaAt60Hz, qreal elapsedMs);
+qreal smoothStrokeAngle(qreal previousAngle, qreal inputAngle,
+                        qreal alphaAt60Hz, qreal elapsedMs);
 
 // Returns a tip path centered at the origin, with the requested diameter.
 QPainterPath brushTipPath(BrushTipShape shape, qreal diameter);

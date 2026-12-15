@@ -303,6 +303,9 @@ private:
     qreal m_activeConstantStabilizer = 0.0;
     qreal m_activeFastStabilizer = 0.0;
     qreal m_smoothedPressure = 1.0;
+    qreal m_smoothedStylusRotation = 0.0;
+    qreal m_smoothedTiltAngle = 0.0;
+    qreal m_smoothedTiltMagnitude = 0.0;
     QElapsedTimer m_stabilizerClock;
     QPointF m_lastStabilizerWidgetPosition;
     qint64 m_lastStabilizerTimeNs = 0;

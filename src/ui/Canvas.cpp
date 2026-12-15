@@ -2313,9 +2313,13 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         ? qBound(qreal(0.0), pressure, qreal(1.0)) : qreal(1.0);
     m_endPressure = initialPressure;
     m_smoothedPressure = initialPressure;
-    m_endStylusRotation = stylusRotation;
-    m_endTiltAngle = tiltAngle;
-    m_endTiltMagnitude = tiltMagnitude;
+    m_smoothedStylusRotation = std::isfinite(stylusRotation) ? stylusRotation : 0.0;
+    m_smoothedTiltAngle = std::isfinite(tiltAngle) ? tiltAngle : 0.0;
+    m_smoothedTiltMagnitude = std::isfinite(tiltMagnitude)
+        ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
+    m_endStylusRotation = m_smoothedStylusRotation;
+    m_endTiltAngle = m_smoothedTiltAngle;
+    m_endTiltMagnitude = m_smoothedTiltMagnitude;
 
     switch (m_tool) {
     case Tool::Brush:
@@ -2593,6 +2597,18 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_smoothedPressure = smoothStrokePressure(
             m_smoothedPressure, pressure, baseSmoothing, elapsedMs);
         const qreal strokePressure = m_smoothedPressure;
+        m_smoothedStylusRotation = smoothStrokeAngle(
+            m_smoothedStylusRotation, stylusRotation, baseSmoothing, elapsedMs);
+        m_smoothedTiltAngle = smoothStrokeAngle(
+            m_smoothedTiltAngle, tiltAngle, baseSmoothing, elapsedMs);
+        m_smoothedTiltMagnitude = smoothStrokePressure(
+            m_smoothedTiltMagnitude, tiltMagnitude, baseSmoothing, elapsedMs);
+        const qreal strokeStylusRotation = m_smoothedStylusRotation;
+        const qreal strokeTiltAngle = m_smoothedTiltAngle;
+        const qreal strokeTiltMagnitude = m_smoothedTiltMagnitude;
+        m_endStylusRotation = strokeStylusRotation;
+        m_endTiltAngle = strokeTiltAngle;
+        m_endTiltMagnitude = strokeTiltMagnitude;
         m_predictionStart = m_smoothed;
         m_predictionEnd = predictStrokePoint(
             previousSmoothed, m_smoothed, elapsedMs, 32.0,
@@ -2626,7 +2642,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             QRect changed;
             for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target)) {
                 changed |= m_stroke->addPoint(
-                    point, strokePressure, stylusRotation, tiltAngle, tiltMagnitude);
+                    point, strokePressure, strokeStylusRotation, strokeTiltAngle, strokeTiltMagnitude);
                 if (m_vectorStroke) {
                     m_vectorPath.append(point);
                     m_vectorPressures.append(strokePressure);
@@ -2640,7 +2656,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
                 m_vectorPressures.append(strokePressure);
             }
             updateImage(m_stroke->addPoint(
-                m_smoothed, strokePressure, stylusRotation, tiltAngle, tiltMagnitude));
+                m_smoothed, strokePressure, strokeStylusRotation, strokeTiltAngle, strokeTiltMagnitude));
         }
         break;
     }
@@ -4027,9 +4043,6 @@ void Canvas::tabletEvent(QTabletEvent *e)
         // artificial e garantindo que o traço alcance o último ponto informado.
         if (m_action != Action::None)
             move(e->position(), m_endPressure, stylusRotation, tiltAngle, tiltMagnitude);
-        m_endStylusRotation = stylusRotation;
-        m_endTiltAngle = tiltAngle;
-        m_endTiltMagnitude = tiltMagnitude;
         release();
         break;
     default:

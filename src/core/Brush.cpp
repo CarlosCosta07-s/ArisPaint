@@ -179,6 +179,22 @@ qreal smoothStrokePressure(qreal previousPressure, qreal inputPressure,
     return previous + (current - previous) * alpha;
 }
 
+qreal smoothStrokeAngle(qreal previousAngle, qreal inputAngle,
+                        qreal alphaAt60Hz, qreal elapsedMs)
+{
+    const qreal previous = std::isfinite(previousAngle) ? previousAngle
+        : (std::isfinite(inputAngle) ? inputAngle : qreal(0.0));
+    const qreal current = std::isfinite(inputAngle) ? inputAngle : previous;
+    const qreal alpha = timeAdjustedStrokeStabilizerAlpha(alphaAt60Hz, elapsedMs);
+
+    qreal delta = std::fmod(current - previous, qreal(360.0));
+    if (delta > 180.0)
+        delta -= 360.0;
+    else if (delta < -180.0)
+        delta += 360.0;
+    return previous + delta * alpha;
+}
+
 QPointF predictStrokePoint(const QPointF &previous, const QPointF &current,
                            qreal elapsedMs, qreal horizonMs, qreal maxDistance)
 {

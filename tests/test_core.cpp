@@ -1426,6 +1426,32 @@ private slots:
                      0.0, 1.0, 0.0, ReferenceFrameMs), qreal(0.0));
     }
 
+    void strokeAngleSmoothingUsesShortestPathAcrossZeroDegrees()
+    {
+        constexpr qreal FrameMs = 1000.0 / 60.0;
+
+        const qreal clockwise = smoothStrokeAngle(359.0, 1.0, 0.5, FrameMs);
+        const qreal counterClockwise = smoothStrokeAngle(1.0, 359.0, 0.5, FrameMs);
+        QVERIFY(qAbs(clockwise - 360.0) < 0.000001);
+        QVERIFY(qAbs(counterClockwise - 0.0) < 0.000001);
+        QVERIFY(qAbs(smoothStrokeAngle(45.0, 90.0, 0.5, FrameMs) - 67.5)
+                < 0.000001);
+
+        const qreal target = 8.0;
+        const qreal expected = smoothStrokeAngle(350.0, target, 0.42, FrameMs);
+        for (const int eventsPerFrame : {1, 2, 4, 8, 16, 32}) {
+            qreal angle = 350.0;
+            const qreal intervalMs = FrameMs / eventsPerFrame;
+            for (int i = 0; i < eventsPerFrame; ++i)
+                angle = smoothStrokeAngle(angle, target, 0.42, intervalMs);
+            QVERIFY(qAbs(angle - expected) < 0.000001);
+        }
+
+        QCOMPARE(smoothStrokeAngle(123.0,
+                                   std::numeric_limits<qreal>::quiet_NaN(),
+                                   0.5, FrameMs), qreal(123.0));
+    }
+
     void smartShapeDetectorRecognizesLinesRectanglesAndEllipses()
     {
         QVector<QPointF> linePoints;
