@@ -6961,6 +6961,8 @@ private slots:
         }
         stored.append(QStringLiteral("cor-inválida"));
         settings.setValue(key, stored);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
 
         MainWindow window;
         auto *history = window.findChild<QWidget *>(
@@ -6984,6 +6986,7 @@ private slots:
 
         clear->click();
         QCOMPARE(history->layout()->count(), 0);
+        settings.sync();
         QVERIFY(!settings.contains(key));
 
         MainWindow reopened;
