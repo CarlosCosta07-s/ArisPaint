@@ -9,7 +9,40 @@ namespace Filters {
 
 enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, ColorBalance, Blur,
                   Grayscale, Invert, Sepia, Posterize, Sharpen, Pixelate, OilPaint, Halftone,
-                  GradientMap, Noise, ChromaticAberration, Outline, Glow, Threshold, GrayLevels };
+                  GradientMap, Noise, ChromaticAberration, Outline, Glow, Threshold, GrayLevels,
+                  MotionBlur, ZoomBlur, SpinBlur, FrostedGlass, Mosaic, Crystalize, HexPixelate,
+                  TrianglePixelate, Pointillize, Vignette, FilmGrain, Bloom, Glitch, EdgeDetect,
+                  Emboss, Relief, Solarize, CrossProcess, Wave, Ripple, Twirl, Fisheye,
+                  Perspective, PencilSketch, Watercolor, Scanlines, PaperTexture, CrossFilter,
+                  GodRays, LensFlare, StainedGlass, WetEdges, LensBlur };
+
+enum class Category { Color, Blur, Artistic, Retro, Painting, Texture, Lighting,
+                      Distortion, Perspective };
+
+struct Step {
+    Type type = Type::BrightnessContrast;
+    int a = 0;
+    int b = 0;
+    qreal c = 1.0;
+    QColor from = Qt::black;
+    QColor to = Qt::white;
+};
+
+struct Preset {
+    int id = -1;
+    const char *name = "";
+    Category category = Category::Color;
+    const char *description = "";
+    QVector<Step> steps;
+    bool supportsAdjustmentLayer = false;
+};
+
+const QVector<Preset> &library();
+const Preset *preset(int id);
+const char *categoryName(Category category);
+QImage applyExtended(const QImage &source, Type type, int a, int b, qreal c,
+                     const QColor &from, const QColor &to);
+QImage applyPreset(const QImage &source, int id, int strength = 100);
 
 struct ColorBalanceSettings {
     int shadowsCyanRed = 0;

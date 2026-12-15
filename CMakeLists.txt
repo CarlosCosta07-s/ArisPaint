@@ -19,6 +19,7 @@ add_library(arispaint_lib STATIC
     src/core/ColorPalette.cpp
     src/core/ColorSampling.cpp
     src/core/Filters.cpp
+    src/core/FilterLibrary.cpp
     src/core/Smudge.cpp
     src/core/SmartShape.cpp
     src/core/FloodFill.cpp

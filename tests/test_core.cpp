@@ -45,6 +45,45 @@
 class CoreTest : public QObject {
     Q_OBJECT
 private slots:
+    void filterLibraryHasEightySixWorkingPresets()
+    {
+        const QVector<Filters::Preset> &presets = Filters::library();
+        QCOMPARE(presets.size(), 86);
+        QSet<QString> names;
+        QImage source(18, 14, QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < source.height(); ++y) {
+            for (int x = 0; x < source.width(); ++x) {
+                source.setPixelColor(x, y, QColor(x * 14, y * 18,
+                    (x * 17 + y * 9) % 256, 255));
+            }
+        }
+        for (int id = 0; id < presets.size(); ++id) {
+            const Filters::Preset &preset = presets.at(id);
+            QCOMPARE(preset.id, id);
+            QVERIFY(!QString::fromUtf8(preset.name).isEmpty());
+            QVERIFY(!names.contains(QString::fromUtf8(preset.name)));
+            names.insert(QString::fromUtf8(preset.name));
+            const QImage result = Filters::applyPreset(source, id, 85);
+            QVERIFY2(!result.isNull(), preset.name);
+            QCOMPARE(result.size(), source.size());
+        }
+        QCOMPARE(names.size(), 86);
+    }
+
+    void extendedFiltersReturnValidImages()
+    {
+        QImage source(18, 14, QImage::Format_ARGB32_Premultiplied);
+        source.fill(QColor(120, 80, 190, 255));
+        const int first = int(Filters::Type::GrayLevels) + 1;
+        const int last = int(Filters::Type::LensBlur);
+        for (int value = first; value <= last; ++value) {
+            const QImage result = Filters::apply(source,
+                static_cast<Filters::Type>(value), 12, 35);
+            QVERIFY2(!result.isNull(), qPrintable(QString::number(value)));
+            QCOMPARE(result.size(), source.size());
+        }
+    }
+
     void averageColorSamplingWeightsAlphaAndClipsToImageBounds()
     {
         QImage image(3, 3, QImage::Format_ARGB32);

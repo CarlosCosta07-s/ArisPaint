@@ -862,6 +862,10 @@ QMenu *MainWindow::buildMenus()
             filterAction->setObjectName(QStringLiteral("oilPaintFilterAction"));
     }
     filters->addSeparator();
+    add(filters, tr("Biblioteca de filtros (86)…"), QKeySequence(),
+        [this] { filterLibraryDialog(); })
+        ->setObjectName(QStringLiteral("filterLibraryAction"));
+    filters->addSeparator();
     add(filters, tr("Liquefazer…"), QKeySequence(), [this] { liquifyDialog(); })
         ->setObjectName(QStringLiteral("liquifyAction"));
 
@@ -3587,6 +3591,254 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
     } else {
         m_canvas->discardPreview();
     }
+}
+
+
+void MainWindow::filterLibraryDialog()
+{
+    const int sourceLayer = m_doc->activeIndex();
+    if (sourceLayer < 0 || sourceLayer >= m_doc->layerCount()
+        || !m_doc->isLayerShown(sourceLayer) || m_doc->activeLayer().adjustmentLayer) {
+        statusBar()->showMessage(tr("Selecione uma camada de desenho visível para usar a biblioteca."), 3500);
+        return;
+    }
+
+    const QImage source = m_doc->activeLayer().image;
+    const QImage thumbnailSource = source.scaled(
+        QSize(360, 260), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (source.isNull() || thumbnailSource.isNull()) {
+        statusBar()->showMessage(tr("Não foi possível preparar a prévia do filtro."), 3500);
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("filterLibraryDialog"));
+    dialog.setWindowTitle(tr("Biblioteca de filtros"));
+    dialog.setMinimumSize(760, 520);
+    dialog.resize(900, 590);
+
+    auto *root = new QVBoxLayout(&dialog);
+    auto *categoryRow = new QHBoxLayout;
+    auto *categoryLabel = new QLabel(tr("Categoria:"), &dialog);
+    auto *category = new QComboBox(&dialog);
+    category->setObjectName(QStringLiteral("filterLibraryCategory"));
+    category->addItem(tr("Todos os filtros"), -1);
+    const Filters::Category categories[] = {
+        Filters::Category::Color, Filters::Category::Blur, Filters::Category::Artistic,
+        Filters::Category::Retro, Filters::Category::Painting, Filters::Category::Texture,
+        Filters::Category::Lighting, Filters::Category::Distortion, Filters::Category::Perspective
+    };
+    for (Filters::Category value : categories)
+        category->addItem(QString::fromUtf8(Filters::categoryName(value)), int(value));
+    categoryRow->addWidget(categoryLabel);
+    categoryRow->addWidget(category, 1);
+    root->addLayout(categoryRow);
+
+    auto *content = new QHBoxLayout;
+    auto *list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("filterLibraryList"));
+    list->setMinimumWidth(250);
+    list->setMaximumWidth(330);
+    auto *details = new QVBoxLayout;
+    auto *preview = new QLabel(&dialog);
+    preview->setObjectName(QStringLiteral("filterLibraryPreview"));
+    preview->setAlignment(Qt::AlignCenter);
+    preview->setMinimumSize(360, 260);
+    preview->setFrameShape(QFrame::StyledPanel);
+    preview->setText(tr("Selecione um filtro"));
+    preview->setStyleSheet(QStringLiteral("background:#202126; color:#a9adb6;"));
+    auto *name = new QLabel(&dialog);
+    name->setObjectName(QStringLiteral("filterLibraryName"));
+    QFont nameFont = name->font();
+    nameFont.setBold(true);
+    nameFont.setPointSize(nameFont.pointSize() + 2);
+    name->setFont(nameFont);
+    auto *description = new QLabel(&dialog);
+    description->setObjectName(QStringLiteral("filterLibraryDescription"));
+    description->setWordWrap(true);
+    auto *strengthRow = new QHBoxLayout;
+    auto *strengthLabel = new QLabel(tr("Intensidade"), &dialog);
+    auto *strength = new QSlider(Qt::Horizontal, &dialog);
+    strength->setObjectName(QStringLiteral("filterLibraryStrength"));
+    strength->setRange(0, 100);
+    strength->setValue(100);
+    auto *strengthValue = new QLabel(QStringLiteral("100%"), &dialog);
+    strengthValue->setMinimumWidth(42);
+    strengthRow->addWidget(strengthLabel);
+    strengthRow->addWidget(strength, 1);
+    strengthRow->addWidget(strengthValue);
+    details->addWidget(preview, 1);
+    details->addWidget(name);
+    details->addWidget(description);
+    details->addLayout(strengthRow);
+    content->addWidget(list);
+    content->addLayout(details, 1);
+    root->addLayout(content, 1);
+
+    const QVector<Filters::Preset> &presets = Filters::library();
+    auto reloadList = [&] {
+        list->clear();
+        const int selectedCategory = category->currentData().toInt();
+        for (const Filters::Preset &preset : presets) {
+            if (selectedCategory >= 0 && int(preset.category) != selectedCategory)
+                continue;
+            auto *item = new QListWidgetItem(
+                QStringLiteral("%1. %2").arg(preset.id + 1, 2, 10, QLatin1Char('0'))
+                    .arg(QString::fromUtf8(preset.name)), list);
+            item->setData(Qt::UserRole, preset.id);
+            item->setToolTip(QString::fromUtf8(preset.description));
+        }
+        if (list->count() > 0)
+            list->setCurrentRow(0);
+    };
+
+    QPushButton *applyButton = nullptr;
+    QPushButton *adjustmentButton = nullptr;
+    int selectedAction = 0;
+    auto updatePreview = [&] {
+        const QListWidgetItem *item = list->currentItem();
+        if (!item) {
+            preview->setText(tr("Nenhum filtro nesta categoria."));
+            preview->setPixmap(QPixmap());
+            name->clear();
+            description->clear();
+            applyButton->setEnabled(false);
+            adjustmentButton->setVisible(false);
+            return;
+        }
+        const int id = item->data(Qt::UserRole).toInt();
+        const Filters::Preset *preset = Filters::preset(id);
+        if (!preset)
+            return;
+        const QImage result = Filters::applyPreset(thumbnailSource, id, strength->value());
+        if (result.isNull()) {
+            preview->setText(tr("Prévia indisponível."));
+            preview->setPixmap(QPixmap());
+        } else {
+            preview->setPixmap(QPixmap::fromImage(result).scaled(
+                QSize(360, 260), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        }
+        name->setText(QStringLiteral("%1 / %2")
+            .arg(id + 1).arg(QString::fromUtf8(preset->name)));
+        description->setText(QString::fromUtf8(preset->description));
+        applyButton->setEnabled(!result.isNull());
+        const bool canAdjust = preset->supportsAdjustmentLayer && preset->steps.size() == 1
+            && (preset->steps.first().type == Filters::Type::BrightnessContrast
+                || preset->steps.first().type == Filters::Type::HueSaturation
+                || preset->steps.first().type == Filters::Type::ColorBalance
+                || preset->steps.first().type == Filters::Type::Levels
+                || preset->steps.first().type == Filters::Type::Posterize
+                || preset->steps.first().type == Filters::Type::GradientMap);
+        adjustmentButton->setVisible(canAdjust);
+        adjustmentButton->setEnabled(canAdjust);
+    };
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+    applyButton = buttons->addButton(tr("Aplicar à camada"), QDialogButtonBox::AcceptRole);
+    applyButton->setObjectName(QStringLiteral("applyFilterPresetButton"));
+    adjustmentButton = buttons->addButton(
+        tr("Criar camada de ajuste"), QDialogButtonBox::ActionRole);
+    adjustmentButton->setObjectName(QStringLiteral("createFilterAdjustmentButton"));
+    adjustmentButton->hide();
+    root->addWidget(buttons);
+
+    connect(category, qOverload<int>(&QComboBox::currentIndexChanged),
+            &dialog, [&] { reloadList(); updatePreview(); });
+    connect(list, &QListWidget::currentItemChanged, &dialog,
+            [&](QListWidgetItem *, QListWidgetItem *) { updatePreview(); });
+    connect(strength, &QSlider::valueChanged, &dialog, [&](int value) {
+        strengthValue->setText(QStringLiteral("%1%").arg(value));
+        updatePreview();
+    });
+    connect(applyButton, &QPushButton::clicked, &dialog, [&] {
+        selectedAction = 1;
+        dialog.accept();
+    });
+    connect(adjustmentButton, &QPushButton::clicked, &dialog, [&] {
+        selectedAction = 2;
+        dialog.accept();
+    });
+    reloadList();
+    updatePreview();
+
+    if (dialog.exec() != QDialog::Accepted || selectedAction == 0)
+        return;
+
+    const QListWidgetItem *selected = list->currentItem();
+    if (!selected)
+        return;
+    const int id = selected->data(Qt::UserRole).toInt();
+    const Filters::Preset *preset = Filters::preset(id);
+    if (!preset)
+        return;
+    const int intensity = strength->value();
+    const QString filterName = QString::fromUtf8(preset->name);
+
+    if (selectedAction == 2) {
+        if (!preset->supportsAdjustmentLayer || preset->steps.size() != 1) {
+            statusBar()->showMessage(tr("Este filtro não pode ser representado por uma camada de ajuste."), 3500);
+            return;
+        }
+        const Filters::Step step = preset->steps.first();
+        LayerAdjustments adjustments;
+        adjustments.enabled = true;
+        switch (step.type) {
+        case Filters::Type::BrightnessContrast:
+            adjustments.brightness = step.a;
+            adjustments.contrast = step.b;
+            break;
+        case Filters::Type::HueSaturation:
+            adjustments.hue = step.a;
+            adjustments.saturation = step.b;
+            break;
+        case Filters::Type::ColorBalance:
+            adjustments.midtonesCyanRed = step.a;
+            adjustments.midtonesMagentaGreen = step.b;
+            adjustments.midtonesYellowBlue = qBound(-100, qRound(step.c), 100);
+            break;
+        case Filters::Type::Levels:
+            adjustments.levelsBlack = step.a;
+            adjustments.levelsWhite = step.b;
+            adjustments.levelsGamma = qBound(10, qRound(step.c * 100.0), 300);
+            break;
+        case Filters::Type::Posterize:
+            adjustments.posterize = step.a;
+            break;
+        case Filters::Type::GradientMap:
+            adjustments.gradientStrength = step.a;
+            adjustments.gradientFrom = step.from;
+            adjustments.gradientTo = step.to;
+            break;
+        default:
+            statusBar()->showMessage(tr("Este efeito exige uma camada rasterizada."), 3500);
+            return;
+        }
+        const int previousCount = m_doc->layerCount();
+        m_doc->beginUndoMacro(tr("Criar camada de ajuste: %1").arg(filterName));
+        m_doc->addAdjustmentLayer();
+        if (m_doc->layerCount() == previousCount) {
+            m_doc->endUndoMacro();
+            statusBar()->showMessage(tr("Não há memória disponível para criar outra camada."), 3500);
+            return;
+        }
+        const int adjustmentIndex = m_doc->activeIndex();
+        m_doc->setLayerAdjustments(adjustmentIndex, adjustments);
+        m_doc->setLayerOpacity(adjustmentIndex, intensity / 100.0);
+        m_doc->endUndoMacro();
+        statusBar()->showMessage(tr("Camada de ajuste criada: %1").arg(filterName), 3000);
+        return;
+    }
+
+    QImage result = Filters::applyPreset(source, id, intensity);
+    if (result.isNull()) {
+        QMessageBox::warning(this, tr("Biblioteca de filtros"),
+                             tr("Não foi possível calcular este filtro."));
+        return;
+    }
+    // Canvas::previewLayer keeps pixels outside the current selection unchanged.
+    m_canvas->previewLayer(result);
+    m_canvas->applyPreview(filterName);
+    statusBar()->showMessage(tr("Filtro aplicado: %1").arg(filterName), 2500);
 }
 
 void MainWindow::liquifyDialog()

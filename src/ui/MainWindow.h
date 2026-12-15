@@ -120,6 +120,7 @@ private:
     void copy();
     void paste();
     void runFilter(Filters::Type type, const QString &title);
+    void filterLibraryDialog();
     void textDialog(const QPoint &position, int editing = -1);
     void newDocument();
     void open();

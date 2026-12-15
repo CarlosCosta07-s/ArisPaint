@@ -269,6 +269,8 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
 {
     if (source.isNull())
         return source;
+    if (static_cast<int>(type) > static_cast<int>(Type::GrayLevels))
+        return applyExtended(source, type, a, b, c, from, to);
     if (type == Type::GradientMap || type == Type::Noise || type == Type::ChromaticAberration
         || type == Type::Outline || type == Type::Glow) {
         const QImage input = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
@@ -495,6 +497,39 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
             case Type::Pixelate:
             case Type::OilPaint:
             case Type::ColorBalance:
+            case Type::MotionBlur:
+            case Type::ZoomBlur:
+            case Type::SpinBlur:
+            case Type::FrostedGlass:
+            case Type::Mosaic:
+            case Type::Crystalize:
+            case Type::HexPixelate:
+            case Type::TrianglePixelate:
+            case Type::Pointillize:
+            case Type::Vignette:
+            case Type::FilmGrain:
+            case Type::Bloom:
+            case Type::Glitch:
+            case Type::EdgeDetect:
+            case Type::Emboss:
+            case Type::Relief:
+            case Type::Solarize:
+            case Type::CrossProcess:
+            case Type::Wave:
+            case Type::Ripple:
+            case Type::Twirl:
+            case Type::Fisheye:
+            case Type::Perspective:
+            case Type::PencilSketch:
+            case Type::Watercolor:
+            case Type::Scanlines:
+            case Type::PaperTexture:
+            case Type::CrossFilter:
+            case Type::GodRays:
+            case Type::LensFlare:
+            case Type::StainedGlass:
+            case Type::WetEdges:
+            case Type::LensBlur:
                 break;
             }
             line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));
