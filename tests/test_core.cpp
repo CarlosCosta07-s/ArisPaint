@@ -84,6 +84,46 @@ private slots:
         }
     }
 
+    void filterPresetsKeepPremultipliedAlphaValid()
+    {
+        QImage source(23, 17, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        for (int y = 1; y < source.height() - 1; ++y) {
+            for (int x = 1; x < source.width() - 1; ++x) {
+                const int alpha = 24 + ((x * 13 + y * 17) % 232);
+                source.setPixelColor(x, y, QColor((x * 29) % 256,
+                    (y * 37) % 256, (x * 11 + y * 19) % 256, alpha));
+            }
+        }
+        const QImage pristine = source.copy();
+        const int strengths[] = {0, 37, 100};
+        const QVector<Filters::Preset> &presets = Filters::library();
+
+        for (const Filters::Preset &preset : presets) {
+            for (int strength : strengths) {
+                const QImage result = Filters::applyPreset(source, preset.id, strength);
+                QVERIFY2(!result.isNull(), preset.name);
+                QCOMPARE(result.size(), source.size());
+                QCOMPARE(result.format(), QImage::Format_ARGB32_Premultiplied);
+
+                for (int y = 0; y < result.height(); ++y) {
+                    const QRgb *line = reinterpret_cast<const QRgb *>(result.constScanLine(y));
+                    for (int x = 0; x < result.width(); ++x) {
+                        const QRgb pixel = line[x];
+                        QVERIFY2(qRed(pixel) <= qAlpha(pixel), preset.name);
+                        QVERIFY2(qGreen(pixel) <= qAlpha(pixel), preset.name);
+                        QVERIFY2(qBlue(pixel) <= qAlpha(pixel), preset.name);
+                    }
+                }
+            }
+        }
+
+        for (int y = 0; y < source.height(); ++y) {
+            for (int x = 0; x < source.width(); ++x)
+                QCOMPARE(source.pixelColor(x, y), pristine.pixelColor(x, y));
+        }
+    }
+
     void averageColorSamplingWeightsAlphaAndClipsToImageBounds()
     {
         QImage image(3, 3, QImage::Format_ARGB32);
