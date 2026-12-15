@@ -17,7 +17,7 @@ qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
 // Ajusta a resposta do filtro exponencial pelo tempo real entre eventos.
 // O valor de referência de strokeStabilizerAlpha corresponde a 60 Hz.
 qreal timeAdjustedStrokeStabilizerAlpha(qreal alphaAt60Hz, qreal elapsedMs);
- // Smooths pressure with the same time-normalized response as the stroke stabilizer.
+// Smooths pressure with the same time-normalized response as the stroke stabilizer.
 qreal smoothStrokePressure(qreal previousPressure, qreal inputPressure,
                            qreal alphaAt60Hz, qreal elapsedMs);
 
