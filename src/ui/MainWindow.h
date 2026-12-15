@@ -18,6 +18,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class ColorPicker;
+class ReferencePanel;
 class QComboBox;
 class QFrame;
 class QListView;
@@ -46,6 +47,7 @@ public:
     // Preparos extras para um documento novo criado pela galeria.
     void startAnimation(int framesPerSecond);
     void startManuscript();
+    void showReferencePanel();
     void initializeNewDocument(const QSize &size, const QColor &background);
     // Mostra o botão de retorno quando o editor foi aberto pela galeria.
     void setGalleryAvailable(bool available);
@@ -73,6 +75,11 @@ protected:
     bool eventFilter(QObject *, QEvent *) override;
 
 private:
+    void openReferenceFile();
+    void pasteReferenceImage();
+    bool useReferenceImage(const QImage &image);
+    void clearReferenceImage();
+    ReferencePanel *m_referencePanel = nullptr;
     QMenu *buildMenus();
     void buildTools();
     void buildToolRail();

@@ -1,5 +1,6 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/MangaDialogs.h"
+#include "ui/ReferencePanel.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
 #include "ui/VectorDialog.h"
@@ -966,47 +967,20 @@ QMenu *MainWindow::buildMenus()
         if (accepted)
             m_canvas->setReferenceScale(value / 100.0);
     });
-    QAction *remove = add(reference, tr("Remover imagem de referência"), QKeySequence(), [this, visibility] {
-        m_canvas->clearReferenceImage();
-        visibility->setChecked(false);
-    });
+    QAction *remove = add(reference, tr("Remover imagem de referência"), QKeySequence(),
+                          [this] { clearReferenceImage(); });
     for (QAction *action : {moveReference, center, opacity, scale, remove})
         action->setEnabled(false);
 
-    connect(openReference, &QAction::triggered, this,
-            [this, visibility, moveReference, center, opacity, scale, remove] {
-        m_canvas->finishInteraction();
-        const QString path = QFileDialog::getOpenFileName(
-            this, tr("Abrir imagem de referência"), QString(),
-            tr("Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"));
-        if (path.isEmpty())
-            return;
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        const QSize sourceSize = reader.size();
-        if (!sourceSize.isValid() || sourceSize.width() > 4096
-            || sourceSize.height() > 4096
-            || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
-            QMessageBox::warning(this, tr("Imagem inválida"),
-                tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
-            return;
-        }
-        const QImage image = reader.read();
-        if (image.isNull() || !m_canvas->setReferenceImage(image)) {
-            QMessageBox::warning(this, tr("Falha ao abrir imagem"),
-                reader.errorString().isEmpty()
-                    ? tr("Não foi possível preparar a imagem de referência.")
-                    : reader.errorString());
-            return;
-        }
-        visibility->setEnabled(true);
-        visibility->setChecked(true);
-        for (QAction *action : {moveReference, center, opacity, scale, remove})
-            action->setEnabled(true);
-        m_canvas->setTool(Canvas::Tool::Reference);
-        statusBar()->showMessage(
-            tr("Imagem de referência carregada. Use a ferramenta Referência (K) para movê-la."), 5000);
-    });
+    for (QAction *action : {visibility, moveReference, center, opacity, scale, remove})
+        action->setProperty("referenceAction", true);
+    QAction *panelAction = add(reference, tr("Painel da referência…"), QKeySequence(),
+                               [this] { showReferencePanel(); });
+    panelAction->setObjectName(QStringLiteral("referencePanelAction"));
+    QAction *pasteReference = add(reference, tr("Colar imagem da área de transferência"),
+                                  QKeySequence(), [this] { pasteReferenceImage(); });
+    pasteReference->setObjectName(QStringLiteral("pasteReferenceAction"));
+    connect(openReference, &QAction::triggered, this, [this] { openReferenceFile(); });
 
     buildRecordingMenu(root);
     buildRulerMenu(root);
@@ -6117,6 +6091,95 @@ void MainWindow::startManuscript()
     MangaUi::populateManuscript(this, *m_doc, Manga::Manuscript(), 3, 2, true);
     m_doc->undoStack()->clear();
     m_canvas->fitToWindow();
+}
+
+void MainWindow::openReferenceFile()
+{
+    m_canvas->finishInteraction();
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Abrir imagem de referência"), QString(),
+        tr("Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"));
+    if (path.isEmpty())
+        return;
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize sourceSize = reader.size();
+    if (!sourceSize.isValid() || sourceSize.width() > 4096
+        || sourceSize.height() > 4096
+        || static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 16777216) {
+        QMessageBox::warning(this, tr("Imagem inválida"),
+            tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
+        return;
+    }
+    const QImage image = reader.read();
+    if (!useReferenceImage(image)) {
+        QMessageBox::warning(this, tr("Falha ao abrir imagem"),
+            reader.errorString().isEmpty()
+                ? tr("Não foi possível preparar a imagem de referência.")
+                : reader.errorString());
+    }
+}
+
+void MainWindow::pasteReferenceImage()
+{
+    const QImage image = QGuiApplication::clipboard()->image();
+    if (image.isNull()) {
+        statusBar()->showMessage(tr("Não há imagem na área de transferência."), 4000);
+        return;
+    }
+    if (!useReferenceImage(image))
+        QMessageBox::warning(this, tr("Imagem inválida"),
+            tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
+}
+
+bool MainWindow::useReferenceImage(const QImage &image)
+{
+    if (image.isNull() || !m_canvas->setReferenceImage(image))
+        return false;
+    for (QAction *action : findChildren<QAction *>()) {
+        if (!action->property("referenceAction").toBool())
+            continue;
+        action->setEnabled(true);
+        if (action->isCheckable()) {
+            const QSignalBlocker block(action);
+            action->setChecked(true);
+        }
+    }
+    showReferencePanel();
+    statusBar()->showMessage(
+        tr("Referência carregada. Ajuste no painel ou use a ferramenta Referência (K) para movê-la."), 5000);
+    return true;
+}
+
+void MainWindow::clearReferenceImage()
+{
+    m_canvas->clearReferenceImage();
+    for (QAction *action : findChildren<QAction *>()) {
+        if (!action->property("referenceAction").toBool())
+            continue;
+        if (action->isCheckable()) {
+            const QSignalBlocker block(action);
+            action->setChecked(false);
+        }
+        action->setEnabled(false);
+    }
+    if (m_referencePanel)
+        m_referencePanel->refresh();
+}
+
+void MainWindow::showReferencePanel()
+{
+    if (!m_referencePanel) {
+        m_referencePanel = new ReferencePanel(m_canvas, this);
+        connect(m_referencePanel, &ReferencePanel::openRequested, this, [this] { openReferenceFile(); });
+        connect(m_referencePanel, &ReferencePanel::pasteRequested, this, [this] { pasteReferenceImage(); });
+        connect(m_referencePanel, &ReferencePanel::removeRequested, this, [this] { clearReferenceImage(); });
+        connect(m_referencePanel, &ReferencePanel::colorPicked, this, &MainWindow::setColor);
+        m_referencePanel->move(mapToGlobal(QPoint(width() - 340, 120)));
+    }
+    m_referencePanel->show();
+    m_referencePanel->raise();
+    m_referencePanel->refresh();
 }
 
 void MainWindow::openPath(const QString &path)

@@ -135,6 +135,8 @@ public:
     QPointF vanishingPoint() const { return m_vanishingPoint; }
     bool setReferenceImage(const QImage &image);
     void clearReferenceImage();
+    QImage referenceImage() const { return m_referenceImage; }
+    void flipReferenceImage();
     bool hasReferenceImage() const { return !m_referenceImage.isNull(); }
     void setReferenceVisible(bool visible) { m_referenceVisible = visible && hasReferenceImage(); update(); }
     bool referenceVisible() const { return m_referenceVisible; }

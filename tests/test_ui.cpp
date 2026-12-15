@@ -26,6 +26,7 @@
 #include <QAction>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QClipboard>
 #include <QComboBox>
 #include "core/Animation.h"
 #include "core/Manga.h"
@@ -4542,6 +4543,25 @@ private slots:
         QVERIFY(!play->isEnabled());
     }
 
+    void speedpaintOffersFastSpeedsAndGifExport()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+        SpeedpaintDialog dialog(recorder);
+        auto *speed = dialog.findChild<QComboBox *>(QStringLiteral("speedpaintSpeedCombo"));
+        QVERIFY(speed);
+        QCOMPARE(speed->itemData(speed->count() - 1).toInt(), 6400);
+        auto *gif = dialog.findChild<QPushButton *>(QStringLiteral("speedpaintExportGifButton"));
+        QVERIFY(gif && gif->isEnabled());
+        ProcessRecorder empty;
+        SpeedpaintDialog emptyDialog(empty);
+        QVERIFY(!emptyDialog.findChild<QPushButton *>(QStringLiteral("speedpaintExportGifButton"))->isEnabled());
+    }
+
     void speedpaintDialogSupportsScrubbingAndPlayback()
     {
         ProcessRecorder recorder;
@@ -6969,6 +6989,48 @@ private slots:
         QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 3"));
         QCOMPARE(w.document()->layer(2).groupId, groupId);
         QCOMPARE(w.document()->layer(3).groupId, groupId);
+    }
+
+    void referencePanelControlsPicksColorsAndFlips()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QImage reference(40, 20, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        for (int y = 0; y < 20; ++y)
+            for (int x = 20; x < 40; ++x)
+                reference.setPixelColor(x, y, Qt::blue);
+        QApplication::clipboard()->setImage(reference);
+        w.findChild<QAction *>(QStringLiteral("pasteReferenceAction"))->trigger();
+        auto *panel = w.findChild<QDialog *>(QStringLiteral("referencePanel"));
+        QVERIFY(panel && panel->isVisible());
+        QVERIFY(w.canvas()->hasReferenceImage());
+
+        auto *opacity = panel->findChild<QSlider *>(QStringLiteral("referenceOpacitySlider"));
+        auto *scale = panel->findChild<QSlider *>(QStringLiteral("referenceScaleSlider"));
+        opacity->setValue(30);
+        scale->setValue(150);
+        QCOMPARE(w.canvas()->referenceOpacity(), 0.30);
+        QCOMPARE(w.canvas()->referenceScale(), 1.5);
+        panel->findChild<QCheckBox *>(QStringLiteral("referenceVisibleCheck"))->setChecked(false);
+        QVERIFY(!w.canvas()->referenceVisible());
+
+        panel->findChild<QPushButton *>(QStringLiteral("referenceFlipButton"))->click();
+        QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 5), QColor(Qt::blue));
+
+        // Clicar na miniatura pega a cor da referência.
+        auto *thumb = panel->findChild<QLabel *>(QStringLiteral("referenceThumbnail"));
+        QSignalSpy picked(panel, SIGNAL(colorPicked(QColor)));
+        QTest::mouseClick(thumb, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(thumb->width() / 2 + 40, thumb->height() / 2));
+        QTRY_VERIFY(picked.count() >= 1);
+        QCOMPARE(picked.first().first().value<QColor>(), QColor(Qt::red)); // lado direito, após espelhar
+
+        panel->findChild<QPushButton *>(QStringLiteral("referenceRemoveButton"))->click();
+        QVERIFY(!w.canvas()->hasReferenceImage());
+        QVERIFY(!w.findChild<QAction *>(QStringLiteral("toggleReferenceVisibilityAction"))->isEnabled());
     }
 
     void referenceImageIsMovableWithoutChangingTheArtwork()

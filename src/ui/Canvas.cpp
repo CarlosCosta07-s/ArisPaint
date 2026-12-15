@@ -391,6 +391,14 @@ bool Canvas::setReferenceImage(const QImage &image)
     return true;
 }
 
+void Canvas::flipReferenceImage()
+{
+    if (m_referenceImage.isNull())
+        return;
+    m_referenceImage = m_referenceImage.mirrored(true, false);
+    update();
+}
+
 void Canvas::clearReferenceImage()
 {
     m_referenceImage = QImage();

@@ -31,6 +31,7 @@ private:
     void togglePlayback();
     void exportProcessArchive();
     void exportVideo();
+    void exportGif();
     void advanceFrame();
     void setTimelineFrame(int index);
 

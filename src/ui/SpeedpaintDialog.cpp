@@ -5,7 +5,11 @@
 #include "core/Document.h"
 #include "ui/VideoExportDialog.h"
 
+#include "core/Gif.h"
+
+#include <QApplication>
 #include <QCheckBox>
+#include <QDir>
 #include <QDesktopServices>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -229,6 +233,9 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_speed->addItem(tr("2×"), 200);
     m_speed->addItem(tr("4×"), 400);
     m_speed->addItem(tr("8×"), 800);
+    m_speed->addItem(tr("16×"), 1600);
+    m_speed->addItem(tr("32×"), 3200);
+    m_speed->addItem(tr("64×"), 6400);
     m_speed->setCurrentIndex(2);
     connect(m_speed, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &SpeedpaintDialog::updatePlaybackInterval);
@@ -256,12 +263,18 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     exportVideoButton->setEnabled(m_recorder.frameCount() > 1);
     connect(exportVideoButton, &QPushButton::clicked,
             this, &SpeedpaintDialog::exportVideo);
+    auto *exportGifButton = new QPushButton(tr("Exportar GIF…"), this);
+    exportGifButton->setObjectName(QStringLiteral("speedpaintExportGifButton"));
+    exportGifButton->setToolTip(tr("GIF curto e leve do processo inteiro, ideal para compartilhar."));
+    exportGifButton->setEnabled(m_recorder.frameCount() > 1);
+    connect(exportGifButton, &QPushButton::clicked, this, &SpeedpaintDialog::exportGif);
     auto *exportProcessButton = new QPushButton(tr("Exportar processo…"), this);
     exportProcessButton->setObjectName(QStringLiteral("speedpaintExportProcessButton"));
     exportProcessButton->setEnabled(m_recorder.frameCount() > 0);
     connect(exportProcessButton, &QPushButton::clicked,
             this, &SpeedpaintDialog::exportProcessArchive);
     exportControls->addWidget(exportVideoButton);
+    exportControls->addWidget(exportGifButton);
     exportControls->addWidget(exportProcessButton);
     exportControls->addStretch();
 
@@ -436,6 +449,39 @@ void SpeedpaintDialog::updateFrameNavigationButtons()
         m_previousFrameButton->setEnabled(index > 0);
     if (m_nextFrameButton)
         m_nextFrameButton->setEnabled(index < lastIndex);
+}
+
+void SpeedpaintDialog::exportGif()
+{
+    if (m_recorder.frameCount() < 2)
+        return;
+    if (isPlaying())
+        togglePlayback();
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar GIF do speedpaint"), QStringLiteral("speedpaint.gif"),
+        tr("GIF animado (*.gif)"));
+    if (path.isEmpty())
+        return;
+    // No máximo 120 quadros, espalhados no tempo, em até 640 px de largura.
+    constexpr int MaxFrames = 120;
+    const int total = m_recorder.frameCount();
+    const int count = qMin(total, MaxFrames);
+    QVector<QImage> frames;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    for (int i = 0; i < count; ++i) {
+        QImage frame = m_recorder.frameAt(qMin(total - 1, int(qint64(i) * (total - 1) / qMax(1, count - 1))));
+        if (frame.width() > 640)
+            frame = frame.scaledToWidth(640, Qt::SmoothTransformation);
+        frames.append(frame.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+    }
+    QString error;
+    const bool ok = Gif::save(frames, 10, path, &error);
+    QApplication::restoreOverrideCursor();
+    if (!ok)
+        QMessageBox::warning(this, tr("Não foi possível exportar o GIF"), error);
+    else
+        QMessageBox::information(this, tr("GIF exportado"), tr("O GIF foi salvo em %1.")
+                                     .arg(QDir::toNativeSeparators(path)));
 }
 
 void SpeedpaintDialog::updatePlaybackInterval()
