@@ -27,7 +27,7 @@ public:
 
 private:
     void handleReleaseReply(QNetworkReply *reply);
-    QJsonObject compatibleAsset(const QJsonArray &assets) const;
+    QJsonObject compatibleAsset(const QJsonArray &assets, const QString &version) const;
     void offerUpdate(const QString &version, const QString &releaseUrl,
                      const QString &notes, const QJsonObject &asset);
     void downloadAsset(const QJsonObject &asset);
