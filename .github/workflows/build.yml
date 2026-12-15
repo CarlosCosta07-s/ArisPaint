@@ -29,7 +29,13 @@ jobs:
           # O runner pode registrar a fonte Microsoft, que não é necessária para o Qt do Ubuntu.
           sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -delete
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
+          # FFmpeg é instalado somente no runner para executar os testes de MP4/MOV.
+          # Ele não é copiado para os pacotes de distribuição do ArisPaint.
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev ffmpeg libavcodec-extra60
+          if ! ffmpeg -hide_banner -encoders 2>&1 | grep -q 'libx264'; then
+            echo "O FFmpeg do runner não oferece o codificador libx264."
+            exit 1
+          fi
       - name: Configurar CMake (Windows)
         if: runner.os == 'Windows'
         run: cmake -S . -B build
