@@ -567,13 +567,62 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
     tiltMagnitude = std::isfinite(tiltMagnitude)
         ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
     const bool taperEnabled = m_settings.fadeStart > 0.0 || m_settings.fadeEnd > 0.0;
-    const auto spacingForPressure = [this](qreal value) {
+    const auto spacingForPressure = [this](qreal value, qreal directionDegrees,
+                                               qreal stylusRotation, qreal tiltAngle,
+                                               qreal tiltMagnitude) {
         const qreal sizeScale = m_settings.pressureSize
             ? qMax(m_settings.pressureSizeMinimum / 100.0,
                    pressureResponse(value, m_settings.pressureCurve))
             : qreal(1.0);
+        const qreal diameter = qMax(qreal(1.0), m_settings.size * sizeScale);
+        qreal footprintAlongPath = diameter;
+
+        const qreal baseRotation = m_settings.tipRotation
+            + (m_settings.rotationFollowsDirection ? directionDegrees : 0.0)
+            + (m_settings.rotationFollowsStylus ? stylusRotation : 0.0);
+        const qreal stampRotation = baseRotation
+            + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0);
+
+        if (!m_customTip.isNull()) {
+            // Pontas personalizadas podem ser muito mais largas em um eixo.
+            // O passo acompanha a projeção real da imagem na direção do traço,
+            // não apenas seu maior lado.
+            const qreal scaleToSize = diameter
+                / qMax(m_customTip.width(), m_customTip.height());
+            const qreal width = m_customTip.width() * scaleToSize;
+            const qreal height = m_customTip.height() * scaleToSize;
+            const qreal angle = qDegreesToRadians(directionDegrees - stampRotation);
+            footprintAlongPath = qAbs(qCos(angle)) * width
+                + qAbs(qSin(angle)) * height;
+        } else {
+            const qreal shapeTilt = m_settings.tiltAffectsShape
+                ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
+            const qreal flattening = 1.0 - shapeTilt
+                * (1.0 - m_settings.tiltShapeMinimum / 100.0);
+            const qreal shapeRotation = shapeTilt > 0.0
+                ? baseRotation + tiltAngle + 90.0 : stampRotation;
+            const qreal angle = qDegreesToRadians(directionDegrees - shapeRotation);
+            const qreal alongX = qAbs(qCos(angle));
+            const qreal alongY = qAbs(qSin(angle));
+
+            switch (m_settings.tipShape) {
+            case BrushTipShape::Square:
+                footprintAlongPath = diameter * (alongX + flattening * alongY);
+                break;
+            case BrushTipShape::Diamond:
+                footprintAlongPath = diameter * qMax(alongX, flattening * alongY);
+                break;
+            case BrushTipShape::Round:
+            default:
+                footprintAlongPath = diameter
+                    * qSqrt(alongX * alongX
+                            + flattening * flattening * alongY * alongY);
+                break;
+            }
+        }
+
         return qMax(qreal(0.5),
-                    m_settings.size * sizeScale * m_settings.spacing / 100.0);
+                    footprintAlongPath * m_settings.spacing / 100.0);
     };
     QRect dirty;
     if (!m_started) {
@@ -592,7 +641,8 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
         const qreal startScale = m_settings.fadeStart > 0.0 ? qreal(0.1) : qreal(1.0);
         dirty = dab(pos, pressure, 0.0, stylusRotation, tiltAngle,
                     tiltMagnitude, startScale);
-        m_nextDabSpacing = spacingForPressure(pressure);
+        m_nextDabSpacing = spacingForPressure(
+            pressure, 0.0, stylusRotation, tiltAngle, tiltMagnitude);
     } else {
         // A distância entre carimbos acompanha o diâmetro real do pincel:
         // reduzir a pressão reduz também o passo, evitando falhas em linhas finas.
@@ -625,7 +675,9 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
                          dabStylusRotation, dabTiltAngle, dabTiltMagnitude,
                          startScale);
             lastDabAt = at;
-            m_nextDabSpacing = spacingForPressure(dabPressure);
+            m_nextDabSpacing = spacingForPressure(
+                dabPressure, directionDegrees, dabStylusRotation,
+                dabTiltAngle, dabTiltMagnitude);
             at += m_nextDabSpacing;
         }
         if (lastDabAt >= 0.0)
