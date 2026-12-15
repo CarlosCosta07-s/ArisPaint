@@ -5,6 +5,8 @@
 #include "ui/AnimatedToolButton.h"
 
 #include <QButtonGroup>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -13,6 +15,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPropertyAnimation>
@@ -184,12 +187,20 @@ private:
 };
 }
 
+namespace {
+int availableHeight()
+{
+    const QScreen *screen = QGuiApplication::primaryScreen();
+    return screen ? screen->availableGeometry().height() - 120 : 640;
+}
+}
+
 NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
 {
     setObjectName(QStringLiteral("newCanvasDialog"));
     setWindowTitle(tr("Nova"));
     setModal(true);
-    resize(780, 540);
+    resize(780, qMin(700, availableHeight()));
     setMinimumWidth(720);
 
     auto *root = new QVBoxLayout(this);
@@ -213,10 +224,21 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     // Lista de opções à esquerda; prévia e medidas à direita.
     auto *columns = new QHBoxLayout;
     columns->setSpacing(20);
-    auto *list = new QVBoxLayout;
+    // A lista de formatos rola quando a janela é mais baixa que as opções.
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("newCanvasScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *listPage = new QWidget;
+    listPage->setObjectName(QStringLiteral("newCanvasListPage"));
+    listPage->setAttribute(Qt::WA_StyledBackground, false);
+    auto *list = new QVBoxLayout(listPage);
     list->setObjectName(QStringLiteral("newCanvasList"));
+    list->setContentsMargins(0, 0, 8, 0);
     list->setSpacing(6);
-    columns->addLayout(list, 3);
+    scroll->setWidget(listPage);
+    columns->addWidget(scroll, 3);
     auto *side = new QVBoxLayout;
     side->setSpacing(10);
     columns->addLayout(side, 2);
@@ -433,7 +455,6 @@ void NewCanvasDialog::addLibraryActions()
     };
     addAction(tr("Pasta"), QStringLiteral("newCanvasFolder"), LibraryAction::NewFolder);
     addAction(tr("Importar foto"), QStringLiteral("newCanvasImport"), LibraryAction::ImportPhoto);
-    resize(width(), height() + 80);
 }
 
 QSize NewCanvasDialog::canvasSize() const
