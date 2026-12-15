@@ -507,7 +507,7 @@ void UpdateManager::applyDownloadedUpdate()
             QStringLiteral("/CLOSEAPPLICATIONS")
         };
     } else {
-        if (!directoryIsWritable(appDirectory)) {
+        if (!directoryIsWritable(QFileInfo(appDirectory).absolutePath())) {
             showUpdateError(tr("A pasta da versão portátil não permite gravação. "
                                "Atualize manualmente na página da release."),
                             m_releaseUrl);
@@ -516,13 +516,17 @@ void UpdateManager::applyDownloadedUpdate()
         const QString script = QString::fromLatin1(R"PS(
 param([int]$ParentProcessId, [string]$Archive, [string]$Target, [string]$Version)
 $ErrorActionPreference = 'Stop'
-$stage = Join-Path ([IO.Path]::GetTempPath()) ('ArisPaint-update-' + [guid]::NewGuid().ToString('N'))
+$Target = [IO.Path]::GetFullPath($Target)
+$Parent = Split-Path -Parent $Target
+$stage = Join-Path $Parent ('.arispaint-update-' + [guid]::NewGuid().ToString('N'))
+$backup = $Target + '.backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+$targetMoved = $false
 $logDirectory = Join-Path $env:LOCALAPPDATA 'ArisPaint'
 $logPath = Join-Path $logDirectory 'update.log'
 try {
     $process = Get-Process -Id $ParentProcessId -ErrorAction SilentlyContinue
     if ($process) { $process.WaitForExit() }
-    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    New-Item -ItemType Directory -Path $stage | Out-Null
     Expand-Archive -LiteralPath $Archive -DestinationPath $stage -Force
     if (!(Test-Path -LiteralPath (Join-Path $stage 'ArisPaint.exe'))) {
         throw 'O pacote não contém ArisPaint.exe na raiz.'
@@ -530,20 +534,27 @@ try {
     if (!(Test-Path -LiteralPath $Target)) {
         throw 'A pasta da versão portátil não foi encontrada.'
     }
-    $probe = Join-Path $Target ('.arispaint-write-test-' + [guid]::NewGuid().ToString('N'))
-    [IO.File]::WriteAllText($probe, 'test')
-    Remove-Item -LiteralPath $probe -Force
-    $copied = $false
-    for ($attempt = 0; $attempt -lt 8 -and !$copied; $attempt++) {
-        try {
-            Copy-Item -Path (Join-Path $stage '*') -Destination $Target -Recurse -Force
-            $copied = Test-Path -LiteralPath (Join-Path $Target 'ArisPaint.exe')
-        } catch {
-            Start-Sleep -Milliseconds 750
+    Rename-Item -LiteralPath $Target -NewName (Split-Path -Leaf $backup)
+    $targetMoved = $true
+    try {
+        Move-Item -LiteralPath $stage -Destination $Target
+        $stage = $null
+    } catch {
+        if ($targetMoved -and !(Test-Path -LiteralPath $Target)) {
+            Move-Item -LiteralPath $backup -Destination $Target
+            $targetMoved = $false
         }
+        throw
     }
-    if (!$copied) { throw 'Não foi possível substituir os arquivos da versão portátil.' }
-    Start-Process -FilePath (Join-Path $Target 'ArisPaint.exe')
+    try {
+        Start-Process -FilePath (Join-Path $Target 'ArisPaint.exe')
+    } catch {
+        $failed = $Target + '.failed-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        Move-Item -LiteralPath $Target -Destination $failed
+        Move-Item -LiteralPath $backup -Destination $Target
+        $targetMoved = $false
+        throw
+    }
 } catch {
     New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
     ('Falha ao atualizar para ' + $Version + ': ' + $_.Exception.Message) |
@@ -552,17 +563,18 @@ try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
             ('O ArisPaint não pôde ser atualizado automaticamente. ' +
-             'Abra a página de releases para concluir a instalação.' +
+             'A instalação anterior foi preservada quando possível. ' +
              [Environment]::NewLine + $_.Exception.Message),
             'Atualização do ArisPaint',
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
     } catch {}
 } finally {
-    if (Test-Path -LiteralPath $stage) {
+    if ($stage -and (Test-Path -LiteralPath $stage)) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
+
 )PS");
         helperPath = QDir(applicationDataDirectory()).filePath(
             QStringLiteral("ApplyArisPaintUpdate.ps1"));
@@ -610,7 +622,8 @@ PID="$1"
 ARCHIVE="$2"
 TARGET="$3"
 VERSION="$4"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ArisPaint"
+PARENT="$(dirname "$TARGET")"
+LOG_DIR="\${XDG_STATE_HOME:-$HOME/.local/state}/ArisPaint"
 LOG="$LOG_DIR/update.log"
 STAGE=""
 fail() {
@@ -624,25 +637,26 @@ fail() {
     exit 1
 }
 while kill -0 "$PID" 2>/dev/null; do sleep 0.25; done
-STAGE="$(mktemp -d)" || fail "Não foi possível criar a pasta temporária."
+STAGE="$(mktemp -d "$PARENT/.arispaint-update.XXXXXX")" || fail "Não foi possível criar a pasta temporária ao lado da instalação."
 trap 'rm -rf "$STAGE"' EXIT
 tar -xzf "$ARCHIVE" -C "$STAGE" || fail "O pacote baixado não pôde ser extraído."
 ROOT="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d -name 'ArisPaint-*-Linux-x86_64' -print -quit)"
 [ -n "$ROOT" ] || fail "A estrutura do pacote Linux é inválida."
 [ -x "$ROOT/ArisPaint" ] || fail "O executável não foi encontrado no pacote."
 [ -f "$ROOT/LEIA-ME.txt" ] || fail "O pacote não contém o marcador de instalação."
-BACKUP="${TARGET}.backup-$(date +%Y%m%d-%H%M%S)-$$"
+BACKUP="\${TARGET}.backup-$(date +%Y%m%d-%H%M%S)-$$"
 mv "$TARGET" "$BACKUP" || fail "Não foi possível guardar a instalação anterior."
 if ! mv "$ROOT" "$TARGET"; then
     mv "$BACKUP" "$TARGET" || true
     fail "A nova versão não pôde ser colocada no lugar da anterior."
 fi
-chmod +x "$TARGET/ArisPaint" || {
-    mv "$TARGET" "${TARGET}.failed" || true
+if ! chmod +x "$TARGET/ArisPaint"; then
+    mv "$TARGET" "\${TARGET}.failed" || true
     mv "$BACKUP" "$TARGET" || true
-    fail "Não foi possível preparar o executável atualizado."
-}
+    fail "Não foi possível preparar o executável atualizado; a instalação anterior foi restaurada."
+fi
 nohup "$TARGET/ArisPaint" >/dev/null 2>&1 &
+
 )SH");
     const QString helperPath = QDir(applicationDataDirectory()).filePath(
         QStringLiteral("apply-arispaint-update.sh"));
