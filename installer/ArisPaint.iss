@@ -28,6 +28,8 @@ OutputBaseFilename=ArisPaint-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar um atalho na área de trabalho"; GroupDescription: "Atalhos adicionais:"
@@ -40,4 +42,4 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\ArisPaint.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ArisPaint.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ArisPaint.exe"; Description: "Abrir {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ArisPaint.exe"; Description: "Abrir {#AppName}"; Flags: nowait postinstall
