@@ -130,6 +130,37 @@ bool UpdateManager::isNewerVersion(const QString &candidate, const QString &inst
         && QVersionNumber::compare(candidateVersion, installedVersion) > 0;
 }
 
+bool UpdateManager::isValidReleaseAsset(const QJsonObject &asset,
+                                        const QString &expectedName)
+{
+    if (expectedName.isEmpty()
+        || asset.value(QStringLiteral("name")).toString() != expectedName
+        || !asset.value(QStringLiteral("size")).isDouble())
+        return false;
+
+    bool sizeOk = false;
+    const qint64 size = asset.value(QStringLiteral("size"))
+        .toVariant().toLongLong(&sizeOk);
+    if (!sizeOk || size <= 0 || size > qint64(1024) * 1024 * 1024)
+        return false;
+
+    static const QRegularExpression sha256(
+        QStringLiteral(R"(^sha256:[0-9a-fA-F]{64}$)"));
+    if (!sha256.match(asset.value(QStringLiteral("digest")).toString()).hasMatch())
+        return false;
+
+    const QUrl url(asset.value(QStringLiteral("browser_download_url")).toString());
+    const QString expectedPrefix =
+        QStringLiteral("/CarlosCosta07-s/ArisPaint/releases/download/");
+    return url.isValid()
+        && url.scheme() == QStringLiteral("https")
+        && url.host() == QStringLiteral("github.com")
+        && url.userInfo().isEmpty()
+        && (url.port() == -1 || url.port() == 443)
+        && url.path().startsWith(expectedPrefix)
+        && url.path().section(QLatin1Char('/'), -1) == expectedName;
+}
+
 void UpdateManager::checkNow()
 {
     if (m_checkReply || m_downloadReply)
@@ -245,16 +276,7 @@ void UpdateManager::offerUpdate(const QString &version, const QString &releaseUr
     m_expectedSize = asset.value(QStringLiteral("size")).toVariant().toLongLong();
     m_expectedDigest = asset.value(QStringLiteral("digest")).toString();
 
-    static const QRegularExpression sha256(
-        QStringLiteral(R"(^sha256:[0-9a-fA-F]{64}$)"));
-    const QString browserUrl = asset.value(
-        QStringLiteral("browser_download_url")).toString();
-    const bool validAsset = !asset.isEmpty()
-        && m_expectedSize > 0
-        && m_expectedSize <= qint64(1024) * 1024 * 1024
-        && sha256.match(m_expectedDigest).hasMatch()
-        && browserUrl.startsWith(QString::fromLatin1(ReleaseDownloadPrefix))
-        && QUrl(browserUrl).isValid();
+    const bool validAsset = isValidReleaseAsset(asset, m_downloadName);
 
     QMessageBox dialog(QApplication::activeWindow());
     dialog.setIcon(QMessageBox::Information);
@@ -307,6 +329,7 @@ void UpdateManager::downloadAsset(const QJsonObject &asset)
             .arg(m_latestVersion, m_downloadName));
     m_downloadCancelled = false;
     m_downloadError.clear();
+    m_downloadBytesReceived = 0;
 
     m_outputFile = new QSaveFile(m_downloadPath, this);
     if (!m_outputFile->open(QIODevice::WriteOnly)) {
@@ -343,10 +366,17 @@ void UpdateManager::downloadAsset(const QJsonObject &asset)
         if (!m_downloadReply || !m_outputFile)
             return;
         const QByteArray bytes = m_downloadReply->readAll();
+        if (bytes.size() > m_expectedSize - m_downloadBytesReceived) {
+            m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
+            m_downloadReply->abort();
+            return;
+        }
         if (m_outputFile->write(bytes) != bytes.size()) {
             m_downloadError = tr("Não foi possível gravar o pacote baixado.");
             m_downloadReply->abort();
+            return;
         }
+        m_downloadBytesReceived += bytes.size();
     });
     connect(m_downloadReply, &QNetworkReply::downloadProgress, this,
             [this](qint64 received, qint64 total) {
@@ -381,9 +411,14 @@ void UpdateManager::finishDownload(QNetworkReply *reply)
         if (reply->error() == QNetworkReply::NoError
             && m_downloadError.isEmpty()) {
             const QByteArray remaining = reply->readAll();
-            if (!remaining.isEmpty()
-                && m_outputFile->write(remaining) != remaining.size())
+            if (remaining.size() > m_expectedSize - m_downloadBytesReceived) {
+                m_downloadError = tr("O servidor enviou mais dados do que o tamanho anunciado para o pacote.");
+            } else if (!remaining.isEmpty()
+                       && m_outputFile->write(remaining) != remaining.size()) {
                 m_downloadError = tr("Não foi possível concluir a gravação do pacote.");
+            } else {
+                m_downloadBytesReceived += remaining.size();
+            }
         }
         if (reply->error() != QNetworkReply::NoError || !m_downloadError.isEmpty()
             || !m_outputFile->commit()) {
