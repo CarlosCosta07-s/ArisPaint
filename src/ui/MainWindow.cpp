@@ -5433,6 +5433,8 @@ void MainWindow::openPath(const QString &path)
         QString recordingError;
         bool recordingLoaded = false;
         bool recordingPromotionFailed = false;
+        QString recordingStatusMessage;
+        int recordingStatusDuration = 8000;
 
         const bool primaryExists = QFileInfo::exists(archivePath);
         if (primaryExists)
@@ -5460,8 +5462,9 @@ void MainWindow::openPath(const QString &path)
                                         "mas não pôde ser confirmada: %1")
                         .arg(promoteError);
                 } else {
-                    statusBar()->showMessage(
-                        tr("Speedpaint recuperado do arquivo temporário."), 5000);
+                    recordingStatusMessage =
+                        tr("Speedpaint recuperado do arquivo temporário.");
+                    recordingStatusDuration = 5000;
                 }
             } else if (!recordingLoaded) {
                 if (recordingError.isEmpty()) {
@@ -5473,18 +5476,17 @@ void MainWindow::openPath(const QString &path)
             } else {
                 // O arquivo principal já foi validado; um temporário mais
                 // recente, mas inválido, não deve bloquear a abertura.
-                statusBar()->showMessage(
+                recordingStatusMessage =
                     tr("O Speedpaint principal foi aberto, mas o temporário mais "
-                       "recente está inválido: %1").arg(pendingError), 8000);
+                       "recente está inválido: %1").arg(pendingError);
             }
         } else if (pendingInfo.exists() && recordingLoaded
                    && pendingInfo.lastModified() == primaryInfo.lastModified()) {
             // Datas iguais não permitem estabelecer a ordem com segurança.
             // Preserve ambos para não descartar uma gravação possivelmente nova.
-            statusBar()->showMessage(
+            recordingStatusMessage =
                 tr("O Speedpaint principal foi aberto. Um temporário com a mesma "
-                   "data foi mantido para verificação: %1").arg(pendingArchivePath),
-                8000);
+                   "data foi mantido para verificação: %1").arg(pendingArchivePath);
         }
         // Mesmo quando os metadados indicam que o principal é mais recente,
         // mantenha o temporário antigo como cópia de segurança. Uma diferença
@@ -5492,14 +5494,15 @@ void MainWindow::openPath(const QString &path)
         // absoluta; uma gravação bem-sucedida substituirá esse arquivo depois.
 
         if (!recordingLoaded && !recordingError.isEmpty()) {
-            statusBar()->showMessage(
+            recordingStatusMessage =
                 tr("O projeto abriu, mas o speedpaint não pôde ser carregado: %1")
-                    .arg(recordingError), 7000);
+                    .arg(recordingError);
+            recordingStatusDuration = 7000;
         } else if (recordingPromotionFailed) {
-            statusBar()->showMessage(
+            recordingStatusMessage =
                 tr("Speedpaint recuperado, mas a cópia principal não foi atualizada. "
                    "Salve o projeto para confirmar a gravação: %1")
-                    .arg(recordingError), 8000);
+                    .arg(recordingError);
         }
     }
     refreshRecordingActions();
@@ -5508,6 +5511,10 @@ void MainWindow::openPath(const QString &path)
         m_recordAction->setChecked(true); // continua a gravação após abrir o projeto
     if (!m_recordingSaved)
         updateUnsavedIndicator();
+    // A reativação da gravação também publica uma mensagem de status. Exiba
+    // por último os avisos sobre arquivos auxiliares para que não desapareçam.
+    if (!recordingStatusMessage.isEmpty())
+        statusBar()->showMessage(recordingStatusMessage, recordingStatusDuration);
 }
 
 bool MainWindow::save(bool *projectSaved)
