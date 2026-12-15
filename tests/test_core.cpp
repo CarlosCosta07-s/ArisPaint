@@ -1072,6 +1072,42 @@ private slots:
         QVERIFY(first.bounds().height() > 0);
     }
 
+    void texturedStrokeIsIndependentOfInputEventDensity()
+    {
+        QImage texture(5, 4, QImage::Format_ARGB32);
+        for (int y = 0; y < texture.height(); ++y) {
+            for (int x = 0; x < texture.width(); ++x) {
+                const int value = ((x * 73 + y * 41) % 4) * 85;
+                texture.setPixelColor(x, y, QColor(value, value, value));
+            }
+        }
+
+        BrushSettings settings;
+        settings.size = 22.0;
+        settings.spacing = 37.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.textureIntensity = 82.0;
+        settings.textureScale = 125.0;
+        settings.customTexture = texture;
+        settings.antialias = false;
+
+        Stroke sparse(QSize(180, 72), settings, Qt::black);
+        sparse.addPoint(QPointF(12.0, 14.0), 1.0);
+        sparse.addPoint(QPointF(162.0, 55.0), 1.0);
+
+        Stroke dense(QSize(180, 72), settings, Qt::black);
+        for (int i = 0; i <= 60; ++i) {
+            const qreal progress = i / 60.0;
+            dense.addPoint(QPointF(12.0 + 150.0 * progress,
+                                   14.0 + 41.0 * progress), 1.0);
+        }
+
+        QVERIFY2(sparse.buffer() == dense.buffer(),
+                 "Texture phase or stamp placement changed with event density.");
+        QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
     void paperTextureKeepsAlphaWithinValidRange()
     {
         BrushSettings settings;
