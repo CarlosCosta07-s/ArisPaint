@@ -5427,14 +5427,14 @@ void MainWindow::openPath(const QString &path)
     // Uma imagem importada não é sobrescrita por "Salvar": vira um novo projeto.
     setProjectPath(project ? path : QString());
     setQuickWheelUsageScope(project ? path : QString(), false);
+    QString recordingStatusMessage;
+    int recordingStatusDuration = 8000;
     if (project) {
         const QString archivePath = path + QStringLiteral(".speedpaint");
         const QString pendingArchivePath = archivePath + QStringLiteral(".pending");
         QString recordingError;
         bool recordingLoaded = false;
         bool recordingPromotionFailed = false;
-        QString recordingStatusMessage;
-        int recordingStatusDuration = 8000;
 
         const bool primaryExists = QFileInfo::exists(archivePath);
         if (primaryExists)
