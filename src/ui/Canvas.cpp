@@ -581,6 +581,13 @@ void Canvas::zoomBy(qreal factor, const QPointF &anchor)
     update();
 }
 
+void Canvas::centerOn(const QPointF &imagePos)
+{
+    m_offset += QRectF(rect()).center() - toWidget(imagePos);
+    m_autoFit = false;
+    update();
+}
+
 void Canvas::setActualSize()
 {
     zoomBy(1.0 / m_zoom, rect().center());

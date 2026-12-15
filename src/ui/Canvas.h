@@ -85,6 +85,8 @@ public:
     void discardPreview();
 
     void rotateView(qreal degrees);
+    // Leva um ponto do desenho ao centro da tela.
+    void centerOn(const QPointF &imagePos);
     void flipView();
     void resetView();
     qreal viewAngle() const { return m_viewAngle; }

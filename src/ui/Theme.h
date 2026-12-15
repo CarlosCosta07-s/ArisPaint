@@ -42,6 +42,13 @@ QPushButton[primary="true"]:pressed { background: #5a4cc4; }
 QDialogButtonBox QPushButton { min-width: 72px; }
 
 /* Barra superior e doca de estúdio */
+QMenuBar { background: #1b1a26; border-bottom: 1px solid #2d2b40; padding: 2px 6px; }
+QMenuBar::item { background: transparent; padding: 5px 8px; border-radius: 7px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: #3a3368; }
+#toolOptionsRow { background: #1f1e2c; border-top: 1px solid #2d2b40; border-bottom: 1px solid #2d2b40; }
+#toolOptionsRow QLabel { color: #a19db9; font-size: 12px; }
+#toolOptionsRow QLabel#toolOptionsName { color: #f6f5ff; font-weight: 700; }
+#toolOptionsRow QToolButton { padding: 3px 10px; border-radius: 8px; }
 #studioDock { background: #252436; border: 1px solid #36344b; border-radius: 20px; }
 #studioDock QLabel { color: #a19db9; font-size: 12px; }
 #studioDock QToolButton { border-radius: 14px; }

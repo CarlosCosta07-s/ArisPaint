@@ -37,8 +37,8 @@ class QShortcut;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum class Panel { Tools, Brush, Color, Layers, Symmetry };
-    static constexpr int PanelCount = 5;
+    enum class Panel { Tools, Brush, Color, Layers, Symmetry, Navigator };
+    static constexpr int PanelCount = 6;
 
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -46,6 +46,8 @@ public:
     void initializeNewDocument(const QSize &size, const QColor &background);
     // Mostra o botão de retorno quando o editor foi aberto pela galeria.
     void setGalleryAvailable(bool available);
+    // Fixa cor, pincéis, navegador e camadas à direita quando a janela é larga.
+    void openStudioColumn();
     void setDefaultProjectFolder(const QString &folder) { m_defaultProjectFolder = folder; }
     // Liga a cópia de recuperação periódica na pasta indicada.
     void startAutoSave(const QString &folder, int intervalMs = 60000);
@@ -73,6 +75,8 @@ private:
     void buildToolRail();
     QWidget *buildTopBar();
     QWidget *buildSliders();
+    QWidget *buildToolOptions();
+    void buildMenuBar();
     QWidget *buildBottomBar(QWidget *sliders);
     void buildPanels();
     QFrame *buildActionBar(bool transform);
@@ -272,6 +276,9 @@ private:
     bool m_quickWheelActive = false;
     QToolButton *m_panelButtons[PanelCount] = {};
     QToolButton *m_galleryButton = nullptr;
+    QWidget *m_brushOptions = nullptr;
+    QLabel *m_toolName = nullptr;
+    QAction *m_studioColumnAction = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
     QWidget *m_comicWorkspaceTools = nullptr;

@@ -1410,6 +1410,7 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
 
     hide();
     editor->show();
+    editor->openStudioColumn();
     if (createNew)
         editor->initializeNewDocument(size, background);
     else

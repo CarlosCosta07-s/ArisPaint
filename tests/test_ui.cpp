@@ -10,6 +10,8 @@
 #include "ui/MainWindow.h"
 #include "ui/LibraryWindow.h"
 #include "ui/NewCanvasDialog.h"
+#include "ui/Navigator.h"
+#include <QMenuBar>
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
 #include "ui/QuickToolWheel.h"
@@ -104,6 +106,44 @@ private slots:
     {
         QSettings(QSettings::IniFormat, QSettings::UserScope,
                   QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")).clear();
+    }
+
+    void studioLayoutHasMenuBarOptionsRowAndNavigator()
+    {
+        MainWindow w;
+        w.resize(1400, 850);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *bar = w.findChild<QMenuBar *>(QStringLiteral("editorMenuBar"));
+        QVERIFY(bar);
+        QCOMPARE(bar->actions().first()->text(), QStringLiteral("Arquivo"));
+
+        auto *navigator = w.findChild<QDockWidget *>(QStringLiteral("panelDock_5"));
+        auto *layers = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
+        QVERIFY(navigator && layers);
+        QVERIFY(layers->isHidden());
+        w.openStudioColumn();
+        QVERIFY(!layers->isHidden());
+        QVERIFY(!navigator->isHidden());
+        auto *color = w.findChild<QDockWidget *>(QStringLiteral("panelDock_2"));
+        QVERIFY(!w.tabifiedDockWidgets(color).contains(layers));
+
+        auto *hardness = w.findChild<QSlider *>(QStringLiteral("optionsHardness"));
+        QVERIFY(hardness);
+        hardness->setValue(35);
+        QCOMPARE(w.canvas()->settings().hardness, 0.35);
+        w.canvas()->setTool(Canvas::Tool::Fill);
+        QVERIFY(w.findChild<QWidget *>(QStringLiteral("brushOptions"))->isHidden());
+
+        // Clicar na miniatura leva aquele ponto ao centro da tela.
+        navigator->raise();
+        auto *view = w.findChild<NavigatorView *>(QStringLiteral("navigatorView"));
+        QVERIFY(view);
+        QTRY_VERIFY(view->isVisible() && !view->imageArea().isEmpty());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
+                          view->imageArea().topLeft().toPoint() + QPoint(1, 1));
+        const QPointF centre = QRectF(w.canvas()->rect()).center();
+        QVERIFY(QLineF(w.canvas()->toWidget(QPointF(0, 0)), centre).length() < 40);
     }
 
     void workspacesOrganizeQuickActionsAndPersistSelection()

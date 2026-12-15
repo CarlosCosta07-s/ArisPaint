@@ -34,6 +34,7 @@ int main(int argc, char *argv[])
         window.startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                              + "/recuperacao");
         window.show();
+        window.openStudioColumn();
         window.openPath(app.arguments().at(1));
         window.offerRecovery();
         return app.exec();

@@ -17,6 +17,7 @@
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
+#include "ui/Navigator.h"
 #include "ui/NewCanvasDialog.h"
 #include "ui/SpeedpaintDialog.h"
 #include "ui/VideoExportDialog.h"
@@ -65,6 +66,7 @@
 #include <QListView>
 #include <QLinearGradient>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPropertyAnimation>
@@ -361,7 +363,9 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(m_timeline);
     layout->addWidget(buildBottomBar(sliders));
     buildPanels();
+    layout->insertWidget(1, buildToolOptions());
     buildToolRail();
+    buildMenuBar();
     m_quickToolWheel = new QuickToolWheel(this);
     updateQuickWheelEntries();
     m_quickWheelTrackingTimer.setInterval(16);
@@ -390,6 +394,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_transformBar = buildActionBar(true);
     m_selectionBar = buildActionBar(false);
     buildRulerBar();
+    showToolState(m_canvas->tool());
     // The application-wide filter covers window children too, including dock widgets.
 
     connect(m_canvas, &Canvas::zoomChanged, this,
@@ -1278,6 +1283,117 @@ void MainWindow::buildToolRail()
     addToolBar(Qt::LeftToolBarArea, m_toolRail);
 }
 
+// Linha de opções: nome da ferramenta e os ajustes finos do pincel, ligados
+// aos mesmos controles do painel de pincéis.
+QWidget *MainWindow::buildToolOptions()
+{
+    QWidget *bar = barWidget();
+    bar->setObjectName(QStringLiteral("toolOptionsRow"));
+    bar->setAttribute(Qt::WA_StyledBackground);
+    bar->setFixedHeight(36);
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(14, 2, 14, 2);
+    layout->setSpacing(14);
+    m_toolName = new QLabel(bar);
+    m_toolName->setObjectName(QStringLiteral("toolOptionsName"));
+    m_toolName->setMinimumWidth(110);
+    layout->addWidget(m_toolName);
+
+    m_brushOptions = new QWidget(bar);
+    m_brushOptions->setObjectName(QStringLiteral("brushOptions"));
+    auto *options = new QHBoxLayout(m_brushOptions);
+    options->setContentsMargins(0, 0, 0, 0);
+    options->setSpacing(8);
+    const auto mirror = [this, options](const QString &label, QSlider *source, const char *name) {
+        options->addWidget(new QLabel(label, m_brushOptions));
+        auto *slider = new QSlider(Qt::Horizontal, m_brushOptions);
+        slider->setObjectName(QLatin1String(name));
+        slider->setFocusPolicy(Qt::NoFocus);
+        slider->setRange(source->minimum(), source->maximum());
+        slider->setValue(source->value());
+        slider->setFixedWidth(120);
+        options->addWidget(slider);
+        auto *number = new QLabel(QString::number(source->value()), m_brushOptions);
+        number->setMinimumWidth(30);
+        options->addWidget(number);
+        options->addSpacing(10);
+        connect(slider, &QSlider::valueChanged, source, &QSlider::setValue);
+        connect(source, &QSlider::valueChanged, slider, &QSlider::setValue);
+        connect(source, &QSlider::valueChanged, number,
+                [number](int value) { number->setText(QString::number(value)); });
+    };
+    mirror(tr("Dureza"), m_hardness, "optionsHardness");
+    mirror(tr("Suavização"), m_stabilizer, "optionsStabilizer");
+    auto *brushes = new QToolButton(m_brushOptions);
+    brushes->setObjectName(QStringLiteral("optionsBrushes"));
+    brushes->setText(tr("Pincéis e ajustes (F5)"));
+    brushes->setFocusPolicy(Qt::NoFocus);
+    connect(brushes, &QToolButton::clicked, this, [this] { togglePanel(Panel::Brush); });
+    options->addWidget(brushes);
+    layout->addWidget(m_brushOptions);
+    layout->addStretch();
+    return bar;
+}
+
+void MainWindow::buildMenuBar()
+{
+    QMenuBar *bar = menuBar();
+    bar->setObjectName(QStringLiteral("editorMenuBar"));
+    QMenu *file = bar->addMenu(tr("Arquivo"));
+    QList<QAction *> menus;
+    QAction *about = nullptr;
+    for (QAction *action : m_menu->actions()) {
+        if (action->menu())
+            menus.append(action);
+        else if (action->text() == tr("Sobre o ArisPaint"))
+            about = action;
+        else
+            file->addAction(action);
+    }
+    bar->addActions(menus);
+
+    // A régua tem ícone próprio no botão; na barra de menus vale o nome.
+    m_rulerMenu->menuAction()->setIcon(QIcon());
+
+    QMenu *window = m_menu->findChild<QMenu *>(QStringLiteral("windowMenu"));
+    window->addSeparator();
+    m_studioColumnAction = window->addAction(tr("Coluna de estúdio à direita"));
+    m_studioColumnAction->setObjectName(QStringLiteral("studioColumnAction"));
+    m_studioColumnAction->setCheckable(true);
+    m_studioColumnAction->setChecked(
+        m_settings.value(QStringLiteral("ui/studioColumn"), true).toBool());
+    connect(m_studioColumnAction, &QAction::triggered, this, [this](bool on) {
+        m_settings.setValue(QStringLiteral("ui/studioColumn"), on);
+        if (on)
+            openStudioColumn();
+        else
+            closePanels();
+    });
+    if (about)
+        bar->addMenu(tr("Ajuda"))->addAction(about);
+}
+
+void MainWindow::openStudioColumn()
+{
+    if (!m_studioColumnAction->isChecked() || width() < 1200)
+        return;
+    for (Panel panel : {Panel::Navigator, Panel::Color, Panel::Brush, Panel::Layers}) {
+        m_panelDocks[int(panel)]->show();
+        if (m_panelButtons[int(panel)])
+            m_panelButtons[int(panel)]->setChecked(true);
+    }
+    m_panelDocks[int(Panel::Color)]->raise();
+    // Camadas ficam sempre à vista, abaixo do grupo de abas.
+    QDockWidget *layers = m_panelDocks[int(Panel::Layers)];
+    removeDockWidget(layers);
+    addDockWidget(Qt::RightDockWidgetArea, layers, Qt::Vertical);
+    layers->show();
+    const QList<QDockWidget *> column = {m_panelDocks[int(Panel::Color)],
+                                         m_panelDocks[int(Panel::Layers)]};
+    resizeDocks(column, {320, 320}, Qt::Horizontal);
+    resizeDocks(column, {330, 390}, Qt::Vertical);
+}
+
 void MainWindow::setGalleryAvailable(bool available)
 {
     m_galleryButton->setVisible(available);
@@ -1301,13 +1417,6 @@ QWidget *MainWindow::buildTopBar()
         close();
     });
     layout->addWidget(m_galleryButton);
-
-    auto *menuButton = iconButton(Icons::Id::Menu, tr("Menu"));
-    connect(menuButton, &QToolButton::clicked, this, [this, menuButton] {
-        closePanels();
-        m_menu->popup(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
-    });
-    layout->addWidget(menuButton);
 
     auto *undo = iconButton(Icons::Id::Undo, tr("Desfazer (Ctrl+Z)"));
     undo->setObjectName(QStringLiteral("undoTransformButton"));
@@ -2918,6 +3027,17 @@ void MainWindow::showToolState(Canvas::Tool tool)
     m_brushButton->setChecked(tool == Canvas::Tool::Brush);
     m_eraserButton->setChecked(tool == Canvas::Tool::Eraser);
 
+    if (m_toolName) {
+        QString name = tool == Canvas::Tool::Brush ? tr("Pincel")
+            : (tool == Canvas::Tool::Eraser ? tr("Borracha") : QString());
+        for (const ToolInfo &info : toolInfos)
+            if (name.isEmpty() && info.tool == tool)
+                name = tr(info.name);
+        m_toolName->setText(name);
+        m_brushOptions->setVisible(tool == Canvas::Tool::Brush || tool == Canvas::Tool::Eraser
+                                   || tool == Canvas::Tool::Pencil);
+    }
+
     // O botão "Ferramentas" mostra qual ferramenta está ativa.
     const bool basic = tool == Canvas::Tool::Brush || tool == Canvas::Tool::Eraser;
     QToolButton *toolsButton = m_panelButtons[int(Panel::Tools)];
@@ -3413,8 +3533,8 @@ void MainWindow::buildPanels()
             tabifyDockWidget(m_panelDocks[int(Panel::Color)], dock);
         else if (id == Panel::Symmetry && m_panelDocks[int(Panel::Color)])
             tabifyDockWidget(m_panelDocks[int(Panel::Color)], dock);
-        else if (id == Panel::Layers && m_panelDocks[int(Panel::Brush)])
-            splitDockWidget(m_panelDocks[int(Panel::Brush)], dock, Qt::Vertical);
+        else if (id == Panel::Navigator)
+            tabifyDockWidget(m_panelDocks[int(Panel::Color)], dock);
 
         auto *contentOpacity = new QGraphicsOpacityEffect(frame);
         contentOpacity->setOpacity(1.0);
@@ -4829,8 +4949,13 @@ void MainWindow::buildPanels()
         if (frame)
             UiKit::addSliderValues(frame);
 
-    QMenu *panelsMenu = m_menu->addMenu(tr("Painéis"));
-    const char *panelNames[] = {"Ferramentas", "Pincéis", "Cor", "Camadas", "Simetria"};
+    auto *navigatorLayout = make(Panel::Navigator, tr("Navegador"), QSize(300, 260));
+    navigatorLayout->addWidget(makeNavigatorPanel(m_doc, m_canvas), 1);
+
+    QMenu *panelsMenu = m_menu->addMenu(tr("Janela"));
+    panelsMenu->setObjectName(QStringLiteral("windowMenu"));
+    const char *panelNames[] = {"Ferramentas", "Pincéis", "Cor", "Camadas", "Simetria",
+                                "Navegador"};
     for (int i = 0; i < PanelCount; ++i) {
         if (!m_panelDocks[i])
             continue;
