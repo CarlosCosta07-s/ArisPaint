@@ -42,4 +42,4 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\ArisPaint.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ArisPaint.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ArisPaint.exe"; Description: "Abrir {#AppName}"; Flags: nowait postinstall
+Filename: "{app}\ArisPaint.exe"; Description: "Abrir {#AppName}"; Flags: nowait
