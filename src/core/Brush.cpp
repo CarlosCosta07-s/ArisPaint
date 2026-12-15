@@ -665,14 +665,18 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         qint64 green = 0;
         qint64 blue = 0;
         qint64 alpha = 0;
+        // O buffer já está em ARGB32 premultiplicado: os canais RGB
+        // já contêm o peso do alfa. Ler QRgb diretamente evita criar uma
+        // QColor por pixel em cada carimbo de coleta de tinta.
         for (int y = sampleArea.top(); y <= sampleArea.bottom(); ++y) {
+            const QRgb *line = reinterpret_cast<const QRgb *>(
+                m_pickupSource.constScanLine(y));
             for (int x = sampleArea.left(); x <= sampleArea.right(); ++x) {
-                const QColor pixel = m_pickupSource.pixelColor(x, y);
-                const int pixelAlpha = pixel.alpha();
-                red += qint64(pixel.red()) * pixelAlpha;
-                green += qint64(pixel.green()) * pixelAlpha;
-                blue += qint64(pixel.blue()) * pixelAlpha;
-                alpha += pixelAlpha;
+                const QRgb pixel = line[x];
+                red += qint64(qRed(pixel)) * 255;
+                green += qint64(qGreen(pixel)) * 255;
+                blue += qint64(qBlue(pixel)) * 255;
+                alpha += qAlpha(pixel);
             }
         }
         if (alpha <= 0)
