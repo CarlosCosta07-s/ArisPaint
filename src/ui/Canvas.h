@@ -302,6 +302,7 @@ private:
     qreal m_activeStabilizer = 0.2;
     qreal m_activeConstantStabilizer = 0.0;
     qreal m_activeFastStabilizer = 0.0;
+    qreal m_smoothedPressure = 1.0;
     QElapsedTimer m_stabilizerClock;
     QPointF m_lastStabilizerWidgetPosition;
     qint64 m_lastStabilizerTimeNs = 0;

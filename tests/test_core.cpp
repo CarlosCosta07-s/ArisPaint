@@ -1398,6 +1398,34 @@ private slots:
                      alphaAtSixtyHz, std::numeric_limits<qreal>::quiet_NaN()), qreal(0.0));
     }
 
+    void strokePressureSmoothingIsIndependentOfInputEventRate()
+    {
+        constexpr qreal ReferenceFrameMs = 1000.0 / 60.0;
+        constexpr qreal AlphaAtSixtyHz = 0.42;
+        constexpr qreal InitialPressure = 0.18;
+        constexpr qreal TargetPressure = 0.92;
+
+        const qreal expected = smoothStrokePressure(
+            InitialPressure, TargetPressure, AlphaAtSixtyHz, ReferenceFrameMs);
+        for (const int eventsPerFrame : {1, 2, 4, 8, 16, 32}) {
+            const qreal intervalMs = ReferenceFrameMs / eventsPerFrame;
+            qreal pressure = InitialPressure;
+            for (int i = 0; i < eventsPerFrame; ++i) {
+                pressure = smoothStrokePressure(
+                    pressure, TargetPressure, AlphaAtSixtyHz, intervalMs);
+            }
+            QVERIFY(qAbs(pressure - expected) < 0.000001);
+        }
+
+        QCOMPARE(smoothStrokePressure(
+                     TargetPressure, std::numeric_limits<qreal>::quiet_NaN(),
+                     AlphaAtSixtyHz, ReferenceFrameMs), TargetPressure);
+        QCOMPARE(smoothStrokePressure(
+                     0.0, 1.0, 1.0, ReferenceFrameMs), qreal(1.0));
+        QCOMPARE(smoothStrokePressure(
+                     0.0, 1.0, 0.0, ReferenceFrameMs), qreal(0.0));
+    }
+
     void smartShapeDetectorRecognizesLinesRectanglesAndEllipses()
     {
         QVector<QPointF> linePoints;

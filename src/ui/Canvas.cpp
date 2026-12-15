@@ -2309,7 +2309,10 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     m_layer = m_doc->activeIndex();
     m_start = m_end = m_smoothed = at;
     m_vectorShape = false;
-    m_endPressure = pressure;
+    const qreal initialPressure = std::isfinite(pressure)
+        ? qBound(qreal(0.0), pressure, qreal(1.0)) : qreal(1.0);
+    m_endPressure = initialPressure;
+    m_smoothedPressure = initialPressure;
     m_endStylusRotation = stylusRotation;
     m_endTiltAngle = tiltAngle;
     m_endTiltMagnitude = tiltMagnitude;
@@ -2385,7 +2388,7 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask && !m_vectorStroke) {
             m_smartShapePoints.append(at);
-            m_smartShapePressures.append(pressure);
+            m_smartShapePressures.append(strokePressure);
         }
         m_stroke = std::make_unique<Stroke>(
             m_doc->size(), brush, m_color, m_activePickupSource);
@@ -2585,6 +2588,11 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         const qreal smoothing = timeAdjustedStrokeStabilizerAlpha(
             baseSmoothing, elapsedMs);
         m_smoothed += (at - m_smoothed) * smoothing;
+        // Sensores de pressão também são estabilizados, evitando oscilações
+        // de espessura quando a leitura da caneta varia entre eventos.
+        m_smoothedPressure = smoothStrokePressure(
+            m_smoothedPressure, pressure, baseSmoothing, elapsedMs);
+        const qreal strokePressure = m_smoothedPressure;
         m_predictionStart = m_smoothed;
         m_predictionEnd = predictStrokePoint(
             previousSmoothed, m_smoothed, elapsedMs, 32.0,
@@ -2599,7 +2607,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         if (!oldPredictionBounds.isEmpty() || !newPredictionBounds.isEmpty())
             update(oldPredictionBounds | newPredictionBounds);
         m_end = at;
-        m_endPressure = pressure;
+        m_endPressure = strokePressure;
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
             && !m_erasing && !m_editingMask
             && (m_smartShapePoints.isEmpty()
@@ -2618,10 +2626,10 @@ void Canvas::move(const QPointF &pos, qreal pressure,
             QRect changed;
             for (const QPointF &point : m_ruler.path(m_start, m_rulerLast, target)) {
                 changed |= m_stroke->addPoint(
-                    point, pressure, stylusRotation, tiltAngle, tiltMagnitude);
+                    point, strokePressure, stylusRotation, tiltAngle, tiltMagnitude);
                 if (m_vectorStroke) {
                     m_vectorPath.append(point);
-                    m_vectorPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
+                    m_vectorPressures.append(strokePressure);
                 }
             }
             m_rulerLast = target;
@@ -2632,7 +2640,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
                 m_vectorPressures.append(qBound(qreal(0.0), pressure, qreal(1.0)));
             }
             updateImage(m_stroke->addPoint(
-                m_smoothed, pressure, stylusRotation, tiltAngle, tiltMagnitude));
+                m_smoothed, strokePressure, stylusRotation, tiltAngle, tiltMagnitude));
         }
         break;
     }

@@ -168,6 +168,17 @@ qreal timeAdjustedStrokeStabilizerAlpha(qreal alphaAt60Hz, qreal elapsedMs)
     return qBound(qreal(0.0), 1.0 - remaining, qreal(1.0));
 }
 
+qreal smoothStrokePressure(qreal previousPressure, qreal inputPressure,
+                           qreal alphaAt60Hz, qreal elapsedMs)
+{
+    const qreal previous = std::isfinite(previousPressure)
+        ? qBound(qreal(0.0), previousPressure, qreal(1.0)) : qreal(1.0);
+    const qreal current = std::isfinite(inputPressure)
+        ? qBound(qreal(0.0), inputPressure, qreal(1.0)) : previous;
+    const qreal alpha = timeAdjustedStrokeStabilizerAlpha(alphaAt60Hz, elapsedMs);
+    return previous + (current - previous) * alpha;
+}
+
 QPointF predictStrokePoint(const QPointF &previous, const QPointF &current,
                            qreal elapsedMs, qreal horizonMs, qreal maxDistance)
 {
