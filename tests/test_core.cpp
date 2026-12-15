@@ -514,6 +514,31 @@ private slots:
         QCOMPARE(actual.bounds(), expected.bounds());
     }
 
+    void brushPressureSamplingIsIndependentOfInputEventDensity()
+    {
+        BrushSettings settings;
+        settings.size = 28.0;
+        settings.spacing = 33.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = true;
+        settings.pressureSizeMinimum = 20.0;
+        settings.antialias = false;
+
+        Stroke sparse(QSize(200, 52), settings, Qt::black);
+        sparse.addPoint(QPointF(15.0, 26.0), 0.2);
+        sparse.addPoint(QPointF(185.0, 26.0), 1.0);
+
+        Stroke dense(QSize(200, 52), settings, Qt::black);
+        for (int i = 0; i <= 32; ++i) {
+            const qreal progress = i / 32.0;
+            dense.addPoint(QPointF(15.0 + 170.0 * progress, 26.0),
+                           0.2 + 0.8 * progress);
+        }
+
+        QCOMPARE(sparse.buffer(), dense.buffer());
+        QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
     void mirrorPaintsBothSides()
     {
         BrushSettings s;
