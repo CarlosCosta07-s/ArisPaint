@@ -149,6 +149,30 @@ qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
     return qBound(qreal(0.02), (1.0 - legacy) * (1.0 - combined), qreal(1.0));
 }
 
+QPointF predictStrokePoint(const QPointF &previous, const QPointF &current,
+                           qreal elapsedMs, qreal horizonMs, qreal maxDistance)
+{
+    if (!std::isfinite(elapsedMs) || !std::isfinite(horizonMs)
+        || !std::isfinite(maxDistance) || elapsedMs <= 0.0
+        || horizonMs <= 0.0 || maxDistance <= 0.0) {
+        return current;
+    }
+
+    const QPointF movement = current - previous;
+    const qreal distance = std::hypot(movement.x(), movement.y());
+    if (!std::isfinite(distance) || distance <= 0.001)
+        return current;
+
+    const qreal factor = qBound(qreal(0.0), horizonMs / elapsedMs, qreal(3.0));
+    QPointF projected = movement * factor;
+    const qreal projectedLength = std::hypot(projected.x(), projected.y());
+    if (!std::isfinite(projectedLength) || projectedLength <= 0.001)
+        return current;
+    if (projectedLength > maxDistance)
+        projected *= maxDistance / projectedLength;
+    return current + projected;
+}
+
 QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const BrushSettings &settings)
 {
     QVector<QPointF> points{point};

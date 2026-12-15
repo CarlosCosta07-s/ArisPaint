@@ -36,6 +36,14 @@ public:
     QPointF symmetryCenter() const;
     void setSymmetryAngle(qreal degrees);
     qreal symmetryAngle() const { return m_symmetryAngle; }
+    void setStrokePredictionEnabled(bool enabled)
+    {
+        m_strokePredictionEnabled = enabled;
+        if (!enabled)
+            m_predictionVisible = false;
+        update();
+    }
+    bool strokePredictionEnabled() const { return m_strokePredictionEnabled; }
     void setFillShapes(bool fill) { m_fillShapes = fill; }
     void setShapeSides(int sides) { m_shapeSides = qBound(3, sides, 12); }
     int shapeSides() const { return m_shapeSides; }
@@ -297,6 +305,10 @@ private:
     QElapsedTimer m_stabilizerClock;
     QPointF m_lastStabilizerWidgetPosition;
     qint64 m_lastStabilizerTimeMs = 0;
+    bool m_strokePredictionEnabled = true;
+    bool m_predictionVisible = false;
+    QPointF m_predictionStart;
+    QPointF m_predictionEnd;
     int m_tolerance = 24;
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;

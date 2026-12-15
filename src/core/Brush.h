@@ -30,6 +30,10 @@ QImage tintBrushTipImage(const QImage &alphaMask, const QColor &color);
 struct BrushSettings;
 // O ponto e suas cópias de simetria numa tela do tamanho informado (sem repetições).
 QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const BrushSettings &settings);
+// Projeção curta do próximo ponto; usada apenas como indicação visual, nunca gravada no traço.
+QPointF predictStrokePoint(const QPointF &previous, const QPointF &current,
+                           qreal elapsedMs, qreal horizonMs = 32.0,
+                           qreal maxDistance = 24.0);
 
 struct BrushSettings {
     qreal size = 12;          // diâmetro da ponta em pixels

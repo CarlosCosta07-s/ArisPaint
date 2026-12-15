@@ -5,7 +5,7 @@
 
 ColorPicker::ColorPicker(QWidget *parent) : QWidget(parent)
 {
-    setMinimumSize(180, 170);
+    setMinimumSize(180, 190);
 }
 
 void ColorPicker::setColor(const QColor &color)
@@ -14,6 +14,7 @@ void ColorPicker::setColor(const QColor &color)
         m_h = color.hsvHueF();
     m_s = color.hsvSaturationF();
     m_v = color.valueF();
+    m_alpha = color.alphaF();
     update();
 }
 
@@ -31,28 +32,59 @@ void ColorPicker::paintEvent(QPaintEvent *)
     value.setColorAt(1, Qt::black);
     p.fillRect(sq, value);
 
-    const QRect bar = hueBar();
-    QLinearGradient hue(bar.topLeft(), bar.topRight());
+    const QRect hue = hueBar();
+    QLinearGradient hueGradient(hue.topLeft(), hue.topRight());
     for (int i = 0; i <= 6; ++i)
-        hue.setColorAt(i / 6.0, QColor::fromHsvF((i % 6) / 6.0f, 1, 1));
-    p.fillRect(bar, hue);
+        hueGradient.setColorAt(i / 6.0, QColor::fromHsvF((i % 6) / 6.0f, 1, 1));
+    p.fillRect(hue, hueGradient);
+    p.setPen(QPen(QColor(20, 20, 24, 190), 1));
+    p.drawRect(hue.adjusted(0, 0, -1, -1));
+
+    const QRect alpha = alphaBar();
+    constexpr int checker = 8;
+    for (int y = alpha.top(); y <= alpha.bottom(); y += checker) {
+        for (int x = alpha.left(); x <= alpha.right(); x += checker) {
+            const bool light = ((x - alpha.left()) / checker
+                                + (y - alpha.top()) / checker) % 2 == 0;
+            p.fillRect(QRect(x, y, checker, checker).intersected(alpha),
+                       light ? QColor(225, 225, 229) : QColor(120, 122, 130));
+        }
+    }
+    QLinearGradient alphaGradient(alpha.topLeft(), alpha.topRight());
+    const QColor opaque = QColor::fromHsvF(m_h, m_s, m_v, 1.0);
+    QColor transparent = opaque;
+    transparent.setAlpha(0);
+    alphaGradient.setColorAt(0.0, transparent);
+    alphaGradient.setColorAt(1.0, opaque);
+    p.fillRect(alpha, alphaGradient);
+    p.setPen(QPen(QColor(20, 20, 24, 190), 1));
+    p.drawRect(alpha.adjusted(0, 0, -1, -1));
 
     p.setRenderHint(QPainter::Antialiasing);
-    const QPointF mark(sq.left() + m_s * (sq.width() - 1), sq.top() + (1 - m_v) * (sq.height() - 1));
+    const QPointF mark(sq.left() + m_s * (sq.width() - 1),
+                       sq.top() + (1 - m_v) * (sq.height() - 1));
     p.setPen(QPen(m_v > 0.6 && m_s < 0.5 ? Qt::black : Qt::white, 2));
     p.drawEllipse(mark, 5, 5);
     p.setPen(QPen(Qt::white, 2));
-    p.drawRect(QRectF(bar.left() + m_h * (bar.width() - 4), bar.top(), 4, bar.height()));
+    p.drawRect(QRectF(hue.left() + m_h * (hue.width() - 4),
+                      hue.top(), 4, hue.height()));
+    p.setPen(QPen(Qt::white, 2));
+    p.drawRect(QRectF(alpha.left() + m_alpha * (alpha.width() - 4),
+                      alpha.top(), 4, alpha.height()));
 }
 
 void ColorPicker::pickAt(const QPointF &pos)
 {
-    if (m_onHue) {
-        m_h = qBound(0.0, pos.x() / qMax(1, width() - 1), 0.999);
+    if (m_onAlpha) {
+        const QRect bar = alphaBar();
+        m_alpha = qBound(0.0, (pos.x() - bar.left()) / qMax(1, bar.width() - 1), 1.0);
+    } else if (m_onHue) {
+        const QRect bar = hueBar();
+        m_h = qBound(0.0, (pos.x() - bar.left()) / qMax(1, bar.width() - 1), 0.999);
     } else {
         const QRect sq = square();
-        m_s = qBound(0.0, pos.x() / qMax(1, sq.width() - 1), 1.0);
-        m_v = qBound(0.0, 1 - pos.y() / qMax(1, sq.height() - 1), 1.0);
+        m_s = qBound(0.0, (pos.x() - sq.left()) / qMax(1, sq.width() - 1), 1.0);
+        m_v = qBound(0.0, 1 - (pos.y() - sq.top()) / qMax(1, sq.height() - 1), 1.0);
     }
     update();
     emit colorChanged(color());
@@ -60,8 +92,10 @@ void ColorPicker::pickAt(const QPointF &pos)
 
 void ColorPicker::mousePressEvent(QMouseEvent *e)
 {
-    m_onHue = e->position().y() >= square().bottom() + 1;
-    pickAt(e->position());
+    const QPointF position = e->position();
+    m_onAlpha = alphaBar().contains(position.toPoint());
+    m_onHue = !m_onAlpha && hueBar().contains(position.toPoint());
+    pickAt(position);
 }
 
 void ColorPicker::mouseMoveEvent(QMouseEvent *e)

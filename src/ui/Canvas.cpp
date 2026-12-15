@@ -1964,6 +1964,22 @@ void Canvas::drawOverlays(QPainter &p) const
         p.drawEllipse(view.map(center), 6, 6);
         p.restore();
     }
+    // A previsão mostra um curto prolongamento do vetor de movimento. Ela é
+    // apenas uma indicação de baixa latência: nunca entra no buffer nem no histórico.
+    if (m_action == Action::Painting && m_strokePredictionEnabled && m_predictionVisible) {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        QPen predictionPen(QColor(95, 195, 245, 205), 1.5, Qt::DashLine);
+        predictionPen.setCosmetic(true);
+        p.setPen(predictionPen);
+        p.setBrush(Qt::NoBrush);
+        p.drawLine(view.map(m_predictionStart), view.map(m_predictionEnd));
+        p.setPen(QPen(QColor(225, 245, 255, 210), 1));
+        p.setBrush(QColor(95, 195, 245, 45));
+        p.drawEllipse(view.map(m_predictionEnd), 4.0, 4.0);
+        p.restore();
+    }
+
 }
 
 void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
@@ -2369,6 +2385,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         }
         m_stroke = std::make_unique<Stroke>(
             m_doc->size(), brush, m_color, m_activePickupSource);
+        m_predictionVisible = false;
+        m_predictionStart = m_predictionEnd = at;
         m_action = Action::Painting;
         if (!m_erasing)
             emit colorUsed(m_color);
@@ -2437,6 +2455,11 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     m_endTiltAngle = tiltAngle;
     m_endTiltMagnitude = tiltMagnitude;
     const QRect oldCursor = QRectF(m_cursor, QSizeF()).adjusted(-1, -1, 1, 1).toAlignedRect();
+    const QRect oldPredictionBounds = m_predictionVisible
+        ? viewTransform().mapRect(
+              QRectF(m_predictionStart, m_predictionEnd).normalized()
+                  .adjusted(-5.0, -5.0, 5.0, 5.0)).toAlignedRect()
+        : QRect();
     const int radius = qCeil(settings().size * m_zoom / 2) + 3;
     update(oldCursor.adjusted(-radius, -radius, radius, radius));
     m_cursor = pos;
@@ -2550,10 +2573,24 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         const qreal speedPixelsPerMs = screenDistance / elapsedMs;
         m_lastStabilizerWidgetPosition = pos;
         m_lastStabilizerTimeMs = nowMs;
+        const QPointF previousSmoothed = m_smoothed;
         const qreal smoothing = strokeStabilizerAlpha(
             m_activeStabilizer, m_activeConstantStabilizer,
             m_activeFastStabilizer, speedPixelsPerMs);
         m_smoothed += (at - m_smoothed) * smoothing;
+        m_predictionStart = m_smoothed;
+        m_predictionEnd = predictStrokePoint(
+            previousSmoothed, m_smoothed, elapsedMs, 32.0,
+            24.0 / qMax(qreal(0.25), m_zoom));
+        m_predictionVisible = m_strokePredictionEnabled && !m_ruler.active()
+            && QLineF(m_predictionStart, m_predictionEnd).length() > 0.75;
+        const QRect newPredictionBounds = m_predictionVisible
+            ? viewTransform().mapRect(
+                  QRectF(m_predictionStart, m_predictionEnd).normalized()
+                      .adjusted(-5.0, -5.0, 5.0, 5.0)).toAlignedRect()
+            : QRect();
+        if (!oldPredictionBounds.isEmpty() || !newPredictionBounds.isEmpty())
+            update(oldPredictionBounds | newPredictionBounds);
         m_end = at;
         m_endPressure = pressure;
         if (m_smartShapesEnabled && m_tool == Tool::Brush && !m_ruler.active()
@@ -2738,6 +2775,8 @@ void Canvas::release()
         return;
 
     if (action == Action::Painting) {
+        m_predictionVisible = false;
+        update();
         if (m_activeStabilizer > 0 && m_smoothed != m_end) { // completa o traço até o cursor
             if (m_ruler.active()) {
                 const QPointF finalTarget = m_ruler.constrain(m_start, m_end, m_rulerAxis);

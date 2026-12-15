@@ -1280,6 +1280,23 @@ private slots:
         QVERIFY(customColor != baseColor);
     }
 
+    void strokePredictionExtrapolatesWithABoundedDistance()
+    {
+        const QPointF predicted = predictStrokePoint(
+            QPointF(10, 20), QPointF(20, 30), 10.0, 20.0, 12.0);
+        const QPointF movement = predicted - QPointF(20, 30);
+        QVERIFY(qAbs(QLineF(QPointF(), movement).length() - 12.0) < 0.001);
+        QVERIFY(movement.x() > 0.0);
+        QVERIFY(movement.y() > 0.0);
+
+        QCOMPARE(predictStrokePoint(
+            QPointF(10, 20), QPointF(20, 30), 0.0, 20.0, 12.0), QPointF(20, 30));
+        QCOMPARE(predictStrokePoint(
+            QPointF(20, 30), QPointF(20, 30), 10.0, 20.0, 12.0), QPointF(20, 30));
+        QCOMPARE(predictStrokePoint(
+            QPointF(10, 20), QPointF(20, 30), 10.0, 20.0, 0.0), QPointF(20, 30));
+    }
+
     void brushStabilizerCombinesLegacyConstantAndFastCorrections()
     {
         const qreal legacy = strokeStabilizerAlpha(0.2, 0.0, 0.0, 0.0);

@@ -1,5 +1,6 @@
 #include <QAction>
 #include "ui/LibraryWindow.h"
+#include "ui/ColorPicker.h"
 #include "ui/VideoExportDialog.h"
 #include "ui/SpeedpaintDialog.h"
 #include "core/ProcessRecorder.h"
@@ -29,6 +30,17 @@ class LibraryWindowTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void colorPickerPreservesAlphaTransparency()
+    {
+        ColorPicker picker;
+        picker.setColor(QColor(120, 80, 210, 73));
+        QCOMPARE(picker.color().alpha(), 73);
+        QVERIFY(qAbs(picker.color().red() - 120) <= 1);
+        QVERIFY(qAbs(picker.color().green() - 80) <= 1);
+        QVERIFY(qAbs(picker.color().blue() - 210) <= 1);
+        QVERIFY(picker.sizeHint().height() >= 240);
+    }
+
     void speedpaintPlayerOffersSeparateProcessAndVideoExports()
     {
         ProcessRecorder recorder;

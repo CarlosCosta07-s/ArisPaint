@@ -89,6 +89,7 @@ private:
     void updateTitle();
     void updateUnsavedIndicator();
     void addRecentColor(const QColor &color);
+    void refreshRecentColors();
     void reloadColorPalettes(const QString &preferredName = QString());
     void refreshColorPalette();
     void createColorPalette();
@@ -294,7 +295,7 @@ private:
     QFrame *m_transformBar = nullptr;
     QFrame *m_selectionBar = nullptr;
     QListView *m_presetList = nullptr;
-    QHBoxLayout *m_recentLayout = nullptr;
+    QGridLayout *m_recentLayout = nullptr;
     QList<QColor> m_recent;
     QLabel *m_title = nullptr;
     QLabel *m_zoomLabel = nullptr;

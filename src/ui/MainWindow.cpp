@@ -4148,22 +4148,63 @@ void MainWindow::buildPanels()
             this, &MainWindow::deleteColorPalette);
     reloadColorPalettes();
 
-    colorContentLayout->addWidget(new QLabel(tr("Usadas recentemente")));
-    m_recentLayout = new QHBoxLayout;
-    m_recentLayout->setSpacing(4);
-    m_recentLayout->addStretch();
-    colorContentLayout->addLayout(m_recentLayout);
+    auto *recentHeader = new QHBoxLayout;
+    auto *recentTitle = new QLabel(tr("Histórico de cores · até 100"));
+    recentTitle->setObjectName(QStringLiteral("recentColorHistoryTitle"));
+    recentHeader->addWidget(recentTitle, 1);
+    auto *clearRecent = new QPushButton(tr("Limpar"));
+    clearRecent->setObjectName(QStringLiteral("clearRecentColorsButton"));
+    clearRecent->setToolTip(tr("Limpar o histórico de cores recentes."));
+    recentHeader->addWidget(clearRecent);
+    colorContentLayout->addLayout(recentHeader);
+
+    auto *recentScroll = new QScrollArea;
+    recentScroll->setObjectName(QStringLiteral("recentColorHistoryScroll"));
+    recentScroll->setWidgetResizable(true);
+    recentScroll->setFrameShape(QFrame::NoFrame);
+    recentScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    recentScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    recentScroll->setMinimumHeight(78);
+    recentScroll->setMaximumHeight(142);
+    auto *recentColorsWidget = new QWidget;
+    recentColorsWidget->setObjectName(QStringLiteral("recentColorHistoryGrid"));
+    m_recentLayout = new QGridLayout(recentColorsWidget);
+    m_recentLayout->setContentsMargins(2, 2, 2, 2);
+    m_recentLayout->setHorizontalSpacing(4);
+    m_recentLayout->setVerticalSpacing(4);
+    recentScroll->setWidget(recentColorsWidget);
+    colorContentLayout->addWidget(recentScroll);
+    connect(clearRecent, &QPushButton::clicked, this, [this] {
+        m_recent.clear();
+        m_settings.remove(QStringLiteral("color/recentColors"));
+        refreshRecentColors();
+    });
+    const QStringList storedRecentColors =
+        m_settings.value(QStringLiteral("color/recentColors")).toStringList();
+    for (const QString &value : storedRecentColors) {
+        const QColor color(value);
+        if (!color.isValid() || m_recent.contains(color))
+            continue;
+        m_recent.append(color);
+        if (m_recent.size() >= 100)
+            break;
+    }
+    refreshRecentColors();
     connect(m_picker, &ColorPicker::colorChanged, this, [this](const QColor &c) {
         m_canvas->setColor(c);
         setColor(c);
     });
     connect(m_swatch, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_canvas->color(), this, tr("Escolher cor principal"));
+        const QColor c = QColorDialog::getColor(
+            m_canvas->color(), this, tr("Escolher cor principal"),
+            QColorDialog::ShowAlphaChannel);
         if (c.isValid())
             setColor(c);
     });
     connect(m_secondarySwatch, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_secondary, this, tr("Escolher cor secundária"));
+        const QColor c = QColorDialog::getColor(
+            m_secondary, this, tr("Escolher cor secundária"),
+            QColorDialog::ShowAlphaChannel);
         if (c.isValid())
             setSecondaryColor(c);
     });
@@ -4500,16 +4541,19 @@ void MainWindow::buildPanels()
     connect(radial, qOverload<int>(&QSpinBox::valueChanged), this, updateSymmetry);
     symmetryLayout->addWidget(m_mirror);
     symmetryLayout->addWidget(vertical);
+    radial->setToolTip(
+        tr("Repete o traço em torno do centro. O ângulo abaixo gira o conjunto de eixos."));
     auto *radialRow = new QHBoxLayout;
-    radialRow->addWidget(new QLabel(tr("Repetições radiais")));
+    radialRow->addWidget(new QLabel(tr("Simetria de rotação · repetições")));
     radialRow->addWidget(radial);
     symmetryLayout->addLayout(radialRow);
 
     auto *angleRow = new QHBoxLayout;
-    angleRow->addWidget(new QLabel(tr("Ângulo dos eixos")));
+    angleRow->addWidget(new QLabel(tr("Rotação dos eixos")));
     auto *symmetryAngle = new QSlider(Qt::Horizontal);
     symmetryAngle->setObjectName(QStringLiteral("symmetryAngleSlider"));
     symmetryAngle->setRange(0, 180);
+    symmetryAngle->setToolTip(tr("Gira os eixos de reflexão e a distribuição radial."));
     symmetryAngle->setValue(0);
     auto *angleValue = new QLabel(QStringLiteral("0°"));
     angleValue->setMinimumWidth(34);
@@ -4960,6 +5004,22 @@ void MainWindow::buildPanels()
     m_fastStabilizer->setObjectName(QStringLiteral("brushFastStabilizerSlider"));
     m_fastStabilizer->setToolTip(
         tr("Aumenta a correção conforme a velocidade da caneta aumenta."));
+
+    auto *strokePrediction = new QCheckBox(tr("Mostrar previsão do traçado"));
+    strokePrediction->setObjectName(QStringLiteral("strokePredictionCheckBox"));
+    strokePrediction->setToolTip(
+        tr("Exibe um prolongamento visual curto do movimento provável. "
+           "A previsão não é incorporada à pintura."));
+    const bool predictionEnabled =
+        m_settings.value(QStringLiteral("brush/strokePredictionEnabled"), true).toBool();
+    strokePrediction->setChecked(predictionEnabled);
+    m_canvas->setStrokePredictionEnabled(predictionEnabled);
+    connect(strokePrediction, &QCheckBox::toggled, this, [this](bool enabled) {
+        m_canvas->setStrokePredictionEnabled(enabled);
+        m_settings.setValue(QStringLiteral("brush/strokePredictionEnabled"), enabled);
+    });
+    form->addRow(strokePrediction);
+
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
     m_pressureSize->setObjectName(QStringLiteral("brushPressureSizeCheck"));
     m_pressureSize->setChecked(initial.pressureSize);
@@ -5877,14 +5937,19 @@ void MainWindow::deleteColorPalette()
 
 void MainWindow::setColor(const QColor &color)
 {
+    if (!color.isValid())
+        return;
     m_canvas->setColor(color);
-    if (m_picker->color().rgb() != color.rgb())
+    if (m_picker->color().rgba() != color.rgba())
         m_picker->setColor(color);
-    m_swatch->setText(color.name().toUpper());
+    m_swatch->setText(color.name(QColor::HexArgb).toUpper());
+    const QString rgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(color.red()).arg(color.green()).arg(color.blue())
+        .arg(color.alphaF(), 0, 'f', 3);
     m_swatch->setStyleSheet(
         QStringLiteral("background:%1; color:%2; padding:5px; "
                        "border:1px solid #55555f; border-radius:6px;")
-            .arg(color.name(), color.lightness() > 127 ? "black" : "white"));
+            .arg(rgba, color.lightness() > 127 ? "black" : "white"));
 
     QPixmap pixmap(64, 64);
     pixmap.fill(Qt::transparent);
@@ -5896,32 +5961,56 @@ void MainWindow::setColor(const QColor &color)
     painter.end();
     m_panelButtons[int(Panel::Color)]->setIcon(QIcon(pixmap));
     refreshBrushPreview();
+    addRecentColor(color);
 }
 
 void MainWindow::addRecentColor(const QColor &color)
 {
+    if (!color.isValid())
+        return;
     if (!m_recent.isEmpty() && m_recent.first() == color)
         return;
+
     m_recent.removeAll(color);
     m_recent.prepend(color);
-    while (m_recent.size() > 8)
+    while (m_recent.size() > 100)
         m_recent.removeLast();
 
-    while (m_recentLayout->count() > 1) {
-        QLayoutItem *item = m_recentLayout->takeAt(0);
-        delete item->widget();
+    QStringList stored;
+    stored.reserve(m_recent.size());
+    for (const QColor &recent : std::as_const(m_recent))
+        stored.append(recent.name(QColor::HexArgb));
+    m_settings.setValue(QStringLiteral("color/recentColors"), stored);
+    refreshRecentColors();
+}
+
+void MainWindow::refreshRecentColors()
+{
+    if (!m_recentLayout)
+        return;
+    while (QLayoutItem *item = m_recentLayout->takeAt(0)) {
+        if (QWidget *widget = item->widget())
+            delete widget;
         delete item;
     }
+
+    constexpr int Columns = 8;
     for (int i = 0; i < m_recent.size(); ++i) {
-        const QColor c = m_recent[i];
+        const QColor color = m_recent.at(i);
         auto *button = new QToolButton;
-        button->setFixedSize(28, 28);
+        button->setObjectName(QStringLiteral("recentColorButton_%1").arg(i));
+        button->setFixedSize(25, 25);
         button->setFocusPolicy(Qt::NoFocus);
-        button->setToolTip(c.name().toUpper());
-        button->setStyleSheet(QStringLiteral("background:%1; border:1px solid #777; border-radius:14px;")
-                                  .arg(c.name()));
-        connect(button, &QToolButton::clicked, this, [this, c] { setColor(c); });
-        m_recentLayout->insertWidget(i, button);
+        button->setAccessibleName(tr("Cor recente %1").arg(color.name(QColor::HexArgb)));
+        button->setToolTip(color.name(QColor::HexArgb).toUpper());
+        const QString rgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+            .arg(color.red()).arg(color.green()).arg(color.blue())
+            .arg(color.alphaF(), 0, 'f', 3);
+        button->setStyleSheet(
+            QStringLiteral("background-color:%1; border:1px solid #777; border-radius:12px;")
+                .arg(rgba));
+        connect(button, &QToolButton::clicked, this, [this, color] { setColor(color); });
+        m_recentLayout->addWidget(button, i / Columns, i % Columns);
     }
 }
 
@@ -5935,10 +6024,13 @@ void MainWindow::setSecondaryColor(const QColor &color)
         return;
     const QString foreground = color.lightness() > 127 ? QStringLiteral("#17171b")
                                                          : QStringLiteral("#ffffff");
-    m_secondarySwatch->setText(color.name().toUpper());
+    m_secondarySwatch->setText(color.name(QColor::HexArgb).toUpper());
+    const QString rgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(color.red()).arg(color.green()).arg(color.blue())
+        .arg(color.alphaF(), 0, 'f', 3);
     m_secondarySwatch->setStyleSheet(
         QStringLiteral("background:%1; color:%2; padding:5px; border:1px solid #55555f;")
-            .arg(color.name(), foreground));
+            .arg(rgba, foreground));
 }
 
 void MainWindow::swapColors()
