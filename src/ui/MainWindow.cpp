@@ -5482,8 +5482,10 @@ void MainWindow::openPath(const QString &path)
         updateUnsavedIndicator();
 }
 
-bool MainWindow::save()
+bool MainWindow::save(bool *projectSaved)
 {
+    if (projectSaved)
+        *projectSaved = false;
     m_canvas->finishInteraction();
     // Não deixa o último estado da gravação preso no temporizador ao salvar.
     if (m_captureTimer.isActive()) {
@@ -5510,6 +5512,10 @@ bool MainWindow::save()
         QMessageBox::warning(this, tr("Não foi possível salvar"), error);
         return false;
     }
+    // O projeto pode ter sido salvo mesmo que o auxiliar falhe depois. O
+    // chamador Save As precisa saber disso para manter o destino correto.
+    if (projectSaved)
+        *projectSaved = true;
     if (hasSpeedpaint) {
         if (!AtomicFile::replaceFromFile(pendingArchivePath, archivePath, &error)) {
             QFile::remove(pendingArchivePath);
@@ -5558,8 +5564,17 @@ bool MainWindow::saveAs()
         path += ".aris";
     const QString previous = m_path;
     m_path = path;
-    if (!save()) {
-        m_path = previous;
+    bool projectSaved = false;
+    if (!save(&projectSaved)) {
+        if (projectSaved) {
+            // O .aris já foi confirmado, ainda que o Speedpaint tenha falhado.
+            // Mantenha o vínculo com o destino realmente escrito; restaurar o
+            // caminho anterior faria o próximo Salvar atingir outro documento.
+            setProjectPath(path);
+            setQuickWheelUsageScope(path, true);
+        } else {
+            m_path = previous;
+        }
         return false;
     }
     setProjectPath(path);
