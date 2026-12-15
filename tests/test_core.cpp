@@ -1145,13 +1145,13 @@ private slots:
 
         Stroke stroke(QSize(120, 48), settings, Qt::black);
         stroke.addPoint(QPointF(12.0, 24.0), 1.0);
-        stroke.addPoint(QPointF(92.0, 24.0), 1.0);
+        stroke.addPoint(QPointF(90.0, 24.0), 1.0);
 
-        QCOMPARE(stroke.buffer().pixelColor(92, 24).alpha(), 0);
+        QCOMPARE(stroke.buffer().pixelColor(90, 24).alpha(), 0);
         const QRect finishedBounds = stroke.finish();
         QVERIFY(!finishedBounds.isEmpty());
-        QVERIFY(stroke.buffer().pixelColor(92, 24).alpha() > 0);
-        QVERIFY(stroke.bounds().right() >= 95);
+        QVERIFY(stroke.buffer().pixelColor(90, 24).alpha() > 0);
+        QVERIFY(stroke.bounds().right() >= 93);
     }
 
     void strokeFinishDoesNotAddDuplicateWhenSpacingLandsOnEndpoint()
