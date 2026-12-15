@@ -3662,9 +3662,17 @@ private slots:
         const QColor latest = restored.frameAt(1).pixelColor(40, 30);
         QVERIFY(latest.blue() > latest.red());
 
-        const QImage recoveredFrame = window.canvas()->speedpaintFrame();
-        QVERIFY(recoveredFrame.pixelColor(40, 30).blue()
-                > recoveredFrame.pixelColor(40, 30).red());
+        auto *playback = window.findChild<QAction *>(
+            QStringLiteral("viewSpeedpaintAction"));
+        QVERIFY(playback);
+        QVERIFY(playback->isEnabled());
+
+        // A ilustração aberta continua sendo o projeto salvo. Os quadros
+        // recuperados pertencem à reprodução, não substituem o canvas atual.
+        const QColor projectPixel = window.document()->composite().pixelColor(40, 30);
+        QVERIFY(projectPixel.red() > 240);
+        QVERIFY(projectPixel.green() > 240);
+        QVERIFY(projectPixel.blue() > 240);
     }
 
     void openingProjectRestoresItsSpeedpaintRecording()
