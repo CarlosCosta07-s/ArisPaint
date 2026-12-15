@@ -586,7 +586,7 @@ PID="$1"
 ARCHIVE="$2"
 TARGET="$3"
 VERSION="$4"
-LOG_DIR="\${XDG_STATE_HOME:-$HOME/.local/state}/ArisPaint"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ArisPaint"
 LOG="$LOG_DIR/update.log"
 STAGE=""
 fail() {
@@ -607,14 +607,14 @@ ROOT="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d -name 'ArisPaint-*-Linux-x
 [ -n "$ROOT" ] || fail "A estrutura do pacote Linux é inválida."
 [ -x "$ROOT/ArisPaint" ] || fail "O executável não foi encontrado no pacote."
 [ -f "$ROOT/LEIA-ME.txt" ] || fail "O pacote não contém o marcador de instalação."
-BACKUP="\${TARGET}.backup-$(date +%Y%m%d-%H%M%S)-$$"
+BACKUP="${TARGET}.backup-$(date +%Y%m%d-%H%M%S)-$$"
 mv "$TARGET" "$BACKUP" || fail "Não foi possível guardar a instalação anterior."
 if ! mv "$ROOT" "$TARGET"; then
     mv "$BACKUP" "$TARGET" || true
     fail "A nova versão não pôde ser colocada no lugar da anterior."
 fi
 chmod +x "$TARGET/ArisPaint" || {
-    mv "$TARGET" "\${TARGET}.failed" || true
+    mv "$TARGET" "${TARGET}.failed" || true
     mv "$BACKUP" "$TARGET" || true
     fail "Não foi possível preparar o executável atualizado."
 }
