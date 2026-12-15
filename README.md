@@ -59,7 +59,7 @@ As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris
 
 Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPaint](https://github.com/CarlosCosta07-s/ArisPaint/releases). Ao iniciar, o ArisPaint verifica se existe uma release estável mais recente; durante uma sessão aberta, repete a verificação a cada seis horas. Quando encontra uma versão compatível, mostra as notas da release e pergunta se deseja atualizar. O download ocorre dentro do aplicativo e só é instalado depois de conferir o tamanho e o SHA-256 fornecidos pela API do GitHub. O fechamento do editor respeita a confirmação de salvar ou descartar alterações. Projetos, biblioteca e preferências ficam fora do pacote substituído e são preservados.
 
-A versão pública atual ainda é a 0.2.0. A v0.2.5 está em estabilização e só será publicada depois que a compilação e os testes de Windows e Linux forem aprovados. O instalador em preparação já exibirá 0.2.5.
+A versão estável mais recente é a **v0.2.5**, publicada para Windows e Linux x86_64. Consulte as notas e os pacotes disponíveis na [página de releases](https://github.com/CarlosCosta07-s/ArisPaint/releases/tag/v0.2.5).
 
 **Windows**
 
@@ -68,7 +68,7 @@ A versão pública atual ainda é a 0.2.0. A v0.2.5 está em estabilização e s
 
 **Linux (x86_64)**
 
-- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — versão pública atualmente disponível para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>. A instalação automática funciona no pacote oficial extraído, quando a pasta permite gravação; instalações em diretórios de sistema devem ser atualizadas manualmente.
+- **ArisPaint-0.2.5-Linux-x86_64.tar.gz** — pacote oficial da versão estável atual para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>. A instalação automática funciona no pacote oficial extraído, quando a pasta permite gravação; instalações em diretórios de sistema devem ser atualizadas manualmente.
 
 ## Atalhos da biblioteca
 
