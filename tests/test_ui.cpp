@@ -5727,6 +5727,24 @@ private slots:
         QCOMPARE(m.document()->pageCount(), 1);
     }
 
+    void seamlessPaintingCheckboxesReachTheBrush()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *h = w.findChild<QCheckBox *>(QStringLiteral("tileHorizontalCheck"));
+        auto *v = w.findChild<QCheckBox *>(QStringLiteral("tileVerticalCheck"));
+        QVERIFY(h && v);
+        h->setChecked(true);
+        QVERIFY(w.canvas()->settings().tileX);
+        QVERIFY(!w.canvas()->settings().tileY);
+        v->setChecked(true);
+        QVERIFY(w.canvas()->settings().tileY);
+        h->setChecked(false);
+        v->setChecked(false);
+        QVERIFY(!w.canvas()->settings().tileX && !w.canvas()->settings().tileY);
+    }
+
     void tileMenuOffsetsTheActiveLayerAndShowsThePreview()
     {
         MainWindow w;

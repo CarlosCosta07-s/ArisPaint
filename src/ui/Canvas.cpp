@@ -237,6 +237,15 @@ void Canvas::setSymmetry(bool horizontal, bool vertical, int radial)
     update();
 }
 
+void Canvas::setTiling(bool horizontal, bool vertical)
+{
+    for (BrushSettings *s : {&m_settings, &m_eraser}) {
+        s->tileX = horizontal;
+        s->tileY = vertical;
+    }
+    update();
+}
+
 QPointF Canvas::symmetryCenter() const
 {
     return QPointF(m_doc->size().width() * m_symmetryCenterNormalized.x(),
@@ -2367,6 +2376,8 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
                 plain.radial = brush.radial;
                 plain.symmetryCenter = brush.symmetryCenter;
                 plain.symmetryAngle = brush.symmetryAngle;
+                plain.tileX = brush.tileX;
+                plain.tileY = brush.tileY;
                 plain.antialias = brush.antialias;
                 plain.stabilizer = brush.stabilizer;
                 plain.constantStabilizer = brush.constantStabilizer;

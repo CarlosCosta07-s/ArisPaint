@@ -4178,6 +4178,27 @@ private slots:
         QCOMPARE(doc.layerCount(), count);
     }
 
+    void tilingBrushRepeatsStrokesAcrossTheEdges()
+    {
+        BrushSettings settings;
+        settings.size = 10;
+        const QSize canvas(100, 80);
+        QCOMPARE(symmetryPoints(QPointF(98, 40), canvas, settings).size(), 1);
+        settings.tileX = true;
+        const QVector<QPointF> near = symmetryPoints(QPointF(98, 40), canvas, settings);
+        QCOMPARE(near.size(), 2);
+        QVERIFY(near.contains(QPointF(-2, 40))); // reaparece do outro lado
+        QCOMPARE(symmetryPoints(QPointF(50, 40), canvas, settings).size(), 1); // longe da borda
+        settings.tileY = true;
+        QCOMPARE(symmetryPoints(QPointF(98, 78), canvas, settings).size(), 4); // canto: 4 cópias
+
+        // O traço realmente pinta do lado oposto.
+        Stroke stroke(canvas, settings, Qt::black);
+        stroke.addPoint(QPointF(99, 40), 1.0);
+        stroke.addPoint(QPointF(99.5, 40), 1.0);
+        QVERIFY(qAlpha(stroke.buffer().pixel(1, 40)) > 0);
+    }
+
     void tileOffsetWrapsAndMeasuresTheSeam()
     {
         QImage image(4, 2, QImage::Format_ARGB32_Premultiplied);

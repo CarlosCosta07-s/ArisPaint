@@ -4549,7 +4549,7 @@ void MainWindow::buildPanels()
     m_optionsBar->hide();
 
     // Simetria
-    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(270, 225));
+    auto *symmetryLayout = make(Panel::Symmetry, tr("Simetria"), QSize(290, 285));
     m_mirror = new QCheckBox(tr("Espelho horizontal"));
     auto *vertical = new QCheckBox(tr("Espelho vertical"));
     auto *radial = new QSpinBox;
@@ -4564,6 +4564,18 @@ void MainWindow::buildPanels()
     connect(radial, qOverload<int>(&QSpinBox::valueChanged), this, updateSymmetry);
     symmetryLayout->addWidget(m_mirror);
     symmetryLayout->addWidget(vertical);
+    auto *tileH = new QCheckBox(tr("Textura contínua · horizontal"));
+    tileH->setObjectName(QStringLiteral("tileHorizontalCheck"));
+    auto *tileV = new QCheckBox(tr("Textura contínua · vertical"));
+    tileV->setObjectName(QStringLiteral("tileVerticalCheck"));
+    for (QCheckBox *box : {tileH, tileV}) {
+        box->setToolTip(tr("O que o pincel e a borracha passam da borda reaparece do lado oposto, "
+                           "para criar texturas sem emenda."));
+        connect(box, &QCheckBox::toggled, this, [this, tileH, tileV] {
+            m_canvas->setTiling(tileH->isChecked(), tileV->isChecked());
+        });
+        symmetryLayout->addWidget(box);
+    }
     radial->setToolTip(
         tr("Repete o traço em torno do centro. O ângulo abaixo gira o conjunto de eixos."));
     auto *radialRow = new QHBoxLayout;
@@ -5711,6 +5723,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
 
     safe.mirrorVertical = m_canvas->settings().mirrorVertical;
     safe.radial = m_canvas->settings().radial;
+    safe.tileX = m_canvas->settings().tileX;
+    safe.tileY = m_canvas->settings().tileY;
     if (!m_canvas->transforming())
         m_canvas->finishInteraction();
     m_size->setValue(qRound(safe.size));

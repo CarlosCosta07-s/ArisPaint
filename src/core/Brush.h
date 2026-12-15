@@ -91,6 +91,8 @@ struct BrushSettings {
     int radial = 1;           // repetições em torno do centro (1 = desligado)
     QPointF symmetryCenter = QPointF(0.5, 0.5); // origem normalizada da simetria
     qreal symmetryAngle = 0.0; // rotação dos eixos de espelho, em graus
+    bool tileX = false;       // textura contínua: o que passa da borda reaparece do outro lado
+    bool tileY = false;
 };
 
 // Um traço é pintado em um buffer separado e só depois aplicado à camada,

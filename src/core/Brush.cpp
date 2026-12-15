@@ -354,6 +354,24 @@ QVector<QPointF> symmetryPoints(const QPointF &point, const QSize &canvas, const
                 add(center + turn.map(p - center));
         }
     }
+
+    if ((settings.tileX || settings.tileY) && canvas.width() > 0 && canvas.height() > 0) {
+        // Cópias deslocadas por uma tela inteira; só as que ainda tocam a tela valem a pena.
+        const qreal reach = qMax(qreal(1.0), settings.size) * 1.5 + 2.0;
+        const QRectF area = QRectF(QPointF(0, 0), QSizeF(canvas)).adjusted(-reach, -reach, reach, reach);
+        const QVector<QPointF> current = points;
+        for (const QPointF &p : current) {
+            for (int dy = settings.tileY ? -1 : 0; dy <= (settings.tileY ? 1 : 0); ++dy) {
+                for (int dx = settings.tileX ? -1 : 0; dx <= (settings.tileX ? 1 : 0); ++dx) {
+                    if (dx == 0 && dy == 0)
+                        continue;
+                    const QPointF shifted = p + QPointF(dx * canvas.width(), dy * canvas.height());
+                    if (area.contains(shifted))
+                        add(shifted);
+                }
+            }
+        }
+    }
     return points;
 }
 

@@ -32,6 +32,8 @@ public:
     BrushSettings &settings() { return m_tool == Tool::Eraser ? m_eraser : m_settings; }
     BrushSettings &brushSettings() { return m_settings; }
     void setSymmetry(bool horizontal, bool vertical, int radial);
+    // Textura contínua: pincel e borracha repetem o traço do outro lado da tela.
+    void setTiling(bool horizontal, bool vertical);
     void setSymmetryCenter(const QPointF &imagePoint);
     QPointF symmetryCenter() const;
     void setSymmetryAngle(qreal degrees);
