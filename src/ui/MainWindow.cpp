@@ -5527,15 +5527,27 @@ bool MainWindow::save(bool *projectSaved)
             updateUnsavedIndicator();
             return false;
         }
-    } else if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
-        QMessageBox::warning(
-            this, tr("Não foi possível atualizar o speedpaint"),
-            tr("O desenho foi salvo, mas uma gravação antiga não pôde ser removida. "
-               "Feche o programa e remova o arquivo auxiliar %1 antes de reutilizar este projeto.")
-                .arg(QFileInfo(archivePath).fileName()));
-        m_recordingSaved = false;
-        updateUnsavedIndicator();
-        return false;
+    } else {
+        // Sem gravação atual, remova também qualquer temporário deixado por
+        // uma tentativa interrompida. A abertura do projeto usa esse arquivo
+        // como alternativa válida quando o auxiliar principal está ausente.
+        bool staleArchivesRemoved = true;
+        if (QFileInfo::exists(pendingArchivePath))
+            staleArchivesRemoved = QFile::remove(pendingArchivePath)
+                && staleArchivesRemoved;
+        if (QFileInfo::exists(archivePath))
+            staleArchivesRemoved = QFile::remove(archivePath)
+                && staleArchivesRemoved;
+        if (!staleArchivesRemoved) {
+            QMessageBox::warning(
+                this, tr("Não foi possível atualizar o speedpaint"),
+                tr("O desenho foi salvo, mas uma gravação antiga ou temporária "
+                   "não pôde ser removida. Feche o programa e remova os arquivos "
+                   "auxiliares deste projeto antes de reutilizá-lo."));
+            m_recordingSaved = false;
+            updateUnsavedIndicator();
+            return false;
+        }
     }
     m_recordingSaved = true;
     m_doc->undoStack()->setClean();
