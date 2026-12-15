@@ -84,6 +84,31 @@ private slots:
         }
     }
 
+    void glitchFilterDoesNotDarkenFlatColorAcrossAlphaChanges()
+    {
+        QImage source(64, 32, QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < source.height(); ++y) {
+            for (int x = 0; x < source.width(); ++x) {
+                const int alpha = 72 + (x * 183 / (source.width() - 1));
+                source.setPixelColor(x, y, QColor(180, 120, 210, alpha));
+            }
+        }
+
+        const QImage result = Filters::apply(source, Filters::Type::Glitch, 24);
+        QVERIFY(!result.isNull());
+        QCOMPARE(result.size(), source.size());
+        for (int y = 0; y < result.height(); ++y) {
+            for (int x = 0; x < result.width(); ++x) {
+                const QColor pixel = result.pixelColor(x, y);
+                if (pixel.alpha() == 0)
+                    continue;
+                QVERIFY(qAbs(pixel.red() - 180) <= 2);
+                QVERIFY(qAbs(pixel.green() - 120) <= 2);
+                QVERIFY(qAbs(pixel.blue() - 210) <= 2);
+            }
+        }
+    }
+
     void filterPresetsKeepPremultipliedAlphaValid()
     {
         QImage source(23, 17, QImage::Format_ARGB32_Premultiplied);

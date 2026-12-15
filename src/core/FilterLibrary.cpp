@@ -481,11 +481,19 @@ QImage applyExtended(const QImage &source, Type type, int a, int b, qreal,
             for(int y=top;y<bottom;++y) {
                 QRgb *dst=reinterpret_cast<QRgb *>(out.scanLine(y));
                 const QRgb *src=reinterpret_cast<const QRgb *>(input.constScanLine(y));
-                for(int x=0;x<input.width();++x) {
-                    const QRgb left=src[qBound(0,x-shift,input.width()-1)];
-                    const QRgb right=src[qBound(0,x+shift,input.width()-1)];
-                    dst[x]=qRgba(qRed(left),qGreen(src[x]),qBlue(right),
-                                 qMax(qAlpha(left),qAlpha(right)));
+                for (int x = 0; x < input.width(); ++x) {
+                    const QRgb leftPremultiplied =
+                        src[qBound(0, x - shift, input.width() - 1)];
+                    const QRgb centerPremultiplied = src[x];
+                    const QRgb rightPremultiplied =
+                        src[qBound(0, x + shift, input.width() - 1)];
+                    const int alpha = qMax(qAlpha(leftPremultiplied),
+                        qMax(qAlpha(centerPremultiplied), qAlpha(rightPremultiplied)));
+                    const QRgb left = qUnpremultiply(leftPremultiplied);
+                    const QRgb center = qUnpremultiply(centerPremultiplied);
+                    const QRgb right = qUnpremultiply(rightPremultiplied);
+                    dst[x] = qPremultiply(qRgba(qRed(left), qGreen(center),
+                                                qBlue(right), alpha));
                 }
             }
         }
