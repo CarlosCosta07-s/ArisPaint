@@ -78,6 +78,23 @@ bool addLayer(QWidget *parent, Document &doc, const QImage &image, const QString
 
 }
 
+void populateManuscript(QWidget *parent, Document &doc, const Manga::Manuscript &m, int rows,
+                        int columns, bool guides)
+{
+    const QSize page = doc.size();
+    if (rows > 0) {
+        const int edge = Manga::mmToPx(m.bleedMm + m.safeMarginMm, m.dpi);
+        const int gutter = Manga::mmToPx(4, m.dpi);
+        const int border = qMax(2, Manga::mmToPx(0.5, m.dpi));
+        const QImage frames = Comic::frames(page, {rows, columns, edge, gutter, border});
+        if (!frames.isNull())
+            addLayer(parent, doc, frames, tr("Quadros"));
+    }
+    if (guides && addLayer(parent, doc, Manga::guides(m), tr("Guias do manuscrito")))
+        doc.setLayerLocked(doc.activeIndex(), true);
+    doc.setActiveIndex(1); // pronta para desenhar, abaixo dos quadros
+}
+
 bool newManuscript(QWidget *parent, Document &doc)
 {
     QDialog dialog(parent);
@@ -183,19 +200,7 @@ bool newManuscript(QWidget *parent, Document &doc)
         QMessageBox::warning(parent, tr("Manuscrito de mangá"), error);
         return false;
     }
-    const QSize page = doc.size();
-    if (rows->value() > 0) {
-        const int edge = Manga::mmToPx(m.bleedMm + m.safeMarginMm, m.dpi);
-        const int gutter = Manga::mmToPx(4, m.dpi);
-        const int border = qMax(2, Manga::mmToPx(0.5, m.dpi));
-        const QImage frames = Comic::frames(
-            page, {rows->value(), columns->value(), edge, gutter, border});
-        if (!frames.isNull())
-            addLayer(parent, doc, frames, tr("Quadros"));
-    }
-    if (guidesBox->isChecked() && addLayer(parent, doc, Manga::guides(m), tr("Guias do manuscrito")))
-        doc.setLayerLocked(doc.activeIndex(), true);
-    doc.setActiveIndex(1); // pronta para desenhar, abaixo dos quadros
+    populateManuscript(parent, doc, m, rows->value(), columns->value(), guidesBox->isChecked());
     if (mode->currentIndex() == 1)
         doc.setLayerLabelColor(1, QColor(150, 150, 150));
     return true;

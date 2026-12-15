@@ -54,7 +54,8 @@ private:
     void createFolder();
     void importImage();
     void openInEditor(const QString &path, bool createNew = false,
-                      const QSize &size = QSize(), const QColor &background = Qt::white);
+                      const QSize &size = QSize(), const QColor &background = Qt::white,
+                      int kind = 0, int framesPerSecond = 12);
 
     QString m_rootFolder;
     QString m_currentFolder;

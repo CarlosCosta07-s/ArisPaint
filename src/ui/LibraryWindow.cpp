@@ -1473,7 +1473,8 @@ void LibraryWindow::createNewDocument()
     case NewCanvasDialog::LibraryAction::None:
         break;
     }
-    openInEditor(QString(), true, dialog.canvasSize(), dialog.backgroundColor());
+    openInEditor(QString(), true, dialog.canvasSize(), dialog.backgroundColor(),
+                 int(dialog.kind()), dialog.framesPerSecond());
 }
 
 void LibraryWindow::createFolder()
@@ -1508,7 +1509,8 @@ void LibraryWindow::importImage()
 }
 
 void LibraryWindow::openInEditor(const QString &path, bool createNew,
-                                 const QSize &size, const QColor &background)
+                                 const QSize &size, const QColor &background,
+                                 int kind, int framesPerSecond)
 {
     if (!createNew) {
         Document validation;
@@ -1543,9 +1545,13 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
     hide();
     editor->show();
     editor->openStudioColumn();
-    if (createNew)
+    if (createNew) {
         editor->initializeNewDocument(size, background);
-    else
+        if (kind == int(NewCanvasDialog::Kind::Animation))
+            editor->startAnimation(framesPerSecond);
+        else if (kind == int(NewCanvasDialog::Kind::Manuscript))
+            editor->startManuscript();
+    } else
         editor->openPath(path);
     editor->offerRecovery();
 }

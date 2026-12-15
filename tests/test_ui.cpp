@@ -5686,6 +5686,27 @@ private slots:
         QVERIFY(w.findChild<QToolButton *>(QStringLiteral("audioTracksButton")));
     }
 
+    void galleryStartsAnimationAndManuscriptDocuments()
+    {
+        MainWindow w;
+        w.initializeNewDocument(QSize(320, 180), Qt::white);
+        w.startAnimation(18);
+        QVERIFY(w.document()->animation().enabled);
+        QCOMPARE(w.document()->animation().fps, 18);
+        QVERIFY(!w.document()->undoStack()->canUndo());
+
+        MainWindow m;
+        const QSize page = Manga::canvasSize(Manga::Manuscript());
+        m.initializeNewDocument(page, Qt::white);
+        m.startManuscript();
+        QStringList names;
+        for (int i = 0; i < m.document()->layerCount(); ++i)
+            names << m.document()->layer(i).name;
+        QVERIFY(names.contains(QStringLiteral("Quadros")));
+        QVERIFY(names.contains(QStringLiteral("Guias do manuscrito")));
+        QCOMPARE(m.document()->pageCount(), 1);
+    }
+
     void mangaMenuCreatesManuscriptTonesAndSpeedLines()
     {
         MainWindow w;

@@ -1,6 +1,7 @@
 #include "ui/NewCanvasDialog.h"
 
 #include "core/Document.h"
+#include "core/Manga.h"
 #include "ui/AnimatedToolButton.h"
 
 #include <QButtonGroup>
@@ -226,21 +227,25 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     group->setExclusive(true);
 
     auto addPreset = [&](const QString &name, const QString &dimensions, int width, int height,
-                         bool selected = false, bool extra = false) {
+                         bool selected = false, bool extra = false,
+                         Kind kind = Kind::Illustration) {
         auto *button = new PanelRow(name, QStringLiteral("%1 × %2%3").arg(width).arg(height)
             .arg(dimensions == QStringLiteral("custom") ? QStringLiteral("  ✎") : QString()),
             QSize(width, height), this);
         button->setObjectName(extra ? QStringLiteral("canvasExtraPreset")
-                                    : QStringLiteral("canvasPresetCard"));
+            : kind != Kind::Illustration ? QStringLiteral("canvasKindPreset")
+                                         : QStringLiteral("canvasPresetCard"));
         button->setCheckable(true);
         button->setProperty("presetDimensions", dimensions);
         button->setProperty("presetWidth", width);
         button->setProperty("presetHeight", height);
+        button->setProperty("presetKind", int(kind));
         group->addButton(button);
         list->addWidget(button);
-        connect(button, &QToolButton::clicked, this, [this, width, height] {
+        connect(button, &QToolButton::clicked, this, [this, width, height, kind] {
             m_width->setValue(width);
             m_height->setValue(height);
+            setKind(kind);
         });
         if (selected)
             button->setChecked(true);
@@ -261,6 +266,22 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     addPreset(tr("A4 (retrato)"), QStringLiteral("a4"), 2480, 3508);
     addPreset(tr("4 : 3"), QStringLiteral("classic"), 2048, 1536, false, true);
     addPreset(tr("Vertical 9 : 16"), QStringLiteral("story"), 1440, 2560, false, true);
+
+    list->addWidget(sectionLabel(tr("ANIMAÇÃO QUADRO A QUADRO"), this));
+    addPreset(tr("Animação 1 : 1"), QStringLiteral("anim-square"), 1080, 1080, false, false,
+              Kind::Animation);
+    addPreset(tr("Animação 16 : 9"), QStringLiteral("anim-wide"), 1920, 1080, false, false,
+              Kind::Animation);
+    addPreset(tr("Animação 9 : 16"), QStringLiteral("anim-tall"), 1080, 1920, false, false,
+              Kind::Animation);
+
+    list->addWidget(sectionLabel(tr("PARA IMPRESSÃO"), this));
+    {
+        // Manuscrito B5 a 350 dpi, já com sangria de 3 mm.
+        const QSize page = Manga::canvasSize(Manga::Manuscript());
+        addPreset(tr("Manuscrito de mangá"), QStringLiteral("manuscript"), page.width(),
+                  page.height(), false, false, Kind::Manuscript);
+    }
     list->addStretch();
 
     side->addWidget(sectionLabel(tr("DIMENSÕES E FUNDO"), this));
@@ -306,6 +327,18 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     m_background->addItem(tr("Preto"), QColor(Qt::black));
     m_background->setMinimumHeight(34);
     form->addRow(tr("Cor de fundo"), m_background);
+    m_fps = new QSpinBox(this);
+    m_fps->setObjectName(QStringLiteral("newCanvasFps"));
+    m_fps->setRange(1, 30);
+    m_fps->setValue(12);
+    m_fps->setSuffix(tr(" quadros/s"));
+    m_fps->setMinimumHeight(34);
+    form->addRow(tr("Velocidade"), m_fps);
+    m_fpsRow = m_fps;
+    m_fps->setVisible(false);
+    if (auto *label = form->labelForField(m_fps))
+        label->setVisible(false);
+    connect(m_fps, qOverload<int>(&QSpinBox::valueChanged), this, [](int) {});
 
     auto *preview = new CanvasPreviewWidget(this);
     preview->setMaximumWidth(QWIDGETSIZE_MAX);
@@ -338,6 +371,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
             if (button->property("presetDimensions").toString()
                 == QStringLiteral("custom")) {
                 button->setChecked(true);
+                setKind(Kind::Illustration); // medida própria: volta a ser ilustração
                 return;
             }
         }
@@ -353,6 +387,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
 
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
+    buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("newCanvasCreate"));
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Criar ilustração"));
     // Sem isto o padrão de janelas troca o texto por "Aplicar".
     buttons->button(QDialogButtonBox::Ok)->setProperty("label", tr("Criar ilustração"));
@@ -404,6 +439,27 @@ void NewCanvasDialog::addLibraryActions()
 QSize NewCanvasDialog::canvasSize() const
 {
     return QSize(m_width->value(), m_height->value());
+}
+
+void NewCanvasDialog::setKind(Kind kind)
+{
+    m_kind = kind;
+    if (m_fpsRow) {
+        m_fpsRow->setVisible(kind == Kind::Animation);
+        if (auto *form = findChild<QFormLayout *>())
+            if (auto *label = form->labelForField(m_fpsRow))
+                label->setVisible(kind == Kind::Animation);
+    }
+    if (auto *ok = findChild<QPushButton *>(QStringLiteral("newCanvasCreate"))) {
+        ok->setText(kind == Kind::Animation ? tr("Criar animação")
+            : kind == Kind::Manuscript ? tr("Criar manuscrito") : tr("Criar ilustração"));
+        ok->setProperty("label", ok->text());
+    }
+}
+
+int NewCanvasDialog::framesPerSecond() const
+{
+    return m_fps->value();
 }
 
 QColor NewCanvasDialog::backgroundColor() const

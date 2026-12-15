@@ -43,6 +43,9 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
     void openPath(const QString &path);
+    // Preparos extras para um documento novo criado pela galeria.
+    void startAnimation(int framesPerSecond);
+    void startManuscript();
     void initializeNewDocument(const QSize &size, const QColor &background);
     // Mostra o botão de retorno quando o editor foi aberto pela galeria.
     void setGalleryAvailable(bool available);

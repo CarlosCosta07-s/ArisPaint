@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include "core/Manga.h"
+
 class Document;
 class QWidget;
 
@@ -11,6 +13,9 @@ namespace MangaUi {
 
 // Cria uma página nova com o tamanho do manuscrito, guias e quadros.
 bool newManuscript(QWidget *parent, Document &doc);
+// Monta quadros e guias de um manuscrito na página aberta (que já tem o tamanho certo).
+void populateManuscript(QWidget *parent, Document &doc, const Manga::Manuscript &m, int rows,
+                        int columns, bool guides);
 // Camada de retícula (pontos, linhas ou grade).
 bool addTone(QWidget *parent, Document &doc);
 // Camada de linhas de movimento ou de concentração.

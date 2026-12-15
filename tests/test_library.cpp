@@ -418,6 +418,30 @@ private slots:
         QCOMPARE(dialog.libraryAction(), NewCanvasDialog::LibraryAction::NewFolder);
     }
 
+    void newPanelStartsAnimationsAndManuscripts()
+    {
+        NewCanvasDialog dialog;
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Illustration);
+        const auto kinds = dialog.findChildren<QToolButton *>(QStringLiteral("canvasKindPreset"));
+        QCOMPARE(kinds.size(), 4); // 3 animações e 1 manuscrito
+        auto *fps = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasFps"));
+        auto *create = dialog.findChild<QPushButton *>(QStringLiteral("newCanvasCreate"));
+        QVERIFY(fps && create);
+        QVERIFY(!fps->isVisibleTo(&dialog));
+        kinds.at(1)->click(); // 16:9
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Animation);
+        QCOMPARE(dialog.canvasSize(), QSize(1920, 1080));
+        QVERIFY(fps->isVisibleTo(&dialog));
+        fps->setValue(24);
+        QCOMPARE(dialog.framesPerSecond(), 24);
+        QCOMPARE(create->text(), QStringLiteral("Criar animação"));
+        kinds.at(3)->click();
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Manuscript);
+        QVERIFY(!fps->isVisibleTo(&dialog));
+        dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasWidth"))->setValue(900);
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Illustration); // medida própria
+    }
+
     void newCanvasDialogUsesPresetDimensions()
     {
         NewCanvasDialog dialog;

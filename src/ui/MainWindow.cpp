@@ -6102,6 +6102,23 @@ void MainWindow::initializeNewDocument(const QSize &size, const QColor &backgrou
         m_recordAction->setChecked(true);
 }
 
+void MainWindow::startAnimation(int framesPerSecond)
+{
+    AnimationSettings settings = m_doc->animation();
+    settings.enabled = true;
+    settings.fps = framesPerSecond;
+    m_doc->loadAnimation(settings); // faz parte da criação do documento: sem desfazer
+    m_doc->undoStack()->clear();
+    statusBar()->showMessage(tr("Animação criada: desenhe o primeiro quadro e adicione os próximos na linha do tempo."), 8000);
+}
+
+void MainWindow::startManuscript()
+{
+    MangaUi::populateManuscript(this, *m_doc, Manga::Manuscript(), 3, 2, true);
+    m_doc->undoStack()->clear();
+    m_canvas->fitToWindow();
+}
+
 void MainWindow::openPath(const QString &path)
 {
     if (QFileInfo(path).suffix().compare(
