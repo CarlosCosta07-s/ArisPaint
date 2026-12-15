@@ -356,11 +356,10 @@ MainWindow::MainWindow(QWidget *parent)
     buildTools();
     QWidget *sliders = buildSliders(); // criados antes: os pincéis prontos os atualizam
     layout->addWidget(buildTopBar());
-    layout->addWidget(sliders);
     layout->addWidget(m_canvas, 1);
     m_timeline = new Timeline(m_doc, m_canvas);
     layout->addWidget(m_timeline);
-    layout->addWidget(buildBottomBar());
+    layout->addWidget(buildBottomBar(sliders));
     buildPanels();
     buildToolRail();
     m_quickToolWheel = new QuickToolWheel(this);
@@ -1279,12 +1278,29 @@ void MainWindow::buildToolRail()
     addToolBar(Qt::LeftToolBarArea, m_toolRail);
 }
 
+void MainWindow::setGalleryAvailable(bool available)
+{
+    m_galleryButton->setVisible(available);
+}
+
 QWidget *MainWindow::buildTopBar()
 {
     QWidget *bar = barWidget();
     auto *layout = new QHBoxLayout(bar);
     layout->setContentsMargins(8, 4, 8, 4);
     layout->setSpacing(4);
+
+    m_galleryButton = new QToolButton(bar);
+    m_galleryButton->setObjectName(QStringLiteral("galleryButton"));
+    m_galleryButton->setText(tr("‹  Galeria"));
+    m_galleryButton->setToolTip(tr("Fechar o desenho e voltar à galeria"));
+    m_galleryButton->setFocusPolicy(Qt::NoFocus);
+    m_galleryButton->hide();
+    connect(m_galleryButton, &QToolButton::clicked, this, [this] {
+        m_canvas->finishInteraction();
+        close();
+    });
+    layout->addWidget(m_galleryButton);
 
     auto *menuButton = iconButton(Icons::Id::Menu, tr("Menu"));
     connect(menuButton, &QToolButton::clicked, this, [this, menuButton] {
@@ -1415,28 +1431,36 @@ QWidget *MainWindow::buildTopBar()
 
 QWidget *MainWindow::buildSliders()
 {
-    QWidget *bar = barWidget();
-    auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(20, 8, 20, 2);
-    layout->setSpacing(10);
+    // Tamanho e opacidade ficam empilhados no meio da doca de estúdio.
+    auto *bar = new QWidget;
+    bar->setObjectName(QStringLiteral("brushSliders"));
+    auto *layout = new QGridLayout(bar);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setHorizontalSpacing(10);
+    layout->setVerticalSpacing(4);
+    layout->setColumnStretch(1, 1);
+    bar->setMinimumWidth(230);
+    bar->setMaximumWidth(380);
+    int row = 0;
 
-    auto add = [this, layout](const QString &name, int min, int max, int value, const QString &unit) {
-        layout->addWidget(new QLabel(name));
+    auto add = [this, layout, &row](const QString &name, int min, int max, int value, const QString &unit) {
+        layout->addWidget(new QLabel(name), row, 0);
         auto *slider = new QSlider(Qt::Horizontal);
         slider->setRange(min, max);
         slider->setValue(value);
         slider->setFocusPolicy(Qt::NoFocus);
-        layout->addWidget(slider, 1);
+        layout->addWidget(slider, row, 1);
         auto *number = new QLabel(QString::number(value) + unit);
-        number->setMinimumWidth(52);
-        layout->addWidget(number);
+        number->setMinimumWidth(48);
+        number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        layout->addWidget(number, row, 2);
+        ++row;
         connect(slider, &QSlider::valueChanged, number,
                 [number, unit](int v) { number->setText(QString::number(v) + unit); });
         return slider;
     };
     const BrushSettings &initial = m_canvas->settings();
     m_size = add(tr("Tamanho"), 1, 500, qRound(initial.size), tr(" px"));
-    layout->addSpacing(16);
     m_opacity = add(tr("Opacidade"), 0, 100, qRound(initial.opacity * 100), QStringLiteral("%"));
     connect(m_size, &QSlider::sliderPressed, this, [this] { showSizePreview(true); });
     connect(m_size, &QSlider::sliderReleased, this, [this] { showSizePreview(false); });
@@ -1457,27 +1481,45 @@ QWidget *MainWindow::buildSliders()
     return bar;
 }
 
-QWidget *MainWindow::buildBottomBar()
+QWidget *MainWindow::buildBottomBar(QWidget *sliders)
 {
     QWidget *bar = barWidget();
-    auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(8, 2, 8, 8);
+    auto *outer = new QHBoxLayout(bar);
+    outer->setContentsMargins(8, 4, 8, 8);
+    auto *dock = new QFrame(bar);
+    dock->setObjectName(QStringLiteral("studioDock"));
+    auto *layout = new QHBoxLayout(dock);
+    layout->setContentsMargins(10, 5, 10, 5);
+    layout->setSpacing(4);
+    outer->addStretch();
+    outer->addWidget(dock, 20);
+    outer->addStretch();
+    dock->setMaximumWidth(960);
     auto add = [layout](Icons::Id icon, const QString &tip, const QString &label) {
-        QToolButton *button = iconButton(icon, tip, 26);
+        QToolButton *button = iconButton(icon, tip, 24);
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setText(label);
-        button->setMinimumWidth(96);
+        button->setMinimumWidth(76);
         layout->addWidget(button);
         return button;
     };
-    layout->addStretch();
+    auto divider = [layout, dock] {
+        auto *line = new QFrame(dock);
+        line->setObjectName(QStringLiteral("dockDivider"));
+        line->setFixedSize(1, 36);
+        layout->addSpacing(6);
+        layout->addWidget(line);
+        layout->addSpacing(6);
+    };
     m_brushButton = add(Icons::Id::Brush, tr("Pincel (B). Clique de novo para ver os pincéis"),
                         QString::number(qRound(m_canvas->brushSettings().size)));
     m_eraserButton = add(Icons::Id::Eraser, tr("Borracha (E)"), tr("Borracha"));
-    m_panelButtons[int(Panel::Tools)] = add(Icons::Id::Tools, tr("Ferramentas (F4)"), tr("Ferramentas"));
+    divider();
+    layout->addWidget(sliders, 1);
+    divider();
     m_panelButtons[int(Panel::Color)] = add(Icons::Id::Ellipse, tr("Cor (F6)"), tr("Cor"));
     m_panelButtons[int(Panel::Layers)] = add(Icons::Id::Layers, tr("Camadas (F7)"), tr("Camadas"));
-    layout->addStretch();
+    m_panelButtons[int(Panel::Tools)] = add(Icons::Id::Tools, tr("Ferramentas (F4)"), tr("Ferramentas"));
 
     m_brushButton->setCheckable(true);
     m_brushButton->setChecked(true);
@@ -2405,7 +2447,7 @@ void MainWindow::updateQuickWheelEntries()
         m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
     m_quickToolWheel->setAccentColor(
         m_settings.value(QStringLiteral("quickWheel/accentColor"),
-                         QColor(54, 105, 174)).value<QColor>());
+                         QColor(124, 108, 242)).value<QColor>());
     m_quickToolWheel->setAdvancedAppearance(
         m_settings.value(QStringLiteral("quickWheel/rotationOffset"), 0).toInt(),
         m_settings.value(QStringLiteral("quickWheel/visualStyle"), 0).toInt(),
@@ -2567,7 +2609,7 @@ void MainWindow::showQuickWheelSettings()
     appearanceForm->addRow(QString(), showLabels);
 
     QColor accentColor = m_settings.value(
-        QStringLiteral("quickWheel/accentColor"), QColor(54, 105, 174)).value<QColor>();
+        QStringLiteral("quickWheel/accentColor"), QColor(124, 108, 242)).value<QColor>();
     auto *accentButton = new QPushButton(tr("Escolher cor…"), appearanceGroup);
     accentButton->setObjectName(QStringLiteral("quickWheelAccentColorButton"));
     accentButton->setProperty("accentColor", accentColor.name());

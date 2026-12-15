@@ -68,7 +68,7 @@ private:
     int m_opacity = 94;
     int m_deadZone = 34;
     bool m_showLabels = true;
-    QColor m_accentColor = QColor(54, 105, 174);
+    QColor m_accentColor = QColor(124, 108, 242);
     int m_rotationOffset = 0;
     int m_visualStyle = 0;
     bool m_showDividers = true;

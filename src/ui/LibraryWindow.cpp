@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QImageReader>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -223,10 +224,10 @@ QPixmap folderPixmap()
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor("#2f5fae"));
+    painter.setBrush(QColor("#5a4cc4"));
     painter.drawRoundedRect(QRectF(20, 24, 52, 24), 8, 8);
     painter.drawRoundedRect(QRectF(20, 34, 104, 72), 9, 9);
-    painter.setBrush(QColor("#5b8bd6"));
+    painter.setBrush(QColor("#8476f5"));
     painter.drawRoundedRect(QRectF(20, 46, 104, 62), 9, 9);
     return pixmap;
 }
@@ -256,7 +257,7 @@ QImage renderProjectPreview(const QString &path)
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.drawImage(target, art);
     // Contorno fino: uma página branca não pode sumir no cartão branco.
-    painter.setPen(QPen(QColor("#c5cbd5"), 1));
+    painter.setPen(QPen(QColor("#55527a"), 1));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(target.adjusted(0, 0, -1, -1));
     painter.end();
@@ -403,7 +404,7 @@ void LibraryWindow::buildUi()
     headerLayout->addStretch();
 
     auto *openButton = new AnimatedToolButton(header);
-    openButton->setAccentColor(QColor("#376cc0"));
+    openButton->setAccentColor(QColor("#7c6cf2"));
     openButton->setObjectName(QStringLiteral("openProjectButton"));
     openButton->setText(tr("Abrir projeto"));
     openButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -433,7 +434,7 @@ void LibraryWindow::buildUi()
 
     auto makeNavButton = [sidebar](const QString &text, const QString &name) {
         auto *button = new AnimatedToolButton(sidebar);
-        button->setAccentColor(QColor("#376cc0"));
+        button->setAccentColor(QColor("#7c6cf2"));
         button->setObjectName(name);
         button->setText(text);
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -481,7 +482,7 @@ void LibraryWindow::buildUi()
     sideLayout->addStretch();
 
     auto *folderButton = new AnimatedToolButton(sidebar);
-    folderButton->setAccentColor(QColor("#376cc0"));
+    folderButton->setAccentColor(QColor("#7c6cf2"));
     folderButton->setObjectName(QStringLiteral("openLibraryFolderButton"));
     folderButton->setText(tr("Alterar pasta…"));
     folderButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -525,7 +526,7 @@ void LibraryWindow::buildUi()
     titleRow->addStretch();
 
     auto *importButton = new AnimatedToolButton(m_content);
-    importButton->setAccentColor(QColor("#376cc0"));
+    importButton->setAccentColor(QColor("#7c6cf2"));
     importButton->setText(tr("Importar imagem"));
     importButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
     importButton->setObjectName(QStringLiteral("importImageButton"));
@@ -535,7 +536,7 @@ void LibraryWindow::buildUi()
 
     m_newButton = new AnimatedToolButton(m_content);
     static_cast<AnimatedToolButton *>(m_newButton)->setPrimary(true);
-    static_cast<AnimatedToolButton *>(m_newButton)->setAccentColor(QColor("#376cc0"));
+    static_cast<AnimatedToolButton *>(m_newButton)->setAccentColor(QColor("#7c6cf2"));
     m_newButton->setObjectName(QStringLiteral("newProjectButton"));
     m_newButton->setText(tr("Nova tela"));
     m_newButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -558,9 +559,12 @@ void LibraryWindow::buildUi()
 
     contentLayout->addLayout(titleRow);
 
+    m_quickStart = buildQuickStart(m_content);
+    contentLayout->addWidget(m_quickStart);
+
     auto *toolbar = new QHBoxLayout;
     m_upButton = new AnimatedToolButton(m_content);
-    m_upButton->setAccentColor(QColor("#376cc0"));
+    m_upButton->setAccentColor(QColor("#7c6cf2"));
     m_upButton->setObjectName(QStringLiteral("libraryUpButton"));
     m_upButton->setText(tr("← Voltar"));
     m_upButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -634,132 +638,25 @@ void LibraryWindow::buildUi()
         if (!item)
             return;
         const QString path = item->data(Qt::UserRole).toString();
-        const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
         const bool isFolder = item->data(Qt::UserRole + 1).toBool();
-        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
-                           QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
-        QStringList favorites = settings.value(
-            QStringLiteral("library/favoriteProjects")).toStringList();
-        const bool isFavorite = favorites.contains(normalizedPath);
         QMenu menu(this);
-        QAction *openAction = menu.addAction(isFolder ? tr("Abrir pasta") : tr("Visualizar"));
-        QAction *editAction = isFolder ? nullptr : menu.addAction(tr("Editar"));
-        QAction *speedpaintAction = (!isFolder
-            && QFileInfo::exists(path + QStringLiteral(".speedpaint")))
-            ? menu.addAction(tr("Assistir speedpaint…")) : nullptr;
-        QAction *favoriteAction = isFolder ? nullptr
-            : menu.addAction(isFavorite ? tr("Remover dos favoritos")
-                                        : tr("Adicionar aos favoritos"));
-        QAction *renameAction = menu.addAction(tr("Renomear"));
-        QAction *deleteAction = isFolder ? nullptr : menu.addAction(tr("Excluir projeto"));
-        QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position));
-        if (chosen == openAction) {
-            openEntry(item);
-            return;
+        const auto offer = [&menu](const QString &text, ItemAction action) {
+            menu.addAction(text)->setData(int(action));
+        };
+        offer(isFolder ? tr("Abrir pasta") : tr("Visualizar"), ItemAction::Open);
+        if (!isFolder) {
+            offer(tr("Editar"), ItemAction::Edit);
+            if (QFileInfo::exists(path + QStringLiteral(".speedpaint")))
+                offer(tr("Assistir speedpaint…"), ItemAction::Speedpaint);
+            offer(isFavorite(path) ? tr("Remover dos favoritos")
+                                   : tr("Adicionar aos favoritos"), ItemAction::Favorite);
+            offer(tr("Duplicar"), ItemAction::Duplicate);
         }
-        if (editAction && chosen == editAction) {
-            openInEditor(path);
-            return;
-        }
-        if (speedpaintAction && chosen == speedpaintAction) {
-            ProcessRecorder recorder;
-            QString recordingError;
-            const QString archivePath = path + QStringLiteral(".speedpaint");
-            if (!recorder.loadArchive(archivePath, &recordingError)) {
-                QMessageBox::warning(this, tr("Não foi possível abrir o speedpaint"),
-                                     recordingError);
-            } else {
-                SpeedpaintDialog dialog(recorder, this);
-                dialog.exec();
-            }
-            return;
-        }
-        if (favoriteAction && chosen == favoriteAction) {
-            favorites.removeAll(normalizedPath);
-            if (!isFavorite)
-                favorites.prepend(normalizedPath);
-            while (favorites.size() > 100)
-                favorites.removeLast();
-            settings.setValue(QStringLiteral("library/favoriteProjects"), favorites);
-            refreshProjects();
-            return;
-        }
-        if (chosen == renameAction) {
-            const QString oldName = isFolder ? QFileInfo(path).fileName()
-                                             : QFileInfo(path).completeBaseName();
-            bool accepted = false;
-            const QString name = QInputDialog::getText(
-                this, tr("Renomear"), tr("Novo nome:"), QLineEdit::Normal,
-                oldName, &accepted).trimmed();
-            if (!accepted || name.isEmpty())
-                return;
-            if (QFileInfo(name).fileName() != name || name == QStringLiteral(".")
-                || name == QStringLiteral("..")) {
-                QMessageBox::warning(this, tr("Nome inválido"),
-                                     tr("Escolha um nome simples para o item."));
-                return;
-            }
-            const QFileInfo info(path);
-            const QString targetName = isFolder ? name
-                : name + QStringLiteral(".") + info.suffix();
-            const QString target = info.dir().filePath(targetName);
-            const bool renamed = isFolder ? info.dir().rename(info.fileName(), targetName)
-                                          : QFile::rename(path, target);
-            if (!renamed) {
-                QMessageBox::warning(this, tr("Não foi possível renomear"),
-                                     tr("O destino já existe ou não permite gravação."));
-            } else if (!isFolder) {
-                const QString oldArchive = path + QStringLiteral(".speedpaint");
-                const QString newArchive = target + QStringLiteral(".speedpaint");
-                if (QFileInfo::exists(oldArchive) && !QFile::rename(oldArchive, newArchive)) {
-                    QMessageBox::warning(this, tr("Speedpaint não renomeado"),
-                        tr("O projeto foi renomeado, mas o arquivo de speedpaint permaneceu "
-                           "com o nome antigo."));
-                }
-                moveQuickWheelUsageSettings(settings, path, target);
-                moveLibraryPathReferences(settings, path, target, false);
-            } else {
-                // Renomear uma pasta preserva os históricos de uso e as listas da biblioteca.
-                moveLibraryPathReferences(settings, path, target, true);
-                QDirIterator projects(target, {QStringLiteral("*.aris")},
-                                      QDir::Files, QDirIterator::Subdirectories);
-                while (projects.hasNext()) {
-                    const QString newProjectPath = projects.next();
-                    const QString relativePath = QDir(target).relativeFilePath(newProjectPath);
-                    const QString oldProjectPath = QDir(path).filePath(relativePath);
-                    moveQuickWheelUsageSettings(settings, oldProjectPath, newProjectPath);
-                }
-            }
-            refreshProjects();
-            return;
-        }
-        if (deleteAction && chosen == deleteAction
-            && QMessageBox::question(this, tr("Excluir projeto"),
-                tr("Excluir “%1”? Esta ação não pode ser desfeita.")
-                    .arg(QFileInfo(path).fileName()),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-            if (!QFile::remove(path)) {
-                QMessageBox::warning(this, tr("Não foi possível excluir"),
-                                     tr("O arquivo não pôde ser removido."));
-            } else {
-                const QString archivePath = path + QStringLiteral(".speedpaint");
-                if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
-                    QMessageBox::warning(this, tr("Speedpaint não removido"),
-                        tr("O projeto foi excluído, mas o arquivo de speedpaint permaneceu "
-                           "no armazenamento."));
-                }
-                for (const QString &key : {
-                         QStringLiteral("library/favoriteProjects"),
-                         QStringLiteral("library/recentProjects")}) {
-                    QStringList paths = settings.value(key).toStringList();
-                    paths.removeAll(normalizedPath);
-                    settings.setValue(key, paths);
-                }
-                settings.remove(QStringLiteral("quickWheel/artworkUsage/%1")
-                    .arg(quickWheelUsageScopeForPath(path)));
-            }
-            refreshProjects();
-        }
+        offer(tr("Renomear"), ItemAction::Rename);
+        if (!isFolder)
+            offer(tr("Excluir projeto"), ItemAction::Delete);
+        if (const QAction *chosen = menu.exec(m_projects->viewport()->mapToGlobal(position)))
+            runItemAction(item, ItemAction(chosen->data().toInt()));
     });
     m_stack->addWidget(m_projects);
 
@@ -786,7 +683,7 @@ void LibraryWindow::buildUi()
     emptyLayout->addWidget(m_emptyDescription);
     auto *firstProject = new AnimatedToolButton(empty);
     firstProject->setPrimary(true);
-    firstProject->setAccentColor(QColor("#376cc0"));
+    firstProject->setAccentColor(QColor("#7c6cf2"));
     firstProject->setText(tr("Criar primeira ilustração"));
     firstProject->setToolButtonStyle(Qt::ToolButtonTextOnly);
     firstProject->setObjectName(QStringLiteral("emptyCreateProjectButton"));
@@ -800,7 +697,14 @@ void LibraryWindow::buildUi()
     m_stackOpacityEffect = new QGraphicsOpacityEffect(m_stack);
     m_stackOpacityEffect->setOpacity(1.0);
     m_stack->setGraphicsEffect(m_stackOpacityEffect);
-    contentLayout->addWidget(m_stack, 1);
+    auto *browser = new QHBoxLayout;
+    browser->setSpacing(14);
+    browser->addWidget(m_stack, 1);
+    m_inspector = buildInspector(m_content);
+    browser->addWidget(m_inspector);
+    contentLayout->addLayout(browser, 1);
+    connect(m_projects, &QListWidget::itemSelectionChanged,
+            this, &LibraryWindow::updateInspector);
 
     bodyLayout->addWidget(m_content, 1);
     root->addWidget(body, 1);
@@ -809,48 +713,52 @@ void LibraryWindow::buildUi()
     statusBar()->setObjectName(QStringLiteral("libraryStatusBar"));
     statusBar()->showMessage(tr("Biblioteca local · Seus projetos permanecem neste computador."));
     setStyleSheet(QStringLiteral(R"(
-#libraryRoot { background: #f4f5f7; }
-#libraryHeader { background: #20232b; border-bottom: 1px solid #343945; }
-#brandName { color: #f4f5f8; font-size: 20px; font-weight: 700; }
-#brandCaption { color: #9ba4b5; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
-#librarySidebar { background: #eceef2; border-right: 1px solid #dfe2e8; }
-#libraryContent { background: #f7f8fa; }
-#librarySectionLabel { color: #7d8798; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 3px; }
-#libraryTitle { color: #252b36; font-size: 28px; font-weight: 700; }
-#librarySubtitle { color: #737e90; font-size: 12px; }
-#libraryStoragePath { color: #8992a0; font-size: 10px; }
-QToolButton, QPushButton { color: #303744; background: #ffffff; border: 1px solid #d9dee7; border-radius: 8px; padding: 8px 13px; font-weight: 600; }
-QToolButton:hover, QPushButton:hover { background: #f0f3f8; border-color: #bdc8d8; }
-QToolButton:checked { background: #e1e9f8; color: #315b9e; border-color: #bdcce6; }
-QToolButton[primary="true"], QPushButton[primary="true"] { background: #376cc0; color: #ffffff; border: 1px solid #376cc0; }
-QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: #2f5fae; }
+#libraryRoot, #libraryContent { background: #14131c; }
+#libraryHeader { background: #1b1a26; border-bottom: 1px solid #2d2b40; }
+#brandName { color: #f6f5ff; font-size: 20px; font-weight: 700; }
+#brandCaption { color: #a19db9; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+#librarySidebar { background: #1b1a26; border-right: 1px solid #2d2b40; }
+#librarySectionLabel { color: #a19db9; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 3px; }
+#libraryTitle { color: #f6f5ff; font-size: 26px; font-weight: 700; }
+#librarySubtitle { color: #a19db9; font-size: 12px; }
+#libraryStoragePath { color: #8d89ab; font-size: 10px; }
+QToolButton, QPushButton { color: #ecebf5; background: #252436; border: 1px solid #36344b; border-radius: 12px; padding: 8px 13px; font-weight: 600; }
+QToolButton:hover, QPushButton:hover { background: #2f2d45; border-color: #55527a; }
+QToolButton:checked { background: #3a3368; color: #ffffff; border-color: #8c7cff; }
+QToolButton[primary="true"], QPushButton[primary="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #6f61f0, stop:1 #a45ae0); color: #ffffff; border: 1px solid #9d90ff; }
+QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #8173ff, stop:1 #b56cf0); }
 #newProjectButton { padding-left: 18px; padding-right: 18px; min-width: 112px; }
-#openProjectButton { color: #f4f5f8; }
 #newProjectButton::menu-button { width: 32px; border: none; }
-QLineEdit, QComboBox { color: #303744; background: #ffffff; border: 1px solid #d9dee7; border-radius: 8px; padding: 7px 10px; }
-QLineEdit:focus, QComboBox:focus { border: 1px solid #6793d0; }
-#libraryItemCount { color: #8992a0; font-size: 11px; font-weight: 600; }
-#projectGrid { background: transparent; border: none; outline: none; padding: 6px; }
-#projectGrid::item { color: #303744; background: #ffffff; border: 1px solid #e0e4eb; border-radius: 12px; padding: 8px; margin: 4px; }
-#projectGrid::item:hover { background: #fdfefe; border: 1px solid #9fb6d8; }
-#projectGrid::item:selected { background: #eaf1fc; border: 2px solid #5b83c1; color: #243b5b; }
-#libraryEmptyTitle { color: #2f3744; font-size: 20px; font-weight: 700; }
-#libraryEmptyDescription { color: #778293; font-size: 12px; }
-#dialogHeading { color: #f4f5f8; font-size: 22px; font-weight: 700; }
-#dialogSubheading, #dialogHint { color: #aeb6c4; font-size: 11px; }
-#canvasPresetCard { background: #292d37; color: #e7eaf0; border: 1px solid #414957; border-radius: 10px; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; }
-#canvasPresetCard:hover { background: #343b49; border-color: #6e89b4; }
-#newCanvasFolder, #newCanvasImport, #newCanvasSwap { color: #e7eaf0; background: #292d37; border: 1px solid #414957; border-radius: 9px; padding: 5px 10px; }
-#canvasPresetCard:checked { background: #2e4568; border: 2px solid #6d99d8; color: #ffffff; }
-#dimensionSeparator { color: #8e98a9; font-size: 16px; font-weight: 700; }
-QDialog#newCanvasDialog { background: #20232b; }
-QDialog#newCanvasDialog QLabel#librarySectionLabel { color: #9da8bb; }
-QDialog#newCanvasDialog QSpinBox, QDialog#newCanvasDialog QComboBox { color: #e7eaf0; background: #292d37; border: 1px solid #414957; border-radius: 7px; padding: 5px 9px; }
-QStatusBar { background: #eceef2; color: #7c8798; border-top: 1px solid #dfe2e8; font-size: 10px; }
-QMenu { background: #ffffff; color: #303744; border: 1px solid #d9dee7; padding: 5px; }
-QMenu::item { padding: 8px 24px; border-radius: 5px; }
-QMenu::item:selected { background: #e8effa; }
-)"));
+QToolButton#quickStartCard { text-align: left; border-radius: 16px; padding: 8px 14px; }
+QToolButton#quickStartCard:hover { background: #312c5a; border-color: #9d90ff; }
+QLineEdit, QComboBox { color: #ecebf5; background: #252436; border: 1px solid #36344b; border-radius: 12px; padding: 7px 12px; }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #9d90ff; }
+#libraryItemCount { color: #8d89ab; font-size: 11px; font-weight: 600; }
+#projectGrid { background: transparent; border: none; outline: none; padding: 0; }
+#projectGrid::item { color: #ecebf5; background: #252436; border: 1px solid #36344b; border-radius: 16px; padding: 8px; margin: 4px; }
+#projectGrid::item:hover { background: #2c2b41; border: 1px solid #6a6692; }
+#projectGrid::item:selected { background: #332d5c; border: 2px solid #9d90ff; color: #ffffff; }
+#libraryInspector { background: #1f1e2c; border: 1px solid #36344b; border-radius: 18px; }
+#libraryInspector QPushButton { padding: 4px 8px; min-height: 20px; }
+#inspectorName { color: #f6f5ff; font-size: 15px; font-weight: 700; }
+#inspectorInfo { color: #a19db9; font-size: 11px; }
+#libraryEmptyTitle { color: #f6f5ff; font-size: 20px; font-weight: 700; }
+#libraryEmptyDescription { color: #a19db9; font-size: 12px; }
+#dialogHeading { color: #f6f5ff; font-size: 22px; font-weight: 700; }
+#dialogSubheading, #dialogHint { color: #a19db9; font-size: 11px; }
+#canvasPresetCard { background: #252436; color: #ecebf5; border: 1px solid #403e5a; border-radius: 12px; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; }
+#canvasPresetCard:hover { background: #2f2d45; border-color: #6a6692; }
+#newCanvasFolder, #newCanvasImport, #newCanvasSwap { color: #ecebf5; background: #252436; border: 1px solid #403e5a; border-radius: 11px; padding: 5px 10px; }
+#canvasPresetCard:checked { background: #3a3368; border: 2px solid #9d90ff; color: #ffffff; }
+#dimensionSeparator { color: #a19db9; font-size: 16px; font-weight: 700; }
+QDialog#newCanvasDialog { background: #1b1a26; }
+QDialog#newCanvasDialog QLabel#librarySectionLabel { color: #a19db9; }
+QDialog#newCanvasDialog QSpinBox, QDialog#newCanvasDialog QComboBox { color: #ecebf5; background: #252436; border: 1px solid #403e5a; border-radius: 9px; padding: 5px 9px; }
+QStatusBar { background: #1b1a26; color: #8d89ab; border-top: 1px solid #2d2b40; font-size: 10px; }
+QMenu { background: #252436; color: #ecebf5; border: 1px solid #47445f; padding: 6px; }
+QMenu::item { padding: 8px 24px; border-radius: 7px; }
+QMenu::item:selected { background: #453c80; }
+)"));;
 }
 
 void LibraryWindow::refreshProjects()
@@ -940,6 +848,9 @@ void LibraryWindow::refreshProjects()
     }
 
     filterProjects();
+    updateInspector();
+    if (m_quickStart)
+        m_quickStart->setVisible(!m_recentMode && !m_favoritesMode);
     if (m_upButton)
         m_upButton->setVisible(!m_recentMode && !m_favoritesMode
                                && m_currentFolder != m_rootFolder);
@@ -1038,6 +949,268 @@ void LibraryWindow::setLocation(const QString &folder, bool recent, bool favorit
                 ? tr("Seus projetos em um só lugar")
                 : QDir::toNativeSeparators(m_currentFolder))));
     refreshProjects();
+}
+
+bool LibraryWindow::isFavorite(const QString &path) const
+{
+    const QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                             QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+    return settings.value(QStringLiteral("library/favoriteProjects")).toStringList()
+        .contains(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+}
+
+void LibraryWindow::runItemAction(QListWidgetItem *item, ItemAction action)
+{
+    if (!item)
+        return;
+    const QString path = item->data(Qt::UserRole).toString();
+    const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    const bool isFolder = item->data(Qt::UserRole + 1).toBool();
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                       QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
+    QStringList favorites = settings.value(
+        QStringLiteral("library/favoriteProjects")).toStringList();
+    const bool wasFavorite = favorites.contains(normalizedPath);
+    if (action == ItemAction::Open) {
+        openEntry(item);
+        return;
+    }
+    if (action == ItemAction::Edit) {
+        openInEditor(path);
+        return;
+    }
+    if (action == ItemAction::Speedpaint) {
+        ProcessRecorder recorder;
+        QString recordingError;
+        const QString archivePath = path + QStringLiteral(".speedpaint");
+        if (!recorder.loadArchive(archivePath, &recordingError)) {
+            QMessageBox::warning(this, tr("Não foi possível abrir o speedpaint"),
+                                 recordingError);
+        } else {
+            SpeedpaintDialog dialog(recorder, this);
+            dialog.exec();
+        }
+        return;
+    }
+    if (action == ItemAction::Duplicate) {
+        const QFileInfo info(path);
+        QString target;
+        for (int copy = 1; target.isEmpty() || QFileInfo::exists(target); ++copy) {
+            target = info.dir().filePath(copy == 1
+                ? tr("%1 (cópia).%2").arg(info.completeBaseName(), info.suffix())
+                : tr("%1 (cópia %2).%3").arg(info.completeBaseName(),
+                                             QString::number(copy), info.suffix()));
+        }
+        if (!QFile::copy(path, target))
+            QMessageBox::warning(this, tr("Não foi possível duplicar"),
+                                 tr("O local não permite gravação."));
+        refreshProjects();
+        return;
+    }
+    if (action == ItemAction::Favorite) {
+        favorites.removeAll(normalizedPath);
+        if (!wasFavorite)
+            favorites.prepend(normalizedPath);
+        while (favorites.size() > 100)
+            favorites.removeLast();
+        settings.setValue(QStringLiteral("library/favoriteProjects"), favorites);
+        refreshProjects();
+        return;
+    }
+    if (action == ItemAction::Rename) {
+        const QString oldName = isFolder ? QFileInfo(path).fileName()
+                                         : QFileInfo(path).completeBaseName();
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, tr("Renomear"), tr("Novo nome:"), QLineEdit::Normal,
+            oldName, &accepted).trimmed();
+        if (!accepted || name.isEmpty())
+            return;
+        if (QFileInfo(name).fileName() != name || name == QStringLiteral(".")
+            || name == QStringLiteral("..")) {
+            QMessageBox::warning(this, tr("Nome inválido"),
+                                 tr("Escolha um nome simples para o item."));
+            return;
+        }
+        const QFileInfo info(path);
+        const QString targetName = isFolder ? name
+            : name + QStringLiteral(".") + info.suffix();
+        const QString target = info.dir().filePath(targetName);
+        const bool renamed = isFolder ? info.dir().rename(info.fileName(), targetName)
+                                      : QFile::rename(path, target);
+        if (!renamed) {
+            QMessageBox::warning(this, tr("Não foi possível renomear"),
+                                 tr("O destino já existe ou não permite gravação."));
+        } else if (!isFolder) {
+            const QString oldArchive = path + QStringLiteral(".speedpaint");
+            const QString newArchive = target + QStringLiteral(".speedpaint");
+            if (QFileInfo::exists(oldArchive) && !QFile::rename(oldArchive, newArchive)) {
+                QMessageBox::warning(this, tr("Speedpaint não renomeado"),
+                    tr("O projeto foi renomeado, mas o arquivo de speedpaint permaneceu "
+                       "com o nome antigo."));
+            }
+            moveQuickWheelUsageSettings(settings, path, target);
+            moveLibraryPathReferences(settings, path, target, false);
+        } else {
+            // Renomear uma pasta preserva os históricos de uso e as listas da biblioteca.
+            moveLibraryPathReferences(settings, path, target, true);
+            QDirIterator projects(target, {QStringLiteral("*.aris")},
+                                  QDir::Files, QDirIterator::Subdirectories);
+            while (projects.hasNext()) {
+                const QString newProjectPath = projects.next();
+                const QString relativePath = QDir(target).relativeFilePath(newProjectPath);
+                const QString oldProjectPath = QDir(path).filePath(relativePath);
+                moveQuickWheelUsageSettings(settings, oldProjectPath, newProjectPath);
+            }
+        }
+        refreshProjects();
+        return;
+    }
+    if (action == ItemAction::Delete
+        && QMessageBox::question(this, tr("Excluir projeto"),
+            tr("Excluir “%1”? Esta ação não pode ser desfeita.")
+                .arg(QFileInfo(path).fileName()),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+        if (!QFile::remove(path)) {
+            QMessageBox::warning(this, tr("Não foi possível excluir"),
+                                 tr("O arquivo não pôde ser removido."));
+        } else {
+            const QString archivePath = path + QStringLiteral(".speedpaint");
+            if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)) {
+                QMessageBox::warning(this, tr("Speedpaint não removido"),
+                    tr("O projeto foi excluído, mas o arquivo de speedpaint permaneceu "
+                       "no armazenamento."));
+            }
+            for (const QString &key : {
+                     QStringLiteral("library/favoriteProjects"),
+                     QStringLiteral("library/recentProjects")}) {
+                QStringList paths = settings.value(key).toStringList();
+                paths.removeAll(normalizedPath);
+                settings.setValue(key, paths);
+            }
+            settings.remove(QStringLiteral("quickWheel/artworkUsage/%1")
+                .arg(quickWheelUsageScopeForPath(path)));
+        }
+        refreshProjects();
+    }
+}
+
+// Painel de detalhes: acompanha o desenho selecionado.
+QWidget *LibraryWindow::buildInspector(QWidget *parent)
+{
+    auto *panel = new QFrame(parent);
+    panel->setObjectName(QStringLiteral("libraryInspector"));
+    panel->setFixedWidth(232);
+    auto *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(8);
+    m_inspectorPreview = new QLabel(panel);
+    m_inspectorPreview->setAlignment(Qt::AlignCenter);
+    m_inspectorPreview->setFixedHeight(104);
+    layout->addWidget(m_inspectorPreview);
+    m_inspectorName = new QLabel(panel);
+    m_inspectorName->setObjectName(QStringLiteral("inspectorName"));
+    m_inspectorName->setWordWrap(true);
+    layout->addWidget(m_inspectorName);
+    m_inspectorInfo = new QLabel(panel);
+    m_inspectorInfo->setObjectName(QStringLiteral("inspectorInfo"));
+    m_inspectorInfo->setWordWrap(true);
+    layout->addWidget(m_inspectorInfo);
+    layout->addSpacing(6);
+    // Ações principais ocupam a largura toda; as demais ficam em pares para o
+    // painel caber mesmo em telas baixas.
+    auto *pairs = new QGridLayout;
+    pairs->setSpacing(6);
+    const auto add = [this, panel](const QString &text, const char *name, ItemAction action) {
+        auto *button = new QPushButton(text, panel);
+        button->setObjectName(QLatin1String(name));
+        connect(button, &QPushButton::clicked, this, [this, action] {
+            runItemAction(m_projects->currentItem(), action);
+        });
+        return button;
+    };
+    QPushButton *edit = add(tr("Editar"), "inspectorEdit", ItemAction::Edit);
+    edit->setProperty("primary", true);
+    layout->addWidget(edit);
+    layout->addWidget(add(tr("Visualizar"), "inspectorView", ItemAction::Open));
+    m_inspectorFavorite = add(QString(), "inspectorFavorite", ItemAction::Favorite);
+    layout->addWidget(m_inspectorFavorite);
+    pairs->addWidget(add(tr("Duplicar"), "inspectorDuplicate", ItemAction::Duplicate), 0, 0);
+    pairs->addWidget(add(tr("Renomear"), "inspectorRename", ItemAction::Rename), 0, 1);
+    layout->addLayout(pairs);
+    layout->addWidget(add(tr("Excluir"), "inspectorDelete", ItemAction::Delete));
+    layout->addStretch();
+    panel->hide();
+    return panel;
+}
+
+void LibraryWindow::updateInspector()
+{
+    if (!m_inspector)
+        return;
+    const QList<QListWidgetItem *> selected = m_projects->selectedItems();
+    QListWidgetItem *item = selected.isEmpty() ? nullptr : selected.first();
+    if (!item || item->isHidden() || item->data(Qt::UserRole + 1).toBool()) {
+        m_inspector->hide();
+        return;
+    }
+    const QString path = item->data(Qt::UserRole).toString();
+    const QFileInfo file(path);
+    m_inspectorPreview->setPixmap(item->icon().pixmap(QSize(117, 104)));
+    m_inspectorName->setText(file.completeBaseName());
+    m_inspectorInfo->setText(tr("Modificado em %1\n%2")
+        .arg(QLocale().toString(file.lastModified(), QLocale::ShortFormat),
+             QLocale().formattedDataSize(file.size())));
+    m_inspectorFavorite->setText(isFavorite(path) ? tr("Remover dos favoritos")
+                                                  : tr("Favoritar"));
+    m_inspector->show();
+}
+
+// Atalhos de criação: um clique abre a tela no formato escolhido.
+QWidget *LibraryWindow::buildQuickStart(QWidget *parent)
+{
+    auto *strip = new QWidget(parent);
+    strip->setObjectName(QStringLiteral("quickStart"));
+    auto *layout = new QHBoxLayout(strip);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+    const auto card = [strip, layout](const QString &text, const QSize &shape) {
+        QPixmap pixmap(40, 40);
+        pixmap.fill(Qt::transparent);
+        {
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(QColor("#b0a6ff"), 2));
+            painter.setBrush(QColor(124, 108, 242, 60));
+            const QSizeF size = QSizeF(shape).scaled(QSizeF(34, 34), Qt::KeepAspectRatio);
+            painter.drawRoundedRect(QRectF(QPointF(20 - size.width() / 2,
+                                                   20 - size.height() / 2), size), 4, 4);
+        }
+        auto *button = new QToolButton(strip);
+        button->setObjectName(QStringLiteral("quickStartCard"));
+        button->setText(text);
+        button->setIcon(QIcon(pixmap));
+        button->setIconSize(pixmap.size());
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setMinimumHeight(64);
+        button->setCursor(Qt::PointingHandCursor);
+        layout->addWidget(button);
+        return button;
+    };
+    struct Preset { QString name; QSize size; };
+    for (const Preset &preset : {Preset{tr("Paisagem"), QSize(1920, 1080)},
+                                 Preset{tr("Quadrado"), QSize(2048, 2048)},
+                                 Preset{tr("Folha A4"), QSize(2480, 3508)}}) {
+        QToolButton *button = card(tr("%1\n%2 × %3").arg(preset.name)
+            .arg(preset.size.width()).arg(preset.size.height()), preset.size);
+        connect(button, &QToolButton::clicked, this, [this, size = preset.size] {
+            openInEditor(QString(), true, size, Qt::white);
+        });
+    }
+    QToolButton *custom = card(tr("Outro formato\nescolher medidas"), QSize(5, 4));
+    connect(custom, &QToolButton::clicked, this, &LibraryWindow::createNewDocument);
+    return strip;
 }
 
 void LibraryWindow::openEntry(QListWidgetItem *item)
@@ -1223,6 +1396,7 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
 
     auto *editor = new MainWindow;
     editor->setAttribute(Qt::WA_DeleteOnClose);
+    editor->setGalleryAvailable(true);
     const QString saveFolder = m_recentMode ? m_rootFolder : m_currentFolder;
     editor->setDefaultProjectFolder(saveFolder);
     editor->startAutoSave(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)

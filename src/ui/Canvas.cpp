@@ -1379,7 +1379,7 @@ void Canvas::applySelectionTransform(qreal scale, qreal degrees, bool flipHorizo
 void Canvas::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);
-    p.fillRect(event->rect(), QColor(30, 30, 33));
+    p.fillRect(event->rect(), QColor(20, 19, 28));
 
     const QTransform view = viewTransform();
     QPainterPath page;

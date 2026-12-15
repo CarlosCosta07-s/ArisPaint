@@ -9,6 +9,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
+class QPushButton;
 class QComboBox;
 class QStackedWidget;
 class QToolButton;
@@ -29,7 +30,14 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
+    enum class ItemAction { Open, Edit, Speedpaint, Favorite, Duplicate, Rename, Delete };
+
     void buildUi();
+    QWidget *buildInspector(QWidget *parent);
+    QWidget *buildQuickStart(QWidget *parent);
+    void updateInspector();
+    void runItemAction(QListWidgetItem *item, ItemAction action);
+    bool isFavorite(const QString &path) const;
     void refreshProjects();
     void filterProjects();
     void setStackPageAnimated(int index);
@@ -48,6 +56,12 @@ private:
     bool m_favoritesMode = false;
 
     QWidget *m_content = nullptr;
+    QWidget *m_quickStart = nullptr;
+    QWidget *m_inspector = nullptr;
+    QLabel *m_inspectorPreview = nullptr;
+    QLabel *m_inspectorName = nullptr;
+    QLabel *m_inspectorInfo = nullptr;
+    QPushButton *m_inspectorFavorite = nullptr;
     QToolButton *m_newButton = nullptr;
     AnimatedToolButton *m_upButton = nullptr;
     QLabel *m_locationLabel = nullptr;

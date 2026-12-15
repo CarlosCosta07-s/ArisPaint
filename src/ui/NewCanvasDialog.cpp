@@ -62,9 +62,9 @@ protected:
         Q_UNUSED(event);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.fillRect(rect(), QColor("#292d37"));
-        painter.setPen(QPen(QColor("#414957"), 1));
-        painter.setBrush(QColor("#20232b"));
+        painter.fillRect(rect(), QColor("#252436"));
+        painter.setPen(QPen(QColor("#403e5a"), 1));
+        painter.setBrush(QColor("#1b1a26"));
         painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 9, 9);
 
         const QRectF available = QRectF(rect()).adjusted(14, 12, -14, -34);
@@ -92,7 +92,7 @@ protected:
                                                   : QColor("#c7cbd2"));
                 }
             }
-            painter.setPen(QPen(QColor("#8e98a9"), 1));
+            painter.setPen(QPen(QColor("#8d89ab"), 1));
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(canvasRect);
             painter.restore();
@@ -103,7 +103,7 @@ protected:
             painter.drawRect(canvasRect);
         }
 
-        painter.setPen(QColor("#c3cad5"));
+        painter.setPen(QColor("#c4c0e0"));
         painter.drawText(QRectF(8, height() - 26, width() - 16, 18),
                          Qt::AlignCenter,
                          QStringLiteral("%1 × %2 px").arg(m_size.width()).arg(m_size.height()));
@@ -152,7 +152,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         button->setObjectName(QStringLiteral("canvasPresetCard"));
         button->setCheckable(true);
         button->setAutoRaise(false);
-        button->setAccentColor(QColor("#477ccc"));
+        button->setAccentColor(QColor("#7c6cf2"));
         button->setMinimumHeight(78);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         button->setProperty("presetDimensions", dimensions);
@@ -314,7 +314,7 @@ void NewCanvasDialog::addLibraryActions()
         auto *button = new AnimatedToolButton(this);
         button->setObjectName(name);
         button->setText(text);
-        button->setAccentColor(QColor("#477ccc"));
+        button->setAccentColor(QColor("#7c6cf2"));
         button->setMinimumHeight(44);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(button, &QToolButton::clicked, this, [this, action] {

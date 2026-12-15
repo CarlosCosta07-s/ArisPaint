@@ -287,6 +287,32 @@ private slots:
         QVERIFY(grid->item(1)->isHidden());
     }
 
+    void selectingAProjectShowsDetailsAndDuplicates()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, folder.filePath(QStringLiteral("Mar.aris")), &error),
+                 qPrintable(error));
+        LibraryWindow window(folder.path());
+        window.show();
+        auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
+        auto *inspector = window.findChild<QWidget *>(QStringLiteral("libraryInspector"));
+        QVERIFY(grid && inspector);
+        QVERIFY(inspector->isHidden());
+        grid->setCurrentItem(grid->item(0));
+        QVERIFY(!inspector->isHidden());
+        auto *name = window.findChild<QLabel *>(QStringLiteral("inspectorName"));
+        QCOMPARE(name->text(), QStringLiteral("Mar"));
+
+        window.findChild<QPushButton *>(QStringLiteral("inspectorDuplicate"))->click();
+        QCOMPARE(grid->count(), 2);
+        QVERIFY(QFile::exists(folder.filePath(QStringLiteral("Mar (cópia).aris"))));
+        QVERIFY(inspector->isHidden());
+    }
+
     void newPanelOffersLibraryActionsAndRotation()
     {
         NewCanvasDialog dialog;

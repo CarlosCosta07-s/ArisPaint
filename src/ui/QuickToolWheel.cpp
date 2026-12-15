@@ -263,10 +263,10 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(0, 0, 0, 70));
     painter.drawEllipse(QRectF(13, 15, 274, 274));
-    QColor baseSurface = m_visualStyle == 1 ? QColor(20, 24, 32, 255)
-        : (m_visualStyle == 2 ? QColor(17, 21, 29, 150) : QColor(25, 30, 40, 246));
+    QColor baseSurface = m_visualStyle == 1 ? QColor(22, 21, 32, 255)
+        : (m_visualStyle == 2 ? QColor(20, 19, 30, 150) : QColor(31, 30, 46, 246));
     painter.setBrush(baseSurface);
-    painter.setPen(QPen(QColor(111, 128, 151,
+    painter.setPen(QPen(QColor(128, 120, 180,
         m_visualStyle == 2 ? 95 : 210), m_visualStyle == 2 ? 0.8 : 1.2));
     painter.drawEllipse(QRectF(center.x() - outerRadius, center.y() - outerRadius,
                                outerRadius * 2, outerRadius * 2));
@@ -294,7 +294,7 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
 
     // Divisórias dos seis setores.
     if (m_showDividers && m_visualStyle != 2) {
-        painter.setPen(QPen(QColor(100, 113, 132,
+        painter.setPen(QPen(QColor(110, 103, 155,
             m_visualStyle == 1 ? 180 : 125), 1.0));
         for (int index = 0; index < 6; ++index) {
             const qreal angle = qDegreesToRadians(
@@ -323,9 +323,9 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     }
 
     // Anel central de orientação.
-    painter.setPen(QPen(QColor(93, 108, 129, 180), 1.0));
-    painter.setBrush(m_visualStyle == 1 ? QColor(18, 22, 30, 250)
-                                        : QColor(31, 38, 50, 245));
+    painter.setPen(QPen(QColor(124, 108, 242, 190), 1.0));
+    painter.setBrush(m_visualStyle == 1 ? QColor(20, 19, 28, 250)
+                                        : QColor(37, 36, 54, 245));
     painter.drawEllipse(QRectF(center.x() - 39, center.y() - 39, 78, 78));
 
     QFont centerFont = painter.font();
@@ -384,7 +384,7 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
         }
     }
 
-    painter.setPen(QPen(QColor(142, 157, 178, 170), 1.0));
+    painter.setPen(QPen(QColor(157, 144, 255, 170), 1.0));
     painter.setBrush(Qt::NoBrush);
     painter.drawEllipse(QRectF(center.x() - outerRadius, center.y() - outerRadius,
                                outerRadius * 2, outerRadius * 2));

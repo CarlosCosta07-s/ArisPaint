@@ -44,6 +44,8 @@ public:
     ~MainWindow() override;
     void openPath(const QString &path);
     void initializeNewDocument(const QSize &size, const QColor &background);
+    // Mostra o botão de retorno quando o editor foi aberto pela galeria.
+    void setGalleryAvailable(bool available);
     void setDefaultProjectFolder(const QString &folder) { m_defaultProjectFolder = folder; }
     // Liga a cópia de recuperação periódica na pasta indicada.
     void startAutoSave(const QString &folder, int intervalMs = 60000);
@@ -71,7 +73,7 @@ private:
     void buildToolRail();
     QWidget *buildTopBar();
     QWidget *buildSliders();
-    QWidget *buildBottomBar();
+    QWidget *buildBottomBar(QWidget *sliders);
     void buildPanels();
     QFrame *buildActionBar(bool transform);
     void placeOverlays();
@@ -269,6 +271,7 @@ private:
     QTimer m_quickWheelTrackingTimer;
     bool m_quickWheelActive = false;
     QToolButton *m_panelButtons[PanelCount] = {};
+    QToolButton *m_galleryButton = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QWidget *m_advancedWorkspaceTools = nullptr;
     QWidget *m_comicWorkspaceTools = nullptr;

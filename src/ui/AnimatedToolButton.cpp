@@ -117,7 +117,7 @@ void AnimatedToolButton::paintEvent(QPaintEvent *event)
     const qreal intensity = qBound<qreal>(0.0, selected + hover + pressed, 1.0);
 
     QColor fill = (m_primary || selected > 0.01)
-        ? m_accentColor : QColor(105, 121, 144);
+        ? m_accentColor : QColor(138, 128, 190);
     const int baseAlpha = m_primary ? 210 : 16;
     const int hoverAlpha = m_primary ? 35 : 52;
     const int activeAlpha = m_primary ? 0 : 98;
