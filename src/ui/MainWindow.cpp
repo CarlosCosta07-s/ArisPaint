@@ -5434,12 +5434,20 @@ void MainWindow::openPath(const QString &path)
         bool recordingLoaded = false;
         bool recordingPromotionFailed = false;
 
-        if (QFileInfo::exists(archivePath))
+        const bool primaryExists = QFileInfo::exists(archivePath);
+        if (primaryExists)
             recordingLoaded = m_recorder.loadArchive(archivePath, &recordingError);
 
-        // Se o arquivo principal estiver ausente ou inválido, aproveita o
-        // temporário validado antes de substituir o auxiliar danificado.
-        if (!recordingLoaded && QFileInfo::exists(pendingArchivePath)) {
+        // Um .pending mais recente representa uma gravação preparada por uma
+        // tentativa que não concluiu a confirmação. Se for antigo, mantenha o
+        // auxiliar principal: ele pode ser o resultado mais novo de um save sem
+        // Speedpaint, cujo temporário antigo ainda não foi removido.
+        const QFileInfo pendingInfo(pendingArchivePath);
+        const QFileInfo primaryInfo(archivePath);
+        const bool pendingIsNewer = pendingInfo.exists()
+            && (!recordingLoaded
+                || pendingInfo.lastModified() > primaryInfo.lastModified());
+        if (pendingIsNewer) {
             QString pendingError;
             if (m_recorder.loadArchive(pendingArchivePath, &pendingError)) {
                 recordingLoaded = true;
@@ -5455,11 +5463,13 @@ void MainWindow::openPath(const QString &path)
                     statusBar()->showMessage(
                         tr("Speedpaint recuperado do arquivo temporário."), 5000);
                 }
-            } else if (recordingError.isEmpty()) {
-                recordingError = pendingError;
-            } else {
-                recordingError = tr("Arquivo principal: %1; arquivo temporário: %2")
-                    .arg(recordingError, pendingError);
+            } else if (!recordingLoaded) {
+                if (recordingError.isEmpty()) {
+                    recordingError = pendingError;
+                } else {
+                    recordingError = tr("Arquivo principal: %1; arquivo temporário: %2")
+                        .arg(recordingError, pendingError);
+                }
             }
         }
 

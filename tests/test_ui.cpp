@@ -3768,6 +3768,58 @@ private slots:
         QVERIFY(projectPixel.blue() > 240);
     }
 
+    void openingProjectPrefersNewerPendingSpeedpaintWhenPrimaryIsValid()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("newer-pending.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        ProcessRecorder previous;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        previous.addFrame(frame);
+        frame.fill(Qt::green);
+        previous.addFrame(frame);
+        QVERIFY2(previous.saveArchive(archivePath, &error), qPrintable(error));
+
+        // Garante que o temporário represente uma tentativa posterior ao
+        // arquivo principal, como ocorre quando o processo é interrompido
+        // entre a preparação e a confirmação do novo Speedpaint.
+        QTest::qWait(30);
+        ProcessRecorder staged;
+        frame.fill(Qt::red);
+        staged.addFrame(frame);
+        frame.fill(Qt::green);
+        staged.addFrame(frame);
+        frame.fill(Qt::blue);
+        staged.addFrame(frame);
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QVERIFY2(staged.saveArchive(pendingPath, &error), qPrintable(error));
+        QVERIFY(QFileInfo(pendingPath).lastModified()
+                > QFileInfo(archivePath).lastModified());
+
+        MainWindow window;
+        window.openPath(projectPath);
+
+        QCOMPARE(window.recordedFrames(), 3);
+        QVERIFY(!window.isWindowModified());
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(!QFileInfo::exists(pendingPath));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 3);
+        const QColor latest = restored.frameAt(2).pixelColor(40, 30);
+        QVERIFY(latest.blue() > latest.red());
+    }
+
     void openingProjectRestoresItsSpeedpaintRecording()
     {
         QTemporaryDir directory;
