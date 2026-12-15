@@ -124,6 +124,7 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
     m_quality->setCurrentIndex(2);
     form->addRow(tr("Qualidade:"), m_quality);
 
+    QLabel *audioNote = nullptr;
     if (recorder) {
         const bool audioEncodingAvailable = ProcessRecorder::supportsH264Export();
         auto *audioRow = new QWidget(this);
@@ -175,7 +176,7 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
             clearAudio->setEnabled(false);
         });
 
-        auto *audioNote = new QLabel(
+        audioNote = new QLabel(
             audioEncodingAvailable
                 ? tr("A música é repetida até o fim do vídeo e incorporada em MP4/MOV. "
                      "AVI não suporta trilha sonora nesta exportação.")
@@ -185,10 +186,11 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
         audioNote->setObjectName(QStringLiteral("videoExportAudioNote"));
         audioNote->setWordWrap(true);
         audioNote->setEnabled(audioEncodingAvailable);
-        root->addWidget(audioNote);
     }
 
     root->addLayout(form);
+    if (audioNote)
+        root->addWidget(audioNote);
 
     m_summary = new QLabel(this);
     m_summary->setObjectName(QStringLiteral("videoExportSummary"));
@@ -230,7 +232,7 @@ QLabel { color: #edf1f7; }
 #videoExportPreviewPosition { color: #aab3c2; font-size: 10px; }
 #videoExportNote { color: #aab3c2; font-size: 10px; }
 #videoExportSummary { color: #d8e4f5; background: #303744; border: 1px solid #4a5668; border-radius: 7px; padding: 10px; }
-QComboBox, QSpinBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
+QComboBox, QSpinBox, QLineEdit { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
 QDialogButtonBox QPushButton { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 7px 16px; }
 QDialogButtonBox QPushButton:hover { background: #3d4859; }
 )"));

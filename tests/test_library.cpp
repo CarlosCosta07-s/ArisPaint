@@ -1,6 +1,7 @@
 #include <QAction>
 #include "ui/LibraryWindow.h"
 #include "ui/VideoExportDialog.h"
+#include "ui/SpeedpaintDialog.h"
 #include "core/ProcessRecorder.h"
 #include "ui/NewCanvasDialog.h"
 #include "core/Document.h"
@@ -28,6 +29,27 @@ class LibraryWindowTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void speedpaintPlayerOffersSeparateProcessAndVideoExports()
+    {
+        ProcessRecorder recorder;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *videoExport = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintExportVideoButton"));
+        auto *processExport = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintExportProcessButton"));
+
+        QVERIFY(videoExport);
+        QVERIFY(processExport);
+        QVERIFY(videoExport->isEnabled());
+        QVERIFY(processExport->isEnabled());
+    }
+
     void speedpaintVideoExportOffersBackgroundMusicOptions()
     {
         ProcessRecorder recorder;
