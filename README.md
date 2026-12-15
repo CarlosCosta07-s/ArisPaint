@@ -31,6 +31,7 @@ O ArisPaint reúne em um só ambiente as ferramentas essenciais para pintura dig
 | Área | O que você encontra |
 |---|---|
 | **Biblioteca** | Galeria local com miniaturas geradas em segundo plano e cache por projeto, pastas, pesquisa, favoritos, projetos recentes e ordenação lembrada entre sessões. As miniaturas são atualizadas quando o arquivo muda. A criação de telas mostra uma prévia proporcional antes de abrir o editor. |
+| **Atualizações** | Verificação automática de novas releases ao iniciar e a cada seis horas durante o uso. O aplicativo identifica a versão mais recente, mostra as notas e oferece baixar e instalar o pacote compatível, sem precisar visitar o repositório. O arquivo é conferido por tamanho e SHA-256 antes da instalação. |
 | **Pintura digital** | Pincel, lápis, borracha, balde, conta-gotas, pontas personalizadas, texturas, estabilizador configurável, previsão visual opcional do próximo trecho e correção inteligente de linhas, retângulos e elipses. |
 | **Caneta digitalizadora** | Sensibilidade à pressão e inclinação, curvas de resposta e ajustes de tamanho, opacidade e dureza. |
 | **Cores e acabamento** | Paletas organizáveis, harmonias, histórico persistente de até 100 cores, conta-gotas com amostragem configurável, seletor HSV com transparência, degradês lineares e radiais, preenchimento por cor e ajustes de matiz, saturação e luminosidade. Biblioteca com 86 predefinições de filtros, prévia, busca e favoritos. |
@@ -56,18 +57,18 @@ As gravações de speedpaint são armazenadas em um arquivo auxiliar <code>.aris
   </a>
 </div>
 
-Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPaint](https://github.com/CarlosCosta07-s/ArisPaint/releases).
+Os pacotes oficiais para Windows e Linux ficam na [página de versões do ArisPaint](https://github.com/CarlosCosta07-s/ArisPaint/releases). Ao iniciar, o ArisPaint verifica se existe uma release estável mais recente; durante uma sessão aberta, repete a verificação a cada seis horas. Quando encontra uma versão compatível, mostra as notas da release e pergunta se deseja atualizar. O download ocorre dentro do aplicativo e só é instalado depois de conferir o tamanho e o SHA-256 fornecidos pela API do GitHub. O fechamento do editor respeita a confirmação de salvar ou descartar alterações. Projetos, biblioteca e preferências ficam fora do pacote substituído e são preservados.
 
 A versão pública atual ainda é a 0.2.0. A v0.2.5 está em estabilização e só será publicada depois que a compilação e os testes de Windows e Linux forem aprovados. O instalador em preparação já exibirá 0.2.5.
 
 **Windows**
 
 - **ArisPaint-Setup.exe** — instalador por usuário, sem exigir permissões de administrador.
-- **ArisPaint-Portable.zip** — versão portátil; extraia o conteúdo e execute <code>ArisPaint.exe</code>.
+- **ArisPaint-Portable.zip** — versão portátil; extraia o conteúdo e execute <code>ArisPaint.exe</code>. O atualizador substitui os arquivos do pacote portátil quando a pasta permite gravação.
 
 **Linux (x86_64)**
 
-- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — versão pública atualmente disponível para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>.
+- **ArisPaint-0.2.0-Linux-x86_64.tar.gz** — versão pública atualmente disponível para Ubuntu 24.04 ou distribuição compatível. Requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale-as com <code>sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0</code>, extraia o arquivo e execute <code>./ArisPaint</code>. A instalação automática funciona no pacote oficial extraído, quando a pasta permite gravação; instalações em diretórios de sistema devem ser atualizadas manualmente.
 
 ## Atalhos da biblioteca
 
