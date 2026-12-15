@@ -3546,6 +3546,81 @@ private slots:
                                 .arg(restored.durationMs())));
     }
 
+    void closingWithSaveReopensProjectAndCompleteSpeedpaint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("close-save.aris"));
+
+        Document source;
+        source.reset(QSize(220, 110), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->settings().hardness = 1.0;
+        canvas->setColor(Qt::black);
+
+        const QPoint start = canvas->toWidget(QPointF(25, 55)).toPoint();
+        const QPoint end = canvas->toWidget(QPointF(195, 55)).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        for (int step = 1; step <= 6; ++step) {
+            const QPoint point(
+                start.x() + (end.x() - start.x()) * step / 6,
+                start.y() + (end.y() - start.y()) * step / 6);
+            QMouseEvent move(QEvent::MouseMove, point, canvas->mapToGlobal(point),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(canvas, &move);
+            QTest::qWait(30);
+        }
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_VERIFY(window.recordedFrames() >= 2);
+
+        bool saveSelected = false;
+        QTimer::singleShot(0, &window, [&saveSelected] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *box = qobject_cast<QMessageBox *>(widget);
+                if (!box || box->windowTitle() != QStringLiteral("Alterações não salvas"))
+                    continue;
+                for (QAbstractButton *button : box->buttons()) {
+                    if (button->text() == QStringLiteral("Salvar")) {
+                        saveSelected = true;
+                        button->click();
+                        return;
+                    }
+                }
+            }
+        });
+
+        QVERIFY(window.close());
+        QVERIFY(saveSelected);
+        QVERIFY(!window.isVisible());
+        QVERIFY(QFileInfo::exists(projectPath));
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFileInfo::exists(archivePath));
+
+        ProcessRecorder savedRecording;
+        QVERIFY2(savedRecording.loadArchive(archivePath, &error), qPrintable(error));
+        QVERIFY(savedRecording.frameCount() >= 2);
+        const QImage lastFrame = savedRecording.frameAt(savedRecording.frameCount() - 1);
+        QVERIFY(!lastFrame.isNull());
+        QVERIFY(lastFrame.pixelColor(110, 55).red() < 100);
+
+        MainWindow reopened;
+        reopened.openPath(projectPath);
+        QCOMPARE(reopened.recordedFrames(), savedRecording.frameCount());
+        QVERIFY(reopened.canvas()->speedpaintFrame().pixelColor(110, 55).red() < 100);
+        QCOMPARE(savedRecording.timestampAt(0), qint64(0));
+        for (int i = 1; i < savedRecording.frameCount(); ++i)
+            QVERIFY(savedRecording.timestampAt(i) > savedRecording.timestampAt(i - 1));
+    }
+
     void openingProjectRestoresItsSpeedpaintRecording()
     {
         QTemporaryDir directory;
