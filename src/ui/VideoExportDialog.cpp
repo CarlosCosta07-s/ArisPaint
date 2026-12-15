@@ -7,6 +7,9 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QLabel>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -121,6 +124,70 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
     m_quality->setCurrentIndex(2);
     form->addRow(tr("Qualidade:"), m_quality);
 
+    if (recorder) {
+        const bool audioEncodingAvailable = ProcessRecorder::supportsH264Export();
+        auto *audioRow = new QWidget(this);
+        auto *audioLayout = new QHBoxLayout(audioRow);
+        audioLayout->setContentsMargins(0, 0, 0, 0);
+
+        m_audioPath = new QLineEdit(audioRow);
+        m_audioPath->setObjectName(QStringLiteral("videoExportBackgroundAudioPath"));
+        m_audioPath->setReadOnly(true);
+        m_audioPath->setPlaceholderText(tr("Sem música de fundo"));
+        auto *browseAudio = new QPushButton(tr("Escolher…"), audioRow);
+        browseAudio->setObjectName(QStringLiteral("videoExportChooseAudioButton"));
+        auto *clearAudio = new QPushButton(tr("Remover"), audioRow);
+        clearAudio->setObjectName(QStringLiteral("videoExportClearAudioButton"));
+        clearAudio->setEnabled(false);
+        browseAudio->setEnabled(audioEncodingAvailable);
+        clearAudio->setEnabled(false);
+        audioLayout->addWidget(m_audioPath, 1);
+        audioLayout->addWidget(browseAudio);
+        audioLayout->addWidget(clearAudio);
+        form->addRow(tr("Música de fundo:"), audioRow);
+
+        m_audioVolume = new QSpinBox(this);
+        m_audioVolume->setObjectName(QStringLiteral("videoExportBackgroundAudioVolume"));
+        m_audioVolume->setRange(0, 200);
+        m_audioVolume->setValue(70);
+        m_audioVolume->setSuffix(QStringLiteral(" %"));
+        m_audioVolume->setEnabled(false);
+        form->addRow(tr("Volume da música:"), m_audioVolume);
+
+        connect(browseAudio, &QPushButton::clicked, this, [this, clearAudio] {
+            const QString selected = QFileDialog::getOpenFileName(
+                this, tr("Escolher música de fundo"), QString(),
+                tr("Áudio (*.mp3 *.wav *.m4a *.aac *.ogg *.flac *.opus *.wma);;"
+                   "Todos os arquivos (*)"));
+            if (selected.isEmpty())
+                return;
+            m_audioFilePath = QFileInfo(selected).absoluteFilePath();
+            m_audioPath->setText(QFileInfo(selected).fileName());
+            m_audioPath->setToolTip(m_audioFilePath);
+            m_audioVolume->setEnabled(true);
+            clearAudio->setEnabled(true);
+        });
+        connect(clearAudio, &QPushButton::clicked, this, [this, clearAudio] {
+            m_audioFilePath.clear();
+            m_audioPath->clear();
+            m_audioPath->setToolTip(QString());
+            m_audioVolume->setEnabled(false);
+            clearAudio->setEnabled(false);
+        });
+
+        auto *audioNote = new QLabel(
+            audioEncodingAvailable
+                ? tr("A música é repetida até o fim do vídeo e incorporada em MP4/MOV. "
+                     "AVI não suporta trilha sonora nesta exportação.")
+                : tr("Para incluir música, instale o FFmpeg com suporte a H.264. "
+                     "Sem ele, a exportação disponível é AVI, sem áudio."),
+            this);
+        audioNote->setObjectName(QStringLiteral("videoExportAudioNote"));
+        audioNote->setWordWrap(true);
+        audioNote->setEnabled(audioEncodingAvailable);
+        root->addWidget(audioNote);
+    }
+
     root->addLayout(form);
 
     m_summary = new QLabel(this);
@@ -176,6 +243,8 @@ VideoExportOptions VideoExportDialog::options() const
     result.targetDurationSeconds = m_duration ? m_duration->value() : 30;
     result.maxDimension = m_resolution ? m_resolution->currentData().toInt() : 0;
     result.quality = m_quality ? m_quality->currentData().toInt() : 88;
+    result.backgroundAudioPath = m_audioFilePath;
+    result.backgroundAudioVolume = m_audioVolume ? m_audioVolume->value() : 70;
     return result;
 }
 

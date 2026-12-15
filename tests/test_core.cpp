@@ -5047,6 +5047,77 @@ private slots:
         QCOMPARE(preserved.readAll(), previousVideo);
     }
 
+    void processRecordingRejectsBackgroundMusicForAvi()
+    {
+        ProcessRecorder recorder;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        VideoExportOptions options;
+        options.targetDurationSeconds = 1;
+        options.backgroundAudioPath = directory.filePath(QStringLiteral("music.wav"));
+
+        const QString outputPath = directory.filePath(QStringLiteral("speedpaint-with-music.avi"));
+        QString error;
+        QVERIFY(!recorder.saveVideo(outputPath, options, &error));
+        QVERIFY(error.contains(QStringLiteral("MP4 e MOV")));
+        QVERIFY(!QFileInfo::exists(outputPath));
+    }
+
+    void processRecordingExportsMp4WithBackgroundMusicWhenH264IsAvailable()
+    {
+        const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
+        if (ffmpeg.isEmpty() || !ProcessRecorder::supportsH264Export())
+            QSKIP("FFmpeg com suporte a libx264 não está disponível neste ambiente.");
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString audioPath = directory.filePath(QStringLiteral("background.wav"));
+        QProcess makeAudio;
+        makeAudio.start(ffmpeg, {
+            QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"),
+            QStringLiteral("error"), QStringLiteral("-y"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"),
+            QStringLiteral("-i"), QStringLiteral("sine=frequency=440:duration=1"),
+            audioPath
+        });
+        QVERIFY2(makeAudio.waitForFinished(20000), qPrintable(makeAudio.errorString()));
+        QCOMPARE(makeAudio.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(makeAudio.exitCode(), 0);
+        QVERIFY(QFileInfo(audioPath).size() > 100);
+
+        ProcessRecorder recorder;
+        QImage frame(96, 64, QImage::Format_RGB32);
+        for (const Qt::GlobalColor color : {Qt::red, Qt::green, Qt::blue}) {
+            frame.fill(color);
+            recorder.addFrame(frame);
+        }
+
+        VideoExportOptions options;
+        options.fps = 24;
+        options.targetDurationSeconds = 2;
+        options.backgroundAudioPath = audioPath;
+        options.backgroundAudioVolume = 65;
+        const QString outputPath = directory.filePath(QStringLiteral("speedpaint-with-music.mp4"));
+        QString error;
+        QVERIFY2(recorder.saveVideo(outputPath, options, &error), qPrintable(error));
+        QVERIFY(QFileInfo(outputPath).size() > 500);
+
+        QProcess probe;
+        probe.start(ffmpeg, {
+            QStringLiteral("-hide_banner"), QStringLiteral("-i"), outputPath
+        });
+        QVERIFY(probe.waitForFinished(20000));
+        const QByteArray info = probe.readAllStandardError();
+        QVERIFY2(info.contains("Audio:"), info.constData());
+        QVERIFY2(info.contains("Video:"), info.constData());
+    }
+
     void processRecordingExportsMp4WhenH264EncoderIsAvailable()
     {
         if (!ProcessRecorder::supportsH264Export())

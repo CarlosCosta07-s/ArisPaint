@@ -762,7 +762,12 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
         options.maxDimension = 0;
 
     const QString suffix = QFileInfo(path).suffix().toLower();
+    const QString audioPath = options.backgroundAudioPath.trimmed();
     if (suffix == QStringLiteral("avi")) {
+        if (!audioPath.isEmpty()) {
+            return fail(error, tr("A música de fundo está disponível em MP4 e MOV. "
+                                  "O AVI desta exportação não suporta trilha sonora."));
+        }
         return saveAvi(path, options.fps, error, 0, options.targetDurationSeconds,
                        options.maxDimension, options.quality, progress);
     }
@@ -772,6 +777,13 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
 
     if (m_frames.isEmpty())
         return fail(error, tr("Nada foi gravado ainda."));
+
+    if (!audioPath.isEmpty()) {
+        const QFileInfo audioInfo(audioPath);
+        if (!audioInfo.isFile() || !audioInfo.isReadable() || audioInfo.size() <= 0) {
+            return fail(error, tr("O arquivo de música não existe, está vazio ou não pode ser lido."));
+        }
+    }
 
     const QString ffmpeg = ffmpegExecutable();
     if (ffmpeg.isEmpty())
@@ -805,33 +817,52 @@ bool ProcessRecorder::saveVideo(const QString &path, const VideoExportOptions &r
     const int crf = options.quality >= 85 ? 18 : (options.quality >= 70 ? 23 : 28);
     const QString encodedPath = temporaryDirectory.filePath(
         QStringLiteral("speedpaint.") + suffix);
-    QProcess process;
-    process.setProgram(ffmpeg);
-    process.setArguments({
+    const int outputDurationSeconds = options.targetDurationSeconds > 0
+        ? options.targetDurationSeconds
+        : qMax(1, (m_frames.size() + options.fps - 1) / options.fps);
+    const bool hasBackgroundAudio = !audioPath.isEmpty();
+
+    QStringList arguments{
         QStringLiteral("-hide_banner"),
         QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-nostdin"), QStringLiteral("-y"),
         QStringLiteral("-progress"), QStringLiteral("pipe:1"),
         QStringLiteral("-nostats"),
-        QStringLiteral("-i"), inputPath,
-        QStringLiteral("-an"),
-        QStringLiteral("-c:v"), QStringLiteral("libx264"),
-        QStringLiteral("-preset"), QStringLiteral("medium"),
-        QStringLiteral("-crf"), QString::number(crf),
-        QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
-        QStringLiteral("-movflags"), QStringLiteral("+faststart"),
-        QStringLiteral("-f"), suffix,
-        encodedPath
-    });
+        QStringLiteral("-i"), inputPath
+    };
+    if (hasBackgroundAudio) {
+        const qreal gain = qBound(0, options.backgroundAudioVolume, 200) / 100.0;
+        arguments << QStringLiteral("-stream_loop") << QStringLiteral("-1")
+                  << QStringLiteral("-i") << audioPath
+                  << QStringLiteral("-map") << QStringLiteral("0:v:0")
+                  << QStringLiteral("-map") << QStringLiteral("1:a:0")
+                  << QStringLiteral("-filter:a")
+                  << QStringLiteral("volume=%1").arg(gain, 0, 'f', 2);
+    } else {
+        arguments << QStringLiteral("-an");
+    }
+    arguments << QStringLiteral("-c:v") << QStringLiteral("libx264")
+              << QStringLiteral("-preset") << QStringLiteral("medium")
+              << QStringLiteral("-crf") << QString::number(crf)
+              << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p");
+    if (hasBackgroundAudio) {
+        arguments << QStringLiteral("-c:a") << QStringLiteral("aac")
+                  << QStringLiteral("-b:a") << QStringLiteral("192k")
+                  << QStringLiteral("-shortest");
+    }
+    arguments << QStringLiteral("-t") << QString::number(outputDurationSeconds)
+              << QStringLiteral("-movflags") << QStringLiteral("+faststart")
+              << QStringLiteral("-f") << suffix << encodedPath;
+
+    QProcess process;
+    process.setProgram(ffmpeg);
+    process.setArguments(arguments);
     process.setProcessChannelMode(QProcess::SeparateChannels);
 
     QEventLoop eventLoop;
     QByteArray progressBuffer;
     QByteArray diagnosticData;
-    const qint64 expectedDurationUs = qint64(
-        options.targetDurationSeconds > 0
-            ? options.targetDurationSeconds
-            : qMax(1, (m_frames.size() + options.fps - 1) / options.fps)) * 1000000;
+    const qint64 expectedDurationUs = qint64(outputDurationSeconds) * 1000000;
     const qint64 expectedFrames = options.targetDurationSeconds > 0
         ? qint64(options.targetDurationSeconds) * options.fps : m_frames.size();
     bool cancellationRequested = false;

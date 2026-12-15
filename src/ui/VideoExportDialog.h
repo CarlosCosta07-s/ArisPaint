@@ -6,6 +6,7 @@
 
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QSpinBox;
 
 class VideoExportDialog final : public QDialog
@@ -32,4 +33,7 @@ private:
     QVector<QImage> m_previewFrames;
     QVector<int> m_previewFrameIndices;
     int m_recordingFrameCount = 0;
+    QLineEdit *m_audioPath = nullptr;
+    QSpinBox *m_audioVolume = nullptr;
+    QString m_audioFilePath;
 };

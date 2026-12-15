@@ -13,6 +13,8 @@ struct VideoExportOptions {
     int targetDurationSeconds = 30;
     int maxDimension = 0; // 0 mantém a resolução original da gravação.
     int quality = 88;     // Qualidade JPEG para AVI e predefinição equivalente em H.264.
+    QString backgroundAudioPath; // Música de fundo opcional; suportada em MP4/MOV.
+    int backgroundAudioVolume = 70; // Volume da música em porcentagem (0 a 200).
 };
 
 // Guarda quadros do desenho (em JPEG, na memória) e grava um vídeo AVI (Motion JPEG).
