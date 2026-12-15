@@ -1403,8 +1403,16 @@ QWidget *MainWindow::buildTopBar()
 {
     QWidget *bar = barWidget();
     auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(8, 4, 8, 4);
-    layout->setSpacing(4);
+    layout->setContentsMargins(14, 6, 14, 6);
+    layout->setSpacing(6);
+
+    auto *brandMark = new QLabel(bar);
+    brandMark->setObjectName(QStringLiteral("editorBrandMark"));
+    brandMark->setPixmap(QPixmap::fromImage(Icons::applicationIconImage(30)));
+    brandMark->setFixedSize(32, 32);
+    brandMark->setAlignment(Qt::AlignCenter);
+    brandMark->setToolTip(tr("ArisPaint"));
+    layout->addWidget(brandMark);
 
     m_galleryButton = new QToolButton(bar);
     m_galleryButton->setObjectName(QStringLiteral("galleryButton"));

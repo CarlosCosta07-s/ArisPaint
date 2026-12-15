@@ -131,11 +131,11 @@ void addSliderValues(QWidget *root)
 void apply(QApplication &app)
 {
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
-    QPalette dark(QColor(58, 58, 65), QColor(37, 37, 41));
-    dark.setColor(QPalette::Base, QColor(37, 37, 41));
+    QPalette dark(QColor(70, 73, 80), QColor(39, 41, 45));
+    dark.setColor(QPalette::Base, QColor(36, 38, 43));
     for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})
         dark.setColor(role, QColor(225, 225, 230));
-    dark.setColor(QPalette::Highlight, QColor(61, 111, 209));
+    dark.setColor(QPalette::Highlight, QColor(124, 108, 242));
     dark.setColor(QPalette::HighlightedText, Qt::white);
     app.setPalette(dark);
     app.setStyleSheet(arisStyleSheet());
