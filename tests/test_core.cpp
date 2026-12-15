@@ -30,7 +30,9 @@
 #include <cmath>
 #include <QBuffer>
 #include <QDataStream>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <limits>
 #include <QSettings>
 #include <QProcess>
@@ -2943,6 +2945,55 @@ private slots:
         QVERIFY(!QFile::exists(recoveryPath));
         QVERIFY(!QFile::exists(archivePath));
         QVERIFY(!QFile::exists(archivePath + QStringLiteral(".pending")));
+    }
+
+    void recoveryKeepsPreparedSpeedpaintWhenArchiveCommitFails()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        ProcessRecorder recorder;
+        AutoSave autoSave(&document, directory.path(), nullptr, &recorder);
+
+        document.addLayer();
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+        autoSave.markRecordingChanged();
+        autoSave.markRecoveryChanged();
+
+        const QString archivePath = autoSave.path() + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QVERIFY(QDir().mkpath(archivePath));
+
+        QString error;
+        QVERIFY(!autoSave.saveNow(&error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        ProcessRecorder staged;
+        QVERIFY2(staged.loadArchive(pendingPath, &error), qPrintable(error));
+        QCOMPARE(staged.frameCount(), 2);
+        const QColor stagedLatest = staged.frameAt(1).pixelColor(32, 24);
+        QVERIFY(stagedLatest.blue() > stagedLatest.red());
+
+        QDir blockedArchiveDirectory(archivePath);
+        QVERIFY(blockedArchiveDirectory.removeRecursively());
+        QVERIFY2(autoSave.saveNow(&error), qPrintable(error));
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(!QFileInfo::exists(pendingPath));
+
+        ProcessRecorder committed;
+        QVERIFY2(committed.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(committed.frameCount(), 2);
+        const QColor committedLatest = committed.frameAt(1).pixelColor(32, 24);
+        QVERIFY(committedLatest.blue() > committedLatest.red());
+
+        autoSave.remove();
     }
 
     void drawingRulersKeepPointsOnTheirShape()

@@ -3689,6 +3689,16 @@ private slots:
         QVERIFY(window.windowTitle().contains(QStringLiteral("Destino.aris")));
         QVERIFY(window.isWindowModified());
 
+        // O arquivo preparado precisa sobreviver à falha de confirmação.
+        const QString pendingArchivePath = blockedArchivePath
+            + QStringLiteral(".pending");
+        QVERIFY(QFileInfo(pendingArchivePath).isFile());
+        ProcessRecorder staged;
+        QString stagedError;
+        QVERIFY2(staged.loadArchive(pendingArchivePath, &stagedError),
+                 qPrintable(stagedError));
+        QVERIFY(staged.frameCount() >= 2);
+
         // Depois que o destino auxiliar deixa de bloquear a gravação, Salvar
         // deve concluir o par no mesmo projeto, não voltar ao caminho anterior.
         QDir blockedArchiveDirectory(blockedArchivePath);
@@ -3697,6 +3707,7 @@ private slots:
 
         const QString archivePath = projectPath + QStringLiteral(".speedpaint");
         QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(!QFileInfo::exists(pendingArchivePath));
         ProcessRecorder restored;
         QString error;
         QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));

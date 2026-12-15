@@ -5522,11 +5522,12 @@ bool MainWindow::save(bool *projectSaved)
         *projectSaved = true;
     if (hasSpeedpaint) {
         if (!AtomicFile::replaceFromFile(pendingArchivePath, archivePath, &error)) {
-            QFile::remove(pendingArchivePath);
+            // O arquivo preparado é uma gravação completa. Não o descarte:
+            // ele pode ser a única cópia válida se o auxiliar principal estiver danificado.
             QMessageBox::warning(
                 this, tr("Não foi possível atualizar o Speedpaint"),
-                tr("O desenho foi salvo, mas a gravação anterior foi preservada porque "
-                   "o novo arquivo não pôde ser confirmado: %1").arg(error));
+                tr("O desenho foi salvo, mas a nova gravação não pôde ser confirmada. "
+                   "O arquivo temporário foi mantido para uma nova tentativa: %1").arg(error));
             m_recordingSaved = false;
             updateUnsavedIndicator();
             return false;

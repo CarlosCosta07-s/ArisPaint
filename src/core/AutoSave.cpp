@@ -92,7 +92,8 @@ bool AutoSave::saveNow(QString *error)
     if (m_recorder) {
         if (hasSpeedpaint) {
             if (!AtomicFile::replaceFromFile(pendingArchivePath, archivePath, error)) {
-                QFile::remove(pendingArchivePath);
+                // Preserve o arquivo completo preparado: ele pode ser a única
+                // cópia válida caso o arquivo principal esteja danificado.
                 return false;
             }
         } else {
