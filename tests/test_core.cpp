@@ -2189,6 +2189,47 @@ private slots:
         QCOMPARE(smudge.image().pixelColor(90, 20).alpha(), 0);
     }
 
+    void smudgeSamplingIsIndependentOfInputEventDensityAlongCurves()
+    {
+        QImage image = Document::blankImage(QSize(100, 80));
+        QPainter painter(&image);
+        painter.fillRect(QRect(0, 0, 40, 80), Qt::black);
+        painter.end();
+
+        const QPointF start(39.0, 30.0);
+        Smudge sparse(image, 40.0, 0.9, start);
+        sparse.moveTo(QPointF(41.0, 30.0));
+        sparse.moveTo(QPointF(41.0, 32.0));
+        sparse.moveTo(QPointF(43.0, 32.0));
+
+        Smudge dense(image, 40.0, 0.9, start);
+        dense.moveTo(QPointF(40.0, 30.0));
+        dense.moveTo(QPointF(41.0, 30.0));
+        dense.moveTo(QPointF(41.0, 31.0));
+        dense.moveTo(QPointF(41.0, 32.0));
+        dense.moveTo(QPointF(42.0, 32.0));
+        dense.moveTo(QPointF(43.0, 32.0));
+
+        QVERIFY(!sparse.bounds().isEmpty());
+        QVERIFY(!dense.bounds().isEmpty());
+        QCOMPARE(sparse.image(), dense.image());
+    }
+
+    void smudgeKeepsItsSamplingBufferValidAtCanvasEdges()
+    {
+        QImage image = Document::blankImage(QSize(24, 24));
+        QPainter painter(&image);
+        painter.fillRect(QRect(0, 0, 8, 24), Qt::black);
+        painter.end();
+
+        Smudge smudge(image, 40.0, 0.75, QPointF(0.0, 0.0));
+        smudge.moveTo(QPointF(8.0, 0.0));
+        smudge.moveTo(QPointF(8.0, 8.0));
+
+        QCOMPARE(smudge.image().size(), image.size());
+        QVERIFY(!smudge.bounds().isEmpty());
+    }
+
     void regionOutlineFollowsTheShape()
     {
         QImage image = Document::blankImage(QSize(30, 30));
