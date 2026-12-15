@@ -3980,6 +3980,77 @@ private slots:
         QVERIFY(latest.green() > latest.red());
     }
 
+    void openingProjectPreservesPrimaryAndPendingWhenTimestampsMatch()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("matching-timestamps.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+
+        ProcessRecorder primary;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        primary.addFrame(frame);
+        frame.fill(Qt::green);
+        primary.addFrame(frame);
+        QVERIFY2(primary.saveArchive(archivePath, &error), qPrintable(error));
+
+        ProcessRecorder pending;
+        frame.fill(Qt::red);
+        pending.addFrame(frame);
+        frame.fill(Qt::green);
+        pending.addFrame(frame);
+        frame.fill(Qt::blue);
+        pending.addFrame(frame);
+        QVERIFY2(pending.saveArchive(pendingPath, &error), qPrintable(error));
+
+        // Quando o sistema de arquivos não permite distinguir a ordem,
+        // a aplicação deve manter os dois arquivos em vez de adivinhar.
+        const QDateTime sharedTimestamp = QDateTime::fromMSecsSinceEpoch(
+            1700000000000LL, Qt::UTC);
+        QFile primaryFile(archivePath);
+        QVERIFY(primaryFile.open(QIODevice::ReadWrite));
+        QVERIFY(primaryFile.setFileTime(
+            sharedTimestamp, QFileDevice::FileModificationTime));
+        primaryFile.close();
+        QFile pendingFile(pendingPath);
+        QVERIFY(pendingFile.open(QIODevice::ReadWrite));
+        QVERIFY(pendingFile.setFileTime(
+            sharedTimestamp, QFileDevice::FileModificationTime));
+        pendingFile.close();
+        QCOMPARE(QFileInfo(archivePath).lastModified(),
+                 QFileInfo(pendingPath).lastModified());
+
+        MainWindow window;
+        window.openPath(projectPath);
+
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(window.statusBar()->currentMessage().contains(
+            QStringLiteral("temporário com a mesma data foi mantido")));
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        ProcessRecorder restoredPrimary;
+        QVERIFY2(restoredPrimary.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restoredPrimary.frameCount(), 2);
+        const QColor primaryLatest = restoredPrimary.frameAt(1).pixelColor(40, 30);
+        QVERIFY(primaryLatest.green() > primaryLatest.red());
+
+        ProcessRecorder preservedPending;
+        QVERIFY2(preservedPending.loadArchive(pendingPath, &error), qPrintable(error));
+        QCOMPARE(preservedPending.frameCount(), 3);
+        const QColor pendingLatest = preservedPending.frameAt(2).pixelColor(40, 30);
+        QVERIFY(pendingLatest.blue() > pendingLatest.red());
+    }
+
     void openingProjectKeepsNewerPrimaryWhenPendingIsOlder()
     {
         QTemporaryDir directory;
