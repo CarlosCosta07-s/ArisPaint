@@ -3934,6 +3934,52 @@ private slots:
         QVERIFY(latest.blue() > latest.red());
     }
 
+    void openingProjectKeepsValidPrimaryAndWarnsAboutInvalidNewerPendingSpeedpaint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(
+            QStringLiteral("invalid-newer-pending.aris"));
+
+        Document document;
+        document.reset(QSize(80, 60), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        const QString archivePath = projectPath + QStringLiteral(".speedpaint");
+        ProcessRecorder original;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        original.addFrame(frame);
+        frame.fill(Qt::green);
+        original.addFrame(frame);
+        QVERIFY2(original.saveArchive(archivePath, &error), qPrintable(error));
+
+        QTest::qWait(30);
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QFile corruptPending(pendingPath);
+        QVERIFY(corruptPending.open(QIODevice::WriteOnly));
+        QCOMPARE(corruptPending.write("truncated speedpaint"), qint64(20));
+        corruptPending.close();
+        QVERIFY(QFileInfo(pendingPath).lastModified()
+                > QFileInfo(archivePath).lastModified());
+
+        MainWindow window;
+        window.openPath(projectPath);
+
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(window.statusBar()->currentMessage().contains(
+            QStringLiteral("temporário mais recente está inválido")));
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        const QColor latest = restored.frameAt(1).pixelColor(40, 30);
+        QVERIFY(latest.green() > latest.red());
+    }
+
     void openingProjectKeepsNewerPrimaryWhenPendingIsOlder()
     {
         QTemporaryDir directory;
