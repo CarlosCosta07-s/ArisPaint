@@ -1,5 +1,6 @@
 #include "ui/UpdateManager.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -270,7 +271,7 @@ void UpdateManager::offerUpdate(const QString &version, const QString &releaseUr
             tr("Baixar e instalar"), QMessageBox::AcceptRole);
         dialog.addButton(tr("Agora não"), QMessageBox::RejectRole);
         dialog.exec();
-        if (dialog.clickedButton() == updateButton)
+        if (dialog.clickedButton() == static_cast<QAbstractButton *>(updateButton))
             downloadAsset(asset);
         return;
     }
@@ -283,7 +284,7 @@ void UpdateManager::offerUpdate(const QString &version, const QString &releaseUr
         tr("Abrir página da versão"), QMessageBox::AcceptRole);
     dialog.addButton(tr("Fechar"), QMessageBox::RejectRole);
     dialog.exec();
-    if (dialog.clickedButton() == openButton)
+    if (dialog.clickedButton() == static_cast<QAbstractButton *>(openButton))
         QDesktopServices::openUrl(QUrl(releaseUrl));
 }
 
@@ -350,7 +351,7 @@ void UpdateManager::downloadAsset(const QJsonObject &asset)
         if (!m_progress)
             return;
         if (total > 0) {
-            const int percent = int(qBound<qint64>(0, received * 100 / total, 100));
+            const int percent = int(qBound<qint64>(qint64(0), received * 100 / total, qint64(100)));
             m_progress->setValue(percent);
         } else {
             m_progress->setRange(0, 0);
@@ -412,8 +413,19 @@ void UpdateManager::finishDownload(QNetworkReply *reply)
         return;
     }
 
-    const QByteArray digest = QCryptographicHash::hash(
-        &downloaded, QCryptographicHash::Sha256).toHex();
+    QCryptographicHash hasher(QCryptographicHash::Sha256);
+    while (!downloaded.atEnd()) {
+        const QByteArray chunk = downloaded.read(1024 * 1024);
+        if (chunk.isEmpty() && downloaded.error() != QFile::NoError) {
+            downloaded.close();
+            QFile::remove(m_downloadPath);
+            showUpdateError(tr("Não foi possível ler o pacote para verificar sua integridade."),
+                            m_releaseUrl);
+            return;
+        }
+        hasher.addData(chunk);
+    }
+    const QByteArray digest = hasher.result().toHex();
     const QByteArray expected = m_expectedDigest.mid(7).toLatin1().toLower();
     downloaded.close();
     if (digest.toLower() != expected) {
@@ -473,14 +485,14 @@ void UpdateManager::finishApplicationForUpdate()
 void UpdateManager::applyDownloadedUpdate()
 {
     const QString appDirectory = QCoreApplication::applicationDirPath();
+    QStringList helperArguments;
+    QString program;
 
 #ifdef Q_OS_WIN
     const bool installedWithSetup = QFileInfo(
         QDir(appDirectory).filePath(QStringLiteral("unins000.exe"))).isFile();
 
     QString helperPath;
-    QStringList helperArguments;
-    QString program;
 
     if (installedWithSetup) {
         // O instalador fecha e substitui os arquivos; o próprio pacote inicia
