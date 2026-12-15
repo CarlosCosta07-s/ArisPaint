@@ -1,3 +1,4 @@
+#include <QAction>
 #include "ui/LibraryWindow.h"
 #include "ui/NewCanvasDialog.h"
 #include "core/Document.h"
@@ -152,7 +153,7 @@ private slots:
             .filePath(QStringLiteral("thumbnails/%1.png").arg(QString::fromLatin1(key)));
         QVERIFY(QDir().mkpath(QFileInfo(cachePath).absolutePath()));
 
-        // Um cache válido precisa ser 144x128. Este PNG grande tem o marcador
+        // Um cache válido precisa ser 360x320. Este PNG grande tem o marcador
         // transparente esperado, mas não pode ser carregado como miniatura.
         QImage malformedCache(1024, 1024, QImage::Format_ARGB32_Premultiplied);
         malformedCache.fill(Qt::transparent);
@@ -165,7 +166,7 @@ private slots:
         QCOMPARE(grid->count(), 1);
 
         // O cache inválido é substituído por uma miniatura gerada do projeto.
-        QTRY_COMPARE_WITH_TIMEOUT(QImage(cachePath).size(), QSize(144, 128), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(QImage(cachePath).size(), QSize(360, 320), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(
             QImage(cachePath).pixelColor(72, 64), QColor(Qt::red), 10000);
     }
@@ -287,7 +288,7 @@ private slots:
         QVERIFY(grid->item(1)->isHidden());
     }
 
-    void selectingAProjectShowsDetailsAndDuplicates()
+    void actionBarFollowsSelectionAndActsOnSeveralProjects()
     {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
@@ -300,17 +301,35 @@ private slots:
         window.show();
         auto *grid = window.findChild<QListWidget *>(QStringLiteral("projectGrid"));
         auto *inspector = window.findChild<QWidget *>(QStringLiteral("libraryInspector"));
-        QVERIFY(grid && inspector);
-        QVERIFY(inspector->isHidden());
-        grid->setCurrentItem(grid->item(0));
-        QVERIFY(!inspector->isHidden());
-        auto *name = window.findChild<QLabel *>(QStringLiteral("inspectorName"));
-        QCOMPARE(name->text(), QStringLiteral("Mar"));
+        auto *edit = window.findChild<QToolButton *>(QStringLiteral("libraryEditButton"));
+        auto *info = window.findChild<QToolButton *>(QStringLiteral("libraryInfoButton"));
+        auto *title = window.findChild<QLabel *>(QStringLiteral("libraryTitle"));
+        QVERIFY(grid && inspector && edit && info && title);
+        QCOMPARE(title->text(), QStringLiteral("Minha galeria (1)"));
+        QVERIFY(!edit->isEnabled());
 
-        window.findChild<QPushButton *>(QStringLiteral("inspectorDuplicate"))->click();
+        grid->setCurrentItem(grid->item(0));
+        QVERIFY(edit->isEnabled());
+        QVERIFY(inspector->isHidden());
+        info->setChecked(true);
+        QVERIFY(!inspector->isHidden());
+        QCOMPARE(window.findChild<QLabel *>(QStringLiteral("inspectorName"))->text(),
+                 QStringLiteral("Mar"));
+
+        auto *duplicate = window.findChild<QAction *>(QStringLiteral("libraryDuplicateAction"));
+        QVERIFY(duplicate);
+        duplicate->trigger();
         QCOMPARE(grid->count(), 2);
         QVERIFY(QFile::exists(folder.filePath(QStringLiteral("Mar (cópia).aris"))));
-        QVERIFY(inspector->isHidden());
+
+        // Modo "Selecionar": a mesma ação vale para vários desenhos.
+        window.findChild<QToolButton *>(QStringLiteral("librarySelectButton"))->setChecked(true);
+        grid->item(0)->setSelected(true);
+        grid->item(1)->setSelected(true);
+        QVERIFY(!edit->isEnabled());
+        duplicate->trigger();
+        QCOMPARE(grid->count(), 4);
+        QCOMPARE(title->text(), QStringLiteral("Minha galeria (4)"));
     }
 
     void newPanelOffersLibraryActionsAndRotation()

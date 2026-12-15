@@ -128,6 +128,7 @@ QToolButton#animatedToolButton { background: transparent; border: 1px solid tran
 QToolButton#animatedToolButton:hover, QToolButton#animatedToolButton:pressed, QToolButton#animatedToolButton:checked { background: transparent; border-color: transparent; }
 
 QDialog#newCanvasDialog { background: #1b1a26; }
+QToolButton#newCanvasClose { border-radius: 14px; padding: 4px 9px; }
 QDialog#newCanvasDialog QLabel#dialogHeading { color: #f6f5ff; font-size: 22px; font-weight: 700; }
 QDialog#newCanvasDialog QLabel#dialogSubheading, QDialog#newCanvasDialog QLabel#dialogHint { color: #a19db9; font-size: 11px; }
 QDialog#newCanvasDialog QLabel#librarySectionLabel { color: #a19db9; font-size: 10px; font-weight: 700; letter-spacing: 1px; }

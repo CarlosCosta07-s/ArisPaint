@@ -4,12 +4,12 @@
 #include <QMainWindow>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
-class QPushButton;
 class QComboBox;
 class QStackedWidget;
 class QToolButton;
@@ -34,9 +34,13 @@ private:
 
     void buildUi();
     QWidget *buildInspector(QWidget *parent);
-    QWidget *buildQuickStart(QWidget *parent);
-    void updateInspector();
-    void runItemAction(QListWidgetItem *item, ItemAction action);
+    QWidget *buildActionBar(QWidget *parent);
+    void updateActions();
+    void runItemAction(QListWidgetItem *item, ItemAction action, bool confirmed = false);
+    void runSelected(ItemAction action);
+    void exportSelected();
+    QStringList selectedPaths() const;
+    QListWidgetItem *itemForPath(const QString &path) const;
     bool isFavorite(const QString &path) const;
     void refreshProjects();
     void filterProjects();
@@ -56,12 +60,17 @@ private:
     bool m_favoritesMode = false;
 
     QWidget *m_content = nullptr;
-    QWidget *m_quickStart = nullptr;
+    QLabel *m_title = nullptr;
+    QToolButton *m_selectButton = nullptr;
+    QToolButton *m_infoButton = nullptr;
+    QToolButton *m_speedpaintButton = nullptr;
+    QToolButton *m_exportButton = nullptr;
+    QToolButton *m_moreButton = nullptr;
+    QToolButton *m_editButton = nullptr;
     QWidget *m_inspector = nullptr;
     QLabel *m_inspectorPreview = nullptr;
     QLabel *m_inspectorName = nullptr;
     QLabel *m_inspectorInfo = nullptr;
-    QPushButton *m_inspectorFavorite = nullptr;
     QToolButton *m_newButton = nullptr;
     AnimatedToolButton *m_upButton = nullptr;
     QLabel *m_locationLabel = nullptr;

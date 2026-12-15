@@ -18,6 +18,7 @@
 #include <QSettings>
 #include <QShowEvent>
 #include <QSpinBox>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -28,6 +29,73 @@ QLabel *sectionLabel(const QString &text, QWidget *parent)
     return label;
 }
 
+// Linha do painel "Nova": desenho do formato, nome e medida numa só faixa.
+class PanelRow final : public QToolButton
+{
+public:
+    PanelRow(const QString &name, const QString &detail, const QSize &shape, QWidget *parent)
+        : QToolButton(parent), m_name(name), m_detail(detail), m_shape(shape)
+    {
+        setText(detail.isEmpty() ? name : name + QLatin1Char('\n') + detail);
+        setAccessibleName(text());
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setFixedHeight(46);
+        setCursor(Qt::PointingHandCursor);
+        setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF surface = QRectF(rect()).adjusted(1, 1, -1, -1);
+        const bool hover = underMouse() || hasFocus();
+        painter.setPen(QPen(isChecked() ? QColor(157, 144, 255) : QColor(54, 52, 75),
+                            isChecked() ? 2 : 1));
+        painter.setBrush(isChecked() ? QColor(58, 51, 104)
+                                     : (hover ? QColor(47, 45, 69) : QColor(37, 36, 54)));
+        painter.drawRoundedRect(surface, 11, 11);
+
+        // Ícone: a silhueta do formato, ou o sinal de pasta / foto.
+        const QRectF box(12, (height() - 26) / 2.0, 26, 26);
+        painter.setPen(QPen(QColor(176, 166, 255), 1.8));
+        painter.setBrush(QColor(124, 108, 242, 50));
+        if (m_shape.isEmpty() && objectName() == QStringLiteral("newCanvasImport")) {
+            painter.drawRoundedRect(box.adjusted(1, 3, -1, -3), 3, 3);
+            painter.drawPolyline(QPolygonF({box.bottomLeft() + QPointF(4, -6),
+                box.topLeft() + QPointF(10, 13), box.topLeft() + QPointF(14, 17),
+                box.topLeft() + QPointF(18, 12), box.bottomRight() + QPointF(-4, -6)}));
+        } else if (m_shape.isEmpty()) {
+            painter.drawRoundedRect(box.adjusted(1, 5, -1, -3), 3, 3);
+            painter.drawLine(box.topLeft() + QPointF(3, 3), box.topLeft() + QPointF(11, 3));
+        } else {
+            const QSizeF size = QSizeF(m_shape).scaled(box.size(), Qt::KeepAspectRatio);
+            painter.drawRoundedRect(QRectF(box.center().x() - size.width() / 2,
+                                           box.center().y() - size.height() / 2,
+                                           size.width(), size.height()), 3, 3);
+        }
+
+        painter.setPen(QColor(236, 235, 245));
+        QFont font = painter.font();
+        font.setBold(true);
+        painter.setFont(font);
+        painter.drawText(rect().adjusted(50, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft, m_name);
+        if (!m_detail.isEmpty()) {
+            font.setBold(false);
+            painter.setFont(font);
+            painter.setPen(QColor(196, 192, 224));
+            painter.drawText(rect().adjusted(50, 0, -14, 0),
+                             Qt::AlignVCenter | Qt::AlignRight, m_detail);
+        }
+    }
+
+private:
+    QString m_name;
+    QString m_detail;
+    QSize m_shape;
+};
+
 class CanvasPreviewWidget final : public QWidget
 {
 public:
@@ -35,7 +103,7 @@ public:
         : QWidget(parent)
     {
         setObjectName(QStringLiteral("newCanvasPreview"));
-        setMinimumSize(168, 148);
+        setMinimumSize(200, 150);
         setMaximumWidth(220);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
         setToolTip(tr("Prévia proporcional da tela que será criada."));
@@ -118,48 +186,58 @@ private:
 NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
 {
     setObjectName(QStringLiteral("newCanvasDialog"));
-    setWindowTitle(tr("Nova ilustração"));
+    setWindowTitle(tr("Nova"));
     setModal(true);
-    resize(720, 650);
-    setMinimumWidth(620);
+    resize(780, 540);
+    setMinimumWidth(720);
 
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(26, 24, 26, 22);
-    root->setSpacing(16);
+    root->setContentsMargins(22, 18, 22, 18);
+    root->setSpacing(12);
 
-    auto *heading = new QLabel(tr("Comece uma nova ilustração"), this);
+    auto *titleRow = new QHBoxLayout;
+    auto *heading = new QLabel(tr("Nova"), this);
     heading->setObjectName(QStringLiteral("dialogHeading"));
-    root->addWidget(heading);
-    auto *subheading = new QLabel(
-        tr("Escolha um formato pronto ou defina as dimensões da sua tela."), this);
-    subheading->setObjectName(QStringLiteral("dialogSubheading"));
-    root->addWidget(subheading);
+    titleRow->addWidget(heading);
+    titleRow->addStretch();
+    auto *close = new QToolButton(this);
+    close->setObjectName(QStringLiteral("newCanvasClose"));
+    close->setText(QStringLiteral("✕"));
+    close->setToolTip(tr("Fechar (Esc)"));
+    close->setAccessibleName(tr("Fechar"));
+    connect(close, &QToolButton::clicked, this, &QDialog::reject);
+    titleRow->addWidget(close);
+    root->addLayout(titleRow);
 
-    root->addWidget(sectionLabel(tr("FORMATOS SUGERIDOS"), this));
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(10);
-    grid->setVerticalSpacing(10);
+    // Lista de opções à esquerda; prévia e medidas à direita.
+    auto *columns = new QHBoxLayout;
+    columns->setSpacing(20);
+    auto *list = new QVBoxLayout;
+    list->setObjectName(QStringLiteral("newCanvasList"));
+    list->setSpacing(6);
+    columns->addLayout(list, 3);
+    auto *side = new QVBoxLayout;
+    side->setSpacing(10);
+    columns->addLayout(side, 2);
+    root->addLayout(columns);
+
+    list->addWidget(sectionLabel(tr("ILUSTRAÇÃO"), this));
     auto *group = new QButtonGroup(this);
     group->setExclusive(true);
 
-    auto addPreset = [&](int column, int row, const QString &name,
-                         const QString &dimensions, int width, int height,
-                         bool selected = false) {
-        auto *button = new AnimatedToolButton(this);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setText(QStringLiteral("%1\n%2 × %3 px").arg(name, QString::number(width),
-                                                  QString::number(height)));
-        button->setObjectName(QStringLiteral("canvasPresetCard"));
+    auto addPreset = [&](const QString &name, const QString &dimensions, int width, int height,
+                         bool selected = false, bool extra = false) {
+        auto *button = new PanelRow(name, QStringLiteral("%1 × %2%3").arg(width).arg(height)
+            .arg(dimensions == QStringLiteral("custom") ? QStringLiteral("  ✎") : QString()),
+            QSize(width, height), this);
+        button->setObjectName(extra ? QStringLiteral("canvasExtraPreset")
+                                    : QStringLiteral("canvasPresetCard"));
         button->setCheckable(true);
-        button->setAutoRaise(false);
-        button->setAccentColor(QColor("#7c6cf2"));
-        button->setMinimumHeight(78);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         button->setProperty("presetDimensions", dimensions);
         button->setProperty("presetWidth", width);
         button->setProperty("presetHeight", height);
         group->addButton(button);
-        grid->addWidget(button, row, column);
+        list->addWidget(button);
         connect(button, &QToolButton::clicked, this, [this, width, height] {
             m_width->setValue(width);
             m_height->setValue(height);
@@ -176,16 +254,19 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     if (custom.width() < 1 || custom.height() < 1
         || custom.width() > Document::MaxSide || custom.height() > Document::MaxSide)
         custom = QSize(1920, 1080);
-    addPreset(0, 0, tr("Personalizado"), QStringLiteral("custom"),
+    addPreset(tr("Personalizado"), QStringLiteral("custom"),
               custom.width(), custom.height(), true);
-    addPreset(1, 0, tr("QHD · Paisagem"), QStringLiteral("qhd"), 2560, 1440);
-    addPreset(0, 1, tr("Quadrado · 2K"), QStringLiteral("square"), 2048, 2048);
-    addPreset(1, 1, tr("A4 · Retrato"), QStringLiteral("a4"), 2480, 3508);
-    root->addLayout(grid);
+    addPreset(tr("HD (qualidade)"), QStringLiteral("qhd"), 2560, 1440);
+    addPreset(tr("1 : 1 (2K)"), QStringLiteral("square"), 2048, 2048);
+    addPreset(tr("A4 (retrato)"), QStringLiteral("a4"), 2480, 3508);
+    addPreset(tr("4 : 3"), QStringLiteral("classic"), 2048, 1536, false, true);
+    addPreset(tr("Vertical 9 : 16"), QStringLiteral("story"), 1440, 2560, false, true);
+    list->addStretch();
 
-    root->addWidget(sectionLabel(tr("DIMENSÕES E FUNDO"), this));
+    side->addWidget(sectionLabel(tr("DIMENSÕES E FUNDO"), this));
     auto *form = new QFormLayout;
-    form->setHorizontalSpacing(18);
+    form->setHorizontalSpacing(10);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
     form->setVerticalSpacing(10);
     m_width = new QSpinBox(this);
     m_height = new QSpinBox(this);
@@ -226,12 +307,10 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     m_background->setMinimumHeight(34);
     form->addRow(tr("Cor de fundo"), m_background);
 
-    auto *settingsRow = new QHBoxLayout;
-    settingsRow->setSpacing(18);
-    settingsRow->addLayout(form, 1);
     auto *preview = new CanvasPreviewWidget(this);
-    settingsRow->addWidget(preview);
-    root->addLayout(settingsRow);
+    preview->setMaximumWidth(QWIDGETSIZE_MAX);
+    side->addWidget(preview, 1);
+    side->addLayout(form);
 
     preview->setCanvasSpec(canvasSize(), backgroundColor());
 
@@ -270,7 +349,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
 
     auto *hint = new QLabel(tr("Limite desta versão: 32 milhões de pixels."), this);
     hint->setObjectName(QStringLiteral("dialogHint"));
-    root->addWidget(hint);
+    side->addWidget(hint);
 
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
@@ -298,35 +377,28 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         accept();
     });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    root->addStretch();
     root->addWidget(buttons);
 }
 
 void NewCanvasDialog::addLibraryActions()
 {
-    auto *layout = qobject_cast<QVBoxLayout *>(this->layout());
-    if (!layout || findChild<QWidget *>(QStringLiteral("newCanvasFolder")))
+    auto *list = findChild<QVBoxLayout *>(QStringLiteral("newCanvasList"));
+    if (!list || findChild<QWidget *>(QStringLiteral("newCanvasFolder")))
         return;
-    auto *row = new QHBoxLayout;
-    row->setSpacing(10);
-    const auto addAction = [this, row](const QString &text, const QString &name,
-                                       LibraryAction action) {
-        auto *button = new AnimatedToolButton(this);
+    int position = 0;
+    const auto addAction = [this, list, &position](const QString &text, const QString &name,
+                                                   LibraryAction action) {
+        auto *button = new PanelRow(text, QString(), QSize(), this);
         button->setObjectName(name);
-        button->setText(text);
-        button->setAccentColor(QColor("#7c6cf2"));
-        button->setMinimumHeight(44);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(button, &QToolButton::clicked, this, [this, action] {
             m_libraryAction = action;
             accept();
         });
-        row->addWidget(button);
+        list->insertWidget(position++, button);
     };
-    addAction(tr("Nova pasta"), QStringLiteral("newCanvasFolder"), LibraryAction::NewFolder);
+    addAction(tr("Pasta"), QStringLiteral("newCanvasFolder"), LibraryAction::NewFolder);
     addAction(tr("Importar foto"), QStringLiteral("newCanvasImport"), LibraryAction::ImportPhoto);
-    // Logo abaixo do título e do subtítulo.
-    layout->insertLayout(2, row);
+    resize(width(), height() + 80);
 }
 
 QSize NewCanvasDialog::canvasSize() const
