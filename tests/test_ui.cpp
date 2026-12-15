@@ -3831,6 +3831,69 @@ private slots:
         QVERIFY(!QFileInfo::exists(stalePendingArchive));
     }
 
+    void failedProjectSaveWithoutCurrentSpeedpaintPreservesPendingArchive()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString projectPath = directory.filePath(QStringLiteral("blocked-save.aris"));
+
+        Document document;
+        document.reset(QSize(64, 48), Qt::white);
+        QString error;
+        QVERIFY2(FileIO::saveProject(document, projectPath, &error), qPrintable(error));
+
+        MainWindow window;
+        window.openPath(projectPath);
+        QCOMPARE(window.recordedFrames(), 1);
+
+        ProcessRecorder previousRecording;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        previousRecording.addFrame(frame);
+        frame.fill(Qt::blue);
+        previousRecording.addFrame(frame);
+        const QString pendingArchive = projectPath
+            + QStringLiteral(".speedpaint.pending");
+        QVERIFY2(previousRecording.saveArchive(pendingArchive, &error), qPrintable(error));
+
+        // Transforme o destino em diretório para forçar a falha ao gravar
+        // o projeto sem alterar o arquivo .pending que já existia.
+        QVERIFY(QFile::remove(projectPath));
+        QVERIFY(QDir().mkpath(projectPath));
+
+        QAction *saveAction = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("Salvar")) {
+                saveAction = action;
+                break;
+            }
+        }
+        QVERIFY(saveAction);
+
+        bool warningShown = false;
+        QTimer::singleShot(0, &window, [&warningShown] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *warning = qobject_cast<QMessageBox *>(widget);
+                if (!warning
+                    || warning->windowTitle() != QStringLiteral("Não foi possível salvar"))
+                    continue;
+                warningShown = true;
+                warning->accept();
+                return;
+            }
+        });
+
+        saveAction->trigger();
+        QVERIFY(warningShown);
+        QVERIFY(QFileInfo(pendingArchive).isFile());
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(pendingArchive, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        const QColor latest = restored.frameAt(1).pixelColor(20, 20);
+        QVERIFY(latest.blue() > latest.red());
+    }
+
     void discardingSpeedpaintImmediatelyClearsProjectAndRecoveryArchives()
     {
         QTemporaryDir directory;
