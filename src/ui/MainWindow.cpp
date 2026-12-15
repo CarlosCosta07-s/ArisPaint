@@ -1,6 +1,7 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/MangaDialogs.h"
 #include "ui/ReferencePanel.h"
+#include "ui/TileDialogs.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
 #include "ui/VectorDialog.h"
@@ -831,6 +832,14 @@ QMenu *MainWindow::buildMenus()
         if (m_doc->layerCount() == before)
             statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
     })->setObjectName(QStringLiteral("stampVisibleAction"));
+    add(layerMenu, tr("Deslocar com repetição…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        TileUi::offsetActiveLayer(this, *m_doc);
+    })->setObjectName(QStringLiteral("tileOffsetAction"));
+    add(layerMenu, tr("Prévia da repetição 3 × 3…"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        TileUi::previewRepeat(this, *m_doc);
+    })->setObjectName(QStringLiteral("tilePreviewAction"));
     add(layerMenu, tr("Mesclar camadas visíveis"), QKeySequence(), [this] {
         m_canvas->finishInteraction();
         m_doc->mergeVisible();

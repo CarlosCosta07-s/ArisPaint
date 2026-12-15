@@ -5727,6 +5727,34 @@ private slots:
         QCOMPARE(m.document()->pageCount(), 1);
     }
 
+    void tileMenuOffsetsTheActiveLayerAndShowsThePreview()
+    {
+        MainWindow w;
+        Document *doc = w.document();
+        doc->reset(QSize(20, 10), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QImage dot(20, 10, QImage::Format_ARGB32_Premultiplied);
+        dot.fill(Qt::transparent);
+        dot.setPixelColor(2, 3, Qt::red);
+        doc->addImageLayer(dot, {0, 0}, QStringLiteral("p"));
+        QTimer::singleShot(0, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            dialog->findChild<QSpinBox *>(QStringLiteral("tileOffsetX"))->setValue(19);
+            dialog->accept();
+        });
+        w.findChild<QAction *>(QStringLiteral("tileOffsetAction"))->trigger();
+        QCOMPARE(doc->activeLayer().image.pixelColor(1, 3), QColor(Qt::red)); // 2 + 19 = 21 -> 1
+        doc->undoStack()->undo();
+        QCOMPARE(doc->activeLayer().image.pixelColor(2, 3), QColor(Qt::red));
+        w.findChild<QAction *>(QStringLiteral("tilePreviewAction"))->trigger();
+        auto *preview = w.findChild<QDialog *>(QStringLiteral("tilePreviewDialog"));
+        QVERIFY(preview && preview->findChild<QLabel *>(QStringLiteral("tileSeamInfo")));
+        preview->close();
+    }
+
     void mangaMenuCreatesManuscriptTonesAndSpeedLines()
     {
         MainWindow w;

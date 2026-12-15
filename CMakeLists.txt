@@ -29,6 +29,7 @@ add_library(arispaint_lib STATIC
     src/core/LayerObject.cpp
     src/core/Animation.cpp
     src/core/Manga.cpp
+    src/core/Tile.cpp
     src/core/AnimationExport.cpp
     src/core/AutoAction.cpp
     src/core/Pages.cpp
@@ -47,6 +48,7 @@ add_library(arispaint_lib STATIC
     src/ui/Navigator.cpp
     src/ui/ReferencePanel.cpp
     src/ui/MangaDialogs.cpp
+    src/ui/TileDialogs.cpp
     src/ui/LibraryWindow.cpp
     src/ui/ArtworkViewerDialog.cpp
     src/ui/NewCanvasDialog.cpp

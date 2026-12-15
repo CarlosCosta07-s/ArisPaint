@@ -3,6 +3,7 @@
 #include <QImageReader>
 #include "core/Animation.h"
 #include "core/Manga.h"
+#include "core/Tile.h"
 #include "core/AnimationExport.h"
 #include "core/Gif.h"
 #include "core/LayerObject.h"
@@ -4175,6 +4176,24 @@ private slots:
         QVERIFY(!doc.layer(1).visible);
         doc.undoStack()->undo();
         QCOMPARE(doc.layerCount(), count);
+    }
+
+    void tileOffsetWrapsAndMeasuresTheSeam()
+    {
+        QImage image(4, 2, QImage::Format_ARGB32_Premultiplied);
+        for (int x = 0; x < 4; ++x)
+            for (int y = 0; y < 2; ++y)
+                image.setPixelColor(x, y, QColor(x * 50, y * 100, 0));
+        const QImage moved = Tile::offset(image, 1, 1);
+        QCOMPARE(moved.pixelColor(1, 1), image.pixelColor(0, 0));
+        QCOMPARE(moved.pixelColor(0, 0), image.pixelColor(3, 1)); // voltou pelo outro lado
+        QCOMPARE(Tile::offset(Tile::offset(image, 3, 1), -3, -1), image);
+        QCOMPARE(Tile::offset(image, 4, 2), image);
+        QCOMPARE(Tile::repeat(image, 3, 2).size(), QSize(12, 4));
+        QImage flat(8, 8, QImage::Format_ARGB32);
+        flat.fill(Qt::red);
+        QCOMPARE(Tile::seamError(flat), 0.0);
+        QVERIFY(Tile::seamError(image) > 10); // gradiente tem emenda
     }
 
     void mangaManuscriptComputesBleedMarginsAndGuides()
