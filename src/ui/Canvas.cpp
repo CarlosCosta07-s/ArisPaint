@@ -3951,8 +3951,12 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     move(e->position(), 1.0);
 }
 
-void Canvas::mouseReleaseEvent(QMouseEvent *)
+void Canvas::mouseReleaseEvent(QMouseEvent *e)
 {
+    // Usa a posição final do evento de soltura; alguns dispositivos não enviam
+    // um último MouseMove antes do release.
+    if (e && e->button() == Qt::LeftButton && m_action != Action::None)
+        move(e->position(), 1.0);
     release();
 }
 
@@ -4000,6 +4004,11 @@ void Canvas::tabletEvent(QTabletEvent *e)
         move(e->position(), e->pressure(), stylusRotation, tiltAngle, tiltMagnitude);
         break;
     case QEvent::TabletRelease:
+        // TabletRelease frequentemente informa pressão zero. A última pressão
+        // efetiva é preservada ao consumir sua posição final, evitando um afinamento
+        // artificial e garantindo que o traço alcance o último ponto informado.
+        if (m_action != Action::None)
+            move(e->position(), m_endPressure, stylusRotation, tiltAngle, tiltMagnitude);
         m_endStylusRotation = stylusRotation;
         m_endTiltAngle = tiltAngle;
         m_endTiltMagnitude = tiltMagnitude;
