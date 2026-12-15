@@ -81,6 +81,7 @@ private:
     void buildPanels();
     QFrame *buildActionBar(bool transform);
     void placeOverlays();
+    void updateResponsiveLayout();
     void updateOverlayBars();
     void showSizePreview(bool visible);
     void showToolState(Canvas::Tool tool);
@@ -268,6 +269,9 @@ private:
     QAction *m_gridAction = nullptr;
     QFrame *m_panels[PanelCount] = {};
     QDockWidget *m_panelDocks[PanelCount] = {};
+    bool m_compactDockVisibility[PanelCount] = {};
+    bool m_compactResponsiveLayout = false;
+    bool m_updatingResponsiveLayout = false;
     QToolBar *m_toolRail = nullptr;
     QShortcut *m_quickWheelShortcut = nullptr;
     QuickToolWheel *m_quickToolWheel = nullptr;

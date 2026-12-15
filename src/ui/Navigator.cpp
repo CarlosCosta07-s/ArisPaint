@@ -87,7 +87,7 @@ void NavigatorView::paintEvent(QPaintEvent *)
     painter.setClipRect(rect());
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor(124, 108, 242), 2));
+    painter.setPen(QPen(QColor(76, 159, 255), 2));
     painter.drawPolygon(visible);
 }
 

@@ -38,7 +38,7 @@ private:
     qreal m_hoverProgress = 0.0;
     qreal m_pressProgress = 0.0;
     qreal m_activeProgress = 0.0;
-    QColor m_accentColor = QColor(124, 108, 242);
+    QColor m_accentColor = QColor(76, 159, 255);
     bool m_primary = false;
     int m_motionDuration = 140;
     QPropertyAnimation *m_hoverAnimation = nullptr;

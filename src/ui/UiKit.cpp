@@ -135,7 +135,7 @@ void apply(QApplication &app)
     dark.setColor(QPalette::Base, QColor(36, 38, 43));
     for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})
         dark.setColor(role, QColor(225, 225, 230));
-    dark.setColor(QPalette::Highlight, QColor(124, 108, 242));
+    dark.setColor(QPalette::Highlight, QColor(76, 159, 255));
     dark.setColor(QPalette::HighlightedText, Qt::white);
     app.setPalette(dark);
     app.setStyleSheet(arisStyleSheet());

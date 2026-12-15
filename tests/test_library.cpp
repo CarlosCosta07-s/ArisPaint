@@ -36,11 +36,13 @@ private slots:
         auto *emptyTitle = window.findChild<QLabel *>(QStringLiteral("libraryEmptyTitle"));
         auto *newButton = window.findChild<QToolButton *>(QStringLiteral("newProjectButton"));
         auto *search = window.findChild<QLineEdit *>(QStringLiteral("librarySearchField"));
+        auto *importButton = window.findChild<QToolButton *>(QStringLiteral("emptyImportImageButton"));
 
         QVERIFY(grid);
         QVERIFY(emptyTitle);
         QVERIFY(newButton);
         QVERIFY(search);
+        QVERIFY(importButton);
         QCOMPARE(grid->count(), 0);
         QCOMPARE(emptyTitle->text(), QStringLiteral("Sua galeria está vazia"));
     }

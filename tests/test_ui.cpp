@@ -146,6 +146,49 @@ private slots:
         QVERIFY(QLineF(w.canvas()->toWidget(QPointF(0, 0)), centre).length() < 40);
     }
 
+    void responsiveStudioCollapsesSecondaryPanelsAndRestoresVisibility()
+    {
+        MainWindow w;
+        w.resize(1400, 850);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.openStudioColumn();
+
+        auto *navigator = w.findChild<QDockWidget *>(QStringLiteral("panelDock_5"));
+        auto *brush = w.findChild<QDockWidget *>(QStringLiteral("panelDock_1"));
+        auto *color = w.findChild<QDockWidget *>(QStringLiteral("panelDock_2"));
+        auto *layers = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
+        QVERIFY(navigator && brush && color && layers);
+        QVERIFY(!navigator->isHidden());
+        QVERIFY(!brush->isHidden());
+
+        w.resize(1080, 760);
+        QTRY_VERIFY(navigator->isHidden());
+        QTRY_VERIFY(brush->isHidden());
+        QVERIFY(!color->isHidden());
+        QVERIFY(!layers->isHidden());
+
+        // Reabrir manualmente o navegador no modo compacto preserva essa escolha.
+        w.togglePanel(MainWindow::Panel::Navigator);
+        QVERIFY(!navigator->isHidden());
+        w.resize(1400, 850);
+        QTRY_VERIFY(!navigator->isHidden());
+        QTRY_VERIFY(!brush->isHidden());
+
+        // Ocultar manualmente durante o modo compacto também deve ser respeitado.
+        w.resize(1080, 760);
+        QTRY_VERIFY(navigator->isHidden());
+        w.togglePanel(MainWindow::Panel::Navigator);
+        QVERIFY(!navigator->isHidden());
+        w.togglePanel(MainWindow::Panel::Navigator);
+        QVERIFY(navigator->isHidden());
+        w.resize(1400, 850);
+        QTRY_VERIFY(navigator->isHidden());
+        QVERIFY(!brush->isHidden());
+        QVERIFY(!color->isHidden());
+        QVERIFY(!layers->isHidden());
+    }
+
     void workspacesOrganizeQuickActionsAndPersistSelection()
     {
         {

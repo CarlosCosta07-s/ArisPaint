@@ -18,6 +18,7 @@ class QCloseEvent;
 class QGraphicsOpacityEffect;
 class QPropertyAnimation;
 class QShowEvent;
+class QResizeEvent;
 
 class LibraryWindow final : public QMainWindow
 {
@@ -28,6 +29,7 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     enum class ItemAction { Open, Edit, Speedpaint, Favorite, Duplicate, Rename, Delete };

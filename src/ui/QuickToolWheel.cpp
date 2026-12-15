@@ -323,9 +323,9 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
     }
 
     // Anel central de orientação.
-    painter.setPen(QPen(QColor(124, 108, 242, 190), 1.0));
-    painter.setBrush(m_visualStyle == 1 ? QColor(20, 19, 28, 250)
-                                        : QColor(37, 36, 54, 245));
+    painter.setPen(QPen(QColor(76, 159, 255, 190), 1.0));
+    painter.setBrush(m_visualStyle == 1 ? QColor(28, 30, 33, 250)
+                                        : QColor(48, 50, 56, 245));
     painter.drawEllipse(QRectF(center.x() - 39, center.y() - 39, 78, 78));
 
     QFont centerFont = painter.font();
@@ -384,7 +384,7 @@ void QuickToolWheel::paintEvent(QPaintEvent *event)
         }
     }
 
-    painter.setPen(QPen(QColor(157, 144, 255, 170), 1.0));
+    painter.setPen(QPen(QColor(115, 184, 255, 170), 1.0));
     painter.setBrush(Qt::NoBrush);
     painter.drawEllipse(QRectF(center.x() - outerRadius, center.y() - outerRadius,
                                outerRadius * 2, outerRadius * 2));

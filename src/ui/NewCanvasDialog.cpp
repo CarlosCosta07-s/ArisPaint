@@ -51,7 +51,7 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         const QRectF surface = QRectF(rect()).adjusted(1, 1, -1, -1);
         const bool hover = underMouse() || hasFocus();
-        painter.setPen(QPen(isChecked() ? QColor(157, 144, 255) : QColor(54, 52, 75),
+        painter.setPen(QPen(isChecked() ? QColor(115, 184, 255) : QColor(54, 52, 75),
                             isChecked() ? 2 : 1));
         painter.setBrush(isChecked() ? QColor(58, 51, 104)
                                      : (hover ? QColor(47, 45, 69) : QColor(37, 36, 54)));
@@ -60,7 +60,7 @@ protected:
         // Ícone: a silhueta do formato, ou o sinal de pasta / foto.
         const QRectF box(12, (height() - 26) / 2.0, 26, 26);
         painter.setPen(QPen(QColor(176, 166, 255), 1.8));
-        painter.setBrush(QColor(124, 108, 242, 50));
+        painter.setBrush(QColor(76, 159, 255, 50));
         if (m_shape.isEmpty() && objectName() == QStringLiteral("newCanvasImport")) {
             painter.drawRoundedRect(box.adjusted(1, 3, -1, -3), 3, 3);
             painter.drawPolyline(QPolygonF({box.bottomLeft() + QPointF(4, -6),
@@ -130,9 +130,9 @@ protected:
         Q_UNUSED(event);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.fillRect(rect(), QColor("#252436"));
+        painter.fillRect(rect(), QColor("#303238"));
         painter.setPen(QPen(QColor("#403e5a"), 1));
-        painter.setBrush(QColor("#1b1a26"));
+        painter.setBrush(QColor("#27292d"));
         painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 9, 9);
 
         const QRectF available = QRectF(rect()).adjusted(14, 12, -14, -34);
@@ -160,7 +160,7 @@ protected:
                                                   : QColor("#c7cbd2"));
                 }
             }
-            painter.setPen(QPen(QColor("#8d89ab"), 1));
+            painter.setPen(QPen(QColor("#9297a1"), 1));
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(canvasRect);
             painter.restore();

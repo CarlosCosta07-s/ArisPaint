@@ -1364,10 +1364,12 @@ void MainWindow::buildMenuBar()
         m_settings.value(QStringLiteral("ui/studioColumn"), true).toBool());
     connect(m_studioColumnAction, &QAction::triggered, this, [this](bool on) {
         m_settings.setValue(QStringLiteral("ui/studioColumn"), on);
-        if (on)
+        if (on) {
             openStudioColumn();
-        else
+        } else {
             closePanels();
+            m_compactResponsiveLayout = false;
+        }
     });
     if (about)
         bar->addMenu(tr("Ajuda"))->addAction(about);
@@ -1375,7 +1377,7 @@ void MainWindow::buildMenuBar()
 
 void MainWindow::openStudioColumn()
 {
-    if (!m_studioColumnAction->isChecked() || width() < 1200)
+    if (!m_studioColumnAction || !m_studioColumnAction->isChecked())
         return;
     for (Panel panel : {Panel::Navigator, Panel::Color, Panel::Brush, Panel::Layers}) {
         m_panelDocks[int(panel)]->show();
@@ -1390,8 +1392,12 @@ void MainWindow::openStudioColumn()
     layers->show();
     const QList<QDockWidget *> column = {m_panelDocks[int(Panel::Color)],
                                          m_panelDocks[int(Panel::Layers)]};
-    resizeDocks(column, {320, 320}, Qt::Horizontal);
-    resizeDocks(column, {330, 390}, Qt::Vertical);
+    const int dockWidth = qBound(260, width() / 5, 360);
+    resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
+    resizeDocks(column, {qBound(300, height() / 3, 440),
+                         qBound(340, height() / 2, 560)}, Qt::Vertical);
+    m_compactResponsiveLayout = false;
+    updateResponsiveLayout();
 }
 
 void MainWindow::setGalleryAvailable(bool available)
@@ -1403,8 +1409,8 @@ QWidget *MainWindow::buildTopBar()
 {
     QWidget *bar = barWidget();
     auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(14, 6, 14, 6);
-    layout->setSpacing(6);
+    layout->setContentsMargins(24, 10, 24, 10);
+    layout->setSpacing(8);
 
     auto *brandMark = new QLabel(bar);
     brandMark->setObjectName(QStringLiteral("editorBrandMark"));
@@ -1455,7 +1461,7 @@ QWidget *MainWindow::buildTopBar()
     m_workspaceSelector->setToolTip(
         tr("Organiza os atalhos visíveis sem remover ferramentas ou recursos."));
     m_workspaceSelector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    m_workspaceSelector->setMaximumWidth(145);
+    m_workspaceSelector->setMaximumWidth(132);
     m_workspaceSelector->addItem(tr("Essencial"), 0);
     m_workspaceSelector->addItem(tr("Ilustração"), 1);
     m_workspaceSelector->addItem(tr("Quadrinhos"), 2);
@@ -1602,21 +1608,21 @@ QWidget *MainWindow::buildBottomBar(QWidget *sliders)
 {
     QWidget *bar = barWidget();
     auto *outer = new QHBoxLayout(bar);
-    outer->setContentsMargins(8, 4, 8, 8);
+    outer->setContentsMargins(12, 6, 12, 12);
     auto *dock = new QFrame(bar);
     dock->setObjectName(QStringLiteral("studioDock"));
     auto *layout = new QHBoxLayout(dock);
-    layout->setContentsMargins(10, 5, 10, 5);
+    layout->setContentsMargins(12, 7, 12, 7);
     layout->setSpacing(4);
     outer->addStretch();
     outer->addWidget(dock, 20);
     outer->addStretch();
-    dock->setMaximumWidth(960);
+    dock->setMaximumWidth(1320);
     auto add = [layout](Icons::Id icon, const QString &tip, const QString &label) {
         QToolButton *button = iconButton(icon, tip, 24);
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setText(label);
-        button->setMinimumWidth(76);
+        button->setMinimumWidth(72);
         layout->addWidget(button);
         return button;
     };
@@ -1766,6 +1772,9 @@ void MainWindow::togglePanel(Panel panel)
     if (m_panelButtons[int(Panel::Symmetry)])
         m_panelButtons[int(Panel::Symmetry)]->setDown(
             !m_panelDocks[int(Panel::Symmetry)]->isHidden());
+    if (m_compactResponsiveLayout
+        && (panel == Panel::Navigator || panel == Panel::Brush))
+        m_compactDockVisibility[int(panel)] = !dock->isHidden();
 }
 
 void MainWindow::closePanels()
@@ -1778,6 +1787,10 @@ void MainWindow::closePanels()
             button->setChecked(false);
     if (m_panelButtons[int(Panel::Symmetry)])
         m_panelButtons[int(Panel::Symmetry)]->setDown(false);
+    if (m_compactResponsiveLayout) {
+        m_compactDockVisibility[int(Panel::Navigator)] = false;
+        m_compactDockVisibility[int(Panel::Brush)] = false;
+    }
 }
 
 void MainWindow::setWorkspace(int index)
@@ -1802,6 +1815,13 @@ void MainWindow::setWorkspace(int index)
         }
     }
     m_settings.setValue(QStringLiteral("workspace/current"), workspace);
+    if (m_compactResponsiveLayout) {
+        for (Panel panel : {Panel::Navigator, Panel::Brush}) {
+            QDockWidget *dock = m_panelDocks[int(panel)];
+            if (dock)
+                m_compactDockVisibility[int(panel)] = !dock->isHidden();
+        }
+    }
 }
 
 void MainWindow::refreshFavoriteTools()
@@ -2408,7 +2428,50 @@ void MainWindow::frameDialog()
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
+    updateResponsiveLayout();
     placeOverlays();
+}
+
+void MainWindow::updateResponsiveLayout()
+{
+    if (!m_studioColumnAction)
+        return;
+
+    if (!m_studioColumnAction->isChecked()) {
+        m_compactResponsiveLayout = false;
+        return;
+    }
+
+    constexpr int CompactBreakpoint = 1180;
+    const bool compact = width() < CompactBreakpoint;
+    if (compact == m_compactResponsiveLayout)
+        return;
+
+    m_updatingResponsiveLayout = true;
+    if (compact) {
+        for (Panel panel : {Panel::Navigator, Panel::Brush}) {
+            QDockWidget *dock = m_panelDocks[int(panel)];
+            if (!dock)
+                continue;
+            m_compactDockVisibility[int(panel)] = !dock->isHidden();
+            dock->hide();
+        }
+    } else {
+        for (Panel panel : {Panel::Navigator, Panel::Brush}) {
+            QDockWidget *dock = m_panelDocks[int(panel)];
+            if (dock)
+                dock->setVisible(m_compactDockVisibility[int(panel)]);
+        }
+    }
+    m_compactResponsiveLayout = compact;
+    m_updatingResponsiveLayout = false;
+
+    const QList<QDockWidget *> column = {
+        m_panelDocks[int(Panel::Color)], m_panelDocks[int(Panel::Layers)]
+    };
+    const int dockWidth = compact ? qBound(210, width() / 5, 250)
+                                  : qBound(260, width() / 5, 360);
+    resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
 }
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
@@ -2562,9 +2625,13 @@ void MainWindow::updateQuickWheelEntries()
         m_settings.value(QStringLiteral("quickWheel/opacity"), 94).toInt(),
         m_settings.value(QStringLiteral("quickWheel/deadZone"), 34).toInt(),
         m_settings.value(QStringLiteral("quickWheel/showLabels"), true).toBool());
-    m_quickToolWheel->setAccentColor(
-        m_settings.value(QStringLiteral("quickWheel/accentColor"),
-                         QColor(124, 108, 242)).value<QColor>());
+    QColor wheelAccent = m_settings.value(
+        QStringLiteral("quickWheel/accentColor"), QColor(76, 159, 255)).value<QColor>();
+    if (wheelAccent == QColor::fromRgb(124, 108, 242)) {
+        wheelAccent = QColor(76, 159, 255);
+        m_settings.setValue(QStringLiteral("quickWheel/accentColor"), wheelAccent);
+    }
+    m_quickToolWheel->setAccentColor(wheelAccent);
     m_quickToolWheel->setAdvancedAppearance(
         m_settings.value(QStringLiteral("quickWheel/rotationOffset"), 0).toInt(),
         m_settings.value(QStringLiteral("quickWheel/visualStyle"), 0).toInt(),
@@ -2726,7 +2793,7 @@ void MainWindow::showQuickWheelSettings()
     appearanceForm->addRow(QString(), showLabels);
 
     QColor accentColor = m_settings.value(
-        QStringLiteral("quickWheel/accentColor"), QColor(124, 108, 242)).value<QColor>();
+        QStringLiteral("quickWheel/accentColor"), QColor(76, 159, 255)).value<QColor>();
     auto *accentButton = new QPushButton(tr("Escolher cor…"), appearanceGroup);
     accentButton->setObjectName(QStringLiteral("quickWheelAccentColorButton"));
     accentButton->setProperty("accentColor", accentColor.name());
@@ -3516,7 +3583,7 @@ void MainWindow::buildPanels()
                           | QDockWidget::DockWidgetMovable
                           | QDockWidget::DockWidgetFloatable);
         dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-        dock->setMinimumWidth(id == Panel::Tools ? 360 : 300);
+        dock->setMinimumWidth(id == Panel::Tools ? 320 : 210);
         dock->setMinimumHeight(220);
 
         auto *frame = new QFrame(dock);
@@ -3555,6 +3622,9 @@ void MainWindow::buildPanels()
                 [this, id, contentOpacity, dock](bool visible) {
             if (m_panelButtons[int(id)])
                 m_panelButtons[int(id)]->setChecked(visible);
+            if (m_compactResponsiveLayout && !m_updatingResponsiveLayout
+                && (id == Panel::Navigator || id == Panel::Brush))
+                m_compactDockVisibility[int(id)] = !dock->isHidden();
             if (!visible)
                 return;
             auto *fade = new QPropertyAnimation(contentOpacity, "opacity", dock);

@@ -318,7 +318,7 @@ QPixmap folderPixmap()
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor("#5a4cc4"));
+    painter.setBrush(QColor("#245c91"));
     painter.drawRoundedRect(QRectF(20, 24, 52, 24), 8, 8);
     painter.drawRoundedRect(QRectF(20, 34, 104, 72), 9, 9);
     painter.setBrush(QColor("#8476f5"));
@@ -462,7 +462,7 @@ LibraryWindow::LibraryWindow(const QString &libraryFolder, QWidget *parent)
 
     setWindowTitle(tr("ArisPaint — Biblioteca"));
     setWindowIcon(Icons::applicationIcon());
-    setMinimumSize(960, 600);
+    setMinimumSize(800, 560);
     resize(1440, 900);
     buildUi();
     refreshProjects();
@@ -478,7 +478,7 @@ void LibraryWindow::buildUi()
 
     const auto flat = [](QWidget *parent, const QString &text, const char *name) {
         auto *button = new AnimatedToolButton(parent);
-        button->setAccentColor(QColor("#7c6cf2"));
+        button->setAccentColor(QColor("#4c9fff"));
         button->setObjectName(QLatin1String(name));
         button->setText(text);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -490,7 +490,7 @@ void LibraryWindow::buildUi()
     auto *header = new QWidget(central);
     header->setObjectName(QStringLiteral("libraryHeader"));
     auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(20, 10, 20, 10);
+    headerLayout->setContentsMargins(24, 10, 24, 10);
     headerLayout->setSpacing(10);
 
     auto *mark = new QLabel(header);
@@ -524,7 +524,9 @@ void LibraryWindow::buildUi()
     m_search->setObjectName(QStringLiteral("librarySearchField"));
     m_search->setPlaceholderText(tr("Buscar desenhos e pastas…"));
     m_search->setClearButtonEnabled(true);
-    m_search->setFixedWidth(250);
+    m_search->setMinimumWidth(112);
+    m_search->setMaximumWidth(260);
+    m_search->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_search, &QLineEdit::textChanged, this, &LibraryWindow::filterProjects);
     auto *findShortcut = new QShortcut(QKeySequence::Find, this);
     findShortcut->setObjectName(QStringLiteral("libraryFindShortcut"));
@@ -539,6 +541,7 @@ void LibraryWindow::buildUi()
     m_sort->addItem(tr("Mais recentes"), 0);
     m_sort->addItem(tr("Mais antigos"), 1);
     m_sort->addItem(tr("Nome"), 2);
+    m_sort->setMaximumWidth(150);
     QSettings librarySettings(QSettings::defaultFormat(), QSettings::UserScope,
                               QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
     m_sort->setCurrentIndex(qBound(0, librarySettings.value(
@@ -577,8 +580,8 @@ void LibraryWindow::buildUi()
     m_content = new QWidget(central);
     m_content->setObjectName(QStringLiteral("libraryContent"));
     auto *contentLayout = new QVBoxLayout(m_content);
-    contentLayout->setContentsMargins(20, 12, 20, 8);
-    contentLayout->setSpacing(10);
+    contentLayout->setContentsMargins(24, 16, 24, 12);
+    contentLayout->setSpacing(12);
     auto *tabs = new QHBoxLayout;
     tabs->setSpacing(6);
     auto *libraryButton = flat(m_content, tr("Galeria"), "libraryHomeButton");
@@ -688,7 +691,8 @@ void LibraryWindow::buildUi()
     emptyLayout->setAlignment(Qt::AlignCenter);
     emptyLayout->setSpacing(12);
     auto *emptyIcon = new QLabel(empty);
-    emptyIcon->setPixmap(folderPixmap().scaled(QSize(88, 78), Qt::KeepAspectRatio,
+    emptyIcon->setObjectName(QStringLiteral("libraryEmptyIllustration"));
+    emptyIcon->setPixmap(folderPixmap().scaled(QSize(104, 92), Qt::KeepAspectRatio,
                                               Qt::SmoothTransformation));
     emptyIcon->setAlignment(Qt::AlignCenter);
     emptyLayout->addWidget(emptyIcon);
@@ -706,16 +710,32 @@ void LibraryWindow::buildUi()
     emptyLayout->addWidget(m_emptyDescription);
     auto *firstProject = new AnimatedToolButton(empty);
     firstProject->setPrimary(true);
-    firstProject->setAccentColor(QColor("#7c6cf2"));
+    firstProject->setAccentColor(QColor("#4c9fff"));
     firstProject->setText(tr("Criar primeira ilustração"));
     firstProject->setToolButtonStyle(Qt::ToolButtonTextOnly);
     firstProject->setObjectName(QStringLiteral("emptyCreateProjectButton"));
     firstProject->setProperty("primary", true);
     firstProject->setMinimumHeight(42);
     firstProject->setMaximumWidth(240);
+    firstProject->setMinimumWidth(176);
     connect(firstProject, &QToolButton::clicked,
             this, &LibraryWindow::createNewDocument);
-    emptyLayout->addWidget(firstProject, 0, Qt::AlignHCenter);
+
+    auto *emptyActions = new QHBoxLayout;
+    emptyActions->setContentsMargins(0, 6, 0, 0);
+    emptyActions->setSpacing(10);
+    emptyActions->addWidget(firstProject);
+
+    auto *emptyImport = new AnimatedToolButton(empty);
+    emptyImport->setObjectName(QStringLiteral("emptyImportImageButton"));
+    emptyImport->setText(tr("Importar imagem"));
+    emptyImport->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    emptyImport->setMinimumSize(148, 42);
+    emptyImport->setMaximumWidth(190);
+    emptyImport->setAccentColor(QColor("#4c9fff"));
+    connect(emptyImport, &QToolButton::clicked, this, &LibraryWindow::importImage);
+    emptyActions->addWidget(emptyImport);
+    emptyLayout->addLayout(emptyActions);
     m_stack->addWidget(empty);
     m_stackOpacityEffect = new QGraphicsOpacityEffect(m_stack);
     m_stackOpacityEffect->setOpacity(1.0);
@@ -745,18 +765,21 @@ void LibraryWindow::buildUi()
 #libraryActionBar { background: #27292d; border-top: 1px solid #3d4047; }
 #librarySectionLabel { color: #a9adb6; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 3px; }
 #libraryTitle { color: #f4f5f7; font-size: 20px; font-weight: 700; }
+#libraryHeader QToolButton, #libraryHeader QComboBox, #libraryHeader QLineEdit { min-height: 34px; }
+#libraryActionBar QToolButton { min-height: 36px; padding: 7px 11px; }
+#libraryEmptyIllustration { margin-bottom: 4px; }
 #librarySubtitle { color: #a9adb6; font-size: 12px; }
 #libraryStoragePath { color: #9297a1; font-size: 10px; }
 QToolButton, QPushButton { color: #e8e9ed; background: #303238; border: 1px solid #484b53; border-radius: 12px; padding: 8px 13px; font-weight: 600; }
 QToolButton:hover, QPushButton:hover { background: #3a3d44; border-color: #646a78; }
-QToolButton:checked { background: #38324f; color: #ffffff; border-color: #9b8cff; }
-QToolButton[primary="true"], QPushButton[primary="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #6f61f0, stop:1 #a45ae0); color: #ffffff; border: 1px solid #9d90ff; }
-QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #8173ff, stop:1 #b56cf0); }
+QToolButton:checked { background: #243d56; color: #ffffff; border-color: #73b8ff; }
+QToolButton[primary="true"], QPushButton[primary="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2678c8, stop:1 #4a9cf0); color: #ffffff; border: 1px solid #73b8ff; }
+QToolButton[primary="true"]:hover, QPushButton[primary="true"]:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #b56cf0); }
 #newProjectButton { padding-left: 18px; padding-right: 18px; min-width: 112px; }
 #newProjectButton::menu-button { width: 32px; border: none; }
 QToolButton:disabled { color: #777c86; }
 QLineEdit, QComboBox { color: #e8e9ed; background: #303238; border: 1px solid #484b53; border-radius: 12px; padding: 7px 12px; }
-QLineEdit:focus, QComboBox:focus { border: 1px solid #9d90ff; }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #73b8ff; }
 #libraryItemCount { color: #9297a1; font-size: 11px; font-weight: 600; }
 #projectGrid { background: transparent; border: none; outline: none; padding: 0; }
 #libraryInspector { background: #24262b; border: 1px solid #484b53; border-radius: 18px; }
@@ -770,7 +793,7 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #9d90ff; }
 #canvasPresetCard { background: #303238; color: #e8e9ed; border: 1px solid #4d515a; border-radius: 12px; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; }
 #canvasPresetCard:hover { background: #3a3d44; border-color: #747a87; }
 #newCanvasFolder, #newCanvasImport, #newCanvasSwap { color: #e8e9ed; background: #303238; border: 1px solid #4d515a; border-radius: 11px; padding: 5px 10px; }
-#canvasPresetCard:checked { background: #38324f; border: 2px solid #9d90ff; color: #ffffff; }
+#canvasPresetCard:checked { background: #243d56; border: 2px solid #73b8ff; color: #ffffff; }
 #dimensionSeparator { color: #a9adb6; font-size: 16px; font-weight: 700; }
 QDialog#newCanvasDialog { background: #27292d; }
 QToolButton#newCanvasClose { border-radius: 14px; padding: 4px 9px; }
@@ -779,7 +802,7 @@ QDialog#newCanvasDialog QSpinBox, QDialog#newCanvasDialog QComboBox { color: #e8
 QStatusBar { background: #27292d; color: #9297a1; border-top: 1px solid #3d4047; font-size: 10px; }
 QMenu { background: #303238; color: #e8e9ed; border: 1px solid #50545d; padding: 6px; }
 QMenu::item { padding: 8px 24px; border-radius: 7px; }
-QMenu::item:selected { background: #514b75; }
+QMenu::item:selected { background: #2d5578; }
 )"));;
 }
 
@@ -1129,9 +1152,10 @@ QWidget *LibraryWindow::buildInspector(QWidget *parent)
 {
     auto *panel = new QFrame(parent);
     panel->setObjectName(QStringLiteral("libraryInspector"));
-    panel->setFixedWidth(232);
+    panel->setMinimumWidth(176);
+    panel->setMaximumWidth(232);
     auto *layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setContentsMargins(14, 14, 14, 14);
     layout->setSpacing(8);
     m_inspectorPreview = new QLabel(panel);
     m_inspectorPreview->setAlignment(Qt::AlignCenter);
@@ -1156,15 +1180,15 @@ QWidget *LibraryWindow::buildActionBar(QWidget *parent)
     auto *bar = new QFrame(parent);
     bar->setObjectName(QStringLiteral("libraryActionBar"));
     auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(20, 10, 20, 10);
+    layout->setContentsMargins(24, 12, 24, 12);
     layout->setSpacing(8);
     const auto add = [bar, layout](const QString &text, const char *name) {
         auto *button = new AnimatedToolButton(bar);
-        button->setAccentColor(QColor("#7c6cf2"));
+        button->setAccentColor(QColor("#4c9fff"));
         button->setObjectName(QLatin1String(name));
         button->setText(text);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setMinimumSize(96, 40);
+        button->setMinimumSize(82, 38);
         layout->addWidget(button);
         return button;
     };
@@ -1219,7 +1243,7 @@ QWidget *LibraryWindow::buildActionBar(QWidget *parent)
     m_editButton = add(tr("Editar"), "libraryEditButton");
     static_cast<AnimatedToolButton *>(m_editButton)->setPrimary(true);
     m_editButton->setProperty("primary", true);
-    m_editButton->setMinimumWidth(150);
+    m_editButton->setMinimumWidth(124);
     connect(m_editButton, &QToolButton::clicked, this, [this] { runSelected(ItemAction::Edit); });
     return bar;
 }
