@@ -3,8 +3,10 @@
 #include "core/ProcessRecorder.h"
 #include "core/FileIO.h"
 #include "core/Document.h"
+#include "ui/VideoExportDialog.h"
 
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QImage>
@@ -18,9 +20,11 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QProgressDialog>
 #include <QSlider>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <limits>
 
@@ -246,11 +250,27 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_loop);
     controls->addWidget(m_position);
 
+    auto *exportControls = new QHBoxLayout;
+    auto *exportVideoButton = new QPushButton(tr("Exportar vídeo…"), this);
+    exportVideoButton->setObjectName(QStringLiteral("speedpaintExportVideoButton"));
+    exportVideoButton->setEnabled(m_recorder.frameCount() > 1);
+    connect(exportVideoButton, &QPushButton::clicked,
+            this, &SpeedpaintDialog::exportVideo);
+    auto *exportProcessButton = new QPushButton(tr("Exportar processo…"), this);
+    exportProcessButton->setObjectName(QStringLiteral("speedpaintExportProcessButton"));
+    exportProcessButton->setEnabled(m_recorder.frameCount() > 0);
+    connect(exportProcessButton, &QPushButton::clicked,
+            this, &SpeedpaintDialog::exportProcessArchive);
+    exportControls->addWidget(exportVideoButton);
+    exportControls->addWidget(exportProcessButton);
+    exportControls->addStretch();
+
     root->addWidget(heading);
     root->addWidget(description);
     root->addWidget(preview, 1);
     root->addWidget(m_timeline);
     root->addLayout(controls);
+    root->addLayout(exportControls);
 
     setStyleSheet(QStringLiteral(R"(
 QDialog#speedpaintDialog { background: #20232b; }
@@ -500,4 +520,109 @@ void SpeedpaintDialog::advanceFrame()
         return;
     }
     setTimelineFrame(m_recorder.frameIndexAtTime(targetTime));
+}
+
+
+void SpeedpaintDialog::exportProcessArchive()
+{
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar processo do Speedpaint"),
+        QStringLiteral("Speedpaint.speedpaint"),
+        tr("Arquivo de processo ArisPaint (*.speedpaint)"));
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().compare(
+            QStringLiteral("speedpaint"), Qt::CaseInsensitive) != 0) {
+        path += QStringLiteral(".speedpaint");
+    }
+
+    QString error;
+    if (!m_recorder.saveArchive(path, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível exportar o processo"), error);
+        return;
+    }
+
+    QMessageBox message(QMessageBox::Information, tr("Processo exportado"),
+        tr("O arquivo de processo foi salvo em %1. Ele contém a gravação visual "
+           "e os estados editáveis que foram preservados.")
+            .arg(QFileInfo(path).fileName()),
+        QMessageBox::NoButton, this);
+    QPushButton *openFolder = message.addButton(
+        tr("Abrir pasta para compartilhar"), QMessageBox::ActionRole);
+    message.addButton(QMessageBox::Close);
+    message.exec();
+    if (message.clickedButton() == openFolder)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+}
+
+void SpeedpaintDialog::exportVideo()
+{
+    if (m_recorder.frameCount() < 2)
+        return;
+    VideoExportDialog settings(m_recorder, this);
+    if (settings.exec() != QDialog::Accepted)
+        return;
+    const VideoExportOptions exportOptions = settings.options();
+
+    const bool hasFfmpeg = ProcessRecorder::supportsH264Export();
+    const QString defaultExtension = hasFfmpeg
+        ? QStringLiteral("mp4") : QStringLiteral("avi");
+    QStringList filters;
+    if (hasFfmpeg) {
+        filters << tr("Vídeo MP4 (H.264) (*.mp4)")
+                << tr("Vídeo MOV (H.264) (*.mov)");
+    }
+    filters << tr("Vídeo AVI (Motion JPEG) (*.avi)");
+    QString selectedFilter = hasFfmpeg ? filters.first() : filters.last();
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Exportar vídeo do Speedpaint"),
+        QStringLiteral("Speedpaint.") + defaultExtension,
+        filters.join(QStringLiteral(";;")), &selectedFilter);
+    if (path.isEmpty())
+        return;
+
+    if (QFileInfo(path).suffix().isEmpty()) {
+        if (selectedFilter.contains(QStringLiteral("*.mp4")))
+            path += QStringLiteral(".mp4");
+        else if (selectedFilter.contains(QStringLiteral("*.mov")))
+            path += QStringLiteral(".mov");
+        else
+            path += QStringLiteral(".avi");
+    }
+
+    QString error;
+    QProgressDialog progress(
+        tr("Preparando os quadros e codificando o vídeo…"),
+        tr("Cancelar"), 0, 100, this);
+    progress.setWindowTitle(tr("Exportando Speedpaint"));
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    progress.setAutoClose(false);
+    progress.setAutoReset(false);
+    const bool exported = m_recorder.saveVideo(
+        path, exportOptions, &error, [&progress](int value) {
+            progress.setValue(value);
+            return !progress.wasCanceled();
+        });
+    const bool cancelled = progress.wasCanceled();
+    progress.close();
+    if (!exported) {
+        if (cancelled)
+            QMessageBox::information(this, tr("Exportação cancelada"),
+                                     tr("O vídeo não foi concluído."));
+        else
+            QMessageBox::warning(this, tr("Falha ao exportar vídeo"), error);
+        return;
+    }
+
+    QMessageBox message(QMessageBox::Information, tr("Vídeo exportado"),
+        tr("O vídeo foi salvo em %1 e já pode ser compartilhado.")
+            .arg(QFileInfo(path).fileName()),
+        QMessageBox::NoButton, this);
+    QPushButton *openFolder = message.addButton(
+        tr("Abrir pasta para compartilhar"), QMessageBox::ActionRole);
+    message.addButton(QMessageBox::Close);
+    message.exec();
+    if (message.clickedButton() == openFolder)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
 }
