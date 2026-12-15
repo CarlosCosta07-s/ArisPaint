@@ -6026,22 +6026,30 @@ bool MainWindow::recover(const QString &recoveryPath)
     const QString pendingRecoveryArchive = recoveryArchive + QStringLiteral(".pending");
     const bool hasRecoveryArchive = QFileInfo::exists(recoveryArchive)
         || QFileInfo::exists(pendingRecoveryArchive);
-    bool recoveredSpeedpaint = QFileInfo::exists(recoveryArchive)
+    const QFileInfo recoveryArchiveInfo(recoveryArchive);
+    const QFileInfo pendingRecoveryInfo(pendingRecoveryArchive);
+    bool recoveredSpeedpaint = recoveryArchiveInfo.exists()
         && recoveredRecorder.loadArchive(recoveryArchive, &recordingError);
 
-    // Uma queda pode ocorrer depois que o auxiliar temporário foi concluído,
-    // mas antes de ele substituir o arquivo principal. Tente essa cópia apenas
-    // quando o arquivo principal estiver ausente ou inválido.
-    if (!recoveredSpeedpaint && QFileInfo::exists(pendingRecoveryArchive)) {
+    // A cópia temporária pode conter quadros de uma tentativa posterior mesmo
+    // quando o auxiliar principal continua válido. Priorize-a somente quando
+    // os metadados indicarem que foi gravada depois; se o principal estiver
+    // ausente ou inválido, a cópia temporária continua sendo a alternativa.
+    const bool pendingRecoveryIsNewer = pendingRecoveryInfo.exists()
+        && (!recoveredSpeedpaint
+            || pendingRecoveryInfo.lastModified() > recoveryArchiveInfo.lastModified());
+    if (pendingRecoveryIsNewer) {
         QString pendingError;
         if (recoveredRecorder.loadArchive(pendingRecoveryArchive, &pendingError)) {
             recoveredSpeedpaint = true;
             recordingError.clear();
-        } else if (recordingError.isEmpty()) {
-            recordingError = pendingError;
-        } else {
-            recordingError = tr("Arquivo principal: %1; cópia temporária: %2")
-                .arg(recordingError, pendingError);
+        } else if (!recoveredSpeedpaint) {
+            if (recordingError.isEmpty()) {
+                recordingError = pendingError;
+            } else {
+                recordingError = tr("Arquivo principal: %1; cópia temporária: %2")
+                    .arg(recordingError, pendingError);
+            }
         }
     }
 

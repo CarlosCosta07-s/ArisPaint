@@ -3210,6 +3210,64 @@ private slots:
         QVERIFY(latest.pixelColor(20, 15).blue() > latest.pixelColor(20, 15).red());
     }
 
+    void abandonedDrawingRecoveryPrefersNewerPendingSpeedpaint()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString folder = directory.path();
+        const QString abandoned = directory.filePath(
+            QStringLiteral("recuperacao-com-temporario.aris"));
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        const QString archivePath = abandoned + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        ProcessRecorder previous;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        previous.addFrame(frame);
+        frame.fill(Qt::green);
+        previous.addFrame(frame);
+        QVERIFY2(previous.saveArchive(archivePath, &error), qPrintable(error));
+
+        QTest::qWait(30);
+        ProcessRecorder staged;
+        frame.fill(Qt::red);
+        staged.addFrame(frame);
+        frame.fill(Qt::green);
+        staged.addFrame(frame);
+        frame.fill(Qt::blue);
+        staged.addFrame(frame);
+        QVERIFY2(staged.saveArchive(pendingPath, &error), qPrintable(error));
+        QVERIFY(QFileInfo(pendingPath).lastModified()
+                > QFileInfo(archivePath).lastModified());
+
+        MainWindow window;
+        window.startAutoSave(folder);
+        QVERIFY(window.recover(abandoned));
+        QCOMPARE(window.recordedFrames(), 3);
+        QVERIFY(!QFileInfo::exists(abandoned));
+        QVERIFY(!QFileInfo::exists(archivePath));
+        QVERIFY(!QFileInfo::exists(pendingPath));
+
+        const QStringList recoveryProjects = QDir(folder).entryList(
+            {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+        QCOMPARE(recoveryProjects.size(), 1);
+        const QString newRecoveryPath = QDir(folder).filePath(recoveryProjects.first());
+        const QString newArchivePath = newRecoveryPath + QStringLiteral(".speedpaint");
+        QVERIFY(QFileInfo(newArchivePath).isFile());
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(newArchivePath, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 3);
+        const QColor latest = restored.frameAt(2).pixelColor(20, 15);
+        QVERIFY(latest.blue() > latest.red());
+    }
+
     void abandonedDrawingRecoveryKeepsOriginalWhenTransferCannotBeSaved()
     {
         QTemporaryDir directory;
