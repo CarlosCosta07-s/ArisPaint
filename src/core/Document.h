@@ -210,6 +210,8 @@ public:
     bool moveLayersTo(const QVector<int> &sourceIndices, int targetIndex, bool placeAbove,
                       QVector<int> *oldToNew = nullptr);
     void mergeDown();
+    // Junta todas as camadas visíveis em uma só; as ocultas continuam acima, fora de pastas.
+    void mergeVisible();
     void renameLayer(int i, const QString &name);
     void setLayerLabelColor(int i, const QColor &color);
     void setLayerVisible(int i, bool visible);

@@ -269,7 +269,8 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
 {
     if (source.isNull())
         return source;
-    if (static_cast<int>(type) > static_cast<int>(Type::GrayLevels))
+    if (static_cast<int>(type) > static_cast<int>(Type::GrayLevels)
+        && static_cast<int>(type) < static_cast<int>(Type::ExtractLines))
         return applyExtended(source, type, a, b, c, from, to);
     if (type == Type::GradientMap || type == Type::Noise || type == Type::ChromaticAberration
         || type == Type::Outline || type == Type::Glow) {
@@ -420,7 +421,7 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
             if (qAlpha(line[x]) == 0)
                 continue;
             const QRgb c = qUnpremultiply(line[x]);
-            int r = qRed(c), g = qGreen(c), blue = qBlue(c);
+            int r = qRed(c), g = qGreen(c), blue = qBlue(c), alpha = qAlpha(c);
             switch (type) {
             case Type::BrightnessContrast: {
                 auto adjust = [&](int v) { return qBound(0, qRound((v - 128) * contrast + 128 + brightness), 255); };
@@ -472,6 +473,37 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
                 r = snap(r);
                 g = snap(g);
                 blue = snap(blue);
+                break;
+            }
+            case Type::ExtractLines: {
+                const int white = qBound(60, a, 255);
+                const int luminance = qGray(r, g, blue);
+                const int ink = qBound(0, (white - luminance) * 255 / white, 255);
+                alpha = alpha * ink / 255;
+                if (b <= 0)
+                    r = g = blue = 0;
+                break;
+            }
+            case Type::ColorToAlpha:
+            case Type::ReplaceColor: {
+                const qreal tolerance = qBound(0, a, 100) / 100.0;
+                const qreal distance = qMax(qMax(qAbs(r - from.red()), qAbs(g - from.green())),
+                                            qAbs(blue - from.blue())) / 255.0;
+                // Dentro da metade da tolerância a troca é total; depois, suave.
+                qreal weight = 0;
+                if (tolerance > 0) {
+                    weight = distance <= tolerance / 2 ? 1.0
+                        : distance < tolerance ? (tolerance - distance) / (tolerance / 2) : 0.0;
+                } else if (distance == 0) {
+                    weight = 1.0;
+                }
+                if (type == Type::ColorToAlpha) {
+                    alpha = qRound(alpha * (1.0 - weight));
+                } else {
+                    r = qRound(r + (to.red() - r) * weight);
+                    g = qRound(g + (to.green() - g) * weight);
+                    blue = qRound(blue + (to.blue() - blue) * weight);
+                }
                 break;
             }
             case Type::Threshold: {
@@ -532,7 +564,7 @@ QImage apply(const QImage &source, Type type, int a, int b, qreal c,
             case Type::LensBlur:
                 break;
             }
-            line[x] = qPremultiply(qRgba(r, g, blue, qAlpha(c)));
+            line[x] = qPremultiply(qRgba(r, g, blue, alpha));
         }
     }
     return image;

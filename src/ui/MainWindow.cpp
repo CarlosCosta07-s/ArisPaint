@@ -823,6 +823,19 @@ QMenu *MainWindow::buildMenus()
                               [this] { trimDialog(); });
     trimCanvas->setObjectName(QStringLiteral("trimCanvasAction"));
 
+    QMenu *layerMenu = root->addMenu(tr("Camada"));
+    add(layerMenu, tr("Carimbar camadas visíveis (nova camada)"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        const int before = m_doc->layerCount();
+        m_doc->addImageLayer(m_doc->composite(), QPoint(), tr("Cópia mesclada"));
+        if (m_doc->layerCount() == before)
+            statusBar()->showMessage(tr("Não há memória para mais uma camada."), 4000);
+    })->setObjectName(QStringLiteral("stampVisibleAction"));
+    add(layerMenu, tr("Mesclar camadas visíveis"), QKeySequence(), [this] {
+        m_canvas->finishInteraction();
+        m_doc->mergeVisible();
+    })->setObjectName(QStringLiteral("mergeVisibleAction"));
+
     QMenu *filters = root->addMenu(tr("Filtros"));
     const std::pair<Filters::Type, QString> types[] = {
         {Filters::Type::BrightnessContrast, tr("Brilho e contraste…")},
@@ -867,6 +880,16 @@ QMenu *MainWindow::buildMenus()
     add(filters, tr("Biblioteca de filtros (86)…"), QKeySequence(),
         [this] { filterLibraryDialog(); })
         ->setObjectName(QStringLiteral("filterLibraryAction"));
+    filters->addSeparator();
+    add(filters, tr("Extrair linhas…"), QKeySequence(),
+        [this] { runFilter(Filters::Type::ExtractLines, tr("Extrair linhas…")); })
+        ->setObjectName(QStringLiteral("extractLinesAction"));
+    add(filters, tr("Cor principal para transparente…"), QKeySequence(),
+        [this] { runFilter(Filters::Type::ColorToAlpha, tr("Cor para transparente…")); })
+        ->setObjectName(QStringLiteral("colorToAlphaAction"));
+    add(filters, tr("Substituir cor principal pela secundária…"), QKeySequence(),
+        [this] { runFilter(Filters::Type::ReplaceColor, tr("Substituir cor…")); })
+        ->setObjectName(QStringLiteral("replaceColorAction"));
     filters->addSeparator();
     add(filters, tr("Liquefazer…"), QKeySequence(), [this] { liquifyDialog(); })
         ->setObjectName(QStringLiteral("liquifyAction"));
@@ -3494,6 +3517,22 @@ void MainWindow::runFilter(Filters::Type type, const QString &title)
         third->setProperty("decimals", 2);
     } else if (type == Filters::Type::Posterize) {
         first = add(tr("Tons por canal"), 2, 16, 4);
+    } else if (type == Filters::Type::ExtractLines) {
+        first = add(tr("Ponto branco"), 60, 255, 235);
+        first->setObjectName(QStringLiteral("extractWhitePointSlider"));
+        second = add(tr("Manter a cor do traço (0 = preto)"), 0, 1, 0);
+        auto *hint = new QLabel(tr("Tira o papel branco e deixa só o desenho, pronto para colorir por baixo."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
+    } else if (type == Filters::Type::ColorToAlpha || type == Filters::Type::ReplaceColor) {
+        first = add(tr("Tolerância"), 0, 100, 20);
+        first->setObjectName(QStringLiteral("colorToleranceSlider"));
+        first->setProperty("suffix", QStringLiteral("%"));
+        auto *hint = new QLabel(type == Filters::Type::ColorToAlpha
+            ? tr("A cor principal vira transparente.")
+            : tr("A cor principal é trocada pela secundária."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
     } else if (type == Filters::Type::Threshold) {
         first = add(tr("Limiar"), 1, 254, 128);
         first->setObjectName(QStringLiteral("thresholdSlider"));

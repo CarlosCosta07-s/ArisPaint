@@ -14,7 +14,8 @@ enum class Type { BrightnessContrast, HueSaturation, Levels, Curves, ColorBalanc
                   TrianglePixelate, Pointillize, Vignette, FilmGrain, Bloom, Glitch, EdgeDetect,
                   Emboss, Relief, Solarize, CrossProcess, Wave, Ripple, Twirl, Fisheye,
                   Perspective, PencilSketch, Watercolor, Scanlines, PaperTexture, CrossFilter,
-                  GodRays, LensFlare, StainedGlass, WetEdges, LensBlur };
+                  GodRays, LensFlare, StainedGlass, WetEdges, LensBlur,
+                  ExtractLines, ColorToAlpha, ReplaceColor };
 
 enum class Category { Color, Blur, Artistic, Retro, Painting, Texture, Lighting,
                       Distortion, Perspective };
@@ -59,6 +60,10 @@ struct ColorBalanceSettings {
 
 enum class CurveChannel { RGB, Red, Green, Blue };
 
+// Extrair linhas transforma o claro em transparente e o escuro em traço: "a" é o
+// ponto branco (60 a 255) e "b" maior que zero mantém a cor original do traço.
+// Cor para transparente usa "from" e "a" como tolerância (0 a 100 %); substituir
+// cor troca "from" por "to" com a mesma tolerância.
 // Preto e branco usa "a" como limiar (1 a 254); tons de cinza em níveis usa "a" como
 // quantidade de tons (2 a 16).
 // Posterizar usa "a" como tons por canal, nitidez como intensidade (%) e

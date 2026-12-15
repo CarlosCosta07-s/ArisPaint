@@ -4130,6 +4130,53 @@ private slots:
                                        dir.filePath(QStringLiteral("x.mp4")), &error));
     }
 
+    void lineExtractionColorToAlphaAndReplaceColor()
+    {
+        QImage art(3, 1, QImage::Format_ARGB32_Premultiplied);
+        art.setPixelColor(0, 0, Qt::white);
+        art.setPixelColor(1, 0, QColor(120, 120, 120));
+        art.setPixelColor(2, 0, Qt::black);
+        const QImage lines = Filters::apply(art, Filters::Type::ExtractLines, 235, 0);
+        QCOMPARE(lines.pixelColor(0, 0).alpha(), 0);
+        const int mid = lines.pixelColor(1, 0).alpha();
+        QVERIFY(mid > 100 && mid < 160);
+        QCOMPARE(lines.pixelColor(2, 0), QColor(0, 0, 0, 255));
+        const QImage tinted = Filters::apply(art, Filters::Type::ExtractLines, 235, 1);
+        QVERIFY(tinted.pixelColor(1, 0).red() > 0); // manteve a cor original
+
+        const QImage clear = Filters::apply(art, Filters::Type::ColorToAlpha, 10, 0, 1.0, Qt::white);
+        QCOMPARE(clear.pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(clear.pixelColor(2, 0).alpha(), 255);
+        const QImage swapped = Filters::apply(art, Filters::Type::ReplaceColor, 10, 0, 1.0,
+                                              Qt::black, QColor(200, 30, 30));
+        QCOMPARE(swapped.pixelColor(2, 0), QColor(200, 30, 30));
+        QCOMPARE(swapped.pixelColor(0, 0), QColor(Qt::white));
+    }
+
+    void mergeVisibleKeepsHiddenLayersAndUndoRestores()
+    {
+        Document doc;
+        doc.reset(QSize(20, 20), Qt::white);
+        QImage red(20, 20, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::transparent);
+        red.setPixelColor(5, 5, Qt::red);
+        doc.addImageLayer(red, {0, 0}, QStringLiteral("a"));
+        QImage blue(20, 20, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::transparent);
+        blue.setPixelColor(8, 8, Qt::blue);
+        doc.addImageLayer(blue, {0, 0}, QStringLiteral("hidden"));
+        doc.setLayerVisible(doc.layerCount() - 1, false);
+        const int count = doc.layerCount();
+        const QImage before = doc.composite();
+        doc.mergeVisible();
+        QCOMPARE(doc.layerCount(), 2); // mesclada + a oculta
+        QVERIFY(doc.composite() == before);
+        QCOMPARE(doc.layer(1).name, QStringLiteral("hidden"));
+        QVERIFY(!doc.layer(1).visible);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), count);
+    }
+
     void mangaManuscriptComputesBleedMarginsAndGuides()
     {
         Manga::Manuscript m;

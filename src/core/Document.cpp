@@ -2050,6 +2050,37 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
     return true;
 }
 
+void Document::mergeVisible()
+{
+    QVector<Layer> next;
+    Layer merged = m_layers.at(0);
+    merged.name = tr("Mesclada");
+    merged.image = composite();
+    merged.mask = QImage();
+    merged.maskEnabled = true;
+    merged.adjustments = {};
+    merged.effects = {};
+    merged.opacity = 1.0;
+    merged.visible = true;
+    merged.blend = QPainter::CompositionMode_SourceOver;
+    merged.clipping = false;
+    merged.groupId = 0;
+    merged.adjustmentLayer = false;
+    next.append(merged);
+    for (int i = 0; i < m_layers.size(); ++i) {
+        if (isLayerShown(i))
+            continue;
+        Layer hidden = m_layers.at(i);
+        hidden.groupId = 0;
+        hidden.clipping = false;
+        next.append(hidden);
+    }
+    if (next.size() == m_layers.size() && m_layers.size() == 1)
+        return; // já está tudo em uma camada
+    const QVector<LayerGroup> noGroups;
+    changeLayers(next, 0, tr("Mesclar camadas visíveis"), -1, &noGroups);
+}
+
 void Document::mergeDown()
 {
     if (m_active == 0 || m_layers.at(m_active).adjustmentLayer
