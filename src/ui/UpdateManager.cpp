@@ -435,13 +435,23 @@ bool UpdateManager::closeWindowsForUpdate()
     QApplication::closeAllWindows();
     QCoreApplication::processEvents();
 
+    // Ao fechar o editor vindo da biblioteca, a galeria é mostrada novamente.
+    // Ela não contém alterações pendentes e também deve ser fechada para que
+    // o auxiliar possa aguardar a saída completa do processo.
+    for (QWidget *window : QApplication::topLevelWidgets()) {
+        if (window && window->isVisible()
+            && QByteArray(window->metaObject()->className()) == "LibraryWindow")
+            window->close();
+    }
+    QCoreApplication::processEvents();
+
     for (QWidget *window : QApplication::topLevelWidgets()) {
         if (window && window->isVisible()) {
             restoreWindowState();
             QMessageBox::information(
                 QApplication::activeWindow(), tr("Atualização adiada"),
-                tr("O editor continua aberto. Salve ou feche o desenho para "
-                   "concluir a atualização."));
+                tr("Uma janela permaneceu aberta. Salve ou feche o desenho "
+                   "para concluir a atualização."));
             return false;
         }
     }
@@ -490,13 +500,13 @@ void UpdateManager::applyDownloadedUpdate()
             return;
         }
         const QString script = QString::fromLatin1(R"PS(
-param([int]$ProcessId, [string]$Archive, [string]$Target, [string]$Version)
+param([int]$ParentProcessId, [string]$Archive, [string]$Target, [string]$Version)
 $ErrorActionPreference = 'Stop'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('ArisPaint-update-' + [guid]::NewGuid().ToString('N'))
 $logDirectory = Join-Path $env:LOCALAPPDATA 'ArisPaint'
 $logPath = Join-Path $logDirectory 'update.log'
 try {
-    $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    $process = Get-Process -Id $ParentProcessId -ErrorAction SilentlyContinue
     if ($process) { $process.WaitForExit() }
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     Expand-Archive -LiteralPath $Archive -DestinationPath $stage -Force
