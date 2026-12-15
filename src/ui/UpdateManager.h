@@ -24,6 +24,7 @@ public:
     void checkNow();
 
     static bool isNewerVersion(const QString &candidate, const QString &installed);
+    static bool isValidReleaseAsset(const QJsonObject &asset, const QString &expectedName);
 
 private:
     void handleReleaseReply(QNetworkReply *reply);
@@ -53,6 +54,7 @@ private:
     QString m_downloadName;
     QString m_downloadError;
     qint64 m_expectedSize = 0;
+    qint64 m_downloadBytesReceived = 0;
     bool m_downloadCancelled = false;
     bool m_previousQuitOnLastWindowClosed = true;
 };
