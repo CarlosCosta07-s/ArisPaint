@@ -17,9 +17,11 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStringList>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -687,7 +689,7 @@ void UpdateManager::showUpdateError(const QString &message,
             tr("Abrir página da versão"), QMessageBox::ActionRole);
         dialog.addButton(tr("Fechar"), QMessageBox::RejectRole);
         dialog.exec();
-        if (dialog.clickedButton() == openButton)
+        if (dialog.clickedButton() == static_cast<QAbstractButton *>(openButton))
             QDesktopServices::openUrl(QUrl(releaseUrl));
     } else {
         dialog.setStandardButtons(QMessageBox::Ok);
