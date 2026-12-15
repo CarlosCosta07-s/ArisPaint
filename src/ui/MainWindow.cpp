@@ -1392,10 +1392,12 @@ void MainWindow::openStudioColumn()
     layers->show();
     const QList<QDockWidget *> column = {m_panelDocks[int(Panel::Color)],
                                          m_panelDocks[int(Panel::Layers)]};
-    const int dockWidth = qBound(260, width() / 5, 360);
+    // A coluna cresce com o monitor: estreita em notebooks, larga em telas grandes.
+    const int dockWidth = qBound(280, width() / 5, 460);
     resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
-    resizeDocks(column, {qBound(300, height() / 3, 440),
-                         qBound(340, height() / 2, 560)}, Qt::Vertical);
+    const int usable = qMax(600, height() - 180);
+    resizeDocks(column, {qBound(300, usable * 45 / 100, 560),
+                         qBound(240, usable * 55 / 100, 620)}, Qt::Vertical);
     m_compactResponsiveLayout = false;
     updateResponsiveLayout();
 }

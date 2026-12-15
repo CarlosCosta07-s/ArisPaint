@@ -97,6 +97,8 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid #73b8
 QSpinBox { min-height: 28px; }
 QComboBox { background: #383b42; border: 1px solid #4d515a; border-radius: 10px; padding: 6px 10px; min-height: 22px; }
 QComboBox:hover { border-color: #6b8499; }
+QComboBox::drop-down { border: none; background: transparent; width: 22px; }
+QComboBox::down-arrow { width: 8px; height: 8px; }
 QComboBox QAbstractItemView { background: #303238; border: 1px solid #50545d; selection-background-color: #2d5578; padding: 5px; }
 
 QScrollBar:vertical, QScrollBar:horizontal { background: transparent; border: none; }
