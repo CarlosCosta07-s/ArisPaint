@@ -1598,5 +1598,6 @@ void LibraryWindow::showEvent(QShowEvent *event)
 void LibraryWindow::closeEvent(QCloseEvent *event)
 {
     event->accept();
-    QApplication::quit();
+    if (!QCoreApplication::instance()->property("arispaint/updateShutdown").toBool())
+        QApplication::quit();
 }
