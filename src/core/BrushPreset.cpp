@@ -356,10 +356,220 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     dots.textureIntensity = 90;
     dots.textureScale = 100;
 
+
+    // --- Lápis ---
+    BrushSettings pencilHb = basic;
+    pencilHb.size = 5;
+    pencilHb.opacity = 0.85;
+    pencilHb.hardness = 0.7;
+    pencilHb.spacing = 6;
+    pencilHb.pressureOpacity = true;
+    pencilHb.pressureOpacityMinimum = 25;
+    pencilHb.pressureSizeMinimum = 40;
+    pencilHb.texturePattern = BrushTexturePattern::Paper;
+    pencilHb.textureIntensity = 55;
+    pencilHb.textureScale = 60;
+
+    BrushSettings pencil6b = pencilHb;
+    pencil6b.size = 9;
+    pencil6b.opacity = 0.9;
+    pencil6b.hardness = 0.55;
+    pencil6b.textureIntensity = 70;
+    pencil6b.pressureOpacityMinimum = 15;
+    pencil6b.pressureCurve = PressureCurve::Sensitive;
+
+    BrushSettings mechanical = basic;
+    mechanical.size = 2.5;
+    mechanical.hardness = 1.0;
+    mechanical.spacing = 5;
+    mechanical.pressureSizeMinimum = 70;
+    mechanical.stabilizer = 0.3;
+
+    BrushSettings colored = pencilHb;
+    colored.size = 7;
+    colored.opacity = 0.75;
+    colored.texturePattern = BrushTexturePattern::Grain;
+    colored.textureIntensity = 62;
+    colored.textureScale = 70;
+    colored.sizeVariation = 6;
+
+    // --- Tinta ---
+    BrushSettings gPen = basic;
+    gPen.size = 7;
+    gPen.hardness = 1.0;
+    gPen.spacing = 4;
+    gPen.pressureSizeMinimum = 12;
+    gPen.pressureCurve = PressureCurve::Sensitive;
+    gPen.fadeStart = 30;
+    gPen.fadeEnd = 120;
+    gPen.stabilizer = 0.45;
+    gPen.constantStabilizer = 20;
+
+    BrushSettings roundPen = gPen;
+    roundPen.size = 5;
+    roundPen.pressureSizeMinimum = 35;
+    roundPen.fadeStart = 0;
+    roundPen.fadeEnd = 60;
+
+    BrushSettings technical = basic;
+    technical.size = 3;
+    technical.hardness = 1.0;
+    technical.spacing = 4;
+    technical.pressureSize = false;
+    technical.stabilizer = 0.6;
+    technical.constantStabilizer = 35;
+
+    BrushSettings inkBrush = gPen;
+    inkBrush.size = 18;
+    inkBrush.pressureSizeMinimum = 4;
+    inkBrush.fadeStart = 40;
+    inkBrush.fadeEnd = 220;
+    inkBrush.constantStabilizer = 30;
+    inkBrush.fastStabilizer = 20;
+
+    BrushSettings marker = basic;
+    marker.size = 22;
+    marker.opacity = 0.6;
+    marker.hardness = 0.95;
+    marker.spacing = 4;
+    marker.pressureSize = false;
+    marker.tipShape = BrushTipShape::Square;
+    marker.tipRotation = 35;
+
+    // --- Pintura ---
+    BrushSettings watercolor = basic;
+    watercolor.size = 44;
+    watercolor.opacity = 0.35;
+    watercolor.hardness = 0.35;
+    watercolor.spacing = 7;
+    watercolor.wetMix = 45;
+    watercolor.colorPickup = 35;
+    watercolor.pressureOpacity = true;
+    watercolor.pressureOpacityMinimum = 20;
+    watercolor.texturePattern = BrushTexturePattern::Paper;
+    watercolor.textureIntensity = 40;
+    watercolor.textureScale = 140;
+
+    BrushSettings oil = basic;
+    oil.size = 36;
+    oil.opacity = 0.95;
+    oil.hardness = 0.75;
+    oil.spacing = 5;
+    oil.colorPickup = 55;
+    oil.wetMix = 35;
+    oil.texturePattern = BrushTexturePattern::Canvas;
+    oil.textureIntensity = 35;
+    oil.textureScale = 120;
+    oil.rotationFollowsDirection = true;
+
+    BrushSettings gouache = oil;
+    gouache.size = 30;
+    gouache.hardness = 0.9;
+    gouache.colorPickup = 20;
+    gouache.wetMix = 15;
+    gouache.textureIntensity = 20;
+
+    BrushSettings blender = basic;
+    blender.size = 40;
+    blender.opacity = 0.5;
+    blender.hardness = 0.3;
+    blender.spacing = 6;
+    blender.colorPickup = 90;
+    blender.wetMix = 70;
+    blender.pressureOpacity = true;
+
+    // --- Carvão e pastel ---
+    BrushSettings charcoal = basic;
+    charcoal.size = 26;
+    charcoal.opacity = 0.8;
+    charcoal.hardness = 0.6;
+    charcoal.spacing = 9;
+    charcoal.texturePattern = BrushTexturePattern::Grain;
+    charcoal.textureIntensity = 85;
+    charcoal.textureScale = 65;
+    charcoal.sizeVariation = 12;
+    charcoal.rotationVariation = 180;
+    charcoal.pressureOpacity = true;
+    charcoal.pressureOpacityMinimum = 20;
+
+    BrushSettings pastel = charcoal;
+    pastel.size = 34;
+    pastel.opacity = 0.7;
+    pastel.texturePattern = BrushTexturePattern::Canvas;
+    pastel.textureIntensity = 78;
+    pastel.textureScale = 90;
+
+    BrushSettings chalk = charcoal;
+    chalk.size = 30;
+    chalk.opacity = 0.9;
+    chalk.hardness = 0.8;
+    chalk.texturePattern = BrushTexturePattern::Dots;
+    chalk.textureIntensity = 70;
+    chalk.textureScale = 55;
+
+    // --- Efeitos ---
+    BrushSettings spray = airbrush;
+    spray.size = 60;
+    spray.opacity = 0.5;
+    spray.hardness = 0.0;
+    spray.scatterAmount = 70;
+    spray.scatterCount = 6;
+    spray.spacing = 18;
+    spray.pressureSize = false;
+
+    BrushSettings splatter = basic;
+    splatter.size = 10;
+    splatter.hardness = 1.0;
+    splatter.spacing = 220;
+    splatter.scatterAmount = 380;
+    splatter.scatterCount = 3;
+    splatter.sizeVariation = 70;
+    splatter.pressureSize = false;
+
+    BrushSettings foliage = basic;
+    foliage.size = 34;
+    foliage.hardness = 0.85;
+    foliage.spacing = 60;
+    foliage.scatterAmount = 140;
+    foliage.scatterCount = 4;
+    foliage.sizeVariation = 45;
+    foliage.rotationVariation = 360;
+    foliage.hueVariation = 14;
+    foliage.saturationVariation = 12;
+    foliage.valueVariation = 18;
+    foliage.pressureSize = false;
+
+    BrushSettings soft = airbrush;
+    soft.size = 120;
+    soft.opacity = 0.2;
+    soft.hardness = 0.0;
+    soft.spacing = 10;
+
+
     return {
         {QStringLiteral("Pincel básico"), basic, true, QStringLiteral("Básico")},
         {QStringLiteral("Pincel duro"), hard, true, QStringLiteral("Básico")},
+        {QStringLiteral("Lápis HB"), pencilHb, true, QStringLiteral("Lápis")},
+        {QStringLiteral("Lápis 6B"), pencil6b, true, QStringLiteral("Lápis")},
+        {QStringLiteral("Lapiseira"), mechanical, true, QStringLiteral("Lápis")},
+        {QStringLiteral("Lápis de cor"), colored, true, QStringLiteral("Lápis")},
+        {QStringLiteral("Caneta G"), gPen, true, QStringLiteral("Tinta")},
+        {QStringLiteral("Caneta redonda"), roundPen, true, QStringLiteral("Tinta")},
+        {QStringLiteral("Caneta técnica"), technical, true, QStringLiteral("Tinta")},
+        {QStringLiteral("Pincel de nanquim"), inkBrush, true, QStringLiteral("Tinta")},
+        {QStringLiteral("Marcador"), marker, true, QStringLiteral("Tinta")},
+        {QStringLiteral("Aquarela"), watercolor, true, QStringLiteral("Pintura")},
+        {QStringLiteral("Óleo"), oil, true, QStringLiteral("Pintura")},
+        {QStringLiteral("Guache"), gouache, true, QStringLiteral("Pintura")},
+        {QStringLiteral("Mistura"), blender, true, QStringLiteral("Pintura")},
+        {QStringLiteral("Carvão"), charcoal, true, QStringLiteral("Carvão")},
+        {QStringLiteral("Pastel seco"), pastel, true, QStringLiteral("Carvão")},
+        {QStringLiteral("Giz"), chalk, true, QStringLiteral("Carvão")},
         {QStringLiteral("Aerógrafo"), airbrush, true, QStringLiteral("Efeitos")},
+        {QStringLiteral("Spray"), spray, true, QStringLiteral("Efeitos")},
+        {QStringLiteral("Respingos"), splatter, true, QStringLiteral("Efeitos")},
+        {QStringLiteral("Folhagem"), foliage, true, QStringLiteral("Efeitos")},
+        {QStringLiteral("Névoa suave"), soft, true, QStringLiteral("Efeitos")},
         {QStringLiteral("Lápis de pixel"), pixel, true, QStringLiteral("Pixel")},
         {QStringLiteral("Pincel quadrado"), square, true, QStringLiteral("Formas")},
         {QStringLiteral("Pincel diamante"), diamond, true, QStringLiteral("Formas")},
@@ -406,6 +616,10 @@ QStringList BrushPresetStore::categories() const
 {
     QStringList result = {
         QStringLiteral("Básico"),
+        QStringLiteral("Lápis"),
+        QStringLiteral("Tinta"),
+        QStringLiteral("Pintura"),
+        QStringLiteral("Carvão"),
         QStringLiteral("Efeitos"),
         QStringLiteral("Pixel"),
         QStringLiteral("Formas"),

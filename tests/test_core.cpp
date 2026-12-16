@@ -1892,6 +1892,14 @@ private slots:
                 < fixedStroke.buffer().pixelColor(28, 36).alpha());
     }
 
+    static BrushPreset presetNamed(const BrushPresetStore &store, const char *name)
+    {
+        for (const BrushPreset &preset : store.presets())
+            if (preset.name == QString::fromUtf8(name))
+                return preset;
+        return {};
+    }
+
     void brushPresetsPersistAndCanBeReplacedOrRemoved()
     {
         QTemporaryDir dir;
@@ -1901,23 +1909,25 @@ private slots:
         {
             QSettings settings(settingsPath, QSettings::IniFormat);
             BrushPresetStore store(settings);
-            QCOMPARE(store.presets().size(), 10);
-            QCOMPARE(store.presets().at(6).name, QStringLiteral("Textura de papel"));
-            QCOMPARE(store.presets().at(7).name, QStringLiteral("Textura de tela"));
-            QCOMPARE(store.presets().at(8).name, QStringLiteral("Textura de grãos"));
-            QCOMPARE(store.presets().at(9).name, QStringLiteral("Textura de pontos"));
-            QCOMPARE(static_cast<int>(store.presets().at(6).settings.texturePattern),
+            const int builtIn = BrushPresetStore::builtInPresets().size();
+            QVERIFY(builtIn >= 10);
+            QCOMPARE(store.presets().size(), builtIn);
+            QCOMPARE(presetNamed(store, "Textura de papel").name, QStringLiteral("Textura de papel"));
+            QCOMPARE(presetNamed(store, "Textura de tela").name, QStringLiteral("Textura de tela"));
+            QCOMPARE(presetNamed(store, "Textura de grãos").name, QStringLiteral("Textura de grãos"));
+            QCOMPARE(presetNamed(store, "Textura de pontos").name, QStringLiteral("Textura de pontos"));
+            QCOMPARE(static_cast<int>(presetNamed(store, "Textura de papel").settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Paper));
-            QCOMPARE(static_cast<int>(store.presets().at(7).settings.texturePattern),
+            QCOMPARE(static_cast<int>(presetNamed(store, "Textura de tela").settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Canvas));
-            QCOMPARE(static_cast<int>(store.presets().at(8).settings.texturePattern),
+            QCOMPARE(static_cast<int>(presetNamed(store, "Textura de grãos").settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Grain));
-            QCOMPARE(static_cast<int>(store.presets().at(9).settings.texturePattern),
+            QCOMPARE(static_cast<int>(presetNamed(store, "Textura de pontos").settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Dots));
-            QCOMPARE(store.presets().at(0).category, QStringLiteral("Básico"));
-            QCOMPARE(store.presets().at(2).category, QStringLiteral("Efeitos"));
-            QCOMPARE(store.presets().at(3).category, QStringLiteral("Pixel"));
-            QCOMPARE(store.presets().at(4).category, QStringLiteral("Formas"));
+            QCOMPARE(presetNamed(store, "Pincel básico").category, QStringLiteral("Básico"));
+            QCOMPARE(presetNamed(store, "Aerógrafo").category, QStringLiteral("Efeitos"));
+            QCOMPARE(presetNamed(store, "Lápis de pixel").category, QStringLiteral("Pixel"));
+            QCOMPARE(presetNamed(store, "Pincel quadrado").category, QStringLiteral("Formas"));
 
             BrushSettings custom;
             custom.size = 36;
@@ -1963,7 +1973,7 @@ private slots:
             QVERIFY(store.categories().contains(QStringLiteral("Materiais")));
             QVERIFY(store.setCategory(QStringLiteral("Textura azul"),
                                       QStringLiteral("Materiais")));
-            QCOMPARE(store.presets().size(), 11);
+            QCOMPARE(store.presets().size(), BrushPresetStore::builtInPresets().size() + 1);
             QVERIFY(!store.save(QStringLiteral("   "), custom));
             QVERIFY(!store.save(QStringLiteral("Pincel básico"), custom));
             QVERIFY(!store.remove(QStringLiteral("Pincel básico")));
@@ -1979,7 +1989,7 @@ private slots:
             QSettings settings(settingsPath, QSettings::IniFormat);
             BrushPresetStore store(settings);
             const QList<BrushPreset> presets = store.presets();
-            QCOMPARE(presets.size(), 11);
+            QCOMPARE(presets.size(), BrushPresetStore::builtInPresets().size() + 1);
             QCOMPARE(presets.last().name, QStringLiteral("textura azul"));
             QCOMPARE(presets.last().category, QStringLiteral("Materiais"));
             QCOMPARE(presets.last().settings.size, qreal(48));
@@ -2021,7 +2031,7 @@ private slots:
 
             QVERIFY(store.remove(QStringLiteral("TEXTURA AZUL")));
             QVERIFY(!store.remove(QStringLiteral("Textura azul")));
-            QCOMPARE(store.presets().size(), 10);
+            QCOMPARE(store.presets().size(), BrushPresetStore::builtInPresets().size());
         }
     }
 
