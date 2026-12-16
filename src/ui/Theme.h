@@ -28,6 +28,8 @@ QToolButton { background: transparent; border: 1px solid transparent; border-rad
 QToolButton:hover { background: #383b42; border-color: #4c5058; }
 QToolButton:pressed, QToolButton:checked { background: #243d56; border-color: #73b8ff; }
 QToolButton:disabled { color: #777c86; }
+QToolButton[sliderStep="true"], QToolButton#colorSliderMinus0, QToolButton#colorSliderPlus0, QToolButton#colorSliderMinus1, QToolButton#colorSliderPlus1, QToolButton#colorSliderMinus2, QToolButton#colorSliderPlus2, QToolButton#colorSliderMinus3, QToolButton#colorSliderPlus3 { background: #202226; border: 1px solid #4d515a; border-radius: 13px; padding: 0; font-size: 15px; font-weight: 600; }
+QToolButton[sliderStep="true"]:hover { background: #3d4752; border-color: #73b8ff; }
 QToolButton#recordButton:checked { background: #a83950; border-color: #e0667d; }
 QToolButton:focus, QPushButton:focus, QComboBox:focus, QLineEdit:focus { border: 1px solid #73b8ff; }
 

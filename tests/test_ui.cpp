@@ -391,6 +391,24 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void panelSlidersHaveStepButtons()
+    {
+        MainWindow w;
+        auto *slider = w.findChild<QSlider *>(QStringLiteral("groupOpacitySlider"));
+        QVERIFY(slider);
+        QWidget *holder = slider->parentWidget();
+        auto *minus = holder->findChild<QToolButton *>(QStringLiteral("sliderMinus"));
+        auto *plus = holder->findChild<QToolButton *>(QStringLiteral("sliderPlus"));
+        QVERIFY(minus);
+        QVERIFY(plus);
+        slider->setValue(50);
+        plus->click();
+        QCOMPARE(slider->value(), 51);
+        minus->click();
+        minus->click();
+        QCOMPARE(slider->value(), 49);
+    }
+
     void layerBlendListHasCategoryHeaders()
     {
         MainWindow w;

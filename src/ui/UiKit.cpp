@@ -1,3 +1,4 @@
+#include <QToolButton>
 #include "ui/UiKit.h"
 
 #include "ui/Theme.h"
@@ -109,7 +110,24 @@ void addSliderValues(QWidget *root)
         auto *line = new QHBoxLayout(holder);
         line->setContentsMargins(0, 0, 0, 0);
         line->setSpacing(8);
+        auto makeStep = [slider](const QString &text, int delta) {
+            auto *b = new QToolButton;
+            b->setText(text);
+            b->setProperty("sliderStep", true);
+            b->setAutoRepeat(true);
+            b->setFocusPolicy(Qt::NoFocus);
+            b->setFixedSize(26, 26);
+            QObject::connect(b, &QToolButton::clicked, slider,
+                             [slider, delta] { slider->setValue(slider->value() + delta); });
+            return b;
+        };
+        auto *minus = makeStep(QStringLiteral("−"), -1);
+        minus->setObjectName(QStringLiteral("sliderMinus"));
+        auto *plus = makeStep(QStringLiteral("+"), 1);
+        plus->setObjectName(QStringLiteral("sliderPlus"));
+        line->addWidget(minus);
         line->addWidget(slider, 1);
+        line->addWidget(plus);
         auto *value = new QLabel;
         value->setObjectName(QStringLiteral("sliderValue"));
         value->setMinimumWidth(46);
