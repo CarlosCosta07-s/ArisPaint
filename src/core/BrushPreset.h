@@ -28,6 +28,8 @@ public:
     bool remove(const QString &name);
 
     static QList<BrushPreset> builtInPresets();
+    // Pincéis convertidos de uma coleção aberta (CC0); gerado por tools/gen_open_brushes.py.
+    static QList<BrushPreset> openLicensedPresets();
 
 private:
     QSettings &m_settings;

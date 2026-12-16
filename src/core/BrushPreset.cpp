@@ -546,7 +546,7 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     soft.spacing = 10;
 
 
-    return {
+    QList<BrushPreset> result = {
         {QStringLiteral("Pincel básico"), basic, true, QStringLiteral("Básico")},
         {QStringLiteral("Pincel duro"), hard, true, QStringLiteral("Básico")},
         {QStringLiteral("Lápis HB"), pencilHb, true, QStringLiteral("Lápis")},
@@ -578,6 +578,14 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
         {QStringLiteral("Textura de grãos"), grain, true, QStringLiteral("Texturas")},
         {QStringLiteral("Textura de pontos"), dots, true, QStringLiteral("Texturas")}
     };
+    for (const BrushPreset &open : openLicensedPresets()) {
+        const bool taken = std::any_of(result.cbegin(), result.cend(), [&open](const BrushPreset &p) {
+            return sameName(p.name, open.name);
+        });
+        if (!taken)
+            result.append(open);
+    }
+    return result;
 }
 
 QList<BrushPreset> BrushPresetStore::presets() const

@@ -111,3 +111,7 @@ Os botões de navegação ficam desativados automaticamente nos limites da grava
 ## Licença
 
 O ArisPaint é distribuído sob a licença **GNU GPL v3.0**. Consulte o arquivo [LICENSE](LICENSE).
+
+### Pincéis de coleção aberta
+
+Mais de 170 predefinições de pincel vêm de uma coleção liberada em domínio público (CC0 1.0). Só os ajustes numéricos foram convertidos para o motor do ArisPaint (`tools/gen_open_brushes.py`); nenhuma imagem original é distribuída. Os autores estão listados em [docs/BRUSH_CREDITS.md](docs/BRUSH_CREDITS.md).
