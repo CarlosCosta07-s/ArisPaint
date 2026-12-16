@@ -1,3 +1,4 @@
+#include <QStandardItemModel>
 #include "ui/LayerPanel.h"
 #include "ui/UiKit.h"
 
@@ -509,23 +510,41 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
-    const QVector<QPair<QString, QPainter::CompositionMode>> modes{
-        {tr("Normal"), QPainter::CompositionMode_SourceOver},
-        {tr("Multiplicar"), QPainter::CompositionMode_Multiply},
-        {tr("Tela"), QPainter::CompositionMode_Screen},
-        {tr("Sobrepor"), QPainter::CompositionMode_Overlay},
-        {tr("Escurecer"), QPainter::CompositionMode_Darken},
-        {tr("Clarear"), QPainter::CompositionMode_Lighten},
-        {tr("Adicionar"), QPainter::CompositionMode_Plus},
-        {tr("Clarear cor"), QPainter::CompositionMode_ColorDodge},
-        {tr("Queimar cor"), QPainter::CompositionMode_ColorBurn},
-        {tr("Luz direta"), QPainter::CompositionMode_HardLight},
-        {tr("Luz suave"), QPainter::CompositionMode_SoftLight},
-        {tr("Diferença"), QPainter::CompositionMode_Difference},
-        {tr("Exclusão"), QPainter::CompositionMode_Exclusion},
+    using CM = QPainter::CompositionMode;
+    struct BlendGroup {
+        QString title;
+        QVector<QPair<QString, CM>> modes;
     };
-    for (const auto &mode : modes)
-        m_blend->addItem(mode.first, int(mode.second));
+    const QVector<BlendGroup> groups{
+        {tr("Básico"), {{tr("Normal"), CM::CompositionMode_SourceOver}}},
+        {tr("Escurecer"),
+         {{tr("Escurecer"), CM::CompositionMode_Darken},
+          {tr("Multiplicar"), CM::CompositionMode_Multiply},
+          {tr("Queimar cor"), CM::CompositionMode_ColorBurn}}},
+        {tr("Clarear"),
+         {{tr("Clarear"), CM::CompositionMode_Lighten},
+          {tr("Tela"), CM::CompositionMode_Screen},
+          {tr("Clarear cor"), CM::CompositionMode_ColorDodge},
+          {tr("Adicionar"), CM::CompositionMode_Plus}}},
+        {tr("Contraste"),
+         {{tr("Sobrepor"), CM::CompositionMode_Overlay},
+          {tr("Luz suave"), CM::CompositionMode_SoftLight},
+          {tr("Luz direta"), CM::CompositionMode_HardLight}}},
+        {tr("Comparação"),
+         {{tr("Diferença"), CM::CompositionMode_Difference},
+          {tr("Exclusão"), CM::CompositionMode_Exclusion}}},
+    };
+    for (const auto &group : groups) {
+        m_blend->addItem(group.title);
+        if (auto *item = qobject_cast<QStandardItemModel *>(m_blend->model())
+                             ->item(m_blend->count() - 1)) {
+            item->setFlags(Qt::NoItemFlags);
+            item->setData(QColor(QStringLiteral("#8d97a6")), Qt::ForegroundRole);
+        }
+        for (const auto &mode : group.modes)
+            m_blend->addItem(QStringLiteral("   ") + mode.first, int(mode.second));
+    }
+    m_blend->setMaxVisibleItems(20);
     m_opacity = new QSlider(Qt::Horizontal);
     m_opacity->setObjectName(QStringLiteral("groupOpacitySlider"));
     m_opacity->setRange(0, 100);
@@ -1645,7 +1664,12 @@ void LayerPanel::refreshProperties()
     const bool adjustmentLayer = activeLayer.adjustmentLayer;
     m_opacity->setValue(qRound(activeLayer.opacity * 100));
     m_blend->setEnabled(!adjustmentLayer);
-    m_blend->setCurrentIndex(qMax(0, m_blend->findData(int(activeLayer.blend))));
+    {
+        int blendRow = m_blend->findData(int(activeLayer.blend));
+        if (blendRow < 0)
+            blendRow = m_blend->findData(int(QPainter::CompositionMode_SourceOver));
+        m_blend->setCurrentIndex(blendRow);
+    }
     m_clipping->setChecked(activeLayer.clipping);
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
     m_alphaLock->setChecked(activeLayer.alphaLock);

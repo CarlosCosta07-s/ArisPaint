@@ -391,6 +391,19 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void layerBlendListHasCategoryHeaders()
+    {
+        MainWindow w;
+        QComboBox *blend = nullptr;
+        for (auto *c : w.findChildren<QComboBox *>())
+            if (c->findText(QStringLiteral("Contraste")) >= 0 && c->findText(QStringLiteral("Comparação")) >= 0)
+                blend = c;
+        QVERIFY(blend);
+        const int h = blend->findText(QStringLiteral("Contraste"));
+        QVERIFY(!(blend->model()->flags(blend->model()->index(h, 0)) & Qt::ItemIsEnabled));
+        QVERIFY(blend->findData(int(QPainter::CompositionMode_SourceOver)) >= 0);
+    }
+
     void brushCategoryColumnDrivesPresetFilter()
     {
         MainWindow w;
