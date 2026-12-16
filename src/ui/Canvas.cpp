@@ -1452,13 +1452,18 @@ void Canvas::paintEvent(QPaintEvent *event)
         p.save();
         p.setClipPath(page);
         // Quadriculado que indica transparência.
-        QPixmap checker(16, 16);
-        checker.fill(QColor(205, 205, 205));
-        QPainter c(&checker);
-        c.fillRect(0, 0, 8, 8, Qt::white);
-        c.fillRect(8, 8, 8, 8, Qt::white);
-        c.end();
-        p.drawTiledPixmap(page.boundingRect(), checker);
+        if (m_checkerStyle == 2) {
+            p.fillRect(page.boundingRect(), QColor(120, 124, 132));
+        } else {
+            const bool dark = m_checkerStyle == 1;
+            QPixmap checker(16, 16);
+            checker.fill(dark ? QColor(58, 60, 66) : QColor(205, 205, 205));
+            QPainter c(&checker);
+            c.fillRect(0, 0, 8, 8, dark ? QColor(86, 88, 96) : QColor(Qt::white));
+            c.fillRect(8, 8, 8, 8, dark ? QColor(86, 88, 96) : QColor(Qt::white));
+            c.end();
+            p.drawTiledPixmap(page.boundingRect(), checker);
+        }
         p.setRenderHint(QPainter::SmoothPixmapTransform,
                         m_zoomRenderMode == 1
                         || (m_zoomRenderMode == 0 && m_zoom < 2)

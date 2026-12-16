@@ -1,4 +1,7 @@
 #include <QStandardItemModel>
+#include <QStyledItemDelegate>
+#include <QApplication>
+#include <QButtonGroup>
 #include "ui/LayerPanel.h"
 #include "ui/UiKit.h"
 
@@ -230,6 +233,79 @@ private:
 };
 }
 
+namespace {
+constexpr int LayerInfoRole = Qt::UserRole + 31;
+
+// Cada linha mostra o nome e, abaixo, opacidade, modo de mistura e estados da camada.
+class LayerRowDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        const QString info = index.data(LayerInfoRole).toString();
+        if (info.isEmpty()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const QString name = opt.text;
+        opt.text.clear();
+        const QWidget *widget = opt.widget;
+        QStyle *style = widget ? widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+
+        QStyleOptionViewItem measure = option;
+        initStyleOption(&measure, index);
+        QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &measure, widget);
+        textRect.adjust(2, 0, -4, 0);
+        const QFontMetrics fm(opt.font);
+        QFont small = opt.font;
+        small.setPointSizeF(std::max(7.0, opt.font.pointSizeF() - 1.5));
+        const QFontMetrics sfm(small);
+        const int total = fm.height() + sfm.height() + 2;
+        const int top = textRect.top() + (textRect.height() - total) / 2;
+        painter->save();
+        painter->setFont(opt.font);
+        painter->setPen(opt.state & QStyle::State_Selected ? QColor(245, 248, 255)
+                                                           : QColor(232, 233, 237));
+        painter->drawText(QRect(textRect.left(), top, textRect.width(), fm.height()),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          fm.elidedText(name, Qt::ElideRight, textRect.width()));
+        painter->setFont(small);
+        painter->setPen(opt.state & QStyle::State_Selected ? QColor(190, 215, 250)
+                                                           : QColor(150, 156, 168));
+        painter->drawText(QRect(textRect.left(), top + fm.height() + 2, textRect.width(),
+                                sfm.height()),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          sfm.elidedText(info, Qt::ElideRight, textRect.width()));
+        painter->restore();
+    }
+};
+
+QString blendModeName(QPainter::CompositionMode mode)
+{
+    switch (mode) {
+    case QPainter::CompositionMode_Multiply: return QObject::tr("Multiplicar");
+    case QPainter::CompositionMode_Screen: return QObject::tr("Tela");
+    case QPainter::CompositionMode_Overlay: return QObject::tr("Sobrepor");
+    case QPainter::CompositionMode_Darken: return QObject::tr("Escurecer");
+    case QPainter::CompositionMode_Lighten: return QObject::tr("Clarear");
+    case QPainter::CompositionMode_Plus: return QObject::tr("Adicionar");
+    case QPainter::CompositionMode_ColorDodge: return QObject::tr("Clarear cor");
+    case QPainter::CompositionMode_ColorBurn: return QObject::tr("Queimar cor");
+    case QPainter::CompositionMode_HardLight: return QObject::tr("Luz direta");
+    case QPainter::CompositionMode_SoftLight: return QObject::tr("Luz suave");
+    case QPainter::CompositionMode_Difference: return QObject::tr("Diferença");
+    case QPainter::CompositionMode_Exclusion: return QObject::tr("Exclusão");
+    default: return QObject::tr("Normal");
+    }
+}
+}
+
 LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     : QWidget(parent), m_doc(doc), m_canvas(canvas)
 {
@@ -272,6 +348,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_list = reorderableList;
     m_list->setObjectName(QStringLiteral("layerList"));
     m_list->setIconSize(QSize(76, 48));
+    m_list->setItemDelegate(new LayerRowDelegate(m_list));
     m_list->setSpacing(3);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed);
@@ -430,6 +507,76 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batch->addStretch();
     top->addLayout(buttons);
     layout->addLayout(top, 1);
+
+    // Fundo: papel da tela (branco, cor própria ou transparente com três tipos de quadriculado).
+    {
+        auto *row = new QHBoxLayout;
+        row->setSpacing(6);
+        auto *label = new QLabel(tr("Fundo"));
+        label->setObjectName(QStringLiteral("layerBackgroundLabel"));
+        row->addWidget(label);
+        row->addStretch(1);
+        auto *group = new QButtonGroup(this);
+        group->setExclusive(true);
+        auto swatch = [](int kind, const QColor &color) {
+            QPixmap pm(26, 26);
+            pm.fill(Qt::transparent);
+            QPainter p(&pm);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            const QRectF box(1.5, 1.5, 23, 23);
+            QPainterPath clip;
+            clip.addRoundedRect(box, 6, 6);
+            p.setClipPath(clip);
+            if (kind == 0 || kind == 4) {
+                p.fillRect(box, color);
+            } else if (kind == 1 || kind == 2) {
+                const bool dark = kind == 2;
+                p.fillRect(box, dark ? QColor(58, 60, 66) : QColor(205, 205, 205));
+                for (int y = 0; y < 3; ++y)
+                    for (int x = 0; x < 3; ++x)
+                        if ((x + y) % 2 == 0)
+                            p.fillRect(QRectF(1.5 + x * 8, 1.5 + y * 8, 8, 8),
+                                       dark ? QColor(86, 88, 96) : QColor(Qt::white));
+            } else {
+                p.fillRect(box, QColor(120, 124, 132));
+            }
+            p.setClipping(false);
+            p.setPen(QPen(QColor(20, 22, 26), 1.2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(box, 6, 6);
+            if (kind == 3) {
+                p.setPen(QPen(QColor(235, 235, 240), 1.6));
+                p.drawLine(QPointF(5, 21), QPointF(21, 5));
+            }
+            return QIcon(pm);
+        };
+        struct Entry { int kind; const char *name; QString tip; };
+        const QList<Entry> entries{
+            {0, "layerBackgroundWhite", tr("Papel branco")},
+            {1, "layerBackgroundTransparent", tr("Transparente (xadrez claro)")},
+            {2, "layerBackgroundDark", tr("Transparente (xadrez escuro)")},
+            {3, "layerBackgroundNone", tr("Transparente (cinza liso)")},
+            {4, "layerBackgroundColor", tr("Papel com cor própria…")},
+        };
+        for (const Entry &entry : entries) {
+            auto *button = new QToolButton;
+            button->setObjectName(QString::fromLatin1(entry.name));
+            button->setIcon(swatch(entry.kind, entry.kind == 4 ? QColor(240, 214, 160) : Qt::white));
+            button->setIconSize(QSize(26, 26));
+            button->setCheckable(true);
+            button->setFixedSize(34, 34);
+            button->setFocusPolicy(Qt::NoFocus);
+            button->setToolTip(entry.tip);
+            group->addButton(button, entry.kind);
+            row->addWidget(button);
+        }
+        layout->addLayout(row);
+        m_backgroundGroup = group;
+        connect(group, &QButtonGroup::idClicked, this, [this](int kind) {
+            m_canvas->finishInteraction();
+            applyBackground(kind);
+        });
+    }
     layout->addLayout(batch);
 
     auto *maskActions = new QHBoxLayout;
@@ -1589,6 +1736,22 @@ void LayerPanel::refresh()
         item->setData(ItemDataRole, i);
         item->setData(ItemGroupRole, groupId);
         item->setData(LayerLabelColorRole, layer.labelColor);
+        {
+            QStringList info;
+            info << QStringLiteral("%1%").arg(qRound(layer.opacity * 100.0))
+                 << blendModeName(layer.blend);
+            if (layer.locked)
+                info << QStringLiteral("🔒");
+            if (layer.alphaLock)
+                info << QStringLiteral("α");
+            if (clipped)
+                info << QStringLiteral("✂");
+            if (!layer.mask.isNull())
+                info << tr("máscara");
+            if (layer.adjustmentLayer)
+                info << tr("ajuste");
+            item->setData(LayerInfoRole, info.join(QStringLiteral(" · ")));
+        }
         Qt::ItemFlags flags = item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable;
         if (groupId == 0) {
             if (!hasActiveFilter) {
@@ -1644,11 +1807,96 @@ void LayerPanel::refresh()
         m_list->setCurrentRow(activeRow);
 
     refreshProperties();
+    refreshBackground();
     {
         const QSignalBlocker blocker(m_soloButton);
         m_soloButton->setChecked(m_doc->soloMode());
     }
     m_refreshing = false;
+}
+
+// A camada de baixo funciona como papel quando é uma cor lisa ou está vazia.
+bool LayerPanel::backgroundIsPaper(QColor *color) const
+{
+    if (m_doc->layerCount() == 0)
+        return false;
+    const Layer &base = m_doc->layer(0);
+    if (!base.object.isEmpty() || base.adjustmentLayer || !base.mask.isNull())
+        return false;
+    const QImage &image = base.image;
+    if (image.isNull())
+        return false;
+    // O resultado fica guardado enquanto os pixels não mudam (cada traço gera outra chave).
+    if (m_paperKey != image.cacheKey()) {
+        m_paperKey = image.cacheKey();
+        m_paperResult = true;
+        const QRgb first = image.pixel(0, 0);
+        m_paperColor = QColor::fromRgba(first);
+        for (int y = 0; y < image.height() && m_paperResult; ++y) {
+            const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                if (line[x] != first) {
+                    m_paperResult = false;
+                    break;
+                }
+            }
+        }
+    }
+    if (m_paperResult && color)
+        *color = m_paperColor;
+    return m_paperResult;
+}
+
+void LayerPanel::applyBackground(int kind)
+{
+    QColor current;
+    if (!backgroundIsPaper(&current)) {
+        refreshBackground();
+        QToolTip::showText(QCursor::pos(),
+                           tr("A camada de baixo tem desenho; crie uma camada de fundo lisa para usar o papel."));
+        return;
+    }
+    QColor color = Qt::white;
+    if (kind == 4) {
+        color = QColorDialog::getColor(current.alpha() > 0 ? current : QColor(Qt::white), this,
+                                       tr("Cor do papel"));
+        if (!color.isValid()) {
+            refreshBackground();
+            return;
+        }
+    }
+    m_doc->beginUndoMacro(tr("Fundo"));
+    if (kind == 0 || kind == 4) {
+        QImage fill = m_doc->layer(0).image;
+        fill.fill(color);
+        m_doc->replacePixels(0, fill.rect(), fill, tr("Cor do fundo"));
+        m_doc->setLayerVisible(0, true);
+    } else {
+        m_canvas->setCheckerStyle(kind == 1 ? 0 : kind == 2 ? 1 : 2);
+        m_doc->setLayerVisible(0, false);
+    }
+    m_doc->endUndoMacro();
+    refreshBackground();
+}
+
+void LayerPanel::refreshBackground()
+{
+    if (!m_backgroundGroup)
+        return;
+    QColor color;
+    const bool paper = backgroundIsPaper(&color);
+    int checked = -1;
+    if (paper) {
+        if (!m_doc->layer(0).visible)
+            checked = m_canvas->checkerStyle() == 0 ? 1 : m_canvas->checkerStyle() == 1 ? 2 : 3;
+        else
+            checked = color == QColor(Qt::white) ? 0 : 4;
+    }
+    for (QAbstractButton *button : m_backgroundGroup->buttons()) {
+        button->setEnabled(paper);
+        const QSignalBlocker blocker(button);
+        button->setChecked(m_backgroundGroup->id(button) == checked);
+    }
 }
 
 void LayerPanel::showMaskControls(bool isLayer, bool hasMask)

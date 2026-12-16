@@ -456,6 +456,39 @@ private slots:
             QStringLiteral("mangaToneActionButton")));
     }
 
+    void layerBackgroundRowSwitchesPaper()
+    {
+        MainWindow w;
+        auto *white = w.findChild<QToolButton *>(QStringLiteral("layerBackgroundWhite"));
+        auto *clear = w.findChild<QToolButton *>(QStringLiteral("layerBackgroundTransparent"));
+        auto *dark = w.findChild<QToolButton *>(QStringLiteral("layerBackgroundDark"));
+        QVERIFY(white);
+        QVERIFY(clear);
+        QVERIFY(dark);
+        QVERIFY(white->isChecked());
+        QVERIFY(w.document()->layer(0).visible);
+        dark->click();
+        QVERIFY(!w.document()->layer(0).visible);
+        QCOMPARE(w.canvas()->checkerStyle(), 1);
+        QVERIFY(dark->isChecked());
+        clear->click();
+        QCOMPARE(w.canvas()->checkerStyle(), 0);
+        white->click();
+        QVERIFY(w.document()->layer(0).visible);
+        QCOMPARE(QColor::fromRgba(w.document()->layer(0).image.pixel(3, 3)), QColor(Qt::white));
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(0).visible);
+    }
+
+    void layerRowsShowOpacityAndBlendInfo()
+    {
+        MainWindow w;
+        w.document()->setLayerOpacity(1, 0.4);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+        QVERIFY(list->item(0)->data(Qt::UserRole + 31).toString().contains(QStringLiteral("40%")));
+    }
+
     void panelSlidersHaveStepButtons()
     {
         MainWindow w;

@@ -110,6 +110,9 @@ public:
     void setGridVisible(bool visible) { m_gridVisible = visible; update(); }
     // 0 = automático (pixelado a partir de 200%), 1 = sempre suave, 2 = sempre pixelado.
     void setZoomRenderMode(int mode) { m_zoomRenderMode = qBound(0, mode, 2); update(); }
+    // Fundo de transparência: 0 xadrez claro, 1 xadrez escuro, 2 cinza liso.
+    void setCheckerStyle(int style) { m_checkerStyle = qBound(0, style, 2); update(); }
+    int checkerStyle() const { return m_checkerStyle; }
     int zoomRenderMode() const { return m_zoomRenderMode; }
     bool gridVisible() const { return m_gridVisible; }
     void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
@@ -339,6 +342,7 @@ private:
     bool m_bezierCommit = false;
     // Traço em camada vetorial: guarda o caminho em vez de só os pixels.
     bool m_vectorStroke = false;
+    int m_checkerStyle = 0;
     bool m_vectorShape = false;
     QVector<QPointF> m_vectorPath;
     QVector<qreal> m_vectorPressures;

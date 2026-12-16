@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QList>
 #include <QSet>
 #include <QWidget>
@@ -7,6 +8,7 @@
 
 class Canvas;
 class Document;
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QListWidget;
@@ -26,6 +28,9 @@ private:
     void refresh();
     void refreshProperties();
     void showMaskControls(bool isLayer, bool hasMask);
+    bool backgroundIsPaper(QColor *color = nullptr) const;
+    void applyBackground(int kind);
+    void refreshBackground();
     void editLayerAdjustments();
     void editLayerEffects();
     void createGroupFromSelection();
@@ -54,6 +59,10 @@ private:
     QToolButton *m_soloButton = nullptr;
     QToolButton *m_layerAdjustmentsButton = nullptr;
     QToolButton *m_layerEffectsButton = nullptr;
+    QButtonGroup *m_backgroundGroup = nullptr;
+    mutable qint64 m_paperKey = 0;
+    mutable bool m_paperResult = false;
+    mutable QColor m_paperColor;
     QSet<quint32> m_collapsedGroups;
     quint32 m_selectedGroupId = 0;
     bool m_refreshing = false;
