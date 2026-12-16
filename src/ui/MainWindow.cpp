@@ -1,3 +1,4 @@
+#include <QHash>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include "ui/LiquifyDialog.h"
@@ -265,6 +266,16 @@ public:
 
 QIcon brushPresetIcon(const BrushPreset &preset)
 {
+    // As amostras só mudam quando o pincel muda; guardar evita redesenhar centenas delas.
+    static QHash<QString, QIcon> cache;
+    const BrushSettings &c = preset.settings;
+    const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9")
+        .arg(preset.name).arg(c.size).arg(c.opacity).arg(c.hardness).arg(c.spacing)
+        .arg(int(c.tipShape)).arg(int(c.texturePattern))
+        .arg(c.dynamics ? c.dynamics->toText() : QString())
+        .arg(c.customTip.cacheKey() ^ c.customTexture.cacheKey());
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return it.value();
     const QSize size(150, 36);
     BrushSettings settings = preset.settings;
     settings.size = qBound(qreal(2.0), settings.size, qreal(20.0));
@@ -285,6 +296,7 @@ QIcon brushPresetIcon(const BrushPreset &preset)
     QIcon icon;
     icon.addPixmap(pixmap, QIcon::Normal);
     icon.addPixmap(pixmap, QIcon::Selected); // sem tingir a amostra
+    cache.insert(key, icon);
     return icon;
 }
 
@@ -1465,7 +1477,6 @@ void MainWindow::openStudioColumn()
     // A coluna cresce com o monitor: estreita em notebooks, larga em telas grandes.
     const int dockWidth = qBound(340, width() / 5, 460);
     resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
-    const int usable = qMax(600, height() - 180);
     const auto splitColumn = [this, column] {
         const int room = qMax(600, height() - 180);
         resizeDocks(column, {qBound(260, room * 38 / 100, 520),

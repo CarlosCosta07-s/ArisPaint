@@ -2,7 +2,7 @@
 """Gera src/core/OpenBrushes.cpp a partir de uma coleção de pincéis em domínio público (CC0).
 
 Uso: tools/gen_open_brushes.py <pasta-brushes> > src/core/OpenBrushes.cpp
-Só os ajustes numéricos são lidos; nenhuma imagem é copiada.
+Os ajustes e curvas de entrada são lidos por inteiro; nenhuma imagem é copiada.
 """
 import glob, json, math, os, sys
 
@@ -37,36 +37,39 @@ def pretty(name):
     name = re.sub(r"#\d+", "", name)
     return re.sub(r"\s+", " ", name.replace("_", " ").replace("+", " e ").replace("-", " ")).strip()
 
+PARAMS = ["opaque","opaque_multiply","opaque_linearize","radius_logarithmic","hardness",
+ "dabs_per_basic_radius","dabs_per_actual_radius","dabs_per_second","radius_by_random",
+ "speed1_slowness","speed1_gamma","speed2_slowness","speed2_gamma",
+ "offset_by_speed","offset_by_speed_slowness","offset_by_random","offset_x","offset_y","offset_multiplier",
+ "tracking_noise","smudge","smudge_length","smudge_radius_log","smudge_transparency",
+ "stroke_threshold","stroke_duration_logarithmic","stroke_holdtime","direction_filter",
+ "custom_input","custom_input_slowness","elliptical_dab_ratio","elliptical_dab_angle","snap_to_pixel",
+ "change_color_h","change_color_l","change_color_v","change_color_hsl_s","change_color_hsv_s","anti_aliasing"]
+INPUTS = {"pressure","speed1","speed2","random","stroke","direction","direction_angle",
+ "tilt_declination","tilt_ascension","attack_angle","custom","brush_radius","viewzoom"}
+
+def fmt(v):
+    return ("%.6g" % v)
+
+def blob(s):
+    parts = ["ref=%s" % fmt(clamp(2 * math.exp(base(s, "radius_logarithmic", 2.0)), 1, 500))]
+    for k in PARAMS:
+        if k not in s:
+            continue
+        e = "%s=%s" % (k, fmt(s[k]["base_value"]))
+        for name, pts in sorted(s[k]["inputs"].items()):
+            if name in INPUTS and len(pts) >= 2:
+                e += " %s:%s" % (name, ";".join("%s,%s" % (fmt(x), fmt(y)) for x, y in pts))
+        parts.append(e)
+    return "|".join(parts)
+
 rows = []
 seen = set()
 for folder in sorted(AUTHORS):
     for path in sorted(glob.glob(os.path.join(root, folder, "*.myb"))):
         s = json.load(open(path))["settings"]
-        if base(s, "eraser") > 0.5 or base(s, "opaque") < 0.02:
+        if base(s, "eraser") > 0.5:
             continue
-        if base(s, "smudge") > 0.9 and base(s, "opaque") < 0.3:
-            continue
-        radius = base(s, "radius_logarithmic", 2.0)
-        size = clamp(2 * math.exp(radius), 1, 300)
-        rin = inputs(s, "radius_logarithmic").get("pressure")
-        pressure_size = bool(rin) and abs(curve_at(rin, 1) - curve_at(rin, 0)) > 0.15
-        min_size = 5.0
-        if pressure_size:
-            ratio = math.exp(base(s, "radius_logarithmic") + curve_at(rin, 0)) / \
-                    math.exp(base(s, "radius_logarithmic") + curve_at(rin, 1))
-            min_size = clamp(ratio * 100, 5, 90)
-        dpr = base(s, "dabs_per_actual_radius") or base(s, "dabs_per_basic_radius") or 3.0
-        spacing = clamp(50.0 / max(0.5, dpr), 3, 100)
-        a = clamp(base(s, "opaque"), 0.0, 1.0)
-        accumulated = 1 - (1 - a) ** max(1.0, 2 * dpr)
-        opacity = clamp(accumulated, 0.15, 1.0)
-        pressure_opacity = bool(inputs(s, "opaque").get("pressure")
-                                or inputs(s, "opaque_multiply").get("pressure"))
-        hardness = clamp(base(s, "hardness", 0.8), 0.0, 1.0)
-        scatter = clamp(base(s, "offset_by_random") * 100, 0, 80)
-        size_var = clamp(base(s, "radius_by_random") * 60, 0, 80)
-        smudge = clamp(base(s, "smudge"), 0, 0.8)
-        slow = clamp(base(s, "slow_tracking") * 10, 0, 80)
         category, author = AUTHORS[folder]
         name = pretty(os.path.splitext(os.path.basename(path))[0])
         key = name.lower()
@@ -76,43 +79,33 @@ for folder in sorted(AUTHORS):
         if key in seen:
             continue
         seen.add(key)
-        rows.append((name, category, author, size, opacity, hardness, spacing, scatter,
-                     size_var, smudge, slow, pressure_size, min_size, pressure_opacity))
-
-def cstr(t):
-    return 'QStringLiteral("%s")' % t.replace('"', '\\"')
+        smudgy = base(s, "smudge") > 0 or bool(inputs(s, "smudge"))
+        rows.append((name, category, author, blob(s), smudgy,
+                     clamp(base(s, "slow_tracking") * 10, 0, 80)))
 
 print("// Arquivo gerado por tools/gen_open_brushes.py — não editar à mão.")
-print("// Ajustes numéricos de pincéis de domínio público (CC0 1.0); créditos em docs/BRUSH_CREDITS.md.")
+print("// Pincéis de domínio público (CC0 1.0) convertidos por inteiro; créditos em docs/BRUSH_CREDITS.md.")
 print('#include "core/BrushPreset.h"')
 print()
 print("QList<BrushPreset> BrushPresetStore::openLicensedPresets()")
 print("{")
-print("    struct Row { const char *name; const char *category; double size, opacity, hardness, spacing,")
-print("                 scatter, sizeVar, smudge, slow; bool pressureSize; double minSize; bool pressureOpacity; };")
+print("    struct Row { const char *name; const char *category; const char *dynamics; bool smudge; double slow; };")
 print("    static const Row rows[] = {")
-for r in rows:
-    (name, cat, author, size, op, hard, sp, sc, sv, sm, slow, ps, ms, po) = r
-    print('        {"%s", "%s", %.1f, %.2f, %.2f, %.1f, %.0f, %.0f, %.2f, %.0f, %s, %.0f, %s},' %
-          (name, cat, size, op, hard, sp, sc, sv, sm, slow, str(ps).lower(), ms, str(po).lower()))
+for (name, cat, author, text, smudgy, slow) in rows:
+    print('        {"%s", "%s",\n         "%s", %s, %.0f},' % (name, cat, text, str(smudgy).lower(), slow))
 print("    };")
 print("    QList<BrushPreset> result;")
 print("    for (const Row &row : rows) {")
+print("        const auto dynamics = BrushDynamics::fromText(QString::fromLatin1(row.dynamics));")
+print("        if (!dynamics)")
+print("            continue;")
 print("        BrushSettings s;")
-print("        s.size = row.size;")
-print("        s.opacity = row.opacity;")
-print("        s.hardness = row.hardness;")
-print("        s.spacing = row.spacing;")
-print("        s.scatterAmount = row.scatter;")
-print("        s.scatterCount = row.scatter > 0 ? 2 : 1;")
-print("        s.sizeVariation = row.sizeVar;")
-print("        s.colorPickup = row.smudge * 100;")
-print("        s.wetMix = row.smudge * 60;")
+print("        s.dynamics = dynamics;")
+print("        s.size = dynamics->referenceSize;")
+print("        s.opacity = 1.0;")
+print("        s.colorPickup = row.smudge ? 100.0 : 0.0;")
 print("        s.constantStabilizer = row.slow;")
-print("        s.pressureSize = row.pressureSize;")
-print("        s.pressureSizeMinimum = row.minSize;")
-print("        s.pressureOpacity = row.pressureOpacity;")
-print("        s.pressureOpacityMinimum = 10;")
+print("        s.stabilizer = 0.0;")
 print("        result.append({QString::fromUtf8(row.name), s, true, QString::fromUtf8(row.category)});")
 print("    }")
 print("    return result;")
@@ -123,7 +116,7 @@ for r in rows:
     creds.setdefault((r[1], r[2]), []).append(r[0])
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "BRUSH_CREDITS.md"), "w").write(
     "# Créditos dos pincéis de coleção aberta\n\n"
-    "Os ajustes numéricos destes pincéis vêm de uma coleção aberta liberada em domínio público "
-    "(Creative Commons CC0 1.0). Eles foram convertidos para os parâmetros do motor do ArisPaint; "
+    "Os ajustes e as curvas de resposta destes pincéis vêm de uma coleção aberta liberada em domínio público "
+    "(Creative Commons CC0 1.0) e são executados pelo motor de dinâmica do ArisPaint; "
     "nenhuma imagem ou arquivo original é distribuído. Agradecemos aos autores:\n\n" +
     "".join("## %s — %s\n\n%s\n\n" % (c, a, ", ".join(n)) for (c, a), n in sorted(creds.items())))

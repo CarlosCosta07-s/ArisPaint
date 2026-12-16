@@ -662,6 +662,8 @@ Stroke::Stroke(const QSize &canvas, const BrushSettings &settings, const QColor 
       m_buffer(Document::blankImage(canvas))
 {
     m_color.setAlpha(255);
+    if (m_settings.dynamics)
+        m_settings.antialias = m_settings.dynamics->params[int(BrushParam::AntiAliasing)].base > 0.5;
     m_wetColor = m_color;
     m_customTip = tintBrushTipImage(m_settings.customTip, m_color);
     m_customTipAlphaBounds = brushTipAlphaBounds(m_customTip);
@@ -703,6 +705,11 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
     tiltAngle = finiteAngle(tiltAngle);
     tiltMagnitude = std::isfinite(tiltMagnitude)
         ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
+    if (m_settings.dynamics) {
+        const QRect dynamicDirty = addPointDynamic(pos, pressure, tiltAngle, tiltMagnitude);
+        m_bounds |= dynamicDirty;
+        return dynamicDirty;
+    }
     const bool taperEnabled = m_settings.fadeStart > 0.0 || m_settings.fadeEnd > 0.0;
     const auto spacingForPressure = [this](qreal value, qreal directionDegrees,
                                                qreal stylusRotation, qreal tiltAngle,
@@ -848,6 +855,9 @@ QRect Stroke::finish()
     if (!m_started)
         return {};
 
+    if (m_settings.dynamics)
+        return {};
+
     if (m_settings.fadeStart <= 0.0 && m_settings.fadeEnd <= 0.0) {
         // Sem afunilamento, o espaçamento pode terminar entre dois carimbos.
         // Completa a ponta do traço no ponto real de soltura da caneta.
@@ -915,7 +925,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
     const qreal baseHardness = m_settings.hardness;
     const qreal minimumHardness = qMin(
         baseHardness, m_settings.pressureHardnessMinimum / 100.0);
-    const qreal effectiveHardness = m_settings.pressureHardness
+    const qreal effectiveHardness = m_override ? m_override->hardness
+        : m_settings.pressureHardness
         ? minimumHardness + (baseHardness - minimumHardness) * response
         : baseHardness;
     const qreal minimumSizeScale = m_settings.pressureSizeMinimum / 100.0;
@@ -932,7 +943,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         randomRotation = (random * 2.0 - 1.0) * m_settings.rotationVariation;
     }
     taperScale = qBound(qreal(0.1), taperScale, qreal(1.0));
-    const qreal radius = qMax(0.5,
+    const qreal radius = m_override ? m_override->radius : qMax(0.5,
         m_settings.size * scale * randomSizeScale * taperScale / 2.0);
     const qreal extent = m_settings.tipShape == BrushTipShape::Round
         ? radius : radius * qSqrt(2.0);
@@ -942,21 +953,26 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         + randomRotation;
     const qreal stampRotation = baseStampRotation
         + (m_settings.rotationFollowsTilt ? tiltAngle : 0.0);
-    const qreal shapeTilt = m_settings.tiltAffectsShape && m_customTip.isNull()
+    const bool ellipse = m_override && m_override->ratio > 1.001;
+    const qreal shapeTilt = ellipse ? qreal(1.0)
+        : m_settings.tiltAffectsShape && m_customTip.isNull()
         ? qBound(qreal(0.0), tiltMagnitude, qreal(1.0)) : qreal(0.0);
     const qreal minimumTiltScale = m_settings.tiltShapeMinimum / 100.0;
-    const qreal tiltFlattening = 1.0 - shapeTilt * (1.0 - minimumTiltScale);
-    const qreal shapeRotation = shapeTilt > 0.0
+    const qreal tiltFlattening = ellipse ? 1.0 / m_override->ratio
+        : 1.0 - shapeTilt * (1.0 - minimumTiltScale);
+    const qreal shapeRotation = ellipse ? m_override->angle
+        : shapeTilt > 0.0
         ? baseStampRotation + tiltAngle + 90.0 : stampRotation;
     const qreal minimumOpacity = m_settings.pressureOpacityMinimum / 100.0;
-    const qreal stampOpacity = m_settings.pressureOpacity
+    const qreal stampOpacity = m_override ? m_override->opacity
+        : m_settings.pressureOpacity
         ? qMax(minimumOpacity, response) : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
     QColor stampColor = m_color;
     const QImage *stampCustomTip = &m_customTip;
 
     auto samplePickupColor = [&](const QPointF &center) {
-        if (m_pickupSource.isNull() || m_settings.colorPickup <= 0.0)
+        if (m_override || m_pickupSource.isNull() || m_settings.colorPickup <= 0.0)
             return QColor();
 
         const int sampleRadius = qBound(1, qRound(m_settings.size / 12.0), 8);
@@ -1158,6 +1174,8 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         if (m_wetColorStarted && m_settings.wetMix > 0.0)
             stampColor = blendWetColorsPerceptually(
                 stampColor, m_wetColor, m_settings.wetMix / 100.0);
+        if (m_override && m_override->color.isValid())
+            stampColor = m_override->color;
         const bool varyColor = m_settings.hueVariation > 0.0
             || m_settings.saturationVariation > 0.0
             || m_settings.valueVariation > 0.0;

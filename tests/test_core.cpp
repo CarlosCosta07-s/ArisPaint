@@ -1900,6 +1900,52 @@ private slots:
         return {};
     }
 
+    void brushDynamicsTextRoundTripsAndDrivesStroke()
+    {
+        const auto dyn = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=0.8|opaque_multiply=1|radius_logarithmic=2.3 pressure:0,-0.5;1,0.2|hardness=0.9"
+            "|dabs_per_actual_radius=5|elliptical_dab_ratio=2 random:0,0;1,1"));
+        QVERIFY(dyn);
+        QCOMPARE(dyn->referenceSize, qreal(20));
+        QCOMPARE((*dyn)[BrushParam::Opaque].base, qreal(0.8));
+        QCOMPARE((*dyn)[BrushParam::RadiusLog].curves[int(BrushInput::Pressure)].size(), 2);
+        const auto again = BrushDynamics::fromText(dyn->toText());
+        QVERIFY(again);
+        QCOMPARE(again->toText(), dyn->toText());
+        QVERIFY(!BrushDynamics::fromText(QStringLiteral("lixo")));
+
+        BrushSettings settings;
+        settings.dynamics = dyn;
+        settings.size = 20;
+        Stroke stroke(QSize(120, 60), settings, QColor(10, 20, 30));
+        for (int x = 10; x <= 100; x += 3)
+            stroke.addPoint(QPointF(x, 30), 0.2 + x / 130.0);
+        stroke.finish();
+        QVERIFY(qAlpha(stroke.buffer().pixel(60, 30)) > 100);
+        QCOMPARE(qAlpha(stroke.buffer().pixel(60, 3)), 0);
+        // Pressão alta gera ponta maior que pressão baixa.
+        auto widthAt = [&](qreal pressure) {
+            Stroke s(QSize(120, 60), settings, Qt::black);
+            for (int x = 10; x <= 100; x += 3)
+                s.addPoint(QPointF(x, 30), pressure);
+            int rows = 0;
+            for (int y = 0; y < 60; ++y)
+                rows += qAlpha(s.buffer().pixel(60, y)) > 40 ? 1 : 0;
+            return rows;
+        };
+        QVERIFY(widthAt(1.0) > widthAt(0.1));
+    }
+
+    void openBrushLibraryIsLoadedWithDynamics()
+    {
+        const auto open = BrushPresetStore::openLicensedPresets();
+        QVERIFY(open.size() > 100);
+        for (const BrushPreset &preset : open) {
+            QVERIFY2(preset.settings.dynamics, qPrintable(preset.name));
+            QVERIFY(preset.builtIn);
+        }
+    }
+
     void brushPresetsPersistAndCanBeReplacedOrRemoved()
     {
         QTemporaryDir dir;

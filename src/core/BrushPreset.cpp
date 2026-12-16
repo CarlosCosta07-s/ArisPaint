@@ -195,7 +195,8 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("rotationFollowsTilt"), settings.rotationFollowsTilt},
         {QStringLiteral("rotationFollowsDirection"), settings.rotationFollowsDirection},
         {QStringLiteral("antialias"), settings.antialias},
-        {QStringLiteral("mirror"), settings.mirror}
+        {QStringLiteral("mirror"), settings.mirror},
+        {QStringLiteral("dynamics"), settings.dynamics ? settings.dynamics->toText() : QString()}
     };
 }
 
@@ -213,6 +214,11 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.saturationVariation = map.value(QStringLiteral("saturationVariation"), 0.0).toDouble();
     settings.valueVariation = map.value(QStringLiteral("valueVariation"), 0.0).toDouble();
     settings.colorPickup = map.value(QStringLiteral("colorPickup"), 0.0).toDouble();
+    {
+        const QString dynamicsText = map.value(QStringLiteral("dynamics")).toString();
+        if (!dynamicsText.isEmpty())
+            settings.dynamics = BrushDynamics::fromText(dynamicsText);
+    }
     settings.colorPickupVisibleLayers = map.value(
         QStringLiteral("colorPickupVisibleLayers"), false).toBool();
     settings.wetMix = map.value(QStringLiteral("wetMix"), 0.0).toDouble();

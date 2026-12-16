@@ -1,6 +1,6 @@
 # Créditos dos pincéis de coleção aberta
 
-Os ajustes numéricos destes pincéis vêm de uma coleção aberta liberada em domínio público (Creative Commons CC0 1.0). Eles foram convertidos para os parâmetros do motor do ArisPaint; nenhuma imagem ou arquivo original é distribuído. Agradecemos aos autores:
+Os ajustes e as curvas de resposta destes pincéis vêm de uma coleção aberta liberada em domínio público (Creative Commons CC0 1.0) e são executados pelo motor de dinâmica do ArisPaint; nenhuma imagem ou arquivo original é distribuído. Agradecemos aos autores:
 
 ## Clássicos — Equipe original da coleção
 
@@ -8,7 +8,7 @@ blend e paint, blending knife, blur, brush, bulk, calligraphy, charcoal, coarse 
 
 ## Dieterle — Brien Dieterle
 
-8B Pencil, Blender, Dissolver, Fan, Flight Feathers, Fount offset, Fountain SF, HalfTone, HalfToneCMY, Pencil Left Handed, Posterizer, Round, Splash, Tail Feathers, Tail Feathers2, WateryFlatbrush, arrow
+8B Pencil, Blender, Dissolver, Fan, Flat2, Flight Feathers, Fount offset, Fountain SF, HalfTone, HalfToneCMY, Pencil Left Handed, Posterizer, Round, Splash, Tail Feathers, Tail Feathers2, WateryFlatbrush, arrow
 
 ## Experimentais — Equipe original da coleção
 
@@ -20,13 +20,13 @@ Airbrush a, Dirty Transparent sk, Sketcher2 sk, Smear sm, airbruch press a, airs
 
 ## Miranda — Ramón Miranda
 
-100% Opaque, 2B pencil (Miranda), B pencil, Beamlight, BigAirbrush, Classic Paint, Clouds, Delayed, Dirty Noise, Glow Airbrush, Grain, Knife (Miranda), Marker, P. Shade, Pastel 1, Pen (Miranda), PenBrush, RS blendOP, Round (Miranda), Round Bl, Sketch 1, Smear, Thin Pen, Wet Direction, wet round
+100% Opaque, 2B pencil (Miranda), B pencil, Beamlight, BigAirbrush, Blur Fast, Classic Paint, Clouds, Delayed, Dirty Noise, Glow Airbrush, Grain, Knife (Miranda), Marker, P. Shade, Pastel 1, Pen (Miranda), PenBrush, RS blendOP, Round (Miranda), Round Bl, Sketch 1, Smear, Thin Pen, Wet Direction, wet round
 
 ## Revoy — David Revoy
 
-2B pencil, 4H pencil, airbrush, ballpen, basic digital brush smudging, basic digital knife smudging, blending, brush (Revoy), chalk, detail brush large, detail brush large glazing, detail brush thin, detail brush thin glazing, fill, grainy blending, large watercolor fringe, liner, pen note, pen (Revoy), rigger brush, rigger brush thin, soft dip pen, spray, spray2, thin watercolor, watercolor expressive, watercolor glazing
+2B pencil, 4H pencil, airbrush, ballpen, basic digital brush, basic digital brush smudging, basic digital knife, basic digital knife smudging, blending, brush (Revoy), chalk, detail brush large, detail brush large glazing, detail brush thin, detail brush thin glazing, fill, grainy blending, large watercolor fringe, liner, only water fringe, pen note, pen (Revoy), rigger brush, rigger brush thin, rough, soft dip pen, sponge smudging, spray, spray2, thin watercolor, watercolor expressive, watercolor glazing
 
 ## Tanda — Marcelo Cerviño
 
-acrylic 03 only water, acrylic 03 paint, acrylic 03 with water, acrylic 04 only water, acrylic 04 paint, acrylic 04 with water, acrylic 05 only water, acrylic 05 paint, acrylic 05 with water, charcoal 01, charcoal 03, charcoal 04, marker 01, marker 05, oil 01 clean, oil 01 paint, oil 03 clean, oil 03 paint, oil 06 clean, oil 06 paint, pencil 2b, pencil 8b, splatter 02, splatter 04, texture 03, texture 06, texture 12, water 01, water 02, water 05, water 06, watercolor 02 paint, watercolor 02 water
+acrylic 03 only water, acrylic 03 paint, acrylic 03 with water, acrylic 04 only water, acrylic 04 paint, acrylic 04 with water, acrylic 05 only water, acrylic 05 paint, acrylic 05 with water, charcoal 01, charcoal 03, charcoal 04, charcoal blur1, marker 01, marker 05, oil 01 clean, oil 01 paint, oil 03 clean, oil 03 paint, oil 06 clean, oil 06 paint, oil mop, pencil 2b, pencil 8b, splatter 02, splatter 04, texture 03, texture 06, texture 12, water 01, water 02, water 05, water 06, watercolor 02 paint, watercolor 02 water
 

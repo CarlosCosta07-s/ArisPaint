@@ -1,0 +1,298 @@
+// Motor por carimbo com curvas de entrada: cada parâmetro do pincel é calculado a cada
+// carimbo a partir de pressão, velocidade, aleatório, progresso do traço, direção e inclinação.
+#include "core/Brush.h"
+
+#include <QElapsedTimer>
+#include <QLineF>
+
+#include <algorithm>
+#include <cmath>
+
+struct Stroke::DynamicState {
+    QElapsedTimer timer;
+    QPointF lastPos;
+    qreal lastPressure = 0.0;
+    qreal speed1 = 0.0;
+    qreal speed2 = 0.0;
+    QPointF dirSlow;
+    QPointF speedDirSlow;
+    qreal custom = 0.0;
+    qreal strokeProgress = 0.0;
+    bool strokeStarted = false;
+    qreal dabAccum = 0.0;
+    bool bucketReady = false;
+    qreal bucketR = 0, bucketG = 0, bucketB = 0, bucketA = 1;
+    qreal lastDirectionDegrees = 0.0;
+    qreal tiltDeclination = 0.0;
+    qreal tiltAscension = 0.0;
+};
+
+namespace {
+
+constexpr qreal Pi = 3.14159265358979323846;
+
+qreal clamp01(qreal v)
+{
+    return std::clamp<qreal>(v, 0.0, 1.0);
+}
+
+// Entrada de velocidade: logaritmo normalizado, 0 parado e ~4 em traço rápido.
+qreal speedInput(qreal pixelsPerMs, qreal gammaSetting)
+{
+    const qreal gamma = std::exp(std::clamp<qreal>(gammaSetting, -8.0, 8.0));
+    const qreal low = std::log(gamma);
+    const qreal high = std::log(gamma + 250.0);
+    return 4.0 * (std::log(gamma + pixelsPerMs * 50.0) - low) / std::max(1e-6, high - low);
+}
+
+} // namespace
+
+QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngle,
+                              qreal tiltMagnitude)
+{
+    const BrushDynamics &dyn = *m_settings.dynamics;
+    if (!m_dyn)
+        m_dyn = std::make_shared<DynamicState>();
+    DynamicState &st = *m_dyn;
+    const qreal sizeScale = m_settings.size / std::max<qreal>(0.5, dyn.referenceSize);
+    const qreal baseRadius = std::exp(dyn[BrushParam::RadiusLog].base) * sizeScale;
+
+    qreal elapsed = 8.0;
+    if (st.timer.isValid()) {
+        const qreal real = st.timer.nsecsElapsed() / 1.0e6;
+        elapsed = real < 2.0 ? 8.0 : std::min<qreal>(real, 60.0);
+    }
+    st.timer.restart();
+
+    const bool first = !m_started;
+    const QPointF delta = first ? QPointF() : pos - st.lastPos;
+    const qreal distance = std::hypot(delta.x(), delta.y());
+    m_started = true;
+    if (first) {
+        const quint32 xSeed = static_cast<quint32>(qRound64(pos.x() * 1024.0));
+        const quint32 ySeed = static_cast<quint32>(qRound64(pos.y() * 1024.0));
+        m_randomState = xSeed ^ (ySeed * 0x85ebca6bU) ^ 0x9e3779b9U;
+        if (m_randomState == 0)
+            m_randomState = 0x9e3779b9U;
+    }
+
+    qreal inputs[BrushInputCount] = {};
+    auto filterAlpha = [&](qreal timeConstantMs) {
+        return timeConstantMs <= 0.5 ? 1.0 : 1.0 - std::exp(-elapsed / timeConstantMs);
+    };
+
+    // Velocidade (px/ms) com dois filtros de lentidão distintos.
+    const qreal rawSpeed = first ? 0.0 : distance / elapsed;
+    st.speed1 += (rawSpeed - st.speed1) * filterAlpha(dyn[BrushParam::Speed1Slowness].base * 1000.0);
+    st.speed2 += (rawSpeed - st.speed2) * filterAlpha(dyn[BrushParam::Speed2Slowness].base * 1000.0);
+
+    // Direção suavizada.
+    if (distance > 0.01) {
+        const QPointF unit = delta / distance;
+        const qreal a = filterAlpha(10.0 * std::exp(dyn[BrushParam::DirectionFilter].base));
+        st.dirSlow += (unit - st.dirSlow) * a;
+        const qreal b = filterAlpha(std::exp(dyn[BrushParam::OffsetBySpeedSlowness].base) * 20.0);
+        st.speedDirSlow += (unit * std::min<qreal>(1.0, rawSpeed * 2.0) - st.speedDirSlow) * b;
+    }
+    qreal directionDegrees = std::hypot(st.dirSlow.x(), st.dirSlow.y()) > 0.001
+        ? std::atan2(st.dirSlow.y(), st.dirSlow.x()) * 180.0 / Pi : st.lastDirectionDegrees;
+    st.lastDirectionDegrees = directionDegrees;
+    st.tiltDeclination = std::clamp<qreal>(tiltMagnitude, 0.0, 1.0) * 90.0;
+    st.tiltAscension = tiltAngle;
+
+    inputs[int(BrushInput::Speed1)] = speedInput(st.speed1, dyn[BrushParam::Speed1Gamma].base);
+    inputs[int(BrushInput::Speed2)] = speedInput(st.speed2, dyn[BrushParam::Speed2Gamma].base);
+    inputs[int(BrushInput::Direction)] = std::fmod(directionDegrees + 360.0, 180.0);
+    inputs[int(BrushInput::DirectionAngle)] = std::fmod(directionDegrees + 360.0, 360.0);
+    inputs[int(BrushInput::TiltDeclination)] = st.tiltDeclination;
+    inputs[int(BrushInput::TiltAscension)] = st.tiltAscension;
+    {
+        qreal attack = std::fabs(std::fmod(st.tiltAscension - directionDegrees + 540.0, 360.0) - 180.0);
+        inputs[int(BrushInput::AttackAngle)] = attack > 90.0 ? 180.0 - attack : attack;
+    }
+    inputs[int(BrushInput::ViewZoom)] = 0.0;
+    inputs[int(BrushInput::BrushRadius)] = dyn[BrushParam::RadiusLog].base;
+
+    // Progresso do traço (0..1) com limiar de pressão e tempo de espera.
+    const qreal threshold = dyn[BrushParam::StrokeThreshold].base;
+    if (pressure > threshold) {
+        if (!st.strokeStarted) {
+            st.strokeStarted = true;
+            st.strokeProgress = 0.0;
+        }
+        const qreal duration = std::exp(dyn[BrushParam::StrokeDurationLog].base);
+        st.strokeProgress += distance / std::max<qreal>(0.5, baseRadius) / std::max(0.01, duration);
+        const qreal hold = dyn[BrushParam::StrokeHoldtime].base;
+        if (hold < 9.9 && st.strokeProgress >= 1.0 + hold)
+            st.strokeProgress = 0.0;
+    } else {
+        st.strokeStarted = false;
+        st.strokeProgress = 0.0;
+    }
+    inputs[int(BrushInput::Stroke)] = std::min<qreal>(1.0, st.strokeProgress);
+
+    auto gauss = [this] {
+        qreal sum = 0.0;
+        for (int i = 0; i < 4; ++i)
+            sum += nextRandom() / qreal(4294967295.0);
+        return (sum - 2.0) * 1.7320508;
+    };
+
+    QRect dirty;
+    DabOverride override;
+    qreal vals[BrushParamCount];
+
+    auto placeDab = [&](QPointF where, qreal dabPressure) {
+        inputs[int(BrushInput::Pressure)] = clamp01(dabPressure);
+        inputs[int(BrushInput::Random)] = nextRandom() / qreal(4294967295.0);
+        // O valor "custom" segue o alvo da própria curva com um filtro de lentidão.
+        inputs[int(BrushInput::Custom)] = st.custom;
+        for (int i = 0; i < BrushParamCount; ++i)
+            vals[i] = dyn.params[i].eval(inputs);
+        {
+            const qreal target = vals[int(BrushParam::CustomInput)];
+            st.custom += (target - st.custom)
+                * filterAlpha(std::max<qreal>(0.0, vals[int(BrushParam::CustomInputSlowness)]) * 1000.0);
+        }
+
+        qreal radiusLog = vals[int(BrushParam::RadiusLog)];
+        if (vals[int(BrushParam::RadiusByRandom)] > 0.0)
+            radiusLog += gauss() * vals[int(BrushParam::RadiusByRandom)];
+        const qreal radius = std::clamp(std::exp(radiusLog) * sizeScale, 0.5, 1500.0);
+
+        // Deslocamentos: aleatório, velocidade e fixos, proporcionais ao raio base.
+        const qreal offsetUnit = baseRadius;
+        if (vals[int(BrushParam::OffsetByRandom)] > 0.0) {
+            where += QPointF(gauss(), gauss())
+                * (vals[int(BrushParam::OffsetByRandom)] * offsetUnit * 0.5);
+        }
+        if (vals[int(BrushParam::TrackingNoise)] > 0.0) {
+            where += QPointF(gauss(), gauss())
+                * (vals[int(BrushParam::TrackingNoise)] * offsetUnit * 0.25);
+        }
+        if (std::fabs(vals[int(BrushParam::OffsetBySpeed)]) > 1e-6)
+            where += st.speedDirSlow * (vals[int(BrushParam::OffsetBySpeed)] * offsetUnit * 0.5);
+        where += QPointF(vals[int(BrushParam::OffsetX)], vals[int(BrushParam::OffsetY)]) * offsetUnit;
+        const qreal snap = clamp01(vals[int(BrushParam::SnapToPixel)]);
+        if (snap > 0.0) {
+            const QPointF snapped(std::floor(where.x()) + 0.5, std::floor(where.y()) + 0.5);
+            where += (snapped - where) * snap;
+        }
+
+        // Opacidade por carimbo, com compensação de sobreposição.
+        qreal opaque = clamp01(vals[int(BrushParam::Opaque)])
+            * clamp01(vals[int(BrushParam::OpaqueMultiply)]);
+        const qreal linearize = clamp01(vals[int(BrushParam::OpaqueLinearize)]);
+        if (linearize > 0.0 && opaque > 0.0 && opaque < 1.0) {
+            qreal perPixel = (std::max<qreal>(0.0, vals[int(BrushParam::DabsPerActualRadius)])
+                              + std::max<qreal>(0.0, vals[int(BrushParam::DabsPerBasicRadius)])) * 2.0;
+            perPixel = 1.0 + linearize * (std::max<qreal>(1.0, perPixel) - 1.0);
+            opaque = 1.0 - std::pow(1.0 - opaque, 1.0 / perPixel);
+        }
+
+        // Cor do carimbo: variações relativas e mistura com a cor coletada (borrão).
+        QColor color = m_color;
+        const qreal dh = vals[int(BrushParam::ChangeColorH)];
+        const qreal dl = vals[int(BrushParam::ChangeColorL)];
+        const qreal dv = vals[int(BrushParam::ChangeColorV)];
+        const qreal dsHsl = vals[int(BrushParam::ChangeColorHslS)];
+        const qreal dsHsv = vals[int(BrushParam::ChangeColorHsvS)];
+        if (std::fabs(dh) + std::fabs(dl) + std::fabs(dv) + std::fabs(dsHsl) + std::fabs(dsHsv) > 1e-6) {
+            qreal h = color.hsvHueF() < 0 ? 0.0 : color.hsvHueF();
+            qreal s = color.hsvSaturationF();
+            qreal v = color.valueF();
+            h = std::fmod(h + dh + 2.0, 1.0);
+            s = clamp01(s + dsHsv);
+            v = clamp01(v + dv);
+            color = QColor::fromHsvF(h, s, v);
+            if (std::fabs(dl) + std::fabs(dsHsl) > 1e-6) {
+                qreal hh = color.hslHueF() < 0 ? 0.0 : color.hslHueF();
+                qreal ss = clamp01(color.hslSaturationF() + dsHsl);
+                qreal ll = clamp01(color.lightnessF() + dl);
+                color = QColor::fromHslF(hh, ss, ll);
+            }
+        }
+        const qreal smudge = clamp01(vals[int(BrushParam::Smudge)]);
+        if (smudge > 0.0 && !m_pickupSource.isNull()) {
+            const int sr = std::clamp(qRound(radius * std::exp(vals[int(BrushParam::SmudgeRadiusLog)]) * 0.5),
+                                      1, 10);
+            const QRect area = QRect(qRound(where.x()) - sr, qRound(where.y()) - sr, sr * 2 + 1, sr * 2 + 1)
+                & m_pickupSource.rect();
+            qreal r = 0, g = 0, b = 0, a = 0;
+            if (!area.isEmpty()) {
+                for (int y = area.top(); y <= area.bottom(); ++y) {
+                    const QRgb *line = reinterpret_cast<const QRgb *>(m_pickupSource.constScanLine(y));
+                    for (int x = area.left(); x <= area.right(); ++x) {
+                        r += qRed(line[x]);
+                        g += qGreen(line[x]);
+                        b += qBlue(line[x]);
+                        a += qAlpha(line[x]);
+                    }
+                }
+            }
+            const qreal count = std::max(1, area.width() * area.height());
+            qreal sampleA = a / (255.0 * count);
+            qreal sampleR = a > 0 ? r * 255.0 / a : color.red();
+            qreal sampleG = a > 0 ? g * 255.0 / a : color.green();
+            qreal sampleB = a > 0 ? b * 255.0 / a : color.blue();
+            if (!st.bucketReady) {
+                st.bucketReady = true;
+                st.bucketR = sampleR; st.bucketG = sampleG; st.bucketB = sampleB; st.bucketA = sampleA;
+            } else {
+                const qreal keep = clamp01(vals[int(BrushParam::SmudgeLength)]);
+                st.bucketR = st.bucketR * keep + sampleR * (1 - keep);
+                st.bucketG = st.bucketG * keep + sampleG * (1 - keep);
+                st.bucketB = st.bucketB * keep + sampleB * (1 - keep);
+                st.bucketA = st.bucketA * keep + sampleA * (1 - keep);
+            }
+            color = QColor(qBound(0, qRound(color.red() * (1 - smudge) + st.bucketR * smudge), 255),
+                           qBound(0, qRound(color.green() * (1 - smudge) + st.bucketG * smudge), 255),
+                           qBound(0, qRound(color.blue() * (1 - smudge) + st.bucketB * smudge), 255));
+            const qreal transparency = 1.0 - smudge * (1.0 - st.bucketA);
+            opaque *= std::clamp<qreal>(transparency, 0.0, 1.0);
+        }
+
+        override.radius = radius;
+        override.hardness = clamp01(vals[int(BrushParam::Hardness)]);
+        override.opacity = opaque;
+        override.ratio = std::max<qreal>(1.0, vals[int(BrushParam::EllipticalRatio)]);
+        override.angle = vals[int(BrushParam::EllipticalAngle)] + (override.ratio > 1.0 ? 0.0 : 0.0);
+        override.color = color;
+        if (opaque <= 0.0005)
+            return;
+        m_override = &override;
+        dirty |= dab(where, dabPressure, directionDegrees, 0.0, tiltAngle, tiltMagnitude, 1.0);
+        m_override = nullptr;
+    };
+
+    if (first) {
+        placeDab(pos, pressure);
+    } else if (distance > 1e-6 || elapsed > 0.0) {
+        for (int i = 0; i < BrushInputCount; ++i) { /* entradas já preenchidas */ }
+        inputs[int(BrushInput::Pressure)] = clamp01(pressure);
+        qreal endVals[BrushParamCount];
+        for (int i = 0; i < BrushParamCount; ++i)
+            endVals[i] = dyn.params[i].eval(inputs);
+        const qreal actualRadius = std::clamp(std::exp(endVals[int(BrushParam::RadiusLog)]) * sizeScale, 0.5, 1500.0);
+        const qreal perPixel = std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerBasicRadius)]) / std::max<qreal>(0.5, baseRadius)
+            + std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerActualRadius)]) / actualRadius;
+        const qreal perSecond = std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerSecond)]);
+        const qreal fraction = distance * perPixel + elapsed * perSecond / 1000.0;
+        if (fraction > 1e-9) {
+            const qreal before = st.dabAccum;
+            const qreal total = before + fraction;
+            const int count = std::min(static_cast<int>(std::floor(total)), 400);
+            for (int i = 1; i <= count; ++i) {
+                const qreal t = std::clamp((i - before) / fraction, 0.0, 1.0);
+                placeDab(st.lastPos + delta * t,
+                         st.lastPressure + (pressure - st.lastPressure) * t);
+            }
+            st.dabAccum = total - std::floor(total);
+        }
+    }
+    st.lastPos = pos;
+    st.lastPressure = pressure;
+    m_last = pos;
+    m_lastPressure = pressure;
+    return dirty;
+}

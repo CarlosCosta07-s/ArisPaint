@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/BrushDynamics.h"
+
 #include <QColor>
 #include <QImage>
 #include <QPainterPath>
@@ -93,6 +95,8 @@ struct BrushSettings {
     qreal symmetryAngle = 0.0; // rotação dos eixos de espelho, em graus
     bool tileX = false;       // textura contínua: o que passa da borda reaparece do outro lado
     bool tileY = false;
+    // Dinâmica completa por carimbo (curvas de entrada); nula = motor padrão.
+    std::shared_ptr<const BrushDynamics> dynamics;
 };
 
 // Um traço é pintado em um buffer separado e só depois aplicado à camada,
@@ -126,6 +130,21 @@ private:
               qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude,
               qreal taperScale);
     quint32 nextRandom();
+
+    // Motor com curvas de entrada (pressão, velocidade, aleatório, traço, direção, inclinação…).
+    struct DabOverride {
+        qreal radius = 1.0;
+        qreal hardness = 0.8;
+        qreal opacity = 1.0;
+        qreal ratio = 1.0;
+        qreal angle = 0.0;
+        QColor color;
+    };
+    struct DynamicState;
+    QRect addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngle,
+                          qreal tiltMagnitude);
+    const DabOverride *m_override = nullptr;
+    std::shared_ptr<DynamicState> m_dyn;
 
     BrushSettings m_settings;
     QColor m_color;
