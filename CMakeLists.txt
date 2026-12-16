@@ -47,6 +47,8 @@ add_library(arispaint_lib STATIC
     src/ui/UpdateManager.cpp
     src/ui/Navigator.cpp
     src/ui/ReferencePanel.cpp
+    src/ui/ColorSliders.cpp
+    src/ui/ViewOptionsPopup.cpp
     src/ui/MangaDialogs.cpp
     src/ui/TileDialogs.cpp
     src/ui/LibraryWindow.cpp

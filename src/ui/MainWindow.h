@@ -19,6 +19,7 @@ class QLabel;
 class QLineEdit;
 class ColorPicker;
 class ReferencePanel;
+class ColorSliders;
 class QComboBox;
 class QFrame;
 class QListView;
@@ -48,6 +49,7 @@ public:
     void startAnimation(int framesPerSecond);
     void startManuscript();
     void showReferencePanel();
+    void showViewOptions(QWidget *anchor);
     void initializeNewDocument(const QSize &size, const QColor &background);
     // Mostra o botão de retorno quando o editor foi aberto pela galeria.
     void setGalleryAvailable(bool available);
@@ -80,6 +82,7 @@ private:
     bool useReferenceImage(const QImage &image);
     void clearReferenceImage();
     ReferencePanel *m_referencePanel = nullptr;
+    ColorSliders *m_colorSliders = nullptr;
     QMenu *buildMenus();
     void buildTools();
     void buildToolRail();

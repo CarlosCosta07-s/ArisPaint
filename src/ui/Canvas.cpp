@@ -1460,7 +1460,10 @@ void Canvas::paintEvent(QPaintEvent *event)
         c.end();
         p.drawTiledPixmap(page.boundingRect(), checker);
         p.setRenderHint(QPainter::SmoothPixmapTransform,
-                        m_zoom < 2 || std::fmod(m_viewAngle, 90.0) != 0.0);
+                        m_zoomRenderMode == 1
+                        || (m_zoomRenderMode == 0 && m_zoom < 2)
+                        || (m_zoomRenderMode != 2 && std::fmod(m_viewAngle, 90.0) != 0.0)
+                        || (m_zoomRenderMode == 2 && m_zoom < 1));
         p.setTransform(view);
         p.drawImage(area.topLeft(), composed);
         p.restore();

@@ -5727,6 +5727,71 @@ private slots:
         QCOMPARE(m.document()->pageCount(), 1);
     }
 
+    void colorSlidersEditRgbAndHsbWithPlusMinusButtons()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *sliders = w.findChild<QWidget *>(QStringLiteral("colorSliders"));
+        QVERIFY(sliders);
+        auto *red = sliders->findChild<QSlider *>(QStringLiteral("colorSlider0"));
+        red->setValue(200);
+        QCOMPARE(w.canvas()->color().red(), 200);
+        sliders->findChild<QToolButton *>(QStringLiteral("colorSliderPlus0"))->click();
+        QCOMPARE(w.canvas()->color().red(), 201);
+        sliders->findChild<QToolButton *>(QStringLiteral("colorSliderMinus0"))->click();
+        QCOMPARE(w.canvas()->color().red(), 200);
+
+        sliders->findChild<QToolButton *>(QStringLiteral("colorModeHsb"))->click();
+        auto *saturation = sliders->findChild<QSlider *>(QStringLiteral("colorSlider1"));
+        QCOMPARE(saturation->maximum(), 100);
+        saturation->setValue(0);
+        QCOMPARE(w.canvas()->color().red(), w.canvas()->color().green()); // cinza
+        QCOMPARE(sliders->findChild<QSlider *>(QStringLiteral("colorSlider3"))->value(), 100);
+        // Uma cor definida de fora aparece nas barras.
+        emit w.canvas()->colorPicked(QColor(10, 20, 30));
+        sliders->findChild<QToolButton *>(QStringLiteral("colorModeRgb"))->click();
+        QCOMPARE(sliders->findChild<QSlider *>(QStringLiteral("colorSlider2"))->value(), 30);
+    }
+
+    void viewOptionsPopupControlsGridGuidesAndZoomMode()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(100, 80), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QToolButton *>(QStringLiteral("viewOptionsButton"))->click();
+        auto *popup = w.findChild<QFrame *>(QStringLiteral("viewOptionsPopup"));
+        QVERIFY(popup && popup->isVisible());
+        QVERIFY(!popup->findChild<QCheckBox *>(QStringLiteral("viewGuidesCheck"))->isEnabled()); // sem guias
+        QVERIFY(!popup->findChild<QCheckBox *>(QStringLiteral("viewReferenceCheck"))->isEnabled());
+        popup->findChild<QCheckBox *>(QStringLiteral("viewGridCheck"))->setChecked(true);
+        QVERIFY(w.canvas()->gridVisible());
+        auto *spacing = popup->findChild<QComboBox *>(QStringLiteral("viewGridSpacing"));
+        emit spacing->activated(spacing->findData(32));
+        QCOMPARE(w.canvas()->gridSpacing(), 32);
+        popup->findChild<QPushButton *>(QStringLiteral("viewZoomMode2"))->click();
+        QCOMPARE(w.canvas()->zoomRenderMode(), 2);
+        popup->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+        // Com guias de manuscrito, o interruptor liga e desliga a camada.
+        w.initializeNewDocument(Manga::canvasSize(Manga::Manuscript()), Qt::white);
+        w.startManuscript();
+        int guide = -1;
+        for (int i = 0; i < w.document()->layerCount(); ++i)
+            if (w.document()->layer(i).name == QStringLiteral("Guias do manuscrito"))
+                guide = i;
+        QVERIFY(guide >= 0);
+        w.findChild<QToolButton *>(QStringLiteral("viewOptionsButton"))->click();
+        popup = w.findChild<QFrame *>(QStringLiteral("viewOptionsPopup"));
+        auto *guides = popup->findChild<QCheckBox *>(QStringLiteral("viewGuidesCheck"));
+        QVERIFY(guides->isEnabled() && guides->isChecked());
+        guides->setChecked(false);
+        QVERIFY(!w.document()->layer(guide).visible);
+        popup->close();
+    }
+
     void seamlessPaintingCheckboxesReachTheBrush()
     {
         MainWindow w;

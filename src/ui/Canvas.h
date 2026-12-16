@@ -108,6 +108,9 @@ public:
     void setGradientType(GradientType type) { m_gradientType = type; update(); }
     GradientType gradientType() const { return m_gradientType; }
     void setGridVisible(bool visible) { m_gridVisible = visible; update(); }
+    // 0 = automático (pixelado a partir de 200%), 1 = sempre suave, 2 = sempre pixelado.
+    void setZoomRenderMode(int mode) { m_zoomRenderMode = qBound(0, mode, 2); update(); }
+    int zoomRenderMode() const { return m_zoomRenderMode; }
     bool gridVisible() const { return m_gridVisible; }
     void setGridSpacing(int spacing) { m_gridSpacing = qBound(1, spacing, 256); update(); }
     int gridSpacing() const { return m_gridSpacing; }
@@ -279,6 +282,7 @@ private:
     QColor m_color = Qt::black;
     QColor m_secondaryColor = Qt::white;
     GradientType m_gradientType = GradientType::Linear;
+    int m_zoomRenderMode = 0;
     bool m_gridVisible = false;
     int m_gridSpacing = 16;
     bool m_rulersVisible = false;

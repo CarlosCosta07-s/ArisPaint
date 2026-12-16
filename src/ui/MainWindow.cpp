@@ -1,7 +1,9 @@
 #include "ui/LiquifyDialog.h"
 #include "ui/MangaDialogs.h"
+#include "ui/ColorSliders.h"
 #include "ui/ReferencePanel.h"
 #include "ui/TileDialogs.h"
+#include "ui/ViewOptionsPopup.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
 #include "ui/VectorDialog.h"
@@ -1517,6 +1519,13 @@ QWidget *MainWindow::buildTopBar()
     layout->addWidget(m_title, 1);
     m_zoomLabel = new QLabel;
     layout->addWidget(m_zoomLabel);
+    auto *viewButton = new QToolButton(bar);
+    viewButton->setObjectName(QStringLiteral("viewOptionsButton"));
+    viewButton->setText(tr("Exibição ▾"));
+    viewButton->setToolTip(tr("Referência, grade, guias e modo de ampliação"));
+    viewButton->setFocusPolicy(Qt::NoFocus);
+    connect(viewButton, &QToolButton::clicked, this, [this, viewButton] { showViewOptions(viewButton); });
+    layout->addWidget(viewButton);
 
     m_advancedWorkspaceTools = new QWidget(bar);
     m_advancedWorkspaceTools->setObjectName(QStringLiteral("advancedWorkspaceTools"));
@@ -4077,6 +4086,8 @@ void MainWindow::buildPanels()
     swatchRow->addWidget(m_secondarySwatch, 1);
     swatchRow->addWidget(resetButton);
     colorContentLayout->addWidget(m_picker, 1);
+    m_colorSliders = new ColorSliders;
+    colorContentLayout->addWidget(m_colorSliders);
     colorContentLayout->addLayout(swatchRow);
 
     auto *sampleControls = new QHBoxLayout;
@@ -4213,6 +4224,10 @@ void MainWindow::buildPanels()
             break;
     }
     refreshRecentColors();
+    connect(m_colorSliders, &ColorSliders::colorChanged, this, [this](const QColor &c) {
+        m_canvas->setColor(c);
+        setColor(c);
+    });
     connect(m_picker, &ColorPicker::colorChanged, this, [this](const QColor &c) {
         m_canvas->setColor(c);
         setColor(c);
@@ -5991,6 +6006,8 @@ void MainWindow::setColor(const QColor &color)
     m_canvas->setColor(color);
     if (m_picker->color().rgba() != color.rgba())
         m_picker->setColor(color);
+    if (m_colorSliders && m_colorSliders->color().rgba() != color.rgba())
+        m_colorSliders->setColor(color);
     m_swatch->setText(color.name(QColor::HexArgb).toUpper());
     const QString rgba = QStringLiteral("rgba(%1, %2, %3, %4)")
         .arg(color.red()).arg(color.green()).arg(color.blue())
@@ -6239,6 +6256,43 @@ void MainWindow::clearReferenceImage()
     }
     if (m_referencePanel)
         m_referencePanel->refresh();
+}
+
+void MainWindow::showViewOptions(QWidget *anchor)
+{
+    auto guideLayers = [this] {
+        QVector<int> found;
+        for (int i = 0; i < m_doc->layerCount(); ++i)
+            if (m_doc->layer(i).name == tr("Guias do manuscrito"))
+                found.append(i);
+        return found;
+    };
+    auto *popup = new ViewOptionsPopup(this);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    const QVector<int> guides = guideLayers();
+    popup->setState(m_canvas->referenceVisible(), m_canvas->hasReferenceImage(),
+                    m_canvas->gridVisible(), m_canvas->gridSpacing(),
+                    !guides.isEmpty() && m_doc->layer(guides.first()).visible, !guides.isEmpty(),
+                    ViewOptionsPopup::Zoom(m_canvas->zoomRenderMode()));
+    connect(popup, &ViewOptionsPopup::referenceToggled, this,
+            [this](bool on) { m_canvas->setReferenceVisible(on); });
+    connect(popup, &ViewOptionsPopup::referenceSettingsRequested, this,
+            [this] { showReferencePanel(); });
+    connect(popup, &ViewOptionsPopup::gridToggled, this,
+            [this](bool on) { m_gridAction->setChecked(on); });
+    connect(popup, &ViewOptionsPopup::gridSpacingChanged, this, [this](int spacing) {
+        if (auto *action = findChild<QAction *>(QStringLiteral("gridSpacing%1Action").arg(spacing)))
+            action->trigger();
+    });
+    connect(popup, &ViewOptionsPopup::guidesToggled, this, [this, guideLayers](bool on) {
+        for (int i : guideLayers())
+            m_doc->setLayerVisible(i, on);
+    });
+    connect(popup, &ViewOptionsPopup::zoomModeChanged, this,
+            [this](int mode) { m_canvas->setZoomRenderMode(mode); });
+    popup->adjustSize();
+    popup->move(anchor->mapToGlobal(QPoint(anchor->width() - popup->width(), anchor->height() + 4)));
+    popup->show();
 }
 
 void MainWindow::showReferencePanel()
