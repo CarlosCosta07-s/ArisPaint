@@ -456,6 +456,30 @@ private slots:
             QStringLiteral("mangaToneActionButton")));
     }
 
+    void commandPaletteFindsMenuCommandsWithoutAccents()
+    {
+        MainWindow w;
+        w.show();
+        auto *action = w.findChild<QAction *>(QStringLiteral("commandPaletteAction"));
+        QVERIFY(action);
+        action->trigger();
+        auto *palette = w.findChild<QDialog *>(QStringLiteral("commandPalette"));
+        QVERIFY(palette);
+        auto *search = palette->findChild<QLineEdit *>(QStringLiteral("commandPaletteSearch"));
+        auto *list = palette->findChild<QListWidget *>(QStringLiteral("commandPaletteList"));
+        QVERIFY(search);
+        QVERIFY(list);
+        search->setText(QStringLiteral("retícula"));
+        QVERIFY(list->count() >= 1);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("etícula"), Qt::CaseInsensitive));
+        search->setText(QStringLiteral("reticula"));
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("etícula"), Qt::CaseInsensitive));
+        search->setText(QStringLiteral("zzzzzzzz"));
+        QVERIFY(!(list->item(0)->flags() & Qt::ItemIsEnabled));
+        palette->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
     void layerBackgroundRowSwitchesPaper()
     {
         MainWindow w;

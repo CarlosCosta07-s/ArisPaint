@@ -7,6 +7,7 @@
 #include "ui/ReferencePanel.h"
 #include "ui/TileDialogs.h"
 #include "ui/ViewOptionsPopup.h"
+#include "ui/CommandPalette.h"
 #include "ui/Timeline.h"
 #include "ui/PageDialog.h"
 #include "ui/VectorDialog.h"
@@ -5668,6 +5669,26 @@ void MainWindow::buildPanels()
         action->setText(tr(panelNames[i]));
         panelsMenu->addAction(action);
     }
+    panelsMenu->addSeparator();
+    QAction *paletteAction = panelsMenu->addAction(tr("Paleta de comandos…"));
+    paletteAction->setObjectName(QStringLiteral("commandPaletteAction"));
+    paletteAction->setShortcut(QKeySequence(tr("Ctrl+K")));
+    paletteAction->setShortcutContext(Qt::WindowShortcut);
+    paletteAction->setProperty("paletteHidden", true);
+    connect(paletteAction, &QAction::triggered, this, &MainWindow::showCommandPalette);
+}
+
+void MainWindow::showCommandPalette()
+{
+    auto *palette = new CommandPalette(
+        m_menu, m_settings.value(QStringLiteral("palette/recent")).toStringList(), this);
+    connect(palette, &CommandPalette::recentChanged, this, [this](const QStringList &recent) {
+        m_settings.setValue(QStringLiteral("palette/recent"), recent);
+    });
+    palette->adjustSize();
+    palette->move(mapToGlobal(QPoint((width() - palette->width()) / 2, 90)));
+    palette->show();
+    palette->raise();
 }
 
 void MainWindow::refreshBrushPreview()

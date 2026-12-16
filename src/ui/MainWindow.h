@@ -51,6 +51,7 @@ public:
     void startManuscript();
     void showReferencePanel();
     void showViewOptions(QWidget *anchor);
+    void showCommandPalette();
     void initializeNewDocument(const QSize &size, const QColor &background);
     // Mostra o botão de retorno quando o editor foi aberto pela galeria.
     void setGalleryAvailable(bool available);
