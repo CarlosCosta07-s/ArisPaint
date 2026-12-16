@@ -1433,11 +1433,16 @@ void MainWindow::openStudioColumn()
     const QList<QDockWidget *> column = {m_panelDocks[int(Panel::Color)],
                                          m_panelDocks[int(Panel::Layers)]};
     // A coluna cresce com o monitor: estreita em notebooks, larga em telas grandes.
-    const int dockWidth = qBound(280, width() / 5, 460);
+    const int dockWidth = qBound(340, width() / 5, 460);
     resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
     const int usable = qMax(600, height() - 180);
-    resizeDocks(column, {qBound(260, usable * 38 / 100, 520),
-                         qBound(300, usable * 62 / 100, 700)}, Qt::Vertical);
+    const auto splitColumn = [this, column] {
+        const int room = qMax(600, height() - 180);
+        resizeDocks(column, {qBound(260, room * 38 / 100, 520),
+                             qBound(300, room * 62 / 100, 700)}, Qt::Vertical);
+    };
+    splitColumn();
+    QTimer::singleShot(0, this, splitColumn); // reaplica depois do primeiro layout
 
     m_compactResponsiveLayout = false;
     updateResponsiveLayout();
@@ -2520,7 +2525,7 @@ void MainWindow::updateResponsiveLayout()
         m_panelDocks[int(Panel::Color)], m_panelDocks[int(Panel::Layers)]
     };
     const int dockWidth = compact ? qBound(210, width() / 5, 250)
-                                  : qBound(260, width() / 5, 360);
+                                  : qBound(340, width() / 5, 380);
     resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
 }
 
@@ -3993,7 +3998,18 @@ void MainWindow::buildPanels()
         label->setObjectName(QStringLiteral("title"));
         label->hide(); // O título do próprio painel acoplável já identifica seu conteúdo.
 
-        dock->setWidget(frame);
+        if (id == Panel::Brush) {
+            // O conteúdo rola em vez de impor altura mínima ao grupo de abas da coluna.
+            auto *scroll = new QScrollArea(dock);
+            scroll->setObjectName(QStringLiteral("brushPanelScroll"));
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidgetResizable(true);
+            scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            scroll->setWidget(frame);
+            dock->setWidget(scroll);
+        } else {
+            dock->setWidget(frame);
+        }
         m_panels[int(id)] = frame;
         m_panelDocks[int(id)] = dock;
 
