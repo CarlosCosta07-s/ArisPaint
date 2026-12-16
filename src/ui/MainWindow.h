@@ -23,6 +23,7 @@ class ColorSliders;
 class QComboBox;
 class QFrame;
 class QListView;
+class QListWidget;
 class QMenu;
 class QDockWidget;
 class QToolBar;
@@ -252,6 +253,7 @@ private:
     QLabel *m_activeBrushPresetLabel = nullptr;
     QString m_activeBrushPresetName;
     QComboBox *m_brushPresetCategory = nullptr;
+    QListWidget *m_brushCategoryList = nullptr;
     QComboBox *m_brushPresetAssignmentCategory = nullptr;
     QComboBox *m_brushPresets = nullptr;
     QPushButton *m_saveBrushPresetButton = nullptr;

@@ -391,6 +391,21 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void brushCategoryColumnDrivesPresetFilter()
+    {
+        MainWindow w;
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("brushCategoryList"));
+        auto *categories = w.findChild<QComboBox *>(QStringLiteral("brushPresetCategoryCombo"));
+        QVERIFY(list);
+        QVERIFY(categories);
+        QCOMPARE(list->count(), categories->count());
+        QVERIFY(list->count() > 2);
+        list->setCurrentRow(2);
+        QCOMPARE(categories->currentIndex(), 2);
+        categories->setCurrentIndex(1);
+        QCOMPARE(list->currentRow(), 1);
+    }
+
     void brushPresetLibraryShowsThumbnailsAndFiltersCategories()
     {
         MainWindow w;

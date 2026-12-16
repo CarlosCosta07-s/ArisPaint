@@ -5266,9 +5266,9 @@ void MainWindow::buildPanels()
     m_brushPresetSearch->setToolTip(tr("Filtrar predefinições pelo nome. Use o X para limpar."));
     library->addWidget(m_brushPresetSearch);
 
-    m_brushPresetCategory = new QComboBox;
+    m_brushPresetCategory = new QComboBox(this);
     m_brushPresetCategory->setObjectName(QStringLiteral("brushPresetCategoryCombo"));
-    library->addWidget(m_brushPresetCategory);
+    m_brushPresetCategory->hide();
 
     auto *presetSummary = new QHBoxLayout;
     auto *presetHeading = new QLabel(tr("Predefinições disponíveis"));
@@ -5289,7 +5289,25 @@ void MainWindow::buildPanels()
     m_presetList->setIconSize(QSize(150, 36));
     m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_presetList->setFocusPolicy(Qt::NoFocus);
-    library->addWidget(m_presetList, 1);
+    m_brushCategoryList = new QListWidget;
+    m_brushCategoryList->setObjectName(QStringLiteral("brushCategoryList"));
+    m_brushCategoryList->setFixedWidth(112);
+    m_brushCategoryList->setFocusPolicy(Qt::NoFocus);
+    m_brushCategoryList->setToolTip(tr("Categorias de pincéis"));
+    auto *presetColumns = new QHBoxLayout;
+    presetColumns->setSpacing(6);
+    presetColumns->addWidget(m_brushCategoryList);
+    presetColumns->addWidget(m_presetList, 1);
+    library->addLayout(presetColumns, 1);
+    connect(m_brushCategoryList, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && row != m_brushPresetCategory->currentIndex())
+            m_brushPresetCategory->setCurrentIndex(row);
+    });
+    connect(m_brushPresetCategory, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int row) {
+        const QSignalBlocker block(m_brushCategoryList);
+        m_brushCategoryList->setCurrentRow(row);
+    });
     m_activeBrushPresetLabel = new QLabel(tr("Pincel ativo: nenhum"));
     m_activeBrushPresetLabel->setObjectName(QStringLiteral("activeBrushPresetLabel"));
     m_activeBrushPresetLabel->setWordWrap(true);
@@ -5550,6 +5568,13 @@ void MainWindow::reloadBrushPresetCategories()
             m_brushPresetCategory->addItem(category, category);
         int filterIndex = m_brushPresetCategory->findData(selectedFilter);
         m_brushPresetCategory->setCurrentIndex(filterIndex >= 0 ? filterIndex : 0);
+        if (m_brushCategoryList) {
+            const QSignalBlocker listBlocker(m_brushCategoryList);
+            m_brushCategoryList->clear();
+            for (int i = 0; i < m_brushPresetCategory->count(); ++i)
+                m_brushCategoryList->addItem(m_brushPresetCategory->itemText(i));
+            m_brushCategoryList->setCurrentRow(m_brushPresetCategory->currentIndex());
+        }
     }
     {
         const QSignalBlocker assignmentBlocker(m_brushPresetAssignmentCategory);
