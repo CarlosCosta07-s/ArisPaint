@@ -1436,8 +1436,9 @@ void MainWindow::openStudioColumn()
     const int dockWidth = qBound(280, width() / 5, 460);
     resizeDocks(column, {dockWidth, dockWidth}, Qt::Horizontal);
     const int usable = qMax(600, height() - 180);
-    resizeDocks(column, {qBound(300, usable * 45 / 100, 560),
-                         qBound(240, usable * 55 / 100, 620)}, Qt::Vertical);
+    resizeDocks(column, {qBound(260, usable * 38 / 100, 520),
+                         qBound(300, usable * 62 / 100, 700)}, Qt::Vertical);
+
     m_compactResponsiveLayout = false;
     updateResponsiveLayout();
 }
@@ -4045,7 +4046,7 @@ void MainWindow::buildPanels()
     colorPanelScroll->setWidget(colorContent);
     colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
-    m_picker->setMinimumHeight(230);
+    m_picker->setMinimumHeight(170);
     {
         auto *titleRow = new QHBoxLayout;
         titleRow->addWidget(new QLabel(tr("Cores ativas")), 1);
