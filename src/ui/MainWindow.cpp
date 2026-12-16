@@ -4012,6 +4012,21 @@ void MainWindow::buildPanels()
         }
         m_panels[int(id)] = frame;
         m_panelDocks[int(id)] = dock;
+        if (id == Panel::Brush || id == Panel::Color) {
+            // A aba ativa do grupo ganha mais altura: pincéis precisam de espaço, cor não.
+            connect(dock, &QDockWidget::visibilityChanged, this, [this, id](bool visible) {
+                QDockWidget *color = m_panelDocks[int(Panel::Color)];
+                QDockWidget *layers = m_panelDocks[int(Panel::Layers)];
+                if (!visible || !color || !layers || !layers->isVisible()
+                    || dockWidgetArea(color) != dockWidgetArea(layers)) {
+                    return;
+                }
+                const int room = qMax(600, height() - 180);
+                const int top = id == Panel::Brush ? qBound(300, room * 62 / 100, 720)
+                                                   : qBound(260, room * 38 / 100, 520);
+                resizeDocks({color, layers}, {top, qMax(300, room - top)}, Qt::Vertical);
+            });
+        }
 
         const Qt::DockWidgetArea area = id == Panel::Tools
             ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
@@ -5321,12 +5336,12 @@ void MainWindow::buildPanels()
     m_brushPresets->hide();
     m_presetList = new QListView;
     m_presetList->setModel(m_brushPresets->model());
-    m_presetList->setIconSize(QSize(150, 36));
+    m_presetList->setIconSize(QSize(104, 32));
     m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_presetList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList = new QListWidget;
     m_brushCategoryList->setObjectName(QStringLiteral("brushCategoryList"));
-    m_brushCategoryList->setFixedWidth(112);
+    m_brushCategoryList->setFixedWidth(100);
     m_brushCategoryList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList->setToolTip(tr("Categorias de pincéis"));
     auto *presetColumns = new QHBoxLayout;
