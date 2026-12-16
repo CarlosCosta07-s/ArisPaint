@@ -391,6 +391,40 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void brushPanelAndQuickBarSlidersHaveStepButtons()
+    {
+        MainWindow w;
+        auto *sections = w.findChild<QTabWidget *>(QStringLiteral("brushSettingsSections"));
+        QVERIFY(sections);
+        const auto sliders = sections->findChildren<QSlider *>();
+        QVERIFY(sliders.size() > 3);
+        for (QSlider *slider : sliders) {
+            QVERIFY2(slider->parentWidget()->findChild<QToolButton *>(
+                         QStringLiteral("sliderMinus"))
+                         || slider->parentWidget()->findChild<QToolButton *>(
+                             QStringLiteral("brushSliderMinus")),
+                     qPrintable(slider->objectName()));
+        }
+        auto *bar = w.findChild<QWidget *>(QStringLiteral("brushSliders"));
+        QVERIFY(bar);
+        QCOMPARE(bar->findChildren<QToolButton *>(QStringLiteral("quickSliderPlus")).size(), 2);
+        auto *plus = bar->findChildren<QToolButton *>(QStringLiteral("quickSliderPlus")).first();
+        auto *size = bar->findChildren<QSlider *>().first();
+        const int before = size->value();
+        plus->click();
+        QCOMPARE(size->value(), before + 1);
+    }
+
+    void presetListShowsBrushSize()
+    {
+        MainWindow w;
+        auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
+        QVERIFY(presets);
+        const int row = presets->findText(QStringLiteral("Lápis HB"));
+        QVERIFY(row >= 0);
+        QCOMPARE(presets->itemData(row, Qt::UserRole + 11).toInt(), 5);
+    }
+
     void colorPanelHasPaletteTabAndWheel()
     {
         MainWindow w;

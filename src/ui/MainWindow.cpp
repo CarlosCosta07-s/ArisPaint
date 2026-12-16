@@ -1,3 +1,5 @@
+#include <QStyle>
+#include <QStyledItemDelegate>
 #include "ui/LiquifyDialog.h"
 #include "ui/MangaDialogs.h"
 #include "ui/ColorSliders.h"
@@ -233,6 +235,34 @@ private:
 
 namespace {
 // Amostra do traço, desenhada com o próprio motor de pincel.
+namespace {
+constexpr int BrushSizeRole = Qt::UserRole + 11;
+
+// Nome do pincel à esquerda e o tamanho padrão alinhado à direita.
+class BrushSizeDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const QString size = tr("%1 px").arg(index.data(BrushSizeRole).toInt());
+        const int sizeWidth = opt.fontMetrics.horizontalAdvance(size) + 10;
+        opt.text = opt.fontMetrics.elidedText(
+            opt.text, Qt::ElideRight,
+            qMax(20, opt.rect.width() - opt.decorationSize.width() - sizeWidth - 16));
+        QApplication::style()->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
+        painter->save();
+        painter->setPen(opt.state & QStyle::State_Selected ? QColor(220, 235, 255)
+                                                           : QColor(150, 156, 168));
+        painter->drawText(opt.rect.adjusted(0, 0, -8, 0), Qt::AlignRight | Qt::AlignVCenter, size);
+        painter->restore();
+    }
+};
+}
+
 QIcon brushPresetIcon(const BrushPreset &preset)
 {
     const QSize size(150, 36);
@@ -1617,21 +1647,37 @@ QWidget *MainWindow::buildSliders()
     layout->setHorizontalSpacing(10);
     layout->setVerticalSpacing(4);
     layout->setColumnStretch(1, 1);
-    bar->setMinimumWidth(230);
-    bar->setMaximumWidth(380);
+    bar->setMinimumWidth(290);
+    bar->setMaximumWidth(440);
     int row = 0;
 
+    layout->setColumnStretch(1, 0);
+    layout->setColumnStretch(2, 1);
     auto add = [this, layout, &row](const QString &name, int min, int max, int value, const QString &unit) {
         layout->addWidget(new QLabel(name), row, 0);
         auto *slider = new QSlider(Qt::Horizontal);
         slider->setRange(min, max);
         slider->setValue(value);
         slider->setFocusPolicy(Qt::NoFocus);
-        layout->addWidget(slider, row, 1);
+        for (int side = 0; side < 2; ++side) {
+            auto *step = new QToolButton;
+            step->setText(side == 0 ? QStringLiteral("−") : QStringLiteral("+"));
+            step->setObjectName(side == 0 ? QStringLiteral("quickSliderMinus")
+                                          : QStringLiteral("quickSliderPlus"));
+            step->setProperty("sliderStep", true);
+            step->setAutoRepeat(true);
+            step->setFocusPolicy(Qt::NoFocus);
+            step->setFixedSize(24, 24);
+            const int delta = side == 0 ? -1 : 1;
+            connect(step, &QToolButton::clicked, slider,
+                    [slider, delta] { slider->setValue(slider->value() + delta); });
+            layout->addWidget(step, row, side == 0 ? 1 : 3);
+        }
+        layout->addWidget(slider, row, 2);
         auto *number = new QLabel(QString::number(value) + unit);
         number->setMinimumWidth(48);
         number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        layout->addWidget(number, row, 2);
+        layout->addWidget(number, row, 4);
         ++row;
         connect(slider, &QSlider::valueChanged, number,
                 [number, unit](int v) { number->setText(QString::number(v) + unit); });
@@ -4712,7 +4758,22 @@ void MainWindow::buildPanels()
         auto *number = new QLabel;
         number->setMinimumWidth(32);
         auto *row = new QHBoxLayout;
-        row->addWidget(s);
+        row->setSpacing(6);
+        auto makeStep = [s](const QString &text, const QString &name, int delta) {
+            auto *b = new QToolButton;
+            b->setText(text);
+            b->setObjectName(name);
+            b->setProperty("sliderStep", true);
+            b->setAutoRepeat(true);
+            b->setFocusPolicy(Qt::NoFocus);
+            b->setFixedSize(24, 24);
+            QObject::connect(b, &QToolButton::clicked, s,
+                             [s, delta] { s->setValue(s->value() + delta); });
+            return b;
+        };
+        row->addWidget(makeStep(QStringLiteral("−"), QStringLiteral("brushSliderMinus"), -1));
+        row->addWidget(s, 1);
+        row->addWidget(makeStep(QStringLiteral("+"), QStringLiteral("brushSliderPlus"), 1));
         row->addWidget(number);
         QObject::connect(s, &QSlider::valueChanged, number, [this, number, onChange](int v) {
             number->setNum(v);
@@ -5337,6 +5398,7 @@ void MainWindow::buildPanels()
     m_presetList = new QListView;
     m_presetList->setModel(m_brushPresets->model());
     m_presetList->setIconSize(QSize(104, 32));
+    m_presetList->setItemDelegate(new BrushSizeDelegate(m_presetList));
     m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_presetList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList = new QListWidget;
@@ -5673,6 +5735,8 @@ void MainWindow::reloadBrushPresets(const QString &preferredName)
                                     !preset.builtIn);
             m_brushPresets->setItemData(itemIndex,
                 tr("Categoria: %1").arg(preset.category), Qt::ToolTipRole);
+            m_brushPresets->setItemData(itemIndex, qRound(preset.settings.size),
+                                        BrushSizeRole);
             if (preset.name.compare(selectedName, Qt::CaseInsensitive) == 0) {
                 selectedIndex = itemIndex;
                 selectedIsCustom = !preset.builtIn;
