@@ -4045,8 +4045,26 @@ void MainWindow::buildPanels()
     colorPanelScroll->setWidget(colorContent);
     colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
-    m_picker->setMinimumHeight(200);
-    colorContentLayout->addWidget(new QLabel(tr("Cores ativas")));
+    m_picker->setMinimumHeight(230);
+    {
+        auto *titleRow = new QHBoxLayout;
+        titleRow->addWidget(new QLabel(tr("Cores ativas")), 1);
+        auto *wheelToggle = new QToolButton;
+        wheelToggle->setObjectName(QStringLiteral("colorWheelToggle"));
+        wheelToggle->setText(tr("Roda"));
+        wheelToggle->setCheckable(true);
+        wheelToggle->setFocusPolicy(Qt::NoFocus);
+        wheelToggle->setToolTip(tr("Alternar entre roda de cores e quadrado de cores"));
+        const bool wheelOn = m_settings.value(QStringLiteral("color/wheel"), true).toBool();
+        wheelToggle->setChecked(wheelOn);
+        m_picker->setWheel(wheelOn);
+        connect(wheelToggle, &QToolButton::toggled, this, [this](bool on) {
+            m_picker->setWheel(on);
+            m_settings.setValue(QStringLiteral("color/wheel"), on);
+        });
+        titleRow->addWidget(wheelToggle);
+        colorContentLayout->addLayout(titleRow);
+    }
     m_swatch = new QPushButton;
     m_swatch->setObjectName(QStringLiteral("primaryColorButton"));
     m_swatch->setMinimumHeight(34);

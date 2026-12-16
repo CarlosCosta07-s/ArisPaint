@@ -13,7 +13,7 @@ class ColorSliders final : public QWidget
 {
     Q_OBJECT
 public:
-    enum class Mode { Rgb, Hsb };
+    enum class Mode { Palette, Rgb, Hsb };
 
     explicit ColorSliders(QWidget *parent = nullptr);
     void setColor(const QColor &color); // não emite colorChanged
@@ -35,6 +35,9 @@ private:
     QLabel *m_names[4];
     QToolButton *m_rgbButton;
     QToolButton *m_hsbButton;
+    QToolButton *m_paletteButton;
+    QWidget *m_sliderPage;
+    QWidget *m_palettePage;
     bool m_updating = false;
     int m_hueMemory = 0; // o matiz não se perde quando a cor fica cinza
 };

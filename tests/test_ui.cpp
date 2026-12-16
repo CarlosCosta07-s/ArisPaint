@@ -391,6 +391,37 @@ private slots:
         QCOMPARE(w.canvas()->settings().spacing, qreal(95));
     }
 
+    void colorPanelHasPaletteTabAndWheel()
+    {
+        MainWindow w;
+        auto *palette = w.findChild<QToolButton *>(QStringLiteral("colorModePalette"));
+        auto *page = w.findChild<QWidget *>(QStringLiteral("colorPalettePage"));
+        auto *wheel = w.findChild<QToolButton *>(QStringLiteral("colorWheelToggle"));
+        QVERIFY(palette);
+        QVERIFY(page);
+        QVERIFY(wheel);
+        QVERIFY(wheel->isChecked());
+        palette->click();
+        QVERIFY(!page->isHidden());
+        auto *swatch = page->findChild<QToolButton *>(QStringLiteral("paletteSwatch12"));
+        QVERIFY(swatch);
+        swatch->click();
+        QVERIFY(w.canvas()->color() != QColor(Qt::black));
+        wheel->click();
+        QVERIFY(!wheel->isChecked());
+    }
+
+    void layerPanelHasBlendAndToneTabs()
+    {
+        MainWindow w;
+        auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("layerBlendTabs"));
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Trama"));
+        QVERIFY(tabs->widget(1)->findChild<QPushButton *>(
+            QStringLiteral("mangaToneActionButton")));
+    }
+
     void panelSlidersHaveStepButtons()
     {
         MainWindow w;

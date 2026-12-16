@@ -551,7 +551,36 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     m_opacity->setProperty("suffix", QStringLiteral("%"));
     form->addRow(tr("Modo"), m_blend);
     form->addRow(tr("Opacidade"), m_opacity);
-    layout->addLayout(form);
+    auto *blendTabs = new QTabWidget;
+    blendTabs->setObjectName(QStringLiteral("layerBlendTabs"));
+    blendTabs->setDocumentMode(true);
+    auto *blendPage = new QWidget;
+    blendPage->setLayout(form);
+    blendTabs->addTab(blendPage, tr("Modo de mistura"));
+    auto *tonePage = new QWidget;
+    auto *toneLayout = new QVBoxLayout(tonePage);
+    auto *toneHint = new QLabel(tr("Retículas e traços para quadrinhos aplicados à seleção."));
+    toneHint->setWordWrap(true);
+    toneLayout->addWidget(toneHint);
+    const QList<QPair<QString, QString>> toneActions{
+        {tr("Aplicar retícula…"), QStringLiteral("mangaToneAction")},
+        {tr("Linhas de movimento…"), QStringLiteral("mangaSpeedLinesAction")},
+        {tr("Preto e branco…"), QStringLiteral("mangaThresholdAction")},
+    };
+    for (const auto &entry : toneActions) {
+        auto *button = new QPushButton(entry.first);
+        button->setObjectName(entry.second + QStringLiteral("Button"));
+        button->setFocusPolicy(Qt::NoFocus);
+        const QString name = entry.second;
+        connect(button, &QPushButton::clicked, this, [this, name] {
+            if (auto *action = window()->findChild<QAction *>(name))
+                action->trigger();
+        });
+        toneLayout->addWidget(button);
+    }
+    toneLayout->addStretch();
+    blendTabs->addTab(tonePage, tr("Trama"));
+    layout->addWidget(blendTabs);
     UiKit::addSliderValues(this);
 
     connect(m_clipping, &QCheckBox::toggled, this, [this](bool on) {
