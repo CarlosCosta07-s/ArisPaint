@@ -5481,7 +5481,19 @@ void MainWindow::buildPanels()
     }
     refreshBrushPreview();
 
-    make(Panel::Layers, tr("Camadas"), QSize(340, 580))->addWidget(new LayerPanel(m_doc, m_canvas));
+    auto *layersLayout = make(Panel::Layers, tr("Camadas"), QSize(340, 580));
+    {
+        // Em janelas baixas os controles do rodapé continuam alcançáveis, rolando.
+        auto *layersScroll = new QScrollArea;
+        layersScroll->setObjectName(QStringLiteral("layersPanelScroll"));
+        layersScroll->setWidgetResizable(true);
+        layersScroll->setFrameShape(QFrame::NoFrame);
+        layersScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto *layerPanel = new LayerPanel(m_doc, m_canvas);
+        layerPanel->setMinimumHeight(520);
+        layersScroll->setWidget(layerPanel);
+        layersLayout->addWidget(layersScroll, 1);
+    }
     for (QFrame *frame : m_panels)
         if (frame)
             UiKit::addSliderValues(frame);
