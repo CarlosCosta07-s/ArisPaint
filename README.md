@@ -24,7 +24,7 @@ O ArisPaint é um programa de pintura digital e ilustração para Windows e Linu
 A interface combina uma biblioteca para organizar seus trabalhos com uma área de edição personalizável. Seja usando mouse ou mesa digitalizadora, você pode ajustar as ferramentas e o espaço de trabalho ao seu próprio jeito de criar.
 
 <div align="center">
-  <img src="docs/tela.png" alt="Captura de tela do ArisPaint" width="940">
+  <img src="docs/tela.webp" alt="Captura de tela do ArisPaint" width="940">
   <p><sub>Área de trabalho do ArisPaint.</sub></p>
 </div>
 
