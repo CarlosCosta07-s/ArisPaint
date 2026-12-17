@@ -480,6 +480,36 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
+    void layerSelectionRowSelectsLayerPixels()
+    {
+        MainWindow w;
+        QImage painted = w.document()->layer(1).image;
+        painted.fill(Qt::transparent);
+        for (int y = 10; y < 30; ++y)
+            for (int x = 20; x < 50; ++x)
+                painted.setPixelColor(x, y, QColor(200, 30, 30));
+        w.document()->replacePixels(1, painted.rect(), painted, QStringLiteral("teste"));
+        w.document()->setActiveIndex(1);
+        auto *status = w.findChild<QLabel *>(QStringLiteral("layerSelectionStatus"));
+        QVERIFY(status);
+        QCOMPARE(status->text(), QStringLiteral("Sem seleção"));
+
+        w.findChild<QToolButton *>(QStringLiteral("layerSelectionReplace"))->click();
+        QVERIFY(w.canvas()->hasSelection());
+        QCOMPARE(w.canvas()->selectionArea(), QRect(20, 10, 30, 20));
+        QVERIFY(status->text().contains(QStringLiteral("30 × 20")));
+
+        w.findChild<QToolButton *>(QStringLiteral("layerSelectionInvert"))->click();
+        QVERIFY(w.canvas()->hasSelection());
+        QCOMPARE(w.canvas()->selectionArea(), w.document()->rect());
+        w.findChild<QToolButton *>(QStringLiteral("layerSelectionSubtract"))->click();
+        QVERIFY(w.canvas()->currentSelectionPath().contains(QPointF(5, 5)));
+        QVERIFY(!w.canvas()->currentSelectionPath().contains(QPointF(30, 20)));
+        w.findChild<QToolButton *>(QStringLiteral("layerSelectionClear"))->click();
+        QVERIFY(!w.canvas()->hasSelection());
+        QCOMPARE(status->text(), QStringLiteral("Sem seleção"));
+    }
+
     void layerBackgroundRowSwitchesPaper()
     {
         MainWindow w;

@@ -11,6 +11,7 @@ class Document;
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
+class QLabel;
 class QListWidget;
 class QLineEdit;
 class QSlider;
@@ -31,6 +32,7 @@ private:
     bool backgroundIsPaper(QColor *color = nullptr) const;
     void applyBackground(int kind);
     void refreshBackground();
+    void refreshSelectionRow();
     void editLayerAdjustments();
     void editLayerEffects();
     void createGroupFromSelection();
@@ -60,6 +62,8 @@ private:
     QToolButton *m_layerAdjustmentsButton = nullptr;
     QToolButton *m_layerEffectsButton = nullptr;
     QButtonGroup *m_backgroundGroup = nullptr;
+    QToolButton *m_selectionPreview = nullptr;
+    QLabel *m_selectionStatus = nullptr;
     mutable qint64 m_paperKey = 0;
     mutable bool m_paperResult = false;
     mutable QColor m_paperColor;

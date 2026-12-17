@@ -1,3 +1,5 @@
+#include <QRegion>
+#include <QBitmap>
 #include "ui/Canvas.h"
 
 #include "core/LayerObject.h"
@@ -3418,6 +3420,75 @@ bool Canvas::featherSelection(int radius)
     m_selectionFeatherRadius = feather;
     update();
     return true;
+}
+
+bool Canvas::selectLayerPixels(int layer, SelectionOp op)
+{
+    finishInteraction();
+    if (layer < 0 || layer >= m_doc->layerCount())
+        return false;
+    const Layer &source = m_doc->layer(layer);
+    const QImage &image = source.image;
+    if (image.isNull())
+        return false;
+    const bool useMask = !source.mask.isNull() && source.maskEnabled
+        && source.mask.size() == image.size();
+
+    QImage bits(image.size(), QImage::Format_Mono);
+    bits.setColorTable({qRgb(255, 255, 255), qRgb(0, 0, 0)});
+    bits.fill(0);
+    bool any = false;
+    for (int y = 0; y < image.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        const QRgb *maskLine = useMask
+            ? reinterpret_cast<const QRgb *>(source.mask.constScanLine(y)) : nullptr;
+        uchar *out = bits.scanLine(y);
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(line[x]) == 0)
+                continue;
+            if (maskLine && qRed(maskLine[x]) == 0)
+                continue;
+            out[x >> 3] |= uchar(0x80 >> (x & 7));
+            any = true;
+        }
+    }
+    QPainterPath found;
+    if (any) {
+        const QRegion region(QBitmap::fromImage(bits));
+        if (region.rectCount() > 60000) {
+            emit message(tr("O conteúdo desta camada é complexo demais para virar seleção com segurança."));
+            return false;
+        }
+        QPainterPath raw;
+        raw.addRegion(region);
+        found = raw.simplified();
+    }
+    if (found.isEmpty() && op != SelectionOp::Subtract && op != SelectionOp::Add) {
+        if (op == SelectionOp::Replace)
+            clearSelection();
+        emit message(tr("A camada não tem pixels para selecionar."));
+        return false;
+    }
+    const QPainterPath current = currentSelectionPath();
+    switch (op) {
+    case SelectionOp::Replace: setSelectionPath(found); break;
+    case SelectionOp::Add: setSelectionPath(current.isEmpty() ? found : current.united(found)); break;
+    case SelectionOp::Subtract: setSelectionPath(current.subtracted(found)); break;
+    case SelectionOp::Intersect: setSelectionPath(current.intersected(found)); break;
+    }
+    return true;
+}
+
+void Canvas::invertSelection()
+{
+    finishInteraction();
+    QPainterPath all;
+    all.addRect(QRectF(m_doc->rect()));
+    if (!m_hasSelection) {
+        setSelectionPath(all);
+        return;
+    }
+    setSelectionPath(all.subtracted(m_selectionPath));
 }
 
 void Canvas::selectAll()

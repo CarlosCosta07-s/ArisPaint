@@ -1,3 +1,4 @@
+#include <QFrame>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QApplication>
@@ -342,6 +343,91 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     filterRow->addWidget(m_search, 1);
     filterRow->addWidget(m_stateFilter);
     layout->addLayout(filterRow);
+
+    // Seleção de Camada: transforma o conteúdo de uma camada em seleção ativa.
+    {
+        auto *card = new QFrame(this);
+        card->setObjectName(QStringLiteral("layerSelectionRow"));
+        auto *cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(8, 6, 8, 6);
+        cardLayout->setSpacing(6);
+        auto *head = new QHBoxLayout;
+        head->setSpacing(10);
+        m_selectionPreview = new QToolButton(card);
+        m_selectionPreview->setObjectName(QStringLiteral("layerSelectionPreview"));
+        m_selectionPreview->setFixedSize(92, 56);
+        m_selectionPreview->setIconSize(QSize(88, 52));
+        m_selectionPreview->setFocusPolicy(Qt::NoFocus);
+        m_selectionPreview->setToolTip(tr("Seleciona os pixels da camada ativa."));
+        head->addWidget(m_selectionPreview);
+        auto *texts = new QVBoxLayout;
+        texts->setSpacing(2);
+        auto *title = new QLabel(tr("Seleção de Camada"), card);
+        title->setObjectName(QStringLiteral("layerSelectionTitle"));
+        QFont titleFont = title->font();
+        titleFont.setBold(true);
+        title->setFont(titleFont);
+        m_selectionStatus = new QLabel(card);
+        m_selectionStatus->setObjectName(QStringLiteral("layerSelectionStatus"));
+        m_selectionStatus->setWordWrap(true);
+        texts->addStretch(1);
+        texts->addWidget(title);
+        texts->addWidget(m_selectionStatus);
+        texts->addStretch(1);
+        head->addLayout(texts, 1);
+        cardLayout->addLayout(head);
+
+        auto *actions = new QHBoxLayout;
+        actions->setSpacing(4);
+        struct Action { const char *name; QString text; QString tip; };
+        const QList<Action> list{
+            {"layerSelectionReplace", tr("Selecionar"), tr("Seleciona só os pixels da camada ativa.")},
+            {"layerSelectionAdd", tr("+"), tr("Soma os pixels da camada à seleção atual.")},
+            {"layerSelectionSubtract", tr("−"), tr("Tira os pixels da camada da seleção atual.")},
+            {"layerSelectionIntersect", tr("∩"), tr("Mantém só o que está na seleção e na camada.")},
+            {"layerSelectionInvert", tr("Inverter"), tr("Inverte a seleção atual.")},
+            {"layerSelectionClear", tr("Limpar"), tr("Remove a seleção (Ctrl+D).")},
+        };
+        for (const Action &a : list) {
+            auto *button = new QToolButton(card);
+            button->setObjectName(QString::fromLatin1(a.name));
+            button->setText(a.text);
+            button->setToolTip(a.tip);
+            button->setFocusPolicy(Qt::NoFocus);
+            button->setMinimumHeight(28);
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setSizePolicy(a.text.size() <= 1 ? QSizePolicy::Fixed : QSizePolicy::Expanding,
+                                  QSizePolicy::Fixed);
+            if (a.text.size() <= 1)
+                button->setMinimumWidth(30);
+            actions->addWidget(button);
+            const QString name = QString::fromLatin1(a.name);
+            connect(button, &QToolButton::clicked, this, [this, name] {
+                using Op = Canvas::SelectionOp;
+                const int layer = m_doc->activeIndex();
+                if (name == QLatin1String("layerSelectionReplace"))
+                    m_canvas->selectLayerPixels(layer, Op::Replace);
+                else if (name == QLatin1String("layerSelectionAdd"))
+                    m_canvas->selectLayerPixels(layer, Op::Add);
+                else if (name == QLatin1String("layerSelectionSubtract"))
+                    m_canvas->selectLayerPixels(layer, Op::Subtract);
+                else if (name == QLatin1String("layerSelectionIntersect"))
+                    m_canvas->selectLayerPixels(layer, Op::Intersect);
+                else if (name == QLatin1String("layerSelectionInvert"))
+                    m_canvas->invertSelection();
+                else
+                    m_canvas->clearSelection();
+                refreshSelectionRow();
+            });
+        }
+        cardLayout->addLayout(actions);
+        connect(m_selectionPreview, &QToolButton::clicked, this, [this] {
+            m_canvas->selectLayerPixels(m_doc->activeIndex(), Canvas::SelectionOp::Replace);
+            refreshSelectionRow();
+        });
+        layout->addWidget(card);
+        connect(m_canvas, &Canvas::selectionChanged, this, [this](bool) { refreshSelectionRow(); });
+    }
 
     auto *top = new QHBoxLayout;
     auto *reorderableList = new ReorderableLayerList;
@@ -1808,6 +1894,7 @@ void LayerPanel::refresh()
 
     refreshProperties();
     refreshBackground();
+    refreshSelectionRow();
     {
         const QSignalBlocker blocker(m_soloButton);
         m_soloButton->setChecked(m_doc->soloMode());
@@ -1896,6 +1983,51 @@ void LayerPanel::refreshBackground()
         button->setEnabled(paper);
         const QSignalBlocker blocker(button);
         button->setChecked(m_backgroundGroup->id(button) == checked);
+    }
+}
+
+void LayerPanel::refreshSelectionRow()
+{
+    if (!m_selectionPreview || !m_selectionStatus)
+        return;
+    const QSize box(88, 52);
+    QPixmap pixmap(box);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath frame;
+    frame.addRoundedRect(QRectF(0, 0, box.width(), box.height()), 6, 6);
+    p.setClipPath(frame);
+    for (int y = 0; y < box.height(); y += 8)
+        for (int x = 0; x < box.width(); x += 8)
+            p.fillRect(x, y, 8, 8, ((x + y) / 8) % 2 ? QColor(188, 188, 192) : QColor(232, 232, 236));
+    const QSize docSize = m_doc->size();
+    const QPainterPath selection = m_canvas->currentSelectionPath();
+    if (!selection.isEmpty() && docSize.width() > 0 && docSize.height() > 0) {
+        const qreal scale = std::min(box.width() / qreal(docSize.width()),
+                                     box.height() / qreal(docSize.height()));
+        const QSizeF fit(docSize.width() * scale, docSize.height() * scale);
+        const QPointF origin((box.width() - fit.width()) / 2, (box.height() - fit.height()) / 2);
+        p.translate(origin);
+        p.scale(scale, scale);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 105, 125, 170));
+        p.drawPath(selection);
+    }
+    p.end();
+    m_selectionPreview->setIcon(QIcon(pixmap));
+
+    const bool has = m_canvas->hasSelection();
+    if (has) {
+        const QRect area = m_canvas->selectionArea();
+        m_selectionStatus->setText(tr("Seleção ativa · %1 × %2 px").arg(area.width()).arg(area.height()));
+    } else {
+        m_selectionStatus->setText(tr("Sem seleção"));
+    }
+    for (const char *name : {"layerSelectionInvert", "layerSelectionClear", "layerSelectionSubtract",
+                             "layerSelectionIntersect"}) {
+        if (auto *button = findChild<QToolButton *>(QString::fromLatin1(name)))
+            button->setEnabled(has || QLatin1String(name) == QLatin1String("layerSelectionInvert"));
     }
 }
 

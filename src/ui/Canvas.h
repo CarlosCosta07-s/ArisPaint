@@ -163,6 +163,11 @@ public:
     void rotateSelection(qreal degrees);
     void flipSelection(Qt::Orientation orientation);
     void clearSelection();
+    enum class SelectionOp { Replace, Add, Subtract, Intersect };
+    // Seleciona os pixels com conteúdo de uma camada (considera a máscara ativa).
+    bool selectLayerPixels(int layer, SelectionOp op = SelectionOp::Replace);
+    void invertSelection();
+    QPainterPath currentSelectionPath() const { return m_hasSelection ? m_selectionPath : QPainterPath(); }
     void deleteSelection();
     bool cropToSelection();
     bool trimCanvas(const QRect &area, qreal angleDegrees = 0.0);
