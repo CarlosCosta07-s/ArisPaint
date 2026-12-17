@@ -2,6 +2,24 @@
 
 Este documento organiza a expansão do ArisPaint por sistemas completos. Um recurso só será marcado como concluído quando tiver interface utilizável, integração com o documento, histórico consistente, persistência quando aplicável e testes automatizados.
 
+## Diretriz da v0.3.0 — estabilização e acabamento
+
+A v0.3.0 prioriza consolidar os sistemas já presentes. O objetivo não é aumentar rapidamente a quantidade de ferramentas, mas fazer com que cada recurso existente seja previsível, consistente, recuperável e confiável para uso prolongado. Novos subsistemas ficam em segundo plano enquanto houver regressões ou fluxos incompletos nos recursos atuais.
+
+### Critérios de qualidade por área
+
+- **Pintura e ferramentas básicas:** pincel, lápis, borracha, preenchimento, conta-gotas, formas e curvas devem responder de forma consistente a mouse e caneta; pressão, inclinação, estabilização, prévia do cursor e atalhos precisam manter o mesmo resultado entre sessões.
+- **Canvas e seleção:** zoom, rotação, espelhamento, navegação, réguas, simetria, seleção, transformação e encaixe devem respeitar coordenadas, limites da tela e uma única etapa coerente de histórico por operação.
+- **Camadas e composição:** grupos, visibilidade, opacidade, recorte, máscaras, efeitos e ajustes não destrutivos devem permanecer corretos na prévia, composição final, desfazer/refazer, salvamento e reabertura.
+- **Biblioteca e documentos:** criar, importar, abrir, duplicar, renomear, organizar, salvar e recuperar projetos não pode causar perda silenciosa de dados; arquivos antigos precisam continuar abrindo.
+- **Animação:** criar, duplicar, excluir e reordenar quadros; duração, FPS, fundo fixo, papel de seda, reprodução, repetição e áudio precisam corresponder ao resultado exportado. GIF, AVI, MP4, WebM e sequência PNG devem ser verificados separadamente.
+- **Speedpaint:** gravação, pausas, linha do tempo, navegação, estados editáveis, arquivos de processo, recuperação e exportação precisam preservar a ordem e os tempos da sessão, inclusive em arquivos interrompidos ou inválidos.
+- **Confiabilidade geral:** operações de arquivo devem evitar substituir resultados válidos por saídas incompletas; limites de memória, cancelamentos, mensagens de erro e recuperação devem ser testados em situações de falha.
+
+### Bloqueios para a versão estável
+
+A versão só deve ser publicada depois que a compilação e todos os testes automatizados passarem em Windows e Linux. Cada correção de regressão deve incluir um teste reproduzível. Também é necessário verificar abertura de projetos de versões anteriores, exportações em seus formatos declarados e recuperação após encerramento inesperado. Problemas conhecidos que possam perder trabalho do usuário bloqueiam a publicação.
+
 ## 0. Espaços de trabalho e organização da interface
 
 **Já existe:** biblioteca de ferramentas organizada em abas por tarefa (Desenho, Seleção, Formas e Outros), com pesquisa por nome, categoria ou atalho. Favoritas podem ser adicionadas pelo menu de contexto, aparecem em uma faixa dedicada e permanecem salvas entre sessões. A busca ignora diferenças entre maiúsculas/minúsculas e acentuação, filtra visualmente os botões sem desativar ações ou atalhos, e oferece estado vazio quando não há resultados.
