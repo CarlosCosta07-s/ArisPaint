@@ -4,10 +4,12 @@
 #include "core/ProcessRecorder.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QDir>
 #include <QFileInfo>
 #include <QPainter>
 #include <QProcess>
+#include <QSaveFile>
 #include <QTemporaryDir>
 
 namespace AnimationExport {
@@ -157,10 +159,16 @@ bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &aud
             return fail(error, tr("Não foi possível gravar os quadros temporários."));
     }
     const int duration = int(qint64(frames.size()) * 1000 / qMax(1, fps));
+    // O FFmpeg nunca escreve diretamente no destino escolhido pelo usuário.
+    // Uma falha de codificação não pode apagar um arquivo que já existia.
+    QString extension = QFileInfo(path).suffix().toLower();
+    if (extension.isEmpty())
+        extension = format == Format::WebM ? QStringLiteral("webm") : QStringLiteral("mp4");
+    const QString encodedPath = dir.filePath(QStringLiteral("animation.") + extension);
     QProcess process;
     process.setProgram(ffmpeg);
     process.setArguments(ffmpegArguments(format, dir.filePath(QStringLiteral("f%06d.png")), fps,
-                                         usable, duration, path));
+                                         usable, duration, encodedPath));
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.start();
     if (!process.waitForStarted(5000))
@@ -171,10 +179,51 @@ bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &aud
         return fail(error, tr("O FFmpeg demorou demais e foi interrompido."));
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        QFile::remove(path);
         return fail(error, tr("O FFmpeg não conseguiu criar o vídeo: %1")
                                .arg(QString::fromLocal8Bit(process.readAll()).trimmed().right(300)));
     }
+
+    QFile encodedFile(encodedPath);
+    if (!encodedFile.open(QIODevice::ReadOnly) || encodedFile.size() <= 0)
+        return fail(error, tr("O FFmpeg terminou sem produzir um arquivo de vídeo válido."));
+
+    // QSaveFile grava ao lado do destino e só substitui o arquivo anterior
+    // depois que todo o vídeo foi copiado com sucesso.
+    QSaveFile destination(path);
+    if (!destination.open(QIODevice::WriteOnly))
+        return fail(error, destination.errorString());
+
+    qint64 copiedBytes = 0;
+    const qint64 encodedSize = encodedFile.size();
+    while (!encodedFile.atEnd()) {
+        const QByteArray chunk = encodedFile.read(1024 * 1024);
+        if (chunk.isEmpty()) {
+            destination.cancelWriting();
+            const QString reason = encodedFile.error() == QFile::NoError
+                ? tr("O arquivo temporário de vídeo terminou antes do esperado.")
+                : encodedFile.errorString();
+            return fail(error, reason);
+        }
+
+        qint64 offset = 0;
+        while (offset < chunk.size()) {
+            const qint64 written = destination.write(
+                chunk.constData() + offset, chunk.size() - offset);
+            if (written <= 0) {
+                destination.cancelWriting();
+                return fail(error, destination.errorString());
+            }
+            offset += written;
+        }
+        copiedBytes += chunk.size();
+    }
+
+    if (copiedBytes != encodedSize) {
+        destination.cancelWriting();
+        return fail(error, tr("O vídeo temporário foi copiado de forma incompleta."));
+    }
+    if (!destination.commit())
+        return fail(error, destination.errorString());
     return true;
 }
 

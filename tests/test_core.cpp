@@ -4182,6 +4182,30 @@ private slots:
         const QByteArray info = probe.readAllStandardError();
         QVERIFY2(info.contains("Audio:"), info.constData());
         QVERIFY2(info.contains("Video:"), info.constData());
+
+        // Uma falha do FFmpeg não pode remover um vídeo válido que já esteja
+        // no caminho de destino escolhido pelo usuário.
+        const QString invalidAudioPath = dir.filePath(QStringLiteral("audio-invalido.wav"));
+        QFile invalidAudio(invalidAudioPath);
+        QVERIFY(invalidAudio.open(QIODevice::WriteOnly));
+        const QByteArray invalidAudioData = QByteArrayLiteral("isto nao e um arquivo de audio");
+        QCOMPARE(invalidAudio.write(invalidAudioData), qint64(invalidAudioData.size()));
+        invalidAudio.close();
+
+        const QString preservedOutput = dir.filePath(QStringLiteral("video-anterior.mp4"));
+        const QByteArray previousVideo = QByteArrayLiteral("video anterior preservado");
+        QFile previousFile(preservedOutput);
+        QVERIFY(previousFile.open(QIODevice::WriteOnly));
+        QCOMPARE(previousFile.write(previousVideo), qint64(previousVideo.size()));
+        previousFile.close();
+
+        track.path = invalidAudioPath;
+        QVERIFY(!AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4,
+                                       preservedOutput, &error));
+        QFile preservedFile(preservedOutput);
+        QVERIFY(preservedFile.open(QIODevice::ReadOnly));
+        QCOMPARE(preservedFile.readAll(), previousVideo);
+
         track.path = dir.filePath(QStringLiteral("naoexiste.wav"));
         QVERIFY(!AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4,
                                        dir.filePath(QStringLiteral("x.mp4")), &error));
