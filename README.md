@@ -75,7 +75,7 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 |---|---|
 | Projeto editável | `.aris` |
 | Processo de Speedpaint | `.aris.speedpaint` |
-| Importação | PSD de 8 bits e imagens compatíveis com a abertura do aplicativo |
+| Importação | PSD de 8 bits |
 | Imagens | PNG |
 | Animações | GIF e sequências PNG |
 | Vídeos | AVI, MP4 e MOV |
@@ -83,6 +83,8 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 Os arquivos de Speedpaint acompanham o projeto e permitem rever a evolução do desenho. Nas gravações compatíveis, você também pode selecionar uma etapa e salvá-la como uma nova cópia editável, preservando a composição e as camadas.
 
 A exportação em MP4 e MOV utiliza FFmpeg com o codificador `libx264`, que precisa estar disponível no sistema. O FFmpeg não está incluído nos instaladores oficiais. A exportação AVI continua disponível sem essa dependência.
+
+<a id="download"></a>
 
 ## Download
 
@@ -96,7 +98,6 @@ Escolha o pacote correspondente ao seu sistema:
 | Windows | Versão portátil | [ArisPaint-Portable.zip](https://github.com/CarlosCosta07-s/ArisPaint/releases/download/v0.2.5/ArisPaint-Portable.zip) |
 | Linux x86_64 | Pacote para Ubuntu 24.04 ou distribuição compatível | [ArisPaint-0.2.5-Linux-x86_64.tar.gz](https://github.com/CarlosCosta07-s/ArisPaint/releases/download/v0.2.5/ArisPaint-0.2.5-Linux-x86_64.tar.gz) |
 
-<a id="download"></a>
 <div align="center">
   <a href="https://github.com/CarlosCosta07-s/ArisPaint/releases/tag/v0.2.5">
     <img alt="Ver versão 0.2.5" src="https://img.shields.io/badge/VER-NOTAS%20DA%20VERSÃO-5142a8?style=for-the-badge">
