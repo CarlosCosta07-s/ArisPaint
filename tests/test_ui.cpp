@@ -37,6 +37,7 @@
 #include <QFileDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QUndoView>
 #include <QMessageBox>
 #include <QAbstractButton>
 #include <QDoubleSpinBox>
@@ -109,6 +110,48 @@ private slots:
     {
         QSettings(QSettings::IniFormat, QSettings::UserScope,
                   QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint")).clear();
+    }
+
+    void historyPanelJumpsDirectlyToSelectedUndoState()
+    {
+        MainWindow window;
+        Document *doc = window.document();
+        doc->reset(QSize(80, 60), Qt::white);
+        doc->undoStack()->clear();
+        const int initialLayerCount = doc->layerCount();
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto *dock = window.findChild<QDockWidget *>(QStringLiteral("historyDock"));
+        auto *history = window.findChild<QUndoView *>(QStringLiteral("historyView"));
+        auto *toggle = window.findChild<QAction *>(QStringLiteral("historyDockAction"));
+        QVERIFY(dock);
+        QVERIFY(history);
+        QVERIFY(toggle);
+        QVERIFY(dock->isHidden());
+
+        toggle->trigger();
+        QVERIFY(!dock->isHidden());
+
+        doc->addLayer();
+        const int editedLayer = doc->activeIndex();
+        doc->setLayerOpacity(editedLayer, 0.4);
+        QCOMPARE(doc->undoStack()->count(), 2);
+        QTRY_COMPARE(history->model()->rowCount(), 3); // estado inicial + duas operações
+
+        const QModelIndex afterFirstOperation = history->model()->index(1, 0);
+        QVERIFY(afterFirstOperation.isValid());
+        history->setCurrentIndex(afterFirstOperation);
+        QCOMPARE(doc->undoStack()->index(), 1);
+        QCOMPARE(doc->layerCount(), initialLayerCount + 1);
+        QCOMPARE(doc->layer(editedLayer).opacity, 1.0);
+
+        const QModelIndex afterSecondOperation = history->model()->index(2, 0);
+        QVERIFY(afterSecondOperation.isValid());
+        history->setCurrentIndex(afterSecondOperation);
+        QCOMPARE(doc->undoStack()->index(), 2);
+        QCOMPARE(doc->layer(editedLayer).opacity, 0.4);
     }
 
     void studioLayoutHasMenuBarOptionsRowAndNavigator()

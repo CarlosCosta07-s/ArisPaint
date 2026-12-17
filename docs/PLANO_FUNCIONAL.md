@@ -136,7 +136,9 @@ Este documento organiza a expansão do ArisPaint por sistemas completos. Um recu
 
 **Já existe:** etiquetas de cor por camada, configuráveis pelo menu de contexto, visíveis nas miniaturas e preservadas no projeto .aris versão 6; alterações fazem parte do histórico e podem ser desfeitas/refeitas.
 
-**Planejado:** histórico navegável, restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
+**Já existe:** painel Histórico acoplável com a lista de operações do documento. Selecionar uma etapa navega diretamente para aquele estado usando a mesma pilha de desfazer/refazer, sem criar um sistema paralelo de histórico.
+
+**Planejado:** restauração de versões, personalização de atalhos, layouts de espaço de trabalho, opções de acessibilidade, desempenho com telas grandes e testes de carga.
 
 ## Critério de conclusão
 

@@ -29,6 +29,7 @@ class QDockWidget;
 class QToolBar;
 class QToolButton;
 class QActionGroup;
+class QUndoView;
 class QHBoxLayout;
 class QGridLayout;
 class QPushButton;
@@ -287,6 +288,8 @@ private:
     QAction *m_gridAction = nullptr;
     QFrame *m_panels[PanelCount] = {};
     QDockWidget *m_panelDocks[PanelCount] = {};
+    QDockWidget *m_historyDock = nullptr;
+    QUndoView *m_historyView = nullptr;
     bool m_compactDockVisibility[PanelCount] = {};
     bool m_compactResponsiveLayout = false;
     bool m_updatingResponsiveLayout = false;

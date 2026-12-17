@@ -88,6 +88,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QUndoView>
 #include <QScrollArea>
 #include <QStringList>
 #include <QLocale>
@@ -1892,6 +1893,8 @@ void MainWindow::togglePanel(Panel panel)
 
 void MainWindow::closePanels()
 {
+    if (m_historyDock)
+        m_historyDock->hide();
     for (QDockWidget *dock : m_panelDocks)
         if (dock)
             dock->hide();
@@ -5658,6 +5661,22 @@ void MainWindow::buildPanels()
     auto *navigatorLayout = make(Panel::Navigator, tr("Navegador"), QSize(300, 260));
     navigatorLayout->addWidget(makeNavigatorPanel(m_doc, m_canvas), 1);
 
+    m_historyDock = new QDockWidget(tr("Histórico"), this);
+    m_historyDock->setObjectName(QStringLiteral("historyDock"));
+    m_historyDock->setFeatures(QDockWidget::DockWidgetClosable
+                               | QDockWidget::DockWidgetMovable
+                               | QDockWidget::DockWidgetFloatable);
+    m_historyDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_historyDock->setMinimumWidth(220);
+    m_historyDock->setMinimumHeight(220);
+    m_historyView = new QUndoView(m_doc->undoStack(), m_historyDock);
+    m_historyView->setObjectName(QStringLiteral("historyView"));
+    m_historyView->setEmptyLabel(tr("Nenhuma operação no histórico."));
+    m_historyDock->setWidget(m_historyView);
+    addDockWidget(Qt::RightDockWidgetArea, m_historyDock);
+    tabifyDockWidget(m_panelDocks[int(Panel::Layers)], m_historyDock);
+    m_historyDock->hide();
+
     QMenu *panelsMenu = m_menu->addMenu(tr("Janela"));
     panelsMenu->setObjectName(QStringLiteral("windowMenu"));
     const char *panelNames[] = {"Ferramentas", "Pincéis", "Cor", "Camadas", "Simetria",
@@ -5669,6 +5688,10 @@ void MainWindow::buildPanels()
         action->setText(tr(panelNames[i]));
         panelsMenu->addAction(action);
     }
+    QAction *historyAction = m_historyDock->toggleViewAction();
+    historyAction->setObjectName(QStringLiteral("historyDockAction"));
+    historyAction->setText(tr("Histórico"));
+    panelsMenu->addAction(historyAction);
     panelsMenu->addSeparator();
     QAction *paletteAction = panelsMenu->addAction(tr("Paleta de comandos…"));
     paletteAction->setObjectName(QStringLiteral("commandPaletteAction"));
