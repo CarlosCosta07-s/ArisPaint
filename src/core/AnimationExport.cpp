@@ -2,6 +2,7 @@
 
 #include "core/Gif.h"
 #include "core/ProcessRecorder.h"
+#include "core/AtomicFile.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -122,11 +123,38 @@ bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &aud
     }
     case Format::PngSequence: {
         const QFileInfo info(path);
+        QTemporaryDir staging(info.dir().filePath(QStringLiteral(".arisp-frames-XXXXXX")));
+        if (!staging.isValid())
+            return fail(error, tr("Não foi possível preparar a sequência de imagens."));
+
+        QVector<QString> stagedPaths;
+        QVector<QString> destinationPaths;
+        stagedPaths.reserve(frames.size());
+        destinationPaths.reserve(frames.size());
+
+        // Prepare every frame before touching existing output files. This prevents
+        // a failed PNG encode from leaving a partially updated sequence.
         for (int i = 0; i < frames.size(); ++i) {
             const QString name = info.dir().filePath(QStringLiteral("%1_%2.png")
                 .arg(info.completeBaseName()).arg(i + 1, 3, 10, QLatin1Char('0')));
-            if (!frames.at(i).save(name, "PNG"))
-                return fail(error, tr("Não foi possível gravar %1.").arg(name));
+            const QString staged = staging.filePath(
+                QStringLiteral("frame_%1.png").arg(i + 1, 6, 10, QLatin1Char('0')));
+            if (!frames.at(i).save(staged, "PNG"))
+                return fail(error, tr("Não foi possível preparar o quadro %1 da sequência.")
+                                      .arg(i + 1));
+            stagedPaths.append(staged);
+            destinationPaths.append(name);
+        }
+
+        // Each final image is atomically replaced. A filesystem cannot commit
+        // several independent filenames as one indivisible operation.
+        for (int i = 0; i < stagedPaths.size(); ++i) {
+            QString replaceError;
+            if (!AtomicFile::replaceFromFile(stagedPaths.at(i),
+                                             destinationPaths.at(i), &replaceError)) {
+                return fail(error, tr("Não foi possível gravar %1: %2")
+                                      .arg(destinationPaths.at(i), replaceError));
+            }
         }
         return true;
     }

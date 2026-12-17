@@ -4134,6 +4134,52 @@ private slots:
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
     }
 
+    void pngSequenceExportPreparesEveryFrameBeforeReplacingOutputs()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString basePath = dir.filePath(QStringLiteral("frames.png"));
+        const QString firstPath = dir.filePath(QStringLiteral("frames_001.png"));
+        const QString secondPath = dir.filePath(QStringLiteral("frames_002.png"));
+        const QByteArray previousFrame = QByteArrayLiteral("quadro anterior preservado");
+
+        QFile existing(firstPath);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write(previousFrame), qint64(previousFrame.size()));
+        existing.close();
+
+        QImage first(12, 10, QImage::Format_ARGB32_Premultiplied);
+        first.fill(Qt::red);
+        const QImage invalidFrame;
+        QString error;
+
+        // If any frame cannot be encoded, no previous output is replaced and
+        // no early frame from the new sequence becomes visible.
+        QVERIFY(!AnimationExport::save({first, invalidFrame}, 12, {},
+                                       AnimationExport::Format::PngSequence,
+                                       basePath, &error));
+        QVERIFY(!error.isEmpty());
+
+        QFile preserved(firstPath);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), previousFrame);
+        QVERIFY(!QFileInfo::exists(secondPath));
+
+        QImage second(12, 10, QImage::Format_ARGB32_Premultiplied);
+        second.fill(Qt::blue);
+        QVERIFY2(AnimationExport::save({first, second}, 12, {},
+                                       AnimationExport::Format::PngSequence,
+                                       basePath, &error), qPrintable(error));
+
+        const QImage savedFirst(firstPath);
+        const QImage savedSecond(secondPath);
+        QVERIFY(!savedFirst.isNull());
+        QVERIFY(!savedSecond.isNull());
+        QCOMPARE(savedFirst.pixelColor(4, 4), QColor(Qt::red));
+        QCOMPARE(savedSecond.pixelColor(4, 4), QColor(Qt::blue));
+    }
+
     void animationExportsVideoWithAudioWhenFfmpegExists()
     {
         bool known = false;
