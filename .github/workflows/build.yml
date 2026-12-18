@@ -44,6 +44,21 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure --verbose
+      - name: Diagnóstico de teste do núcleo (Windows)
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $testLog = "core-test-output.txt"
+          & .\build\Release\test_core.exe -o "$testLog,txt" -v2
+          $testExit = $LASTEXITCODE
+          Write-Host "QtTest test_core exit code: $testExit"
+          if (Test-Path $testLog) {
+            Get-Content $testLog
+          } else {
+            Write-Host "QtTest output file was not created."
+          }
+          exit $testExit
       - name: Diagnóstico de teste de interface (Windows)
         if: failure() && runner.os == 'Windows'
         shell: pwsh

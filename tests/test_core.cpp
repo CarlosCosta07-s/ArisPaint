@@ -4164,6 +4164,7 @@ private slots:
         QFile preserved(firstPath);
         QVERIFY(preserved.open(QIODevice::ReadOnly));
         QCOMPARE(preserved.readAll(), previousFrame);
+        preserved.close(); // Windows cannot replace a file while this test still holds it open.
         QVERIFY(!QFileInfo::exists(secondPath));
 
         QImage second(12, 10, QImage::Format_ARGB32_Premultiplied);
