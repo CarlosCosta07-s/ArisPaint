@@ -5948,7 +5948,6 @@ private slots:
         Document *document = window.document();
         document->reset(QSize(64, 48), Qt::white);
         document->addLayer();
-        document->addLayer();
         QVERIFY(document->createGroup({1, 2}, QStringLiteral("Quadro composto")));
         document->setActiveIndex(1);
         document->addAdjustmentLayer();

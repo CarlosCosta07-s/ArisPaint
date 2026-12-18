@@ -2938,7 +2938,6 @@ private slots:
         Document document;
         document.reset(QSize(32, 24), Qt::white);
         document.addLayer();
-        document.addLayer();
 
         QVERIFY(document.createGroup({1, 2}, QStringLiteral("Quadro composto")));
         const quint32 groupId = document.layer(1).groupId;
