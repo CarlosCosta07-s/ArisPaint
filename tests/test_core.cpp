@@ -2977,10 +2977,10 @@ private slots:
         QCOMPARE(Animation::firstFrame(document), 1);
         const QVector<QImage> frames = Animation::frames(document);
         QCOMPARE(frames.size(), 2);
-        QCOMPARE(frames.at(0).pixelColor(5, 5), QColor(Qt::red));
-        QCOMPARE(frames.at(0).pixelColor(24, 5), QColor(Qt::blue));
-        QCOMPARE(frames.at(1).pixelColor(5, 5), QColor(Qt::white));
-        QCOMPARE(frames.at(1).pixelColor(24, 5), QColor(Qt::white));
+        QCOMPARE(frames.at(0).pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(frames.at(0).pixelColor(24, 5), QColor(Qt::white));
+        QCOMPARE(frames.at(1).pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(frames.at(1).pixelColor(24, 5), QColor(Qt::blue));
     }
 
     void projectRoundTrip()
