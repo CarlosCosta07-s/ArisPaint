@@ -1992,6 +1992,41 @@ private slots:
         QCOMPARE(sparse.bounds(), dense.bounds());
     }
 
+    void dynamicBrushRespondsToPressureWhilePointerIsStationary()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1"
+            "|radius_logarithmic=0 pressure:0,0;1,0.8"
+            "|dabs_per_basic_radius=0|dabs_per_actual_radius=0"
+            "|dabs_per_second=120 pressure:0,0;1,1"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        const QPointF stationaryPoint(32.0, 32.0);
+        Stroke initial(QSize(64, 64), settings, Qt::black);
+        initial.addPoint(stationaryPoint, 0.0);
+
+        Stroke changingPressure(QSize(64, 64), settings, Qt::black);
+        changingPressure.addPoint(stationaryPoint, 0.0);
+        for (int i = 0; i < 48; ++i)
+            changingPressure.addPoint(stationaryPoint, 1.0);
+
+        auto verticalCoverage = [](const QImage &image) {
+            int covered = 0;
+            for (int y = 0; y < image.height(); ++y)
+                covered += image.pixelColor(32, y).alpha() > 0;
+            return covered;
+        };
+        QVERIFY2(verticalCoverage(changingPressure.buffer())
+                     > verticalCoverage(initial.buffer()) + 1,
+                 "Pressure changes without pointer movement did not update the dynamic brush.");
+    }
+
     void dynamicBrushInterpolatesPressureAcrossSparseSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
@@ -2963,7 +2998,7 @@ private slots:
         QCOMPARE(document.layer(2).mask, mask);
     }
 
-    void animationExportPreservesGroupedLayersAndAdjustmentComposition()
+    void animationExportPreservesGroupedLayersMasksAdjustmentsAndHolds()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2976,8 +3011,8 @@ private slots:
         document.addAdjustmentLayer();
         QVERIFY(document.layer(document.activeIndex()).adjustmentLayer);
 
-        // A camada solta forma um quadro; a pasta com duas pinturas e o ajuste
-        // interno forma o seguinte.
+        // A camada solta forma um quadro; a pasta com duas pinturas, máscara
+        // e ajuste interno forma o seguinte.
         document.setActiveIndex(0);
         document.addLayer();
 
@@ -2994,16 +3029,39 @@ private slots:
         document.replacePixels(2, document.rect(), red, QStringLiteral("Pintura vermelha"));
         document.replacePixels(4, document.rect(), blue, QStringLiteral("Pintura azul"));
 
+        QVERIFY(document.addLayerMask(2));
+        QImage mask = document.layer(2).mask.copy();
+        mask.fill(Qt::black);
+        {
+            QPainter painter(&mask);
+            painter.fillRect(QRect(2, 2, 5, 10), Qt::white);
+        }
+        document.replaceMaskPixels(2, document.rect(), mask, QStringLiteral("Máscara do quadro"));
+
+        LayerAdjustments adjustment;
+        adjustment.enabled = true;
+        adjustment.saturation = -100;
+        document.setLayerAdjustments(3, adjustment);
+        document.setLayerFrameHold(4, 3);
+
         AnimationSettings animation = document.animation();
         animation.enabled = true;
         animation.background = true;
         document.setAnimation(animation);
 
-        const QVector<QImage> expanded = Animation::expand(
-            Animation::frames(document), Animation::holds(document));
-        QCOMPARE(expanded.size(), 2);
+        const QVector<QImage> frames = Animation::frames(document);
+        const QVector<int> holds = Animation::holds(document);
+        QCOMPARE(frames.size(), 2);
+        QCOMPARE(holds, QVector<int>({1, 3}));
+        QCOMPARE(Animation::tickMap(holds), QVector<int>({0, 1, 1, 1}));
+        QCOMPARE(Animation::durationMs(holds, 8), 500);
 
-        const QString stalePath = directory.filePath(QStringLiteral("animacao_003.png"));
+        const QVector<QImage> expanded = Animation::expand(frames, holds);
+        QCOMPARE(expanded.size(), 4);
+        QCOMPARE(expanded.at(1), expanded.at(2));
+        QCOMPARE(expanded.at(2), expanded.at(3));
+
+        const QString stalePath = directory.filePath(QStringLiteral("animacao_005.png"));
         QFile stale(stalePath);
         QVERIFY(stale.open(QIODevice::WriteOnly));
         QCOMPARE(stale.write("quadro antigo"), qint64(13));
@@ -3022,14 +3080,26 @@ private slots:
 
         const QImage firstFrame(directory.filePath(QStringLiteral("animacao_001.png")));
         const QImage secondFrame(directory.filePath(QStringLiteral("animacao_002.png")));
+        const QImage thirdFrame(directory.filePath(QStringLiteral("animacao_003.png")));
+        const QImage fourthFrame(directory.filePath(QStringLiteral("animacao_004.png")));
         QVERIFY(!firstFrame.isNull());
         QVERIFY(!secondFrame.isNull());
+        QVERIFY(!thirdFrame.isNull());
+        QVERIFY(!fourthFrame.isNull());
         QCOMPARE(firstFrame.pixelColor(5, 5), QColor(Qt::white));
-        QCOMPARE(secondFrame.pixelColor(5, 5), QColor(Qt::red));
+
+        const QColor maskedAdjustedRed = secondFrame.pixelColor(3, 5);
+        QVERIFY(maskedAdjustedRed.alpha() > 0);
+        QCOMPARE(maskedAdjustedRed.red(), maskedAdjustedRed.green());
+        QCOMPARE(maskedAdjustedRed.green(), maskedAdjustedRed.blue());
+        QCOMPARE(secondFrame.pixelColor(10, 5), QColor(Qt::white));
         QCOMPARE(secondFrame.pixelColor(24, 5), QColor(Qt::blue));
+        QCOMPARE(secondFrame, thirdFrame);
+        QCOMPARE(thirdFrame, fourthFrame);
         QVERIFY(!QFile::exists(stalePath));
         QVERIFY(QFile::exists(unrelatedPath));
     }
+
 
     void animationFramesTreatFolderAndAdjustmentLayersAsOneFrame()
     {
