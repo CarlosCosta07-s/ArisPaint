@@ -3650,6 +3650,83 @@ private slots:
         QVERIFY(latest.blue() > latest.red());
     }
 
+    void abandonedDrawingRecoveryPreservesPendingWhenTimestampsMatch()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString folder = directory.path();
+        const QString abandoned = directory.filePath(
+            QStringLiteral("recuperacao-com-data-ambigua.aris"));
+
+        Document source;
+        source.reset(QSize(40, 30), Qt::white);
+        source.addLayer();
+        QString error;
+        QVERIFY2(FileIO::saveProject(source, abandoned, &error), qPrintable(error));
+
+        const QString archivePath = abandoned + QStringLiteral(".speedpaint");
+        const QString pendingPath = archivePath + QStringLiteral(".pending");
+        QImage frame(40, 30, QImage::Format_RGB32);
+
+        ProcessRecorder primary;
+        frame.fill(Qt::red);
+        primary.addFrame(frame);
+        frame.fill(Qt::green);
+        primary.addFrame(frame);
+        QVERIFY2(primary.saveArchive(archivePath, &error), qPrintable(error));
+
+        ProcessRecorder pending;
+        frame.fill(Qt::red);
+        pending.addFrame(frame);
+        frame.fill(Qt::green);
+        pending.addFrame(frame);
+        frame.fill(Qt::blue);
+        pending.addFrame(frame);
+        QVERIFY2(pending.saveArchive(pendingPath, &error), qPrintable(error));
+
+        const QDateTime sharedTimestamp = QDateTime::fromMSecsSinceEpoch(
+            1700000000000LL, QTimeZone(QByteArrayLiteral("UTC")));
+        QFile primaryFile(archivePath);
+        QVERIFY(primaryFile.open(QIODevice::ReadWrite));
+        QVERIFY(primaryFile.setFileTime(
+            sharedTimestamp, QFileDevice::FileModificationTime));
+        primaryFile.close();
+        QFile pendingFile(pendingPath);
+        QVERIFY(pendingFile.open(QIODevice::ReadWrite));
+        QVERIFY(pendingFile.setFileTime(
+            sharedTimestamp, QFileDevice::FileModificationTime));
+        pendingFile.close();
+        QCOMPARE(QFileInfo(archivePath).lastModified(),
+                 QFileInfo(pendingPath).lastModified());
+
+        MainWindow window;
+        window.startAutoSave(folder);
+        QVERIFY(window.recover(abandoned));
+
+        // A sessão usa o principal, mas a origem ambígua não pode ser apagada.
+        QCOMPARE(window.recordedFrames(), 2);
+        QVERIFY(window.statusBar()->currentMessage().contains(
+            QStringLiteral("temporário com a mesma data foi mantido")));
+        QVERIFY(QFileInfo(abandoned).isFile());
+        QVERIFY(QFileInfo(archivePath).isFile());
+        QVERIFY(QFileInfo(pendingPath).isFile());
+
+        const QStringList recoveryProjects = QDir(folder).entryList(
+            {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+        QCOMPARE(recoveryProjects.size(), 1);
+        const QString newArchivePath = QDir(folder).filePath(recoveryProjects.first())
+            + QStringLiteral(".speedpaint");
+        ProcessRecorder transferred;
+        QVERIFY2(transferred.loadArchive(newArchivePath, &error), qPrintable(error));
+        QCOMPARE(transferred.frameCount(), 2);
+
+        ProcessRecorder preservedPending;
+        QVERIFY2(preservedPending.loadArchive(pendingPath, &error), qPrintable(error));
+        QCOMPARE(preservedPending.frameCount(), 3);
+        QVERIFY(preservedPending.frameAt(2).pixelColor(20, 15).blue()
+                > preservedPending.frameAt(2).pixelColor(20, 15).red());
+    }
+
     void abandonedDrawingRecoveryIgnoresInvalidNewerPendingSpeedpaint()
     {
         QTemporaryDir directory;

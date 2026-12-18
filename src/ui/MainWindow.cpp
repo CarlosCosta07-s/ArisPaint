@@ -7210,11 +7210,13 @@ bool MainWindow::recover(const QString &recoveryPath)
     bool recoveredSpeedpaint = recoveryArchiveInfo.exists()
         && recoveredRecorder.loadArchive(recoveryArchive, &recordingError);
     bool ignoredInvalidNewerPending = false;
+    const bool ambiguousPendingTimestamp = pendingRecoveryInfo.exists()
+        && recoveredSpeedpaint
+        && pendingRecoveryInfo.lastModified() == recoveryArchiveInfo.lastModified();
 
-    // A cópia temporária pode conter quadros de uma tentativa posterior mesmo
-    // quando o auxiliar principal continua válido. Priorize-a somente quando
-    // os metadados indicarem que foi gravada depois; se o principal estiver
-    // ausente ou inválido, a cópia temporária continua sendo a alternativa.
+    // Uma diferença de horário só escolhe o temporário quando ele é claramente
+    // mais novo. Em caso de empate, mantenha o arquivo original: não há base
+    // confiável para descartar um possível histórico mais recente.
     const bool pendingRecoveryIsNewer = pendingRecoveryInfo.exists()
         && (!recoveredSpeedpaint
             || pendingRecoveryInfo.lastModified() > recoveryArchiveInfo.lastModified());
@@ -7264,7 +7266,11 @@ bool MainWindow::recover(const QString &recoveryPath)
             m_autoSave->markRecordingChanged();
         transferred = m_autoSave->saveNow();
     }
-    if (transferred)
+    // Quando os horários empatam, a cópia antiga continua sendo a única
+    // evidência dos dois candidatos. Preserve projeto, arquivo principal e
+    // temporário para inspeção; uma transferência bem-sucedida não resolve a
+    // ambiguidade entre os dois históricos.
+    if (transferred && !ambiguousPendingTimestamp)
         AutoSave::discard(recoveryPath);
 
     if (hasRecoveryArchive && !recoveredSpeedpaint) {
@@ -7282,6 +7288,11 @@ bool MainWindow::recover(const QString &recoveryPath)
             tr("Desenho e Speedpaint recuperados. A cópia temporária inválida foi ignorada; "
                "o Speedpaint principal foi preservado."),
             8000);
+    } else if (ambiguousPendingTimestamp) {
+        statusBar()->showMessage(
+            tr("Desenho e Speedpaint principal recuperados. O temporário com a mesma data "
+               "foi mantido para verificação: %1").arg(pendingRecoveryArchive),
+            9000);
     } else {
         statusBar()->showMessage(
             recoveredSpeedpaint
