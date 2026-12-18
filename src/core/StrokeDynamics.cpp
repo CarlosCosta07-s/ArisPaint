@@ -287,8 +287,10 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             // toda a fração percorrida em vez de pintar apenas o começo do traço.
             const int count = wholeDabs >= 400.0 ? 400 : int(wholeDabs);
             for (int i = 1; i <= count; ++i) {
+                // Divide first: multiplying i * wholeDabs can overflow even
+                // when the final interpolated index is finite.
                 const qreal dabIndex = wholeDabs > 400.0
-                    ? std::ceil(qreal(i) * wholeDabs / count) : qreal(i);
+                    ? std::ceil(wholeDabs * (qreal(i) / count)) : qreal(i);
                 const qreal t = std::clamp((dabIndex - before) / fraction, 0.0, 1.0);
                 placeDab(st.lastPos + delta * t,
                          st.lastPressure + (pressure - st.lastPressure) * t);
