@@ -567,6 +567,46 @@ private slots:
                      qPrintable(QStringLiteral("Custom tip gap at x=%1").arg(x)));
     }
 
+    void texturedCustomTipStrokeMatchesAcrossInputEventDensities()
+    {
+        BrushSettings settings;
+        settings.size = 24.0;
+        settings.spacing = 20.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.textureIntensity = 55.0;
+        settings.customTip = QImage(24, 24, QImage::Format_ARGB32_Premultiplied);
+        settings.customTip.fill(Qt::transparent);
+        for (int y = 2; y < 22; ++y) {
+            for (int x = 4; x < 20; ++x)
+                settings.customTip.setPixelColor(x, y, Qt::white);
+        }
+        settings.customTexture = QImage(8, 8, QImage::Format_Grayscale8);
+        QVERIFY(!settings.customTexture.isNull());
+        for (int y = 0; y < settings.customTexture.height(); ++y) {
+            uchar *row = settings.customTexture.scanLine(y);
+            for (int x = 0; x < settings.customTexture.width(); ++x)
+                row[x] = static_cast<uchar>((x * 31 + y * 17) % 256);
+        }
+
+        const QSize canvas(520, 64);
+        Stroke sparse(canvas, settings, Qt::black);
+        sparse.addPoint(QPointF(20.5, 32.5), 1.0);
+        sparse.addPoint(QPointF(500.5, 32.5), 1.0);
+        sparse.finish();
+
+        Stroke dense(canvas, settings, Qt::black);
+        for (int i = 0; i <= 48; ++i)
+            dense.addPoint(QPointF(20.5 + 10.0 * i, 32.5), 1.0);
+        dense.finish();
+
+        QCOMPARE(sparse.buffer(), dense.buffer());
+        QCOMPARE(sparse.bounds(), dense.bounds());
+        QVERIFY(!sparse.bounds().isEmpty());
+        QVERIFY(sparse.buffer().pixelColor(250, 32).alpha() > 0);
+    }
+
     void pressureSensitiveSpacingPreventsGapsInThinStrokes()
     {
         BrushSettings settings;

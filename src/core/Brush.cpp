@@ -1170,6 +1170,10 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         * m_settings.scatterAmount / 100.0;
     constexpr qreal TwoPi = 6.28318530717958647692;
     const int stampCount = maxScatter > 0.0 ? m_settings.scatterCount : 1;
+    // Evita construir um QVector e calcular reflexões para o caso comum:
+    // um pincel sem espelhamento, repetição radial ou ladrilhamento.
+    const bool usesSymmetry = m_settings.mirror || m_settings.mirrorVertical
+        || m_settings.radial > 1 || m_settings.tileX || m_settings.tileY;
     for (int stamp = 0; stamp < stampCount; ++stamp) {
         QPointF center = pos;
         if (stamp > 0 && maxScatter > 0.0) {
@@ -1226,8 +1230,12 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                 stampCustomTip = &m_tintedTipBuffer;
         }
 
-        for (const QPointF &copy : symmetryPoints(center, m_buffer.size(), m_settings))
-            dirty |= paintAt(copy, stampColor, *stampCustomTip);
+        if (usesSymmetry) {
+            for (const QPointF &copy : symmetryPoints(center, m_buffer.size(), m_settings))
+                dirty |= paintAt(copy, stampColor, *stampCustomTip);
+        } else {
+            dirty |= paintAt(center, stampColor, *stampCustomTip);
+        }
     }
     return dirty;
 }
