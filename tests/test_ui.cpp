@@ -5942,6 +5942,33 @@ private slots:
         QCOMPARE(view.strokes().first().widths.at(1), qreal(20.0));
     }
 
+    void timelineTreatsFolderAndAdjustmentLayersAsOneFrame()
+    {
+        MainWindow window;
+        Document *document = window.document();
+        document->reset(QSize(64, 48), Qt::white);
+        document->addLayer();
+        document->addLayer();
+        QVERIFY(document->createGroup({1, 2}, QStringLiteral("Quadro composto")));
+        document->setActiveIndex(1);
+        document->addAdjustmentLayer();
+        QVERIFY(document->layer(document->activeIndex()).adjustmentLayer);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+
+        auto *list = window.findChild<QListWidget *>(QStringLiteral("frameList"));
+        QTRY_COMPARE(list->count(), 1);
+
+        // The two raster layers and their adjustment layer are a single frame.
+        window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 2);
+        QCOMPARE(Animation::frames(*document).size(), 2);
+        QVERIFY(!list->item(0)->icon().isNull());
+        QVERIFY(!list->item(1)->icon().isNull());
+    }
+
     void timelineShowsOneFrameAtATime()
     {
         MainWindow w;

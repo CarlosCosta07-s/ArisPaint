@@ -32,6 +32,16 @@ namespace {
 
 constexpr qreal Pi = 3.14159265358979323846;
 
+qreal interpolateAngle(qreal from, qreal to, qreal progress)
+{
+    qreal delta = std::fmod(to - from, qreal(360.0));
+    if (delta > 180.0)
+        delta -= 360.0;
+    else if (delta < -180.0)
+        delta += 360.0;
+    return from + delta * progress;
+}
+
 qreal clamp01(qreal v)
 {
     return std::clamp<qreal>(v, 0.0, 1.0);
@@ -78,6 +88,10 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
     if (!m_dyn)
         m_dyn = std::make_shared<DynamicState>();
     DynamicState &st = *m_dyn;
+    // Keep the previous sensor state before updating the inputs for this event.
+    // Intermediate dabs can then follow the physical tilt transition smoothly.
+    const qreal previousTiltAngle = st.tiltAscension;
+    const qreal previousTiltMagnitude = st.tiltDeclination / 90.0;
     const qreal sizeScale = m_settings.size / std::max<qreal>(0.5, dyn.referenceSize);
     // Imported presets may contain a finite logarithm whose exponential overflows.
     // Keep the base radius within the same bounds used for evaluated dab radii.
@@ -169,8 +183,15 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
     DabOverride override;
     qreal vals[BrushParamCount];
 
-    auto placeDab = [&](QPointF where, qreal dabPressure) {
+    auto placeDab = [&](QPointF where, qreal dabPressure,
+                        qreal dabTiltAngle, qreal dabTiltMagnitude) {
+        dabTiltMagnitude = clamp01(dabTiltMagnitude);
         inputs[int(BrushInput::Pressure)] = clamp01(dabPressure);
+        inputs[int(BrushInput::TiltDeclination)] = dabTiltMagnitude * 90.0;
+        inputs[int(BrushInput::TiltAscension)] = dabTiltAngle;
+        const qreal attack = std::fabs(
+            std::fmod(dabTiltAngle - directionDegrees + 540.0, 360.0) - 180.0);
+        inputs[int(BrushInput::AttackAngle)] = attack > 90.0 ? 180.0 - attack : attack;
         inputs[int(BrushInput::Random)] = nextRandom() / qreal(4294967295.0);
         // O valor "custom" segue o alvo da própria curva com um filtro de lentidão.
         inputs[int(BrushInput::Custom)] = st.custom;
@@ -288,12 +309,13 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         if (opaque <= 0.0005)
             return;
         m_override = &override;
-        dirty |= dab(where, dabPressure, directionDegrees, 0.0, tiltAngle, tiltMagnitude, 1.0);
+        dirty |= dab(where, dabPressure, directionDegrees, 0.0,
+                     dabTiltAngle, dabTiltMagnitude, 1.0);
         m_override = nullptr;
     };
 
     if (first) {
-        placeDab(pos, pressure);
+        placeDab(pos, pressure, tiltAngle, tiltMagnitude);
     } else if (distance > 1e-6 || elapsed > 0.0) {
         for (int i = 0; i < BrushInputCount; ++i) { /* entradas já preenchidas */ }
         inputs[int(BrushInput::Pressure)] = clamp01(pressure);
@@ -329,8 +351,13 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
                 const qreal dabIndex = wholeDabs > 400.0
                     ? std::ceil(wholeDabs * (qreal(i) / count)) : qreal(i);
                 const qreal t = std::clamp((dabIndex - before) / fraction, 0.0, 1.0);
+                const qreal dabTiltAngle = interpolateAngle(
+                    previousTiltAngle, tiltAngle, t);
+                const qreal dabTiltMagnitude = previousTiltMagnitude
+                    + (tiltMagnitude - previousTiltMagnitude) * t;
                 placeDab(st.lastPos + delta * t,
-                         st.lastPressure + (pressure - st.lastPressure) * t);
+                         st.lastPressure + (pressure - st.lastPressure) * t,
+                         dabTiltAngle, dabTiltMagnitude);
             }
             st.dabAccum = total - wholeDabs;
         }

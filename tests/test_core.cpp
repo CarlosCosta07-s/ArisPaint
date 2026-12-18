@@ -515,6 +515,32 @@ private slots:
         QCOMPARE(actual.bounds(), expected.bounds());
     }
 
+    void longStrokeKeepsContinuousCoverageWithManySmallStamps()
+    {
+        BrushSettings settings;
+        settings.size = 1.0;
+        settings.spacing = 5.0;
+        settings.hardness = 1.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+
+        Stroke sparse(QSize(4020, 48), settings, Qt::black);
+        sparse.addPoint(QPointF(10.0, 24.0), 1.0);
+        sparse.addPoint(QPointF(4010.0, 24.0), 1.0);
+
+        Stroke dense(QSize(4020, 48), settings, Qt::black);
+        for (int i = 0; i <= 100; ++i) {
+            const qreal x = 10.0 + 40.0 * i;
+            dense.addPoint(QPointF(x, 24.0), 1.0);
+        }
+
+        QCOMPARE(sparse.buffer(), dense.buffer());
+        for (int x = 10; x <= 4010; ++x) {
+            QVERIFY2(sparse.buffer().pixelColor(x, 24).alpha() > 0,
+                     qPrintable(QStringLiteral("Long stroke gap at x=%1").arg(x)));
+        }
+    }
+
     void customBrushTipSpacingUsesItsProjectedFootprint()
     {
         BrushSettings settings;
@@ -1936,6 +1962,58 @@ private slots:
         QVERIFY(widthAt(1.0) > widthAt(0.1));
     }
 
+    void dynamicBrushInterpolatesPressureAcrossSparseSegments()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1"
+            "|radius_logarithmic=0 pressure:0,0;1,1.6|dabs_per_basic_radius=1"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke stroke(QSize(140, 64), settings, Qt::black);
+        stroke.addPoint(QPointF(10.0, 32.0), 0.0);
+        stroke.addPoint(QPointF(110.0, 32.0), 1.0);
+
+        auto thicknessAt = [&stroke](int x) {
+            int thickness = 0;
+            for (int y = 0; y < 64; ++y)
+                thickness += stroke.buffer().pixelColor(x, y).alpha() > 0;
+            return thickness;
+        };
+        QVERIFY(thicknessAt(100) > thicknessAt(20) + 2);
+    }
+
+    void dynamicBrushInterpolatesTiltAcrossSparseSegments()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1"
+            "|radius_logarithmic=0 tilt_ascension:0,0;90,1.6|dabs_per_basic_radius=1"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke stroke(QSize(140, 64), settings, Qt::black);
+        stroke.addPoint(QPointF(10.0, 32.0), 1.0, 0.0, 0.0, 0.0);
+        stroke.addPoint(QPointF(110.0, 32.0), 1.0, 0.0, 90.0, 0.0);
+
+        auto thicknessAt = [&stroke](int x) {
+            int thickness = 0;
+            for (int y = 0; y < 64; ++y)
+                thickness += stroke.buffer().pixelColor(x, y).alpha() > 0;
+            return thickness;
+        };
+        QVERIFY(thicknessAt(100) > thicknessAt(20) + 2);
+    }
+
     void dynamicBrushClampsExtremeBaseRadiusWithoutInvalidatingDabPosition()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
@@ -2853,6 +2931,57 @@ private slots:
         QCOMPARE(partial, full.copy(area));
         QCOMPARE(document.layer(2).image, upper);
         QCOMPARE(document.layer(2).mask, mask);
+    }
+
+    void animationFramesTreatFolderAndAdjustmentLayersAsOneFrame()
+    {
+        Document document;
+        document.reset(QSize(32, 24), Qt::white);
+        document.addLayer();
+        document.addLayer();
+
+        QVERIFY(document.createGroup({1, 2}, QStringLiteral("Quadro composto")));
+        const quint32 groupId = document.layer(1).groupId;
+        QVERIFY(groupId != 0);
+
+        document.setActiveIndex(1);
+        document.addAdjustmentLayer();
+        const int adjustmentIndex = document.activeIndex();
+        QVERIFY(document.layer(adjustmentIndex).adjustmentLayer);
+        QCOMPARE(document.layer(adjustmentIndex).groupId, groupId);
+
+        // A new ungrouped layer becomes a separate animation frame.
+        document.setActiveIndex(0);
+        document.addLayer();
+        QCOMPARE(document.layer(1).groupId, quint32(0));
+
+        QImage red = Document::blankImage(document.size());
+        QImage blue = Document::blankImage(document.size());
+        {
+            QPainter painter(&red);
+            painter.fillRect(QRect(2, 2, 10, 10), Qt::red);
+        }
+        {
+            QPainter painter(&blue);
+            painter.fillRect(QRect(20, 2, 10, 10), Qt::blue);
+        }
+        document.replacePixels(2, document.rect(), red, QStringLiteral("Quadro vermelho"));
+        document.replacePixels(4, document.rect(), blue, QStringLiteral("Quadro azul"));
+
+        AnimationSettings settings = document.animation();
+        settings.enabled = true;
+        settings.background = true;
+        document.setAnimation(settings);
+
+        const QVector<Animation::Unit> units = Animation::units(document.layers());
+        QCOMPARE(units.size(), 3); // fundo, camada solta, pasta com ajuste interno
+        QCOMPARE(Animation::firstFrame(document), 1);
+        const QVector<QImage> frames = Animation::frames(document);
+        QCOMPARE(frames.size(), 2);
+        QCOMPARE(frames.at(0).pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(frames.at(0).pixelColor(24, 5), QColor(Qt::blue));
+        QCOMPARE(frames.at(1).pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(frames.at(1).pixelColor(24, 5), QColor(Qt::white));
     }
 
     void projectRoundTrip()

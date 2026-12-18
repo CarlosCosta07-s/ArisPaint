@@ -101,6 +101,8 @@ struct BrushSettings {
 
 // Um traço é pintado em um buffer separado e só depois aplicado à camada,
 // para que a opacidade não se acumule onde o traço cruza a si mesmo.
+class QPainter;
+
 class Stroke {
 public:
     Stroke(const QSize &canvas, const BrushSettings &settings, const QColor &color,
@@ -151,6 +153,7 @@ private:
     QColor m_wetColor;
     QImage m_pickupSource;
     QImage m_buffer;
+    QPainter *m_activePainter = nullptr;
     QImage m_customTip;
     QRect m_customTipAlphaBounds;
     QImage m_tintedTipBuffer;
