@@ -1964,6 +1964,34 @@ private slots:
         QVERIFY(widthAt(1.0) > widthAt(0.1));
     }
 
+    void dynamicLongStrokeSpacingIsIndependentOfInputEventDensity()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=2|opaque=1|opaque_multiply=1|hardness=1"
+            "|radius_logarithmic=0|dabs_per_basic_radius=0.1"
+            "|dabs_per_actual_radius=0|dabs_per_second=0"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 2.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke sparse(QSize(4020, 32), settings, Qt::black);
+        sparse.addPoint(QPointF(10.5, 16.5), 0.7);
+        sparse.addPoint(QPointF(4010.5, 16.5), 0.7);
+
+        Stroke dense(QSize(4020, 32), settings, Qt::black);
+        dense.addPoint(QPointF(10.5, 16.5), 0.7);
+        for (int i = 1; i <= 100; ++i)
+            dense.addPoint(QPointF(10.5 + 40.0 * i, 16.5), 0.7);
+
+        QCOMPARE(sparse.buffer(), dense.buffer());
+        QCOMPARE(sparse.bounds(), dense.bounds());
+        QVERIFY(!sparse.bounds().isEmpty());
+    }
+
     void dynamicSpacingIntegratesPressureAndTiltAcrossSparseSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
