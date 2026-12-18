@@ -4142,12 +4142,19 @@ private slots:
         const QString basePath = dir.filePath(QStringLiteral("frames.png"));
         const QString firstPath = dir.filePath(QStringLiteral("frames_001.png"));
         const QString secondPath = dir.filePath(QStringLiteral("frames_002.png"));
+        const QString thirdPath = dir.filePath(QStringLiteral("frames_003.png"));
         const QByteArray previousFrame = QByteArrayLiteral("quadro anterior preservado");
+        const QByteArray staleFrame = QByteArrayLiteral("quadro excedente antigo");
 
         QFile existing(firstPath);
         QVERIFY(existing.open(QIODevice::WriteOnly));
         QCOMPARE(existing.write(previousFrame), qint64(previousFrame.size()));
         existing.close();
+
+        QFile stale(thirdPath);
+        QVERIFY(stale.open(QIODevice::WriteOnly));
+        QCOMPARE(stale.write(staleFrame), qint64(staleFrame.size()));
+        stale.close();
 
         QImage first(12, 10, QImage::Format_ARGB32_Premultiplied);
         first.fill(Qt::red);
@@ -4166,6 +4173,10 @@ private slots:
         QCOMPARE(preserved.readAll(), previousFrame);
         preserved.close(); // Windows cannot replace a file while this test still holds it open.
         QVERIFY(!QFileInfo::exists(secondPath));
+        QFile staleAfterFailure(thirdPath);
+        QVERIFY(staleAfterFailure.open(QIODevice::ReadOnly));
+        QCOMPARE(staleAfterFailure.readAll(), staleFrame);
+        staleAfterFailure.close();
 
         QImage second(12, 10, QImage::Format_ARGB32_Premultiplied);
         second.fill(Qt::blue);
@@ -4179,6 +4190,7 @@ private slots:
         QVERIFY(!savedSecond.isNull());
         QCOMPARE(savedFirst.pixelColor(4, 4), QColor(Qt::red));
         QCOMPARE(savedSecond.pixelColor(4, 4), QColor(Qt::blue));
+        QVERIFY(!QFileInfo::exists(thirdPath)); // stale trailing frame is removed after success.
     }
 
     void animationExportsVideoWithAudioWhenFfmpegExists()
