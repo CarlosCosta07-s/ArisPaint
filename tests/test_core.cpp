@@ -524,14 +524,16 @@ private slots:
         settings.pressureSize = false;
         settings.antialias = false;
 
+        // QPainter rasteriza em centros de pixel (n + 0.5). Um carimbo de
+        // 1 px centrado em coordenadas inteiras fica sobre a borda da grade.
         Stroke sparse(QSize(4020, 48), settings, Qt::black);
-        sparse.addPoint(QPointF(10.0, 24.0), 1.0);
-        sparse.addPoint(QPointF(4010.0, 24.0), 1.0);
+        sparse.addPoint(QPointF(10.5, 24.5), 1.0);
+        sparse.addPoint(QPointF(4010.5, 24.5), 1.0);
 
         Stroke dense(QSize(4020, 48), settings, Qt::black);
         for (int i = 0; i <= 100; ++i) {
-            const qreal x = 10.0 + 40.0 * i;
-            dense.addPoint(QPointF(x, 24.0), 1.0);
+            const qreal x = 10.5 + 40.0 * i;
+            dense.addPoint(QPointF(x, 24.5), 1.0);
         }
 
         QCOMPARE(sparse.buffer(), dense.buffer());
