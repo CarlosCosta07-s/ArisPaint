@@ -79,7 +79,10 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         m_dyn = std::make_shared<DynamicState>();
     DynamicState &st = *m_dyn;
     const qreal sizeScale = m_settings.size / std::max<qreal>(0.5, dyn.referenceSize);
-    const qreal baseRadius = std::exp(dyn[BrushParam::RadiusLog].base) * sizeScale;
+    // Imported presets may contain a finite logarithm whose exponential overflows.
+    // Keep the base radius within the same bounds used for evaluated dab radii.
+    const qreal baseRadius = std::clamp(
+        std::exp(dyn[BrushParam::RadiusLog].base) * sizeScale, 0.5, 1500.0);
 
     qreal elapsed = 8.0;
     if (st.timer.isValid()) {

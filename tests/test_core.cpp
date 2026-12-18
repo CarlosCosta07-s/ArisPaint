@@ -1936,6 +1936,28 @@ private slots:
         QVERIFY(widthAt(1.0) > widthAt(0.1));
     }
 
+    void dynamicBrushClampsExtremeBaseRadiusWithoutInvalidatingDabPosition()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1"
+            "|radius_logarithmic=1e308 pressure:0,-1e308;1,-1e308"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke stroke(QSize(64, 48), settings, Qt::black);
+        stroke.addPoint(QPointF(32.0, 24.0), 1.0);
+
+        // The evaluated radius is one pixel, but the unbounded base radius
+        // would turn zero offsets into NaN through 0 * infinity.
+        QVERIFY2(stroke.buffer().pixelColor(32, 24).alpha() > 0,
+                 "An extreme imported base radius invalidated the initial dab position.");
+    }
+
     void dynamicBrushCapsStampCountWithoutDroppingTheEndOfLongSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
