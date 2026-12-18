@@ -3656,7 +3656,7 @@ private slots:
         QVERIFY(directory.isValid());
         const QString folder = directory.path();
         const QString abandoned = directory.filePath(
-            QStringLiteral("recuperacao-com-data-ambigua.aris"));
+            QStringLiteral("sessao-ambigua.aris"));
 
         Document source;
         source.reset(QSize(40, 30), Qt::white);
