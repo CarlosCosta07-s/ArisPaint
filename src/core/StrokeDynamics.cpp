@@ -278,16 +278,22 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             + std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerActualRadius)]) / actualRadius;
         const qreal perSecond = std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerSecond)]);
         const qreal fraction = distance * perPixel + elapsed * perSecond / 1000.0;
-        if (fraction > 1e-9) {
+        if (std::isfinite(fraction) && fraction > 1e-9) {
             const qreal before = st.dabAccum;
             const qreal total = before + fraction;
-            const int count = std::min(static_cast<int>(std::floor(total)), 400);
+            const qreal wholeDabs = std::floor(total);
+            // Limite de custo por evento sem truncar o caminho: quando a entrada
+            // pede mais de 400 carimbos, distribuímos a amostra permitida por
+            // toda a fração percorrida em vez de pintar apenas o começo do traço.
+            const int count = wholeDabs >= 400.0 ? 400 : int(wholeDabs);
             for (int i = 1; i <= count; ++i) {
-                const qreal t = std::clamp((i - before) / fraction, 0.0, 1.0);
+                const qreal dabIndex = wholeDabs > 400.0
+                    ? std::ceil(qreal(i) * wholeDabs / count) : qreal(i);
+                const qreal t = std::clamp((dabIndex - before) / fraction, 0.0, 1.0);
                 placeDab(st.lastPos + delta * t,
                          st.lastPressure + (pressure - st.lastPressure) * t);
             }
-            st.dabAccum = total - std::floor(total);
+            st.dabAccum = total - wholeDabs;
         }
     }
     st.lastPos = pos;

@@ -1936,6 +1936,28 @@ private slots:
         QVERIFY(widthAt(1.0) > widthAt(0.1));
     }
 
+    void dynamicBrushCapsStampCountWithoutDroppingTheEndOfLongSegments()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1|dabs_per_actual_radius=8"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.dynamics = dynamics;
+
+        Stroke stroke(QSize(1100, 48), settings, Qt::black);
+        stroke.addPoint(QPointF(10.0, 24.0), 1.0);
+        stroke.addPoint(QPointF(1010.0, 24.0), 1.0);
+
+        // A cap of 400 stamps must still cover the entire segment. The old
+        // implementation stopped around the first 400 requested dabs.
+        QVERIFY2(stroke.buffer().pixelColor(850, 24).alpha() > 0,
+                 "A capped dynamic stroke left its final segment unpainted.");
+        QVERIFY(stroke.buffer().pixelColor(1008, 24).alpha() > 0);
+    }
+
     void openBrushLibraryIsLoadedWithDynamics()
     {
         const auto open = BrushPresetStore::openLicensedPresets();
