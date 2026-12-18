@@ -6045,6 +6045,17 @@ private slots:
         QVERIFY(preview->findChild<QSlider *>(QStringLiteral("previewSlider")));
         preview->close();
 
+        // Com repetição, a reprodução deve continuar ativa mesmo após
+        // atravessar mais de um ciclo completo de quadros.
+        w.findChild<QCheckBox *>(QStringLiteral("loopCheck"))->setChecked(true);
+        list->setCurrentRow(0);
+        QTRY_COMPARE(list->currentRow(), 0);
+        play->click();
+        QTest::qWait(250);
+        QCOMPARE(play->text(), QStringLiteral("Parar"));
+        play->click();
+        QCOMPARE(play->text(), QStringLiteral("Reproduzir"));
+
         // O desfazer devolve as configurações da animação.
         doc->undoStack()->undo();
         doc->undoStack()->undo();

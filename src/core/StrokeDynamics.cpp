@@ -324,38 +324,38 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         // apenas o valor do último evento, que superestimava ou subestimava dabs
         // quando a taxa de eventos do tablet mudava.
         const qreal densityLimit = std::numeric_limits<qreal>::max() / 4.0;
+        // Inputs that do not vary within this segment are copied once.
+        // Reusing this stack buffer avoids a per-sample allocation/copy loop.
+        qreal densityInputs[BrushInputCount];
+        std::copy(inputs, inputs + BrushInputCount, densityInputs);
         auto densityAt = [&](qreal t) {
-            qreal sampleInputs[BrushInputCount];
-            for (int i = 0; i < BrushInputCount; ++i)
-                sampleInputs[i] = inputs[i];
-
             const qreal samplePressure = clamp01(
                 st.lastPressure + (pressure - st.lastPressure) * t);
             const qreal sampleTiltAngle = interpolateAngle(previousTiltAngle, tiltAngle, t);
             const qreal sampleTiltMagnitude = clamp01(
                 previousTiltMagnitude + (tiltMagnitude - previousTiltMagnitude) * t);
-            sampleInputs[int(BrushInput::Pressure)] = samplePressure;
-            sampleInputs[int(BrushInput::TiltDeclination)] = sampleTiltMagnitude * 90.0;
-            sampleInputs[int(BrushInput::TiltAscension)] = sampleTiltAngle;
+            densityInputs[int(BrushInput::Pressure)] = samplePressure;
+            densityInputs[int(BrushInput::TiltDeclination)] = sampleTiltMagnitude * 90.0;
+            densityInputs[int(BrushInput::TiltAscension)] = sampleTiltAngle;
 
             qreal attack = std::fabs(
                 std::fmod(sampleTiltAngle - directionDegrees + 540.0, 360.0) - 180.0);
-            sampleInputs[int(BrushInput::AttackAngle)] = attack > 90.0
+            densityInputs[int(BrushInput::AttackAngle)] = attack > 90.0
                 ? 180.0 - attack : attack;
 
-            const qreal radiusLog = dyn[BrushParam::RadiusLog].eval(sampleInputs);
+            const qreal radiusLog = dyn[BrushParam::RadiusLog].eval(densityInputs);
             const qreal sampledRadius = std::clamp(
                 std::exp(radiusLog) * sizeScale, 0.5, 1500.0);
             const qreal basicDensity = nonnegativeSaturated(
-                dyn[BrushParam::DabsPerBasicRadius].eval(sampleInputs), densityLimit)
+                dyn[BrushParam::DabsPerBasicRadius].eval(densityInputs), densityLimit)
                 / std::max<qreal>(0.5, baseRadius);
             const qreal actualDensity = nonnegativeSaturated(
-                dyn[BrushParam::DabsPerActualRadius].eval(sampleInputs), densityLimit)
+                dyn[BrushParam::DabsPerActualRadius].eval(densityInputs), densityLimit)
                 / sampledRadius;
             const qreal perPixel = saturatedAddPositive(
                 basicDensity, actualDensity, densityLimit);
             const qreal perSecond = nonnegativeSaturated(
-                dyn[BrushParam::DabsPerSecond].eval(sampleInputs), densityLimit);
+                dyn[BrushParam::DabsPerSecond].eval(densityInputs), densityLimit);
             const qreal pixelDabs = saturatedMultiplyPositive(distance, perPixel, densityLimit);
             const qreal timeDabs = saturatedMultiplyPositive(
                 elapsed / 1000.0, perSecond, densityLimit);
@@ -368,8 +368,9 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             distance / std::max<qreal>(1.0, baseRadius * 0.25));
         const int steps = desiredSteps >= 32.0 ? 32 : qMax(1, int(desiredSteps));
         const qreal intervalWidth = 1.0 / steps;
-        QVector<qreal> densities(steps + 1);
-        QVector<qreal> cumulative(steps + 1, 0.0);
+        constexpr int MaxDensitySteps = 32;
+        qreal densities[MaxDensitySteps + 1] = {};
+        qreal cumulative[MaxDensitySteps + 1] = {};
         densities[0] = densityAt(0.0);
         for (int i = 1; i <= steps; ++i) {
             densities[i] = densityAt(qreal(i) / steps);
@@ -380,7 +381,7 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
                 cumulative[i - 1], intervalDabs, densityLimit);
         }
 
-        const qreal fraction = cumulative.constLast();
+        const qreal fraction = cumulative[steps];
         if (fraction > 1e-9) {
             const qreal before = st.dabAccum;
             const qreal total = before + fraction;
