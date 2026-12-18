@@ -6000,6 +6000,50 @@ private slots:
         QVERIFY(!recorder.frameAt(0).isNull());
     }
 
+    void processRecordingTruncatedMidArchiveKeepsExistingRecording()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("truncated.speedpaint"));
+
+        ProcessRecorder source;
+        QImage frame(32, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        source.addFrame(frame);
+        frame.fill(Qt::blue);
+        source.addFrame(frame);
+
+        QString error;
+        QVERIFY2(source.saveArchive(path, &error), qPrintable(error));
+
+        QFile archiveFile(path);
+        QVERIFY(archiveFile.open(QIODevice::ReadOnly));
+        QByteArray archive = archiveFile.readAll();
+        archiveFile.close();
+        QVERIFY(archive.size() > 30);
+        // Remove bytes from the final frame payload/timestamp. The first frame
+        // remains valid, so the loader fails only after it has parsed data.
+        archive.chop(10);
+        QVERIFY(archiveFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(archiveFile.write(archive), qint64(archive.size()));
+        archiveFile.close();
+
+        ProcessRecorder recorder;
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        const QImage before = recorder.frameAt(0);
+        QVERIFY(!before.isNull());
+
+        error.clear();
+        QVERIFY(!recorder.loadArchive(path, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(recorder.frameCount(), 1);
+        QCOMPARE(recorder.frameSize(), before.size());
+        QCOMPARE(recorder.frameAt(0), before);
+        QVERIFY(recorder.frameAt(0).pixelColor(16, 16).green()
+                > recorder.frameAt(0).pixelColor(16, 16).red());
+    }
+
     void processRecordingRejectsOversizedDeclaredFrameBeforeAllocating()
     {
         QTemporaryDir directory;
