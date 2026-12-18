@@ -1962,6 +1962,36 @@ private slots:
         QVERIFY(widthAt(1.0) > widthAt(0.1));
     }
 
+    void dynamicSpacingIntegratesPressureAndTiltAcrossSparseSegments()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1|radius_logarithmic=0"
+            "|dabs_per_basic_radius=0 pressure:0,0;1,1 tilt_ascension:0,0;90,1"
+            "|dabs_per_actual_radius=0|dabs_per_second=0"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke sparse(QSize(140, 64), settings, Qt::black);
+        sparse.addPoint(QPointF(10.0, 32.0), 0.0, 0.0, 0.0, 0.0);
+        sparse.addPoint(QPointF(110.0, 32.0), 1.0, 0.0, 90.0, 0.0);
+
+        Stroke dense(QSize(140, 64), settings, Qt::black);
+        for (int i = 0; i <= 64; ++i) {
+            const qreal progress = i / 64.0;
+            dense.addPoint(QPointF(10.0 + 100.0 * progress, 32.0),
+                           progress, 0.0, 90.0 * progress, 0.0);
+        }
+
+        QVERIFY2(sparse.buffer() == dense.buffer(),
+                 "Dynamic spacing changed with event density.");
+        QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
     void dynamicBrushInterpolatesPressureAcrossSparseSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
@@ -2931,6 +2961,74 @@ private slots:
         QCOMPARE(partial, full.copy(area));
         QCOMPARE(document.layer(2).image, upper);
         QCOMPARE(document.layer(2).mask, mask);
+    }
+
+    void animationExportPreservesGroupedLayersAndAdjustmentComposition()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        Document document;
+        document.reset(QSize(32, 24), Qt::white);
+        document.addLayer();
+        QVERIFY(document.createGroup({1, 2}, QStringLiteral("Quadro composto")));
+        document.setActiveIndex(1);
+        document.addAdjustmentLayer();
+        QVERIFY(document.layer(document.activeIndex()).adjustmentLayer);
+
+        // A camada solta forma um quadro; a pasta com duas pinturas e o ajuste
+        // interno forma o seguinte.
+        document.setActiveIndex(0);
+        document.addLayer();
+
+        QImage red = Document::blankImage(document.size());
+        QImage blue = Document::blankImage(document.size());
+        {
+            QPainter painter(&red);
+            painter.fillRect(QRect(2, 2, 10, 10), Qt::red);
+        }
+        {
+            QPainter painter(&blue);
+            painter.fillRect(QRect(20, 2, 10, 10), Qt::blue);
+        }
+        document.replacePixels(2, document.rect(), red, QStringLiteral("Pintura vermelha"));
+        document.replacePixels(4, document.rect(), blue, QStringLiteral("Pintura azul"));
+
+        AnimationSettings animation = document.animation();
+        animation.enabled = true;
+        animation.background = true;
+        document.setAnimation(animation);
+
+        const QVector<QImage> expanded = Animation::expand(
+            Animation::frames(document), Animation::holds(document));
+        QCOMPARE(expanded.size(), 2);
+
+        const QString stalePath = directory.filePath(QStringLiteral("animacao_003.png"));
+        QFile stale(stalePath);
+        QVERIFY(stale.open(QIODevice::WriteOnly));
+        QCOMPARE(stale.write("quadro antigo"), qint64(13));
+        stale.close();
+
+        const QString unrelatedPath = directory.filePath(QStringLiteral("animacao_notas.png"));
+        QFile unrelated(unrelatedPath);
+        QVERIFY(unrelated.open(QIODevice::WriteOnly));
+        QCOMPARE(unrelated.write("manter"), qint64(6));
+        unrelated.close();
+
+        QString error;
+        const QString outputPath = directory.filePath(QStringLiteral("animacao.png"));
+        QVERIFY2(AnimationExport::save(expanded, 8, {}, AnimationExport::Format::PngSequence,
+                                       outputPath, &error), qPrintable(error));
+
+        const QImage firstFrame(directory.filePath(QStringLiteral("animacao_001.png")));
+        const QImage secondFrame(directory.filePath(QStringLiteral("animacao_002.png")));
+        QVERIFY(!firstFrame.isNull());
+        QVERIFY(!secondFrame.isNull());
+        QCOMPARE(firstFrame.pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(secondFrame.pixelColor(5, 5), QColor(Qt::red));
+        QCOMPARE(secondFrame.pixelColor(24, 5), QColor(Qt::blue));
+        QVERIFY(!QFile::exists(stalePath));
+        QVERIFY(QFile::exists(unrelatedPath));
     }
 
     void animationFramesTreatFolderAndAdjustmentLayersAsOneFrame()
