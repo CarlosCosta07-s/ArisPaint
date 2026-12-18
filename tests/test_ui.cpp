@@ -33,6 +33,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDialogButtonBox>
@@ -4395,7 +4396,7 @@ private slots:
         // Quando o sistema de arquivos não permite distinguir a ordem,
         // a aplicação deve manter os dois arquivos em vez de adivinhar.
         const QDateTime sharedTimestamp = QDateTime::fromMSecsSinceEpoch(
-            1700000000000LL, Qt::UTC);
+            1700000000000LL, QTimeZone(QByteArrayLiteral("UTC")));
         QFile primaryFile(archivePath);
         QVERIFY(primaryFile.open(QIODevice::ReadWrite));
         QVERIFY(primaryFile.setFileTime(
