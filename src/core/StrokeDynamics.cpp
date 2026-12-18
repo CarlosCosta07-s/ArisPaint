@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 struct Stroke::DynamicState {
     QElapsedTimer timer;
@@ -34,6 +35,29 @@ constexpr qreal Pi = 3.14159265358979323846;
 qreal clamp01(qreal v)
 {
     return std::clamp<qreal>(v, 0.0, 1.0);
+}
+
+qreal nonnegativeSaturated(qreal value, qreal limit)
+{
+    if (!(value > 0.0))
+        return 0.0;
+    return std::isfinite(value) ? std::min(value, limit) : limit;
+}
+
+qreal saturatedAddPositive(qreal a, qreal b, qreal limit)
+{
+    a = nonnegativeSaturated(a, limit);
+    b = nonnegativeSaturated(b, limit);
+    return a >= limit - b ? limit : a + b;
+}
+
+qreal saturatedMultiplyPositive(qreal a, qreal b, qreal limit)
+{
+    a = nonnegativeSaturated(a, limit);
+    b = nonnegativeSaturated(b, limit);
+    if (a <= 0.0 || b <= 0.0)
+        return 0.0;
+    return a > limit / b ? limit : a * b;
 }
 
 // Entrada de velocidade: logaritmo normalizado, 0 parado e ~4 em traço rápido.
@@ -274,11 +298,21 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         for (int i = 0; i < BrushParamCount; ++i)
             endVals[i] = dyn.params[i].eval(inputs);
         const qreal actualRadius = std::clamp(std::exp(endVals[int(BrushParam::RadiusLog)]) * sizeScale, 0.5, 1500.0);
-        const qreal perPixel = std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerBasicRadius)]) / std::max<qreal>(0.5, baseRadius)
-            + std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerActualRadius)]) / actualRadius;
-        const qreal perSecond = std::max<qreal>(0.0, endVals[int(BrushParam::DabsPerSecond)]);
-        const qreal fraction = distance * perPixel + elapsed * perSecond / 1000.0;
-        if (std::isfinite(fraction) && fraction > 1e-9) {
+        // Density can be finite while distance * density overflows. Saturate
+        // intermediate arithmetic so imported presets cannot silently skip a segment.
+        const qreal densityLimit = std::numeric_limits<qreal>::max() / 4.0;
+        const qreal basicDensity = nonnegativeSaturated(
+            endVals[int(BrushParam::DabsPerBasicRadius)], densityLimit)
+            / std::max<qreal>(0.5, baseRadius);
+        const qreal actualDensity = nonnegativeSaturated(
+            endVals[int(BrushParam::DabsPerActualRadius)], densityLimit) / actualRadius;
+        const qreal perPixel = saturatedAddPositive(basicDensity, actualDensity, densityLimit);
+        const qreal perSecond = nonnegativeSaturated(
+            endVals[int(BrushParam::DabsPerSecond)], densityLimit);
+        const qreal pixelDabs = saturatedMultiplyPositive(distance, perPixel, densityLimit);
+        const qreal timeDabs = saturatedMultiplyPositive(elapsed / 1000.0, perSecond, densityLimit);
+        const qreal fraction = saturatedAddPositive(pixelDabs, timeDabs, densityLimit);
+        if (fraction > 1e-9) {
             const qreal before = st.dabAccum;
             const qreal total = before + fraction;
             const qreal wholeDabs = std::floor(total);
