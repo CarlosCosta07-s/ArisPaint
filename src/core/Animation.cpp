@@ -49,12 +49,15 @@ QVector<bool> shownLayers(const Document &doc, int unit, bool background)
     show(unit);
     if (background && firstFrame(doc) == 1)
         show(0);
-    // Ajustes acima de um raster mostrado entram na composição daquele quadro.
+    // Ajustes sem pasta atuam sobre toda a composição abaixo deles.
+    // Ajustes dentro de uma pasta só pertencem ao quadro dessa mesma pasta.
     for (int i = 0; i < layers.size(); ++i) {
         if (!layers.at(i).adjustmentLayer)
             continue;
+        const quint32 adjustmentGroup = layers.at(i).groupId;
         for (int below = 0; below < i; ++below) {
-            if (shown.at(below)) {
+            if (shown.at(below)
+                && (adjustmentGroup == 0 || layers.at(below).groupId == adjustmentGroup)) {
                 shown[i] = true;
                 break;
             }

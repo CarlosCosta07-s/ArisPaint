@@ -3018,6 +3018,15 @@ private slots:
         document.setActiveIndex(0);
         document.addLayer();
 
+        // A camada solta deve permanecer intacta; o ajuste abaixo pertence
+        // apenas à pasta e não pode ser marcado para este quadro.
+        QImage green = Document::blankImage(document.size());
+        {
+            QPainter painter(&green);
+            painter.fillRect(QRect(2, 2, 10, 10), Qt::green);
+        }
+        document.replacePixels(1, document.rect(), green, QStringLiteral("Quadro verde"));
+
         QImage red = Document::blankImage(document.size());
         QImage blue = Document::blankImage(document.size());
         {
@@ -3055,6 +3064,8 @@ private slots:
         const QVector<int> holds = Animation::holds(document);
         QCOMPARE(frames.size(), 2);
         QCOMPARE(holds, QVector<int>({1, 3}));
+        QVERIFY(!Animation::shownLayers(document, 1, true).at(3));
+        QVERIFY(Animation::shownLayers(document, 2, true).at(3));
         QCOMPARE(Animation::tickMap(holds), QVector<int>({0, 1, 1, 1}));
         QCOMPARE(Animation::durationMs(holds, 8), 500);
 
@@ -3088,7 +3099,7 @@ private slots:
         QVERIFY(!secondFrame.isNull());
         QVERIFY(!thirdFrame.isNull());
         QVERIFY(!fourthFrame.isNull());
-        QCOMPARE(firstFrame.pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(firstFrame.pixelColor(5, 5), QColor(Qt::green));
 
         const QColor maskedAdjustedRed = secondFrame.pixelColor(3, 5);
         QVERIFY(maskedAdjustedRed.alpha() > 0);
