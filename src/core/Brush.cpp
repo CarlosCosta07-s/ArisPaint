@@ -697,6 +697,13 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
     if (!std::isfinite(pos.x()) || !std::isfinite(pos.y()))
         return {};
 
+    // O rasterizador e os limites retornados pelo traço usam coordenadas
+    // inteiras. Rejeita valores finitos fora de uma faixa representável antes
+    // da quantização subpixel e das conversões internas do Qt.
+    constexpr qreal MaxSafeCoordinate = qreal(std::numeric_limits<int>::max()) / 4.0;
+    if (qAbs(pos.x()) > MaxSafeCoordinate || qAbs(pos.y()) > MaxSafeCoordinate)
+        return {};
+
     // Alguns dispositivos enviam pressão não finita em eventos intermediários.
     // Nesse caso, mantém a última pressão válida em vez de criar um salto no pincel.
     pressure = std::isfinite(pressure)
