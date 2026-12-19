@@ -363,12 +363,14 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         };
 
         // O passo limitado mantém o custo previsível mesmo em segmentos enormes.
-        // A regra trapezoidal é exata para curvas lineares de pressão/inclinação.
+        // Uma malha mais fina reduz a divergência entre curvas estreitas e eventos
+        // de tablet esparsos ou densos, sem custo proporcional à distância total.
         const qreal desiredSteps = std::ceil(
             distance / std::max<qreal>(1.0, baseRadius * 0.25));
-        const int steps = desiredSteps >= 32.0 ? 32 : qMax(1, int(desiredSteps));
+        constexpr int MaxDensitySteps = 256;
+        const int steps = desiredSteps >= qreal(MaxDensitySteps)
+            ? MaxDensitySteps : qMax(1, int(desiredSteps));
         const qreal intervalWidth = 1.0 / steps;
-        constexpr int MaxDensitySteps = 32;
         qreal densities[MaxDensitySteps + 1] = {};
         qreal cumulative[MaxDensitySteps + 1] = {};
         densities[0] = densityAt(0.0);
