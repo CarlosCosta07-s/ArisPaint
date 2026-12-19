@@ -515,6 +515,29 @@ private slots:
         QCOMPARE(actual.bounds(), expected.bounds());
     }
 
+    void strokeRejectsExtremeFiniteCoordinatesWithoutCorruptingTheNextSegment()
+    {
+        BrushSettings settings;
+        settings.size = 8.0;
+        settings.hardness = 1.0;
+
+        Stroke actual(QSize(64, 48), settings, Qt::black);
+        Stroke expected(QSize(64, 48), settings, Qt::black);
+        actual.addPoint(QPointF(8.0, 20.0), 0.8);
+        expected.addPoint(QPointF(8.0, 20.0), 0.8);
+
+        const QImage beforeRejectedPoints = actual.buffer();
+        const qreal extreme = std::numeric_limits<qreal>::max();
+        QVERIFY(actual.addPoint(QPointF(extreme, 20.0), 0.2).isEmpty());
+        QVERIFY(actual.addPoint(QPointF(20.0, -extreme), 0.2).isEmpty());
+        QCOMPARE(actual.buffer(), beforeRejectedPoints);
+
+        actual.addPoint(QPointF(48.0, 20.0), 0.4);
+        expected.addPoint(QPointF(48.0, 20.0), 0.4);
+        QCOMPARE(actual.buffer(), expected.buffer());
+        QCOMPARE(actual.bounds(), expected.bounds());
+    }
+
     void longStrokeKeepsContinuousCoverageWithManySmallStamps()
     {
         BrushSettings settings;
