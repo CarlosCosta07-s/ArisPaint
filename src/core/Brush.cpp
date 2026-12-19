@@ -10,6 +10,7 @@
 #include <QtMath>
 
 #include <cmath>
+#include <limits>
 
 namespace {
 qreal interpolateAngle(qreal from, qreal to, qreal progress)
@@ -806,10 +807,17 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
         // ficar no início do segmento atual, nunca retroceder antes de m_last.
         qreal at = qMax(qreal(0.0), m_nextDabSpacing - m_carry);
         qreal lastDabAt = -1.0;
-        while (at <= length) {
-            const qreal t = length > 0.0001 ? at / length : 0.0;
+        // Segmentos curtos podem acumular erro de ponto flutuante. Sem uma
+        // tolerância proporcional à escala, um carimbo matematicamente situado
+        // na extremidade pode ser ignorado apenas quando a entrada chega em
+        // muitos eventos pequenos, tornando o traço dependente da taxa do tablet.
+        const qreal segmentTolerance = std::numeric_limits<qreal>::epsilon()
+            * qMax(qreal(1.0), qMax(length, qAbs(at))) * 32.0;
+        while (at <= length + segmentTolerance) {
+            const qreal dabAt = qMin(at, length);
+            const qreal t = length > 0.0001 ? dabAt / length : 0.0;
             const QPointF dabPosition = m_last + delta * t;
-            const qreal dabDistance = m_strokeLength + at;
+            const qreal dabDistance = m_strokeLength + dabAt;
             const qreal dabPressure = m_lastPressure + (pressure - m_lastPressure) * t;
             const qreal dabStylusRotation =
                 interpolateAngle(m_lastStylusRotation, stylusRotation, t);
@@ -828,11 +836,11 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
             dirty |= dab(dabPosition, dabPressure, directionDegrees,
                          dabStylusRotation, dabTiltAngle, dabTiltMagnitude,
                          startScale);
-            lastDabAt = at;
+            lastDabAt = dabAt;
             m_nextDabSpacing = spacingForPressure(
                 dabPressure, directionDegrees, dabStylusRotation,
                 dabTiltAngle, dabTiltMagnitude);
-            at += m_nextDabSpacing;
+            at = dabAt + m_nextDabSpacing;
         }
         if (lastDabAt >= 0.0)
             m_carry = length - lastDabAt;
