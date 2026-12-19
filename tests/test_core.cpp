@@ -2055,6 +2055,35 @@ private slots:
         QVERIFY(!sparse.bounds().isEmpty());
     }
 
+    void dynamicSpacingIntegratesNarrowPressureCurvesAcrossEventDensities()
+    {
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1|radius_logarithmic=0"
+            "|dabs_per_basic_radius=0 pressure:0,0;0.37,100;0.38,0;1,0"
+            "|dabs_per_actual_radius=0|dabs_per_second=0"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke sparse(QSize(140, 64), settings, Qt::black);
+        sparse.addPoint(QPointF(10.0, 32.0), 0.0);
+        sparse.addPoint(QPointF(110.0, 32.0), 1.0);
+
+        Stroke dense(QSize(140, 64), settings, Qt::black);
+        for (int i = 0; i <= 100; ++i) {
+            const qreal progress = i / 100.0;
+            dense.addPoint(QPointF(10.0 + 100.0 * progress, 32.0), progress);
+        }
+
+        QVERIFY2(sparse.buffer() == dense.buffer(),
+                 "Narrow pressure curves changed dynamic dab placement with event density.");
+        QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
     void dynamicSpacingIntegratesPressureAndTiltAcrossSparseSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
