@@ -2059,7 +2059,7 @@ private slots:
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(
             "ref=20|opaque=1|opaque_multiply=1|hardness=1|radius_logarithmic=0"
-            "|dabs_per_basic_radius=0 pressure:0,0;0.3515625,200;0.3671875,0;1,0"
+            "|dabs_per_basic_radius=0 pressure:0,0;0.3515625,0;0.359375,200;0.3671875,0;1,0"
             "|dabs_per_actual_radius=0|dabs_per_second=0"));
         QVERIFY(dynamics);
 
