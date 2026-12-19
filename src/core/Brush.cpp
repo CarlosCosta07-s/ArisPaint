@@ -938,6 +938,13 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
                   qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude,
                   qreal taperScale)
 {
+    // Uma mesma trajetória pode ser subdividida em eventos de tamanhos
+    // diferentes. Canoniza os centros em uma grade subpixel para impedir que
+    // resíduos de arredondamento alterem limites, textura ou cobertura raster.
+    constexpr qreal SubpixelScale = 1024.0;
+    const QPointF stablePosition(
+        qRound64(pos.x() * SubpixelScale) / SubpixelScale,
+        qRound64(pos.y() * SubpixelScale) / SubpixelScale);
     const qreal response = pressureResponse(pressure, m_settings.pressureCurve);
     const qreal baseHardness = m_settings.hardness;
     const qreal minimumHardness = qMin(
@@ -1183,7 +1190,7 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
     const bool usesSymmetry = m_settings.mirror || m_settings.mirrorVertical
         || m_settings.radial > 1 || m_settings.tileX || m_settings.tileY;
     for (int stamp = 0; stamp < stampCount; ++stamp) {
-        QPointF center = pos;
+        QPointF center = stablePosition;
         if (stamp > 0 && maxScatter > 0.0) {
             const qreal angle = (nextRandom() / qreal(4294967295.0)) * TwoPi;
             const qreal distance = std::sqrt(nextRandom() / qreal(4294967295.0))
