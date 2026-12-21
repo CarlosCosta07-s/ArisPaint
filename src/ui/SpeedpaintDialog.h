@@ -36,7 +36,7 @@ private:
     void exportVideo();
     void exportGif();
     void advanceFrame();
-    void setTimelineFrame(int index);
+    void setTimelineFrame(int index, bool stopPlayback = false);
     void updateTimelineViewport(int firstFrame);
     void updateTimelineZoom();
     void stepSnapshot(int direction);
