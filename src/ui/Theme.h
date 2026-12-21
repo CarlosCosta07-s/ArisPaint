@@ -304,6 +304,112 @@ QMenu::item:disabled { color: #737984; }
 QMenu::icon { padding-left: 5px; }
 QStatusBar::item { border: none; }
 
+/* Painéis de produção: ações agrupadas, contraste e hierarquia de seleção. */
+QWidget#layerPanel QLineEdit#layerSearchEdit,
+QWidget#layerPanel QComboBox#layerStateFilterCombo {
+    min-height: 30px;
+    background: #24262b;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 5px 9px;
+}
+QWidget#layerPanel QLineEdit#layerSearchEdit:focus,
+QWidget#layerPanel QComboBox#layerStateFilterCombo:focus {
+    border: 1px solid #73b8ff;
+}
+QFrame#layerSelectionRow {
+    background: #292c32;
+    border: 1px solid #484b53;
+    border-radius: 11px;
+}
+QLabel#layerSelectionTitle {
+    color: #f4f5f7;
+    font-size: 12px;
+    font-weight: 700;
+}
+QLabel#layerSelectionStatus {
+    color: #a9adb6;
+    font-size: 10px;
+}
+QToolButton#layerSelectionPreview {
+    background: #202226;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 2px;
+}
+QWidget#layerPanel QToolButton {
+    color: #e8e9ed;
+    background: #303238;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 4px;
+}
+QWidget#layerPanel QToolButton:hover {
+    background: #3a414b;
+    border-color: #6b8499;
+}
+QWidget#layerPanel QToolButton:pressed {
+    background: #243d56;
+    border-color: #73b8ff;
+}
+QWidget#layerPanel QToolButton#soloLayerButton:checked {
+    color: #ffffff;
+    background: #243d56;
+    border-color: #73b8ff;
+}
+QWidget#layerPanel QListWidget#layerList {
+    background: #222429;
+    border: 1px solid #41454d;
+    border-radius: 10px;
+    padding: 4px;
+}
+QWidget#layerPanel QListWidget#layerList::item {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 5px 7px;
+    margin: 2px 1px;
+}
+QWidget#layerPanel QListWidget#layerList::item:hover {
+    background: #30343b;
+    border-color: #454b55;
+}
+QWidget#layerPanel QListWidget#layerList::item:selected {
+    background: #243d56;
+    border: 1px solid #73b8ff;
+}
+QLabel#layerBackgroundLabel {
+    color: #a9adb6;
+    font-size: 11px;
+    font-weight: 650;
+}
+QWidget#colorSliders QToolButton#colorModePalette,
+QWidget#colorSliders QToolButton#colorModeRgb,
+QWidget#colorSliders QToolButton#colorModeHsb {
+    color: #a9adb6;
+    background: #292b30;
+    border: 1px solid #41454d;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QWidget#colorSliders QToolButton#colorModePalette:hover,
+QWidget#colorSliders QToolButton#colorModeRgb:hover,
+QWidget#colorSliders QToolButton#colorModeHsb:hover {
+    color: #f4f5f7;
+    background: #35383f;
+}
+QWidget#colorSliders QToolButton#colorModePalette:checked,
+QWidget#colorSliders QToolButton#colorModeRgb:checked,
+QWidget#colorSliders QToolButton#colorModeHsb:checked {
+    color: #ffffff;
+    background: #243d56;
+    border-color: #73b8ff;
+}
+QWidget#colorSliders QLabel {
+    color: #a9adb6;
+    font-size: 11px;
+}
 /* Biblioteca: mesma paleta e hierarquia do espaço de pintura. */
 #libraryRoot, #libraryContent { background: #1e1f22; }
 #libraryHeader {

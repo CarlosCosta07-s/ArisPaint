@@ -1799,8 +1799,8 @@ void LayerPanel::refresh()
                 header->setFlags(headerFlags);
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
                 header->setSizeHint(QSize(0, 48));
-                header->setBackground(QColor("#303640"));
-                header->setForeground(QColor("#f0d6a0"));
+                header->setBackground(QColor("#29333f"));
+                header->setForeground(QColor("#a8d4ff"));
                 QFont font = header->font();
                 font.setBold(true);
                 header->setFont(font);
