@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QPointF>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 class Canvas;
@@ -11,18 +12,21 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 class QSlider;
+class QMenu;
 class QWidget;
 
 class ReferencePanel final : public QDialog
 {
     Q_OBJECT
 public:
-    ReferencePanel(Canvas *canvas, QWidget *parent = nullptr);
+    ReferencePanel(Canvas *canvas, QWidget *parent = nullptr,
+                   const QString &libraryDirectory = QString());
 
     bool addReferenceImage(const QImage &image, const QString &name = QString(),
                            QString *error = nullptr);
     bool removeCurrentReference();
     int referenceCount() const { return m_references.size(); }
+    int libraryCount() const;
     int currentReferenceIndex() const { return m_activeReference; }
     bool isCanvasMode() const { return m_canvasMode; }
     void refresh();
@@ -39,6 +43,14 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    struct LibraryEntry {
+        QString id;
+        QString name;
+        QString sha256;
+        int width = 0;
+        int height = 0;
+    };
+
     struct ReferenceEntry {
         QString name;
         QImage originalImage;
@@ -54,6 +66,14 @@ private:
     bool applyReference(int index);
     void selectReference(int index);
     void resetCurrentReference();
+    void saveCurrentReferenceToLibrary();
+    void showLibraryMenu();
+    QVector<LibraryEntry> readLibraryIndex(QString *error = nullptr) const;
+    bool writeLibraryIndex(const QVector<LibraryEntry> &entries,
+                           QString *error = nullptr) const;
+    bool loadLibraryReference(const QString &id, QString *error = nullptr);
+    bool deleteLibraryReference(const QString &id, QString *error = nullptr);
+    QString libraryImagePath(const QString &id) const;
     void updatePreview();
     QColor colorAt(const QPoint &labelPoint) const;
 
@@ -71,6 +91,10 @@ private:
     QPushButton *m_next = nullptr;
     QPushButton *m_modeButton = nullptr;
     QPushButton *m_resetButton = nullptr;
+    QPushButton *m_saveLibraryButton = nullptr;
+    QPushButton *m_libraryButton = nullptr;
+    QMenu *m_libraryMenu = nullptr;
+    QString m_libraryDirectory;
     QVector<ReferenceEntry> m_references;
     QImage m_displayImage;
     int m_activeReference = -1;

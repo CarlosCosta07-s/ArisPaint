@@ -36,6 +36,7 @@
 #include <QDialog>
 #include <QDateTime>
 #include <QTimeZone>
+#include <QTemporaryDir>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDialogButtonBox>
@@ -8117,6 +8118,74 @@ private slots:
             QStringLiteral("referenceRemoveButton"))->click();
         QCOMPARE(panel->referenceCount(), 1);
         QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
+    }
+
+    void referenceLibraryPersistsImagesBetweenPanels()
+    {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        window.document()->reset(QSize(50, 40), Qt::white);
+        QImage reference(18, 12, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(QColor(25, 180, 90));
+        QVERIFY(window.canvas()->setReferenceImage(reference));
+
+        ReferencePanel firstPanel(
+            window.canvas(), &window, libraryDirectory.path());
+        firstPanel.show();
+        auto *saveButton = firstPanel.findChild<QPushButton *>(
+            QStringLiteral("referenceSaveLibraryButton"));
+        QVERIFY(saveButton && saveButton->isEnabled());
+        saveButton->click();
+        QCOMPARE(firstPanel.libraryCount(), 1);
+        saveButton->click();
+        QCOMPARE(firstPanel.libraryCount(), 1);
+
+        window.canvas()->clearReferenceImage();
+        ReferencePanel reopenedPanel(
+            window.canvas(), &window, libraryDirectory.path());
+        QCOMPARE(reopenedPanel.referenceCount(), 0);
+        QCOMPARE(reopenedPanel.libraryCount(), 1);
+
+        reopenedPanel.show();
+        auto *libraryButton = reopenedPanel.findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryButton"));
+        QVERIFY(libraryButton);
+        libraryButton->click();
+        auto *libraryMenu = reopenedPanel.findChild<QMenu *>(
+            QStringLiteral("referenceLibraryMenu"));
+        QVERIFY(libraryMenu);
+        QTRY_VERIFY(libraryMenu->isVisible());
+        QCOMPARE(libraryMenu->actions().size(), 1);
+
+        QMenu *entryMenu = libraryMenu->actions().first()->menu();
+        QVERIFY(entryMenu);
+        QAction *load = entryMenu->findChild<QAction *>(
+            QStringLiteral("referenceLibraryLoadAction"));
+        QAction *remove = entryMenu->findChild<QAction *>(
+            QStringLiteral("referenceLibraryDeleteAction"));
+        QVERIFY(load);
+        QVERIFY(remove);
+        load->trigger();
+        QCOMPARE(reopenedPanel.referenceCount(), 1);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 4),
+                 QColor(25, 180, 90));
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *message = qobject_cast<QMessageBox *>(widget);
+                if (message && message->windowTitle()
+                    == QStringLiteral("Excluir referência salva")) {
+                    message->button(QMessageBox::Yes)->click();
+                    return;
+                }
+            }
+        });
+        remove->trigger();
+        QCOMPARE(reopenedPanel.libraryCount(), 0);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 4),
+                 QColor(25, 180, 90));
     }
 
     void referenceImageIsMovableWithoutChangingTheArtwork()

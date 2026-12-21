@@ -3,7 +3,22 @@
 #include "ui/Canvas.h"
 
 #include <QCheckBox>
+#include <QCryptographicHash>
+#include <QBuffer>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGridLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMenu>
+#include <QMessageBox>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUuid>
+#include <QSet>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
@@ -17,6 +32,10 @@
 namespace {
 constexpr int MaxReferenceImages = 8;
 constexpr quint64 MaxReferencePixels = 32ULL * 1024ULL * 1024ULL;
+constexpr int MaxLibraryImages = 64;
+constexpr quint64 MaxLibraryPixels = 64ULL * 1024ULL * 1024ULL;
+constexpr qint64 MaxLibraryIndexBytes = 1024LL * 1024LL;
+constexpr qint64 MaxLibraryImageBytes = 96LL * 1024LL * 1024LL;
 
 QPushButton *makeButton(const QString &text, const QString &name, const QString &tip)
 {
@@ -29,13 +48,25 @@ QPushButton *makeButton(const QString &text, const QString &name, const QString 
 }
 }
 
-ReferencePanel::ReferencePanel(Canvas *canvas, QWidget *parent)
+ReferencePanel::ReferencePanel(
+    Canvas *canvas, QWidget *parent, const QString &libraryDirectory)
     : QDialog(parent, Qt::Tool), m_canvas(canvas)
 {
     setObjectName(QStringLiteral("referencePanel"));
     setWindowTitle(tr("Imagens de referência"));
     setModal(false);
-    setMinimumSize(320, 410);
+    setMinimumSize(340, 455);
+
+    if (!libraryDirectory.trimmed().isEmpty()) {
+        m_libraryDirectory = QDir(libraryDirectory).absolutePath();
+    } else {
+        QString appData = QStandardPaths::writableLocation(
+            QStandardPaths::AppDataLocation);
+        if (appData.isEmpty())
+            appData = QDir::home().filePath(QStringLiteral(".arispaint"));
+        m_libraryDirectory = QDir(appData).filePath(
+            QStringLiteral("reference-library"));
+    }
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
@@ -70,6 +101,23 @@ ReferencePanel::ReferencePanel(Canvas *canvas, QWidget *parent)
     connect(open, &QPushButton::clicked, this, &ReferencePanel::openRequested);
     connect(paste, &QPushButton::clicked, this, &ReferencePanel::pasteRequested);
     connect(remove, &QPushButton::clicked, this, &ReferencePanel::removeRequested);
+
+    auto *libraryRow = new QHBoxLayout;
+    m_saveLibraryButton = makeButton(
+        tr("Salvar na biblioteca"), QStringLiteral("referenceSaveLibraryButton"),
+        tr("Guardar uma cópia reutilizável desta referência entre sessões"));
+    m_libraryButton = makeButton(
+        tr("Biblioteca"), QStringLiteral("referenceLibraryButton"),
+        tr("Abrir referências salvas neste computador"));
+    m_libraryMenu = new QMenu(this);
+    m_libraryMenu->setObjectName(QStringLiteral("referenceLibraryMenu"));
+    libraryRow->addWidget(m_saveLibraryButton, 1);
+    libraryRow->addWidget(m_libraryButton);
+    root->addLayout(libraryRow);
+    connect(m_saveLibraryButton, &QPushButton::clicked,
+            this, &ReferencePanel::saveCurrentReferenceToLibrary);
+    connect(m_libraryButton, &QPushButton::clicked,
+            this, &ReferencePanel::showLibraryMenu);
 
     auto *navigation = new QHBoxLayout;
     m_previous = makeButton(QStringLiteral("◀"), QStringLiteral("referencePreviousButton"),
@@ -356,6 +404,11 @@ void ReferencePanel::refresh()
 
     const bool has = m_canvas->hasReferenceImage()
         && m_activeReference >= 0 && m_activeReference < m_references.size();
+    m_saveLibraryButton->setEnabled(has && !m_canvasMode);
+    m_libraryButton->setText(tr("Biblioteca (%1)").arg(libraryCount()));
+    m_saveLibraryButton->setToolTip(has
+        ? tr("Salvar a referência selecionada na biblioteca deste computador")
+        : tr("Adicione uma referência para poder salvá-la na biblioteca"));
     m_controls->setEnabled(has && !m_canvasMode);
     if (auto *remove = findChild<QPushButton *>(QStringLiteral("referenceRemoveButton")))
         remove->setEnabled(has);
@@ -415,6 +468,358 @@ void ReferencePanel::updatePreview()
     m_hint->setText(m_canvasMode
         ? tr("Prévia da tela inteira. Clique na imagem para capturar uma cor.")
         : tr("Passe para outra referência pelos botões ou clique na imagem para capturar uma cor."));
+}
+
+int ReferencePanel::libraryCount() const
+{
+    return readLibraryIndex().size();
+}
+
+QString ReferencePanel::libraryImagePath(const QString &id) const
+{
+    static const QRegularExpression uuidPattern(
+        QStringLiteral("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-"
+                       "[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"));
+    if (!uuidPattern.match(id).hasMatch() || QUuid::fromString(id).isNull())
+        return QString();
+    return QDir(m_libraryDirectory).filePath(id + QStringLiteral(".png"));
+}
+
+QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
+    QString *error) const
+{
+    QVector<LibraryEntry> entries;
+    const QString indexPath = QDir(m_libraryDirectory).filePath(
+        QStringLiteral("library.json"));
+    QFile indexFile(indexPath);
+    if (!indexFile.exists())
+        return entries;
+    if (indexFile.size() <= 0 || indexFile.size() > MaxLibraryIndexBytes) {
+        if (error)
+            *error = tr("O índice da biblioteca de referências está inválido ou excede o limite.");
+        return {};
+    }
+    if (!indexFile.open(QIODevice::ReadOnly)) {
+        if (error)
+            *error = tr("Não foi possível ler a biblioteca de referências: %1")
+                         .arg(indexFile.errorString());
+        return {};
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(
+        indexFile.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        if (error)
+            *error = tr("O índice da biblioteca não contém dados JSON válidos.");
+        return {};
+    }
+
+    const QJsonObject root = document.object();
+    if (root.value(QStringLiteral("version")).toInt(-1) != 1
+        || !root.value(QStringLiteral("items")).isArray()) {
+        if (error)
+            *error = tr("A versão do índice da biblioteca não é compatível.");
+        return {};
+    }
+
+    const QJsonArray items = root.value(QStringLiteral("items")).toArray();
+    if (items.size() > MaxLibraryImages) {
+        if (error)
+            *error = tr("A biblioteca ultrapassa a quantidade máxima de imagens.");
+        return {};
+    }
+
+    QSet<QString> knownIds;
+    quint64 totalPixels = 0;
+    static const QRegularExpression hashPattern(QStringLiteral("^[0-9a-f]{64}$"));
+    for (const QJsonValue &value : items) {
+        if (!value.isObject())
+            continue;
+        const QJsonObject object = value.toObject();
+        LibraryEntry entry;
+        entry.id = object.value(QStringLiteral("id")).toString();
+        entry.name = object.value(QStringLiteral("name")).toString().trimmed();
+        entry.sha256 = object.value(QStringLiteral("sha256")).toString();
+        entry.width = object.value(QStringLiteral("width")).toInt(-1);
+        entry.height = object.value(QStringLiteral("height")).toInt(-1);
+
+        const QString imagePath = libraryImagePath(entry.id);
+        if (imagePath.isEmpty() || knownIds.contains(entry.id)
+            || entry.name.isEmpty() || entry.name.size() > 120
+            || !hashPattern.match(entry.sha256).hasMatch()
+            || entry.width <= 0 || entry.height <= 0
+            || entry.width > 4096 || entry.height > 4096) {
+            continue;
+        }
+        const quint64 pixels = static_cast<quint64>(entry.width)
+            * static_cast<quint64>(entry.height);
+        if (pixels > 16777216ULL || totalPixels + pixels > MaxLibraryPixels)
+            continue;
+
+        const QFileInfo imageInfo(imagePath);
+        if (!imageInfo.isFile() || imageInfo.size() <= 0
+            || imageInfo.size() > MaxLibraryImageBytes) {
+            continue;
+        }
+
+        knownIds.insert(entry.id);
+        totalPixels += pixels;
+        entries.append(entry);
+    }
+    return entries;
+}
+
+bool ReferencePanel::writeLibraryIndex(
+    const QVector<LibraryEntry> &entries, QString *error) const
+{
+    if (entries.size() > MaxLibraryImages) {
+        if (error)
+            *error = tr("A biblioteca aceita até %1 imagens.").arg(MaxLibraryImages);
+        return false;
+    }
+
+    QJsonArray items;
+    for (const LibraryEntry &entry : entries) {
+        QJsonObject object;
+        object.insert(QStringLiteral("id"), entry.id);
+        object.insert(QStringLiteral("name"), entry.name);
+        object.insert(QStringLiteral("sha256"), entry.sha256);
+        object.insert(QStringLiteral("width"), entry.width);
+        object.insert(QStringLiteral("height"), entry.height);
+        items.append(object);
+    }
+
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("items"), items);
+    const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (data.size() > MaxLibraryIndexBytes) {
+        if (error)
+            *error = tr("O índice da biblioteca excede o limite permitido.");
+        return false;
+    }
+
+    if (!QDir().mkpath(m_libraryDirectory)) {
+        if (error)
+            *error = tr("Não foi possível criar a pasta da biblioteca de referências.");
+        return false;
+    }
+    QSaveFile file(QDir(m_libraryDirectory).filePath(
+        QStringLiteral("library.json")));
+    if (!file.open(QIODevice::WriteOnly)
+        || file.write(data) != data.size() || !file.commit()) {
+        if (error)
+            *error = tr("Não foi possível salvar o índice da biblioteca: %1")
+                         .arg(file.errorString());
+        return false;
+    }
+    return true;
+}
+
+void ReferencePanel::saveCurrentReferenceToLibrary()
+{
+    captureCurrentReference();
+    if (m_activeReference < 0 || m_activeReference >= m_references.size()) {
+        m_hint->setText(tr("Adicione uma imagem antes de salvá-la na biblioteca."));
+        return;
+    }
+
+    const ReferenceEntry &reference = m_references.at(m_activeReference);
+    if (reference.image.isNull()) {
+        m_hint->setText(tr("A referência selecionada não contém uma imagem válida."));
+        return;
+    }
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+
+    const QImage image = reference.image.convertToFormat(QImage::Format_ARGB32);
+    QByteArray encoded;
+    QBuffer buffer(&encoded);
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")
+        || encoded.isEmpty() || encoded.size() > MaxLibraryImageBytes) {
+        m_hint->setText(tr("Não foi possível preparar a imagem para a biblioteca."));
+        return;
+    }
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex());
+
+    for (const LibraryEntry &entry : entries) {
+        if (entry.sha256 == hash) {
+            m_hint->setText(tr("Esta imagem já está salva na biblioteca como “%1”.")
+                                .arg(entry.name));
+            return;
+        }
+    }
+
+    if (entries.size() >= MaxLibraryImages) {
+        m_hint->setText(tr("A biblioteca está cheia. Remova uma imagem antes de salvar outra."));
+        return;
+    }
+    quint64 usedPixels = 0;
+    for (const LibraryEntry &entry : entries) {
+        usedPixels += static_cast<quint64>(entry.width)
+            * static_cast<quint64>(entry.height);
+    }
+    const quint64 newPixels = static_cast<quint64>(image.width())
+        * static_cast<quint64>(image.height());
+    if (usedPixels + newPixels > MaxLibraryPixels) {
+        m_hint->setText(tr("A biblioteca atingiu o limite de pixels. Remova imagens ou use versões menores."));
+        return;
+    }
+
+    LibraryEntry entry;
+    entry.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    entry.name = reference.name.left(120);
+    if (entry.name.isEmpty())
+        entry.name = tr("Referência salva");
+    entry.sha256 = hash;
+    entry.width = image.width();
+    entry.height = image.height();
+
+    if (!QDir().mkpath(m_libraryDirectory)) {
+        m_hint->setText(tr("Não foi possível criar a pasta da biblioteca."));
+        return;
+    }
+    QSaveFile imageFile(libraryImagePath(entry.id));
+    if (!imageFile.open(QIODevice::WriteOnly)
+        || imageFile.write(encoded) != encoded.size() || !imageFile.commit()) {
+        m_hint->setText(tr("Não foi possível gravar a imagem: %1")
+                            .arg(imageFile.errorString()));
+        return;
+    }
+
+    entries.append(entry);
+    if (!writeLibraryIndex(entries, &error)) {
+        QFile::remove(libraryImagePath(entry.id));
+        m_hint->setText(error);
+        return;
+    }
+
+    m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
+    m_hint->setText(tr("“%1” foi salva na biblioteca deste computador.")
+                        .arg(entry.name));
+}
+
+bool ReferencePanel::loadLibraryReference(const QString &id, QString *error)
+{
+    const QVector<LibraryEntry> entries = readLibraryIndex(error);
+    if (error && !error->isEmpty())
+        return false;
+    const auto it = std::find_if(entries.cbegin(), entries.cend(),
+        [&id](const LibraryEntry &entry) { return entry.id == id; });
+    if (it == entries.cend()) {
+        if (error)
+            *error = tr("A imagem selecionada não está mais na biblioteca.");
+        return false;
+    }
+
+    const QString imagePath = libraryImagePath(it->id);
+    QFile file(imagePath);
+    if (!file.open(QIODevice::ReadOnly) || file.size() <= 0
+        || file.size() > MaxLibraryImageBytes) {
+        if (error)
+            *error = tr("Não foi possível abrir o arquivo da referência salva.");
+        return false;
+    }
+    const QByteArray encoded = file.readAll();
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex());
+    if (hash != it->sha256) {
+        if (error)
+            *error = tr("A referência salva foi alterada ou está corrompida. A imagem não foi carregada.");
+        return false;
+    }
+
+    const QImage image = QImage::fromData(encoded, "PNG");
+    if (image.isNull() || image.width() != it->width
+        || image.height() != it->height
+        || static_cast<quint64>(image.width())
+            * static_cast<quint64>(image.height()) > 16777216ULL) {
+        if (error)
+            *error = tr("O arquivo da referência não corresponde aos dados da biblioteca.");
+        return false;
+    }
+    return addReferenceImage(image, it->name, error);
+}
+
+bool ReferencePanel::deleteLibraryReference(const QString &id, QString *error)
+{
+    QVector<LibraryEntry> entries = readLibraryIndex(error);
+    if (error && !error->isEmpty())
+        return false;
+    const auto it = std::find_if(entries.begin(), entries.end(),
+        [&id](const LibraryEntry &entry) { return entry.id == id; });
+    if (it == entries.end()) {
+        if (error)
+            *error = tr("A imagem selecionada não está mais na biblioteca.");
+        return false;
+    }
+
+    const QString imagePath = libraryImagePath(it->id);
+    entries.erase(it);
+    if (!writeLibraryIndex(entries, error))
+        return false;
+    QFile::remove(imagePath);
+    m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
+    return true;
+}
+
+void ReferencePanel::showLibraryMenu()
+{
+    m_libraryMenu->clear();
+    QString error;
+    const QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        QAction *invalid = m_libraryMenu->addAction(error);
+        invalid->setEnabled(false);
+    } else if (entries.isEmpty()) {
+        QAction *empty = m_libraryMenu->addAction(
+            tr("Biblioteca vazia — salve uma referência para reutilizá-la"));
+        empty->setEnabled(false);
+    } else {
+        for (const LibraryEntry &entry : entries) {
+            QMenu *entryMenu = m_libraryMenu->addMenu(entry.name);
+            entryMenu->setObjectName(
+                QStringLiteral("referenceLibraryEntry_%1").arg(entry.id));
+            entryMenu->setProperty("referenceLibraryId", entry.id);
+            QAction *load = entryMenu->addAction(tr("Adicionar ao painel"));
+            load->setObjectName(QStringLiteral("referenceLibraryLoadAction"));
+            connect(load, &QAction::triggered, this, [this, id = entry.id] {
+                QString loadError;
+                if (!loadLibraryReference(id, &loadError)) {
+                    m_hint->setText(loadError);
+                    return;
+                }
+                m_hint->setText(tr("Referência adicionada ao painel."));
+            });
+            entryMenu->addSeparator();
+            QAction *remove = entryMenu->addAction(tr("Excluir da biblioteca…"));
+            remove->setObjectName(QStringLiteral("referenceLibraryDeleteAction"));
+            connect(remove, &QAction::triggered, this, [this, id = entry.id] {
+                if (QMessageBox::question(
+                        this, tr("Excluir referência salva"),
+                        tr("Excluir esta imagem da biblioteca? A cópia já aberta no painel não será removida."),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                    != QMessageBox::Yes) {
+                    return;
+                }
+                QString removeError;
+                if (!deleteLibraryReference(id, &removeError))
+                    m_hint->setText(removeError);
+                else
+                    m_hint->setText(tr("Referência removida da biblioteca."));
+            });
+        }
+    }
+    m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
+    m_libraryMenu->popup(m_libraryButton->mapToGlobal(
+        QPoint(0, m_libraryButton->height())));
 }
 
 void ReferencePanel::showEvent(QShowEvent *event)
