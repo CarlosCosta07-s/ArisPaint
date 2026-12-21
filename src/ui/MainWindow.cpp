@@ -6647,7 +6647,7 @@ bool MainWindow::save(bool *projectSaved)
     // Não deixa o último estado da gravação preso no temporizador ao salvar.
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
-        captureFrame();
+        captureFrame(true);
         finishCaptureSegment();
     }
     if (m_path.isEmpty())
@@ -6869,7 +6869,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
     connect(m_doc->undoStack(), &QUndoStack::indexChanged, this, [this] {
         if (!m_recordAction || !m_recordAction->isChecked())
             return;
-        captureFrame(); // registra a operação concluída sem esperar o próximo pulso
+        captureFrame(true); // preserva o estado final da operação sem esperar o próximo pulso
         captureProjectSnapshot(); // estado editável após a operação concluída
         if (!m_canvas->busy()) {
             m_captureTimer.stop();
@@ -6930,7 +6930,7 @@ void MainWindow::setRecording(bool on)
         m_canvas->finishInteraction();
         if (m_captureTimer.isActive())
             m_captureTimer.stop();
-        captureFrame();
+        captureFrame(true);
         finishCaptureSegment();
     }
 }
@@ -6949,10 +6949,10 @@ void MainWindow::finishCaptureSegment()
     m_captureSegmentTimer.invalidate();
 }
 
-void MainWindow::captureFrame()
+void MainWindow::captureFrame(bool preserveFrame)
 {
     const int before = m_recorder.frameCount();
-    m_recorder.addFrame(m_canvas->speedpaintFrame(), recordingTimelineMs());
+    m_recorder.addFrame(m_canvas->speedpaintFrame(), recordingTimelineMs(), preserveFrame);
     // Só o quadro inicial não é um processo que valha a pena proteger.
     if (m_recorder.frameCount() != before && m_recorder.frameCount() > 1) {
         m_recordingSaved = false;
@@ -7029,7 +7029,7 @@ void MainWindow::viewSpeedpaint()
 
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
-        captureFrame();
+        captureFrame(true);
         finishCaptureSegment();
     }
     const ProcessRecorder playback = m_recorder;
@@ -7042,7 +7042,7 @@ void MainWindow::exportRecording()
     m_canvas->finishInteraction();
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
-        captureFrame();
+        captureFrame(true);
         finishCaptureSegment();
     }
     if (m_recorder.frameCount() < 2) {
@@ -7323,7 +7323,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
     m_canvas->finishInteraction();
     if (m_captureTimer.isActive()) {
         m_captureTimer.stop();
-        captureFrame();
+        captureFrame(true);
         finishCaptureSegment();
     }
     if (confirmDiscard()) {
