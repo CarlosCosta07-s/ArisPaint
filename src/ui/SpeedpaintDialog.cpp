@@ -34,6 +34,26 @@
 
 namespace {
 
+QString formatSpeedpaintTime(qint64 timestampMs)
+{
+    timestampMs = qMax<qint64>(0, timestampMs);
+    const qint64 hours = timestampMs / 3600000;
+    const qint64 minutes = (timestampMs / 60000) % 60;
+    const qint64 seconds = (timestampMs / 1000) % 60;
+    const qint64 milliseconds = timestampMs % 1000;
+    if (hours > 0) {
+        return QStringLiteral("%1:%2:%3.%4")
+            .arg(hours, 2, 10, QLatin1Char('0'))
+            .arg(minutes, 2, 10, QLatin1Char('0'))
+            .arg(seconds, 2, 10, QLatin1Char('0'))
+            .arg(milliseconds, 3, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2.%3")
+        .arg(minutes, 2, 10, QLatin1Char('0'))
+        .arg(seconds, 2, 10, QLatin1Char('0'))
+        .arg(milliseconds, 3, 10, QLatin1Char('0'));
+}
+
 qint64 playbackTimeAfter(qint64 startMs, qint64 elapsedMs, int speedPercent)
 {
     if (elapsedMs <= 0 || speedPercent <= 0)
@@ -223,7 +243,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
 
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
-    m_position->setMinimumWidth(92);
+    m_position->setMinimumWidth(230);
     m_position->setAlignment(Qt::AlignCenter);
 
     m_speed = new QComboBox(this);
@@ -416,15 +436,18 @@ void SpeedpaintDialog::showFrame(int index)
     const QImage frame = m_recorder.frameAt(index);
     if (auto *preview = dynamic_cast<PreviewLabel *>(m_preview))
         preview->setFrame(frame);
-    m_position->setText(tr("%1 / %2")
-        .arg(index + 1).arg(m_recorder.frameCount()));
     const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(index));
-    const qint64 seconds = timestamp / 1000;
-    const QString timeText = QStringLiteral("%1:%2.%3")
-        .arg(seconds / 60, 2, 10, QLatin1Char('0'))
-        .arg(seconds % 60, 2, 10, QLatin1Char('0'))
-        .arg(timestamp % 1000, 3, 10, QLatin1Char('0'));
-    m_position->setToolTip(tr("Tempo ativo: %1").arg(timeText));
+    const qint64 totalDuration = qMax<qint64>(0, m_recorder.durationMs());
+    const QString timeText = formatSpeedpaintTime(timestamp);
+    const QString totalTimeText = formatSpeedpaintTime(totalDuration);
+    m_position->setText(tr("%1 / %2  ·  %3 / %4")
+        .arg(index + 1)
+        .arg(m_recorder.frameCount())
+        .arg(timeText)
+        .arg(totalTimeText));
+    m_position->setToolTip(tr("Tempo ativo da sessão: %1 de %2")
+        .arg(timeText)
+        .arg(totalTimeText));
     updateFrameNavigationButtons();
 }
 
