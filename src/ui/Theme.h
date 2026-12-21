@@ -210,7 +210,7 @@ QTabWidget::pane {
     border-radius: 9px;
     top: -1px;
 }
-QTabWidget#brushSettingsSections QTabWidget::pane,
+QTabWidget#brushSettingsSections::pane,
 QTabWidget#layerBlendTabs::pane { border: none; }
 QTabWidget#brushSettingsSections QTabBar::tab,
 QTabWidget#layerBlendTabs QTabBar::tab { padding: 6px 9px; }
@@ -330,6 +330,36 @@ QStatusBar::item { border: none; }
 #libraryHeader QToolButton, #libraryHeader QComboBox, #libraryHeader QLineEdit {
     min-height: 34px;
 }
+#libraryHeader QToolButton, #libraryActionBar QToolButton,
+#libraryInspector QPushButton, #emptyCreateProjectButton, #emptyImportImageButton {
+    color: #e8e9ed;
+    background: #303238;
+    border: 1px solid #484b53;
+    border-radius: 12px;
+    padding: 8px 13px;
+    font-weight: 600;
+}
+#libraryHeader QToolButton:hover, #libraryActionBar QToolButton:hover,
+#libraryInspector QPushButton:hover, #emptyCreateProjectButton:hover,
+#emptyImportImageButton:hover {
+    background: #3a3d44;
+    border-color: #646a78;
+}
+#libraryHeader QToolButton:checked, #libraryActionBar QToolButton:checked {
+    background: #243d56;
+    color: #ffffff;
+    border-color: #73b8ff;
+}
+#libraryHeader QToolButton[primary="true"], #libraryActionBar QToolButton[primary="true"],
+#emptyCreateProjectButton[primary="true"] {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2678c8, stop:1 #4a9cf0);
+    color: #ffffff;
+    border: 1px solid #73b8ff;
+}
+#libraryHeader QToolButton[primary="true"]:hover, #libraryActionBar QToolButton[primary="true"]:hover,
+#emptyCreateProjectButton[primary="true"]:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #63adff, stop:1 #79bdff);
+}
 #libraryActionBar QToolButton { min-height: 36px; padding: 7px 11px; }
 #libraryEmptyIllustration { margin-bottom: 4px; }
 #librarySubtitle { color: #a9adb6; font-size: 12px; }
@@ -374,6 +404,21 @@ QStatusBar::item { border: none; }
 
 /* Speedpaint e paleta de comandos herdam os controles do aplicativo inteiro. */
 QDialog#speedpaintDialog { background: #27292d; }
+QDialog#speedpaintDialog QToolButton {
+    color: #e8e9ed;
+    background: #303238;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 7px 12px;
+}
+QDialog#speedpaintDialog QToolButton:hover {
+    background: #3a3d44;
+    border-color: #646a78;
+}
+QDialog#speedpaintDialog QToolButton:checked {
+    background: #243d56;
+    border-color: #73b8ff;
+}
 #speedpaintHeading { color: #f4f5f7; font-size: 20px; font-weight: 700; }
 #speedpaintDescription { color: #a9adb6; font-size: 11px; }
 #speedpaintPreview {

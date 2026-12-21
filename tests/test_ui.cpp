@@ -120,6 +120,8 @@ private slots:
             QStringLiteral("QProgressBar"),
             QStringLiteral("#libraryHeader"),
             QStringLiteral("QDialog#speedpaintDialog"),
+            QStringLiteral("QDialog#speedpaintDialog QToolButton"),
+            QStringLiteral("#libraryActionBar QToolButton"),
             QStringLiteral("QDialog#commandPalette")
         };
         for (const QString &selector : requiredSelectors)
