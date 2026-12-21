@@ -7,6 +7,7 @@
 
 #include "core/Gif.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QLabel>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMenu>
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QShortcut>
@@ -28,6 +30,7 @@
 #include <QSlider>
 #include <QStringList>
 #include <QTimer>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <limits>
@@ -191,60 +194,32 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     connect(m_nextFrameButton, &QPushButton::clicked, this,
             [this] { stepFrame(1); });
 
-    m_saveArtworkButton = new QPushButton(tr("Salvar arte neste ponto…"), this);
-    m_saveArtworkButton->setObjectName(QStringLiteral("speedpaintSaveArtworkButton"));
-    m_saveArtworkButton->setToolTip(
+    m_saveArtworkAction = new QAction(tr("Salvar arte neste ponto…"), this);
+    m_saveArtworkAction->setObjectName(QStringLiteral("speedpaintSaveArtworkAction"));
+    m_saveArtworkAction->setToolTip(
         tr("Salvar uma cópia editável do projeto no estado correspondente ao ponto selecionado."));
-    connect(m_saveArtworkButton, &QPushButton::clicked, this, [this] {
-        const QString suggestedName = QStringLiteral("Speedpaint-etapa-%1.aris")
-            .arg(currentFrameIndex() + 1, 4, 10, QLatin1Char('0'));
-        QString path = QFileDialog::getSaveFileName(
-            this, tr("Salvar arte neste ponto"), suggestedName,
-            tr("Projeto ArisPaint (*.aris)"));
-        if (path.isEmpty())
-            return;
-        if (QFileInfo(path).suffix().isEmpty())
-            path += QStringLiteral(".aris");
+    connect(m_saveArtworkAction, &QAction::triggered,
+            this, &SpeedpaintDialog::chooseSaveArtworkAtCurrentPoint);
 
-        QString error;
-        if (!saveCurrentArtworkState(path, &error)) {
-            QMessageBox::warning(this, tr("Não foi possível salvar a etapa"), error);
-            return;
-        }
-        QMessageBox::information(
-            this, tr("Etapa salva"),
-            tr("Uma cópia editável da arte foi salva em %1.")
-                .arg(QFileInfo(path).fileName()));
-    });
+    auto *saveFrameAction = new QAction(tr("Salvar quadro PNG…"), this);
+    saveFrameAction->setObjectName(QStringLiteral("speedpaintSaveFrameAction"));
+    saveFrameAction->setToolTip(tr("Salvar como PNG a etapa atualmente selecionada."));
+    connect(saveFrameAction, &QAction::triggered,
+            this, &SpeedpaintDialog::chooseSaveFrame);
 
-    auto *saveFrameButton = new QPushButton(tr("Salvar quadro PNG…"), this);
-    saveFrameButton->setObjectName(QStringLiteral("speedpaintSaveFrameButton"));
-    saveFrameButton->setToolTip(tr("Salvar como PNG a etapa atualmente selecionada."));
-    connect(saveFrameButton, &QPushButton::clicked, this, [this] {
-        const QString suggestedName = QStringLiteral("Speedpaint-quadro-%1.png")
-            .arg(currentFrameIndex() + 1, 4, 10, QLatin1Char('0'));
-        QString path = QFileDialog::getSaveFileName(
-            this, tr("Salvar quadro do speedpaint"),
-            suggestedName, tr("Imagem PNG (*.png)"));
-        if (path.isEmpty())
-            return;
-        if (QFileInfo(path).suffix().isEmpty())
-            path += QStringLiteral(".png");
-
-        QString error;
-        if (!saveCurrentFrame(path, &error)) {
-            QMessageBox::warning(this, tr("Não foi possível salvar o quadro"), error);
-            return;
-        }
-        QMessageBox::information(this, tr("Quadro salvo"),
-                                 tr("A imagem foi salva em %1.")
-                                     .arg(QFileInfo(path).fileName()));
-    });
+    auto *moreMenu = new QMenu(this);
+    moreMenu->addAction(m_saveArtworkAction);
+    moreMenu->addAction(saveFrameAction);
+    auto *moreButton = new QToolButton(this);
+    moreButton->setObjectName(QStringLiteral("speedpaintMoreActionsButton"));
+    moreButton->setText(QStringLiteral("⋯"));
+    moreButton->setToolTip(tr("Mais ações para o ponto selecionado."));
+    moreButton->setPopupMode(QToolButton::InstantPopup);
+    moreButton->setMenu(moreMenu);
 
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
     m_position->setMinimumWidth(0);
-    m_position->setAlignment(Qt::AlignCenter);
     m_position->setAlignment(Qt::AlignCenter);
 
     m_speed = new QComboBox(this);
@@ -270,8 +245,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_previousFrameButton);
     controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
-    controls->addWidget(m_saveArtworkButton);
-    controls->addWidget(saveFrameButton);
+    controls->addWidget(moreButton);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
     controls->addWidget(m_speed);
@@ -311,8 +285,8 @@ QDialog#speedpaintDialog { background: #20232b; }
 #speedpaintHeading { color: #f2f4f8; font-size: 20px; font-weight: 700; }
 #speedpaintDescription { color: #aab3c2; font-size: 11px; }
 #speedpaintPreview { background: #151820; border: 1px solid #343b49; border-radius: 10px; }
-QPushButton, QComboBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 7px 12px; }
-QPushButton:hover { background: #3d4859; }
+QPushButton, QToolButton, QComboBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 7px 12px; }
+QPushButton:hover, QToolButton:hover { background: #3d4859; }
 QSlider::groove:horizontal { height: 5px; background: #414957; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #6793d0; border-radius: 2px; }
 QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; background: #e7edf7; }
@@ -379,8 +353,15 @@ bool SpeedpaintDialog::isPlaying() const
 
 bool SpeedpaintDialog::saveCurrentArtworkState(const QString &path, QString *error) const
 {
-    const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
-    const QByteArray snapshot = m_recorder.projectSnapshotAtTime(timestamp);
+    return saveCurrentArtworkStateAtFrame(currentFrameIndex(), path, error);
+}
+
+bool SpeedpaintDialog::saveCurrentArtworkStateAtFrame(
+    int frameIndex, const QString &path, QString *error) const
+{
+    const qint64 timestamp = m_recorder.timestampAt(frameIndex);
+    const QByteArray snapshot = timestamp >= 0
+        ? m_recorder.projectSnapshotAtTime(timestamp) : QByteArray{};
     if (snapshot.isEmpty()) {
         if (error)
             *error = tr("Não existe um estado editável salvo para este ponto da reprodução.");
@@ -395,15 +376,49 @@ bool SpeedpaintDialog::saveCurrentArtworkState(const QString &path, QString *err
 
 void SpeedpaintDialog::updateArtworkStateAvailability()
 {
-    if (!m_saveArtworkButton || !m_timeline)
+    if (!m_saveArtworkAction || !m_timeline)
         return;
     const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
-    m_saveArtworkButton->setEnabled(
-        !m_recorder.projectSnapshotAtTime(timestamp).isEmpty());
+    m_saveArtworkAction->setEnabled(
+        timestamp >= 0 && !m_recorder.projectSnapshotAtTime(timestamp).isEmpty());
+}
+
+void SpeedpaintDialog::chooseSaveArtworkAtCurrentPoint()
+{
+    const int selectedFrame = currentFrameIndex();
+    if (isPlaying())
+        togglePlayback();
+
+    const QString suggestedName = QStringLiteral("Speedpaint-etapa-%1.aris")
+        .arg(selectedFrame + 1, 4, 10, QLatin1Char('0'));
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Salvar arte neste ponto"), suggestedName,
+        tr("Projeto ArisPaint (*.aris)"));
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".aris");
+
+    QString error;
+    if (!saveCurrentArtworkStateAtFrame(selectedFrame, path, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível salvar a etapa"), error);
+        return;
+    }
+    QMessageBox::information(
+        this, tr("Etapa salva"),
+        tr("Uma cópia editável da arte foi salva em %1.")
+            .arg(QFileInfo(path).fileName()));
 }
 
 bool SpeedpaintDialog::saveCurrentFrame(const QString &path, QString *error) const
-{    const QImage frame = m_recorder.frameAt(currentFrameIndex());
+{
+    return saveCurrentFrameAtIndex(currentFrameIndex(), path, error);
+}
+
+bool SpeedpaintDialog::saveCurrentFrameAtIndex(
+    int frameIndex, const QString &path, QString *error) const
+{
+    const QImage frame = m_recorder.frameAt(frameIndex);
     if (frame.isNull()) {
         if (error)
             *error = tr("O quadro selecionado não está disponível.");
@@ -428,6 +443,32 @@ bool SpeedpaintDialog::saveCurrentFrame(const QString &path, QString *error) con
         return false;
     }
     return true;
+}
+
+void SpeedpaintDialog::chooseSaveFrame()
+{
+    const int selectedFrame = currentFrameIndex();
+    if (isPlaying())
+        togglePlayback();
+
+    const QString suggestedName = QStringLiteral("Speedpaint-quadro-%1.png")
+        .arg(selectedFrame + 1, 4, 10, QLatin1Char('0'));
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Salvar quadro do speedpaint"), suggestedName,
+        tr("Imagem PNG (*.png)"));
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".png");
+
+    QString error;
+    if (!saveCurrentFrameAtIndex(selectedFrame, path, &error)) {
+        QMessageBox::warning(this, tr("Não foi possível salvar o quadro"), error);
+        return;
+    }
+    QMessageBox::information(this, tr("Quadro salvo"),
+                             tr("A imagem foi salva em %1.")
+                                 .arg(QFileInfo(path).fileName()));
 }
 
 void SpeedpaintDialog::showFrame(int index)
