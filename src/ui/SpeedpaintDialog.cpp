@@ -66,9 +66,8 @@ bool isValidChapterShortcut(const QKeySequence &sequence)
     if (sequence.isEmpty() || sequence.count() != 1)
         return false;
 
-    const int keyCombination = sequence[0];
     const Qt::KeyboardModifiers modifiers =
-        Qt::KeyboardModifiers(keyCombination & Qt::KeyboardModifierMask);
+        sequence[0].keyboardModifiers();
     if (!modifiers.testFlag(Qt::ControlModifier)
         && !modifiers.testFlag(Qt::AltModifier)) {
         return false;
