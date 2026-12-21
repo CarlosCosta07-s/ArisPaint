@@ -525,6 +525,7 @@ MainWindow::~MainWindow()
         QObject::disconnect(m_doc->undoStack(), nullptr, this, nullptr);
 
     m_captureTimer.stop();
+    m_recoverySaveTimer.stop();
     m_quickWheelTrackingTimer.stop();
     for (QTimer *timer : findChildren<QTimer *>())
         timer->stop();
@@ -6857,6 +6858,7 @@ void MainWindow::buildRecordingMenu(QMenu *root)
         if (!m_canvas->busy()) {
             m_captureTimer.stop();
             finishCaptureSegment();
+            scheduleRecoverySave();
         }
     });
     connect(m_canvas, &Canvas::pressed, this, [this] {
@@ -6875,6 +6877,8 @@ void MainWindow::buildRecordingMenu(QMenu *root)
             m_captureTimer.stop();
             finishCaptureSegment();
         }
+        // O salvamento ocorre após um curto intervalo, nunca a cada amostra.
+        scheduleRecoverySave();
     });
     // Outro desenho: pausa, mas preserva o que já foi gravado.
     connect(m_doc, &Document::replaced, this, [this] {
@@ -6932,6 +6936,7 @@ void MainWindow::setRecording(bool on)
             m_captureTimer.stop();
         captureFrame(true);
         finishCaptureSegment();
+        scheduleRecoverySave();
     }
 }
 
@@ -7163,12 +7168,33 @@ void MainWindow::discardRecording()
     }
 }
 
+void MainWindow::scheduleRecoverySave()
+{
+    // Salvar o arquivo .speedpaint completo a cada pulso de 125 ms seria caro.
+    // Um debounce curto protege a última operação sem gravar durante o desenho.
+    if (m_autoSave)
+        m_recoverySaveTimer.start(1500);
+}
+
 void MainWindow::startAutoSave(const QString &folder, int intervalMs)
 {
     if (m_autoSave)
         return;
     m_recoveryFolder = folder;
     m_autoSave = new AutoSave(m_doc, folder, this, &m_recorder);
+    m_recoverySaveTimer.setSingleShot(true);
+    connect(&m_recoverySaveTimer, &QTimer::timeout, this, [this] {
+        if (!m_autoSave)
+            return;
+        if (m_canvas->busy()) {
+            m_recoverySaveTimer.start(500);
+            return;
+        }
+        QString error;
+        if (!m_autoSave->saveNow(&error) && !error.isEmpty())
+            statusBar()->showMessage(
+                tr("Falha na cópia de recuperação: %1").arg(error), 5000);
+    });
     auto *timer = new QTimer(this);
     timer->setInterval(intervalMs);
     connect(timer, &QTimer::timeout, this, [this] {
