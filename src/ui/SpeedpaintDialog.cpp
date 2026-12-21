@@ -568,11 +568,16 @@ QDialog#speedpaintDialog { background: #20232b; }
 #speedpaintHeading { color: #f2f4f8; font-size: 20px; font-weight: 700; }
 #speedpaintDescription { color: #aab3c2; font-size: 11px; }
 #speedpaintPreview { background: #151820; border: 1px solid #343b49; border-radius: 10px; }
-QPushButton, QToolButton, QComboBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 7px 12px; }
+QPushButton, QToolButton, QComboBox, QSpinBox { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 7px 12px; }
 QPushButton:hover, QToolButton:hover { background: #3d4859; }
 QSlider::groove:horizontal { height: 5px; background: #414957; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #6793d0; border-radius: 2px; }
 QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; background: #e7edf7; }
+QScrollBar:horizontal { height: 8px; background: #303744; border-radius: 4px; margin: 2px 0; }
+QScrollBar::handle:horizontal { min-width: 24px; background: #67768b; border-radius: 4px; }
+QScrollBar::handle:horizontal:hover { background: #8298b5; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; background: transparent; }
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
 #speedpaintFramePosition { color: #c8d0dc; font-size: 11px; }
 )"));
 
