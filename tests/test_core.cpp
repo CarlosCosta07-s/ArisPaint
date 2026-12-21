@@ -6731,7 +6731,7 @@ private slots:
         original.addFrame(frame, 750);
 
         QVERIFY(!original.addTimelineMarker(-1, QStringLiteral("Inválido")));
-        QVERIFY(!original.addTimelineMarker(501, QStringLiteral("Fora do tempo")));
+        QVERIFY(!original.addTimelineMarker(751, QStringLiteral("Fora do tempo")));
         QVERIFY(!original.addTimelineMarker(250, QString()));
         QVERIFY(original.addTimelineMarker(
             250, QStringLiteral("Esboço"), 0xFF34C759));
