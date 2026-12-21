@@ -5377,13 +5377,6 @@ private slots:
         QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
 
-        QShortcut *chapterShortcut = dialog.findChild<QShortcut *>(
-            QStringLiteral("speedpaintChapterShortcut_250"));
-        QVERIFY(chapterShortcut);
-        QCOMPARE(chapterShortcut->key(),
-                 QKeySequence::fromString(QStringLiteral("Ctrl+Alt+1"),
-                                          QKeySequence::PortableText));
-
         const auto groupToggles = groupsContainer->findChildren<QToolButton *>(
             QStringLiteral("speedpaintTimelineGroupToggle"));
         QCOMPARE(groupToggles.size(), 1);
@@ -5412,6 +5405,15 @@ private slots:
         QMenu *chaptersMenu = chaptersButton->menu();
         chaptersMenu->popup(QPoint(20, 20));
         QTRY_VERIFY(chaptersMenu->isVisible());
+
+        // Opening the menu refreshes chapter actions and replaces its QShortcut
+        // objects, so capture the active shortcut only after the menu is built.
+        QShortcut *chapterShortcut = dialog.findChild<QShortcut *>(
+            QStringLiteral("speedpaintChapterShortcut_250"));
+        QVERIFY(chapterShortcut);
+        QCOMPARE(chapterShortcut->key(),
+                 QKeySequence::fromString(QStringLiteral("Ctrl+Alt+1"),
+                                          QKeySequence::PortableText));
 
         QMenu *processMenu = chaptersMenu->findChild<QMenu *>(
             QStringLiteral("speedpaintChapterGroupMenu_Processo"));
