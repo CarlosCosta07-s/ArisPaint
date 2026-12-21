@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QElapsedTimer>
 
+class QAction;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -34,6 +35,12 @@ private:
     void exportGif();
     void advanceFrame();
     void setTimelineFrame(int index);
+    void chooseSaveArtworkAtCurrentPoint();
+    void chooseSaveFrame();
+    bool saveCurrentArtworkStateAtFrame(int frameIndex, const QString &path,
+                                        QString *error = nullptr) const;
+    bool saveCurrentFrameAtIndex(int frameIndex, const QString &path,
+                                 QString *error = nullptr) const;
 
     const ProcessRecorder &m_recorder;
     QLabel *m_preview = nullptr;
@@ -43,7 +50,7 @@ private:
     QPushButton *m_restartButton = nullptr;
     QPushButton *m_previousFrameButton = nullptr;
     QPushButton *m_nextFrameButton = nullptr;
-    QPushButton *m_saveArtworkButton = nullptr;
+    QAction *m_saveArtworkAction = nullptr;
     QComboBox *m_speed = nullptr;
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
