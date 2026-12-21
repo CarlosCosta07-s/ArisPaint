@@ -646,5 +646,171 @@ QListWidget#commandPaletteList::item { padding: 6px 8px; border-radius: 6px; }
 QListWidget#commandPaletteList::item:selected { background: #2d5578; }
 QLabel#commandPaletteHint { color: #a9adb6; }
 )");
+    style += QStringLiteral(R"(
+/* Biblioteca de pincéis: categorias à esquerda, amostras e estado ativo à direita. */
+QDockWidget#panelDock_1 QWidget#brushLibraryPage {
+    background: transparent;
+}
+QDockWidget#panelDock_1 QLineEdit#brushPresetSearch {
+    min-height: 32px;
+    background: #222429;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+QDockWidget#panelDock_1 QLineEdit#brushPresetSearch:focus {
+    border: 1px solid #73b8ff;
+}
+QDockWidget#panelDock_1 QLabel#brushPresetHeading {
+    color: #e8e9ed;
+    font-size: 11px;
+    font-weight: 700;
+}
+QDockWidget#panelDock_1 QLabel#brushPresetCountLabel {
+    color: #a9adb6;
+    background: #292b30;
+    border: 1px solid #41454d;
+    border-radius: 7px;
+    padding: 3px 7px;
+    font-size: 10px;
+    font-weight: 600;
+}
+QDockWidget#panelDock_1 QListWidget#brushCategoryList {
+    background: #222429;
+    border: 1px solid #41454d;
+    border-radius: 9px;
+    padding: 4px;
+    outline: none;
+}
+QDockWidget#panelDock_1 QListWidget#brushCategoryList::item {
+    color: #a9adb6;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 7px 8px;
+    margin: 1px;
+}
+QDockWidget#panelDock_1 QListWidget#brushCategoryList::item:hover {
+    color: #f4f5f7;
+    background: #30343b;
+}
+QDockWidget#panelDock_1 QListWidget#brushCategoryList::item:selected {
+    color: #ffffff;
+    background: #243d56;
+    border: 1px solid #456b91;
+    font-weight: 650;
+}
+QDockWidget#panelDock_1 QListView#brushPresetList {
+    color: #e8e9ed;
+    background: #222429;
+    border: 1px solid #41454d;
+    border-radius: 9px;
+    padding: 4px;
+    outline: none;
+}
+QDockWidget#panelDock_1 QListView#brushPresetList::item {
+    color: #e8e9ed;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 5px 7px;
+    margin: 2px;
+}
+QDockWidget#panelDock_1 QListView#brushPresetList::item:hover {
+    background: #30343b;
+    border-color: #454b55;
+}
+QDockWidget#panelDock_1 QListView#brushPresetList::item:selected {
+    color: #ffffff;
+    background: #243d56;
+    border: 1px solid #73b8ff;
+}
+QDockWidget#panelDock_1 QLabel#activeBrushPresetLabel {
+    color: #c1c4cb;
+    background: #292c32;
+    border: 1px solid #41454d;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 11px;
+}
+QDockWidget#panelDock_1 QPushButton#saveBrushPresetButton,
+QDockWidget#panelDock_1 QPushButton#duplicateBrushPresetButton,
+QDockWidget#panelDock_1 QPushButton#updateBrushPresetButton,
+QDockWidget#panelDock_1 QPushButton#deleteBrushPresetButton,
+QDockWidget#panelDock_1 QPushButton#moveBrushPresetCategoryButton,
+QDockWidget#panelDock_1 QPushButton#addBrushPresetCategoryButton {
+    min-height: 27px;
+    padding: 4px 7px;
+    border-radius: 7px;
+    font-size: 11px;
+}
+QDockWidget#panelDock_1 QPushButton#saveBrushPresetButton {
+    color: #ffffff;
+    background: #294a69;
+    border: 1px solid #527da6;
+    font-weight: 650;
+}
+QDockWidget#panelDock_1 QPushButton#saveBrushPresetButton:hover {
+    background: #315e87;
+    border-color: #83bfff;
+}
+QDockWidget#panelDock_1 QPushButton#deleteBrushPresetButton:disabled,
+QDockWidget#panelDock_1 QPushButton#updateBrushPresetButton:disabled,
+QDockWidget#panelDock_1 QPushButton#duplicateBrushPresetButton:disabled,
+QDockWidget#panelDock_1 QPushButton#moveBrushPresetCategoryButton:disabled {
+    color: #777c86;
+    background: #292b30;
+    border-color: #3d4047;
+}
+QDockWidget#panelDock_1 QComboBox#brushPresetAssignmentCategoryCombo {
+    min-height: 27px;
+    border-radius: 7px;
+    padding: 4px 8px;
+}
+QDockWidget#panelDock_1 QTabWidget#brushPanelTabs::pane {
+    border: 1px solid #41454d;
+    border-radius: 9px;
+    top: -1px;
+}
+QDockWidget#panelDock_1 QTabWidget#brushPanelTabs > QTabBar::tab {
+    padding: 7px 14px;
+}
+QDockWidget#panelDock_1 QTabWidget#brushSettingsSections > QTabBar::tab {
+    padding: 6px 9px;
+    font-size: 11px;
+}
+QDockWidget#panelDock_1 QScrollArea#brushPanelScroll {
+    background: transparent;
+    border: none;
+}
+QDockWidget#panelDock_1 QFormLayout QLabel {
+    color: #c1c4cb;
+}
+QDockWidget#panelDock_1 QSpinBox,
+QDockWidget#panelDock_1 QDoubleSpinBox,
+QDockWidget#panelDock_1 QComboBox {
+    min-height: 26px;
+    border-radius: 7px;
+    padding: 4px 8px;
+}
+QDockWidget#panelDock_1 QCheckBox {
+    spacing: 8px;
+    padding: 3px 1px;
+}
+QDockWidget#panelDock_1 QToolButton[sliderStep="true"] {
+    min-width: 23px;
+    min-height: 23px;
+    max-width: 23px;
+    max-height: 23px;
+    border-radius: 7px;
+    padding: 0;
+    font-size: 13px;
+}
+QDockWidget#panelDock_1 QWidget#brushPreviewWidget {
+    background: #222429;
+    border: 1px solid #41454d;
+    border-radius: 10px;
+}
+)"); 
     return style;
 }

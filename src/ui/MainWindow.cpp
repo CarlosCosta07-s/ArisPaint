@@ -4754,8 +4754,10 @@ void MainWindow::buildPanels()
     m_brushPreview = new BrushPreviewWidget;
     brushLayout->addWidget(m_brushPreview);
     auto *tabs = new QTabWidget;
+    tabs->setObjectName(QStringLiteral("brushPanelTabs"));
     brushLayout->addWidget(tabs);
     auto *libraryPage = new QWidget;
+    libraryPage->setObjectName(QStringLiteral("brushLibraryPage"));
     auto *library = new QVBoxLayout(libraryPage);
     library->setContentsMargins(0, 8, 0, 0);
     tabs->addTab(libraryPage, tr("Biblioteca"));
@@ -5425,6 +5427,7 @@ void MainWindow::buildPanels()
     m_brushPresets->setObjectName(QStringLiteral("brushPresetCombo"));
     m_brushPresets->hide();
     m_presetList = new QListView;
+    m_presetList->setObjectName(QStringLiteral("brushPresetList"));
     m_presetList->setModel(m_brushPresets->model());
     m_presetList->setIconSize(QSize(104, 32));
     m_presetList->setItemDelegate(new BrushSizeDelegate(m_presetList));
@@ -5432,7 +5435,7 @@ void MainWindow::buildPanels()
     m_presetList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList = new QListWidget;
     m_brushCategoryList->setObjectName(QStringLiteral("brushCategoryList"));
-    m_brushCategoryList->setFixedWidth(100);
+    m_brushCategoryList->setFixedWidth(112);
     m_brushCategoryList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList->setToolTip(tr("Categorias de pincéis"));
     auto *presetColumns = new QHBoxLayout;
@@ -5464,11 +5467,13 @@ void MainWindow::buildPanels()
     });
 
     m_saveBrushPresetButton = new QPushButton(tr("Salvar"));
+    m_saveBrushPresetButton->setObjectName(QStringLiteral("saveBrushPresetButton"));
     m_duplicateBrushPresetButton = new QPushButton(tr("Duplicar"));
     m_duplicateBrushPresetButton->setObjectName(QStringLiteral("duplicateBrushPresetButton"));
     m_updateBrushPresetButton = new QPushButton(tr("Atualizar"));
     m_updateBrushPresetButton->setObjectName(QStringLiteral("updateBrushPresetButton"));
     m_deleteBrushPresetButton = new QPushButton(tr("Excluir"));
+    m_deleteBrushPresetButton->setObjectName(QStringLiteral("deleteBrushPresetButton"));
     auto *presetRow = new QHBoxLayout;
     for (QPushButton *button : {m_saveBrushPresetButton, m_duplicateBrushPresetButton,
                                 m_updateBrushPresetButton, m_deleteBrushPresetButton})

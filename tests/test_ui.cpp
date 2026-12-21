@@ -132,7 +132,10 @@ private slots:
             QStringLiteral("QDialog#speedpaintDialog"),
             QStringLiteral("QDialog#speedpaintDialog QToolButton"),
             QStringLiteral("#libraryActionBar QToolButton"),
-            QStringLiteral("QDialog#commandPalette")
+            QStringLiteral("QDialog#commandPalette"),
+            QStringLiteral("QDockWidget#panelDock_1 QListWidget#brushCategoryList::item:selected"),
+            QStringLiteral("QDockWidget#panelDock_1 QListView#brushPresetList::item:selected"),
+            QStringLiteral("QDockWidget#panelDock_1 QPushButton#saveBrushPresetButton")
         };
         for (const QString &selector : requiredSelectors)
             QVERIFY2(style.contains(selector), qPrintable(QStringLiteral("Seletor ausente: %1").arg(selector)));
