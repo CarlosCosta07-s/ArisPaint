@@ -264,7 +264,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_saveArtworkAction = new QAction(tr("Salvar arte neste ponto…"), this);
     m_saveArtworkAction->setObjectName(QStringLiteral("speedpaintSaveArtworkAction"));
     m_saveArtworkAction->setToolTip(
-        tr("Salvar uma cópia editável do projeto no estado correspondente ao ponto selecionado."));
+        tr("Salvar uma cópia editável usando o último estado preservado até o instante selecionado."));
     connect(m_saveArtworkAction, &QAction::triggered,
             this, &SpeedpaintDialog::chooseSaveArtworkAtCurrentPoint);
 
