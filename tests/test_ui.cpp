@@ -5350,7 +5350,8 @@ private slots:
         QVERIFY(recorder.addTimelineMarker(250, QStringLiteral("Esboço")));
         QVERIFY(recorder.addTimelineMarker(500, QStringLiteral("Cores finais")));
         QVERIFY(recorder.setTimelineMarkerColor(250, 0xFF34C759));
-        // Hover text is covered in the existing scrubbing test to avoid style-dependent geometry here.
+        QVERIFY(recorder.setTimelineMarkerGroup(250, QStringLiteral("Processo")));
+        QVERIFY(recorder.setTimelineMarkerGroup(500, QStringLiteral("Finalização")));
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
@@ -5376,14 +5377,11 @@ private slots:
         chaptersMenu->popup(QPoint(20, 20));
         QTRY_VERIFY(chaptersMenu->isVisible());
 
-        QMenu *chapterMenu = nullptr;
-        for (QAction *action : chaptersMenu->actions()) {
-            if (action->menu()
-                && action->menu()->objectName() == QStringLiteral("speedpaintChapterMenu_250")) {
-                chapterMenu = action->menu();
-                break;
-            }
-        }
+        QMenu *processMenu = chaptersMenu->findChild<QMenu *>(
+            QStringLiteral("speedpaintChapterGroupMenu_Processo"));
+        QVERIFY(processMenu);
+        QMenu *chapterMenu = processMenu->findChild<QMenu *>(
+            QStringLiteral("speedpaintChapterMenu_250"));
         QVERIFY(chapterMenu);
         bool hasColorAction = false;
         for (QAction *action : chapterMenu->actions()) {
@@ -5393,6 +5391,14 @@ private slots:
             }
         }
         QVERIFY(hasColorAction);
+        bool hasMoveToGroupAction = false;
+        for (QAction *action : chapterMenu->actions()) {
+            if (action->objectName() == QStringLiteral("speedpaintMoveChapterToGroupAction")) {
+                hasMoveToGroupAction = true;
+                break;
+            }
+        }
+        QVERIFY(hasMoveToGroupAction);
 
         QAction *goToChapter = nullptr;
         for (QAction *action : chapterMenu->actions()) {

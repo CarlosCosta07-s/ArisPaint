@@ -19,6 +19,7 @@
 #include <QFrame>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMap>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QScreen>
@@ -1075,10 +1076,23 @@ void SpeedpaintDialog::refreshTimelineMarkers()
     }
 
     menu->addSeparator();
+    QMap<QString, QMenu *> groupMenus;
     for (const ProcessTimelineMarker &marker : markers) {
+        const QString groupLabel = marker.group.isEmpty() ? tr("Sem grupo") : marker.group;
+        if (!groupMenus.contains(groupLabel)) {
+            QMenu *groupMenu = menu->addMenu(groupLabel);
+            groupMenu->setObjectName(
+                QStringLiteral("speedpaintChapterGroupMenu_%1").arg(groupLabel));
+            groupMenus.insert(groupLabel, groupMenu);
+        }
+    }
+
+    for (const ProcessTimelineMarker &marker : markers) {
+        const QString groupLabel = marker.group.isEmpty() ? tr("Sem grupo") : marker.group;
+        QMenu *groupMenu = groupMenus.value(groupLabel);
         const QString title = QStringLiteral("%1  ·  %2")
             .arg(marker.label, formatSpeedpaintTime(marker.timestampMs));
-        QMenu *chapterMenu = menu->addMenu(title);
+        QMenu *chapterMenu = groupMenu->addMenu(title);
         chapterMenu->setObjectName(
             QStringLiteral("speedpaintChapterMenu_%1").arg(marker.timestampMs));
 
@@ -1094,6 +1108,13 @@ void SpeedpaintDialog::refreshTimelineMarkers()
         connect(renameAction, &QAction::triggered, this,
                 [this, timestamp = marker.timestampMs] {
             renameTimelineChapter(timestamp);
+        });
+
+        QAction *moveGroupAction = chapterMenu->addAction(tr("Mover para grupo…"));
+        moveGroupAction->setObjectName(QStringLiteral("speedpaintMoveChapterToGroupAction"));
+        connect(moveGroupAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            moveTimelineChapterToGroup(timestamp);
         });
 
         QAction *colorAction = chapterMenu->addAction(tr("Cor do marcador…"));
@@ -1165,6 +1186,35 @@ void SpeedpaintDialog::renameTimelineChapter(qint64 timestampMs)
         QMessageBox::warning(
             this, tr("Não foi possível renomear o capítulo"),
             tr("O nome deve conter entre 1 e 64 caracteres."));
+        return;
+    }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::moveTimelineChapterToGroup(qint64 timestampMs)
+{
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const auto it = std::find_if(markers.cbegin(), markers.cend(),
+        [timestampMs](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs == timestampMs;
+        });
+    if (it == markers.cend())
+        return;
+
+    bool accepted = false;
+    const QString group = QInputDialog::getText(
+        this, tr("Organizar capítulo em grupo"),
+        tr("Nome do grupo (deixe vazio para remover do grupo):"),
+        QLineEdit::Normal, it->group, &accepted);
+    if (!accepted)
+        return;
+
+    if (!m_recorder.setTimelineMarkerGroup(timestampMs, group)) {
+        QMessageBox::warning(
+            this, tr("Não foi possível mover o capítulo"),
+            tr("O nome do grupo deve ter até 48 caracteres imprimíveis."));
         return;
     }
 

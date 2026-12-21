@@ -21,9 +21,10 @@
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 5;
+constexpr quint32 ArchiveVersion = 6;
 constexpr quint32 TimelineMarkerArchiveVersion = 4;
 constexpr quint32 TimelineMarkerColorArchiveVersion = 5;
+constexpr quint32 TimelineMarkerGroupArchiveVersion = 6;
 constexpr quint32 ProjectSnapshotArchiveVersion = 3;
 constexpr quint32 TimestampedArchiveVersion = 2;
 constexpr quint32 LegacyArchiveVersion = 1;
@@ -37,6 +38,24 @@ constexpr int MaxFrameBytes = 8 * 1024 * 1024;
 constexpr int MaxTimelineMarkers = 256;
 constexpr int MaxTimelineMarkerLabelLength = 64;
 constexpr int MaxTimelineMarkerLabelBytes = 256;
+constexpr int MaxTimelineMarkerGroupLength = 48;
+constexpr int MaxTimelineMarkerGroupBytes = 192;
+
+bool normalizeTimelineMarkerGroup(const QString &group, QString *normalized)
+{
+    if (!normalized)
+        return false;
+    *normalized = group.trimmed();
+    if (normalized->size() > MaxTimelineMarkerGroupLength
+        || normalized->toUtf8().size() > MaxTimelineMarkerGroupBytes) {
+        return false;
+    }
+    for (QChar character : *normalized) {
+        if (!character.isPrint())
+            return false;
+    }
+    return true;
+}
 
 QString normalizedTimelineMarkerLabel(const QString &label)
 {
@@ -267,6 +286,23 @@ bool ProcessRecorder::setTimelineMarkerColor(qint64 timestampMs, quint32 colorRg
     if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
         return false;
     it->colorRgba = colorRgba;
+    return true;
+}
+
+bool ProcessRecorder::setTimelineMarkerGroup(qint64 timestampMs, const QString &group)
+{
+    QString normalized;
+    if (!normalizeTimelineMarkerGroup(group, &normalized))
+        return false;
+
+    const auto it = std::lower_bound(
+        m_timelineMarkers.begin(), m_timelineMarkers.end(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
+        return false;
+    it->group = normalized;
     return true;
 }
 
@@ -507,8 +543,14 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
             || marker.timestampMs > m_timestampsMs.constLast()) {
             return fail(error, tr("A gravação contém um marcador de capítulo inválido."));
         }
+        QString normalizedGroup;
+        if (!normalizeTimelineMarkerGroup(marker.group, &normalizedGroup)
+            || normalizedGroup != marker.group) {
+            return fail(error, tr("A gravação contém um grupo de capítulos inválido."));
+        }
+        const QByteArray groupBytes = marker.group.toUtf8();
         payloadSize += labelBytes.size() + 4 + qint64(sizeof(qint64))
-            + qint64(sizeof(quint32));
+            + qint64(sizeof(quint32)) + groupBytes.size() + 4;
         if (payloadSize > MaxArchiveBytes - 20
             || m_timelineMarkers.size() > MaxTimelineMarkers) {
             return fail(error, tr("Os marcadores excedem o limite do arquivo de speedpaint."));
@@ -537,6 +579,12 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         out << marker.timestampMs << marker.colorRgba << qint32(labelBytes.size());
         if (out.writeRawData(labelBytes.constData(), labelBytes.size()) != labelBytes.size())
             return fail(error, tr("Não foi possível gravar os marcadores do speedpaint."));
+        const QByteArray groupBytes = marker.group.toUtf8();
+        out << qint32(groupBytes.size());
+        if (!groupBytes.isEmpty()
+            && out.writeRawData(groupBytes.constData(), groupBytes.size()) != groupBytes.size()) {
+            return fail(error, tr("Não foi possível gravar os grupos do speedpaint."));
+        }
     }
 
     if (out.status() != QDataStream::Ok || !file.commit())
@@ -706,6 +754,30 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 return fail(error, tr("Um capítulo do speedpaint está incompleto."));
 
             const QString label = QString::fromUtf8(labelBytes.constData(), labelBytes.size());
+            QString group;
+            if (version >= TimelineMarkerGroupArchiveVersion) {
+                qint32 groupLength = -1;
+                in >> groupLength;
+                if (in.status() != QDataStream::Ok || groupLength < 0
+                    || groupLength > MaxTimelineMarkerGroupBytes
+                    || file.bytesAvailable() < groupLength) {
+                    return fail(error, tr("Um grupo de capítulos está incompleto."));
+                }
+                QByteArray groupBytes;
+                groupBytes.resize(groupLength);
+                if (groupLength > 0
+                    && in.readRawData(groupBytes.data(), groupLength) != groupLength) {
+                    return fail(error, tr("Um grupo de capítulos está incompleto."));
+                }
+                group = QString::fromUtf8(groupBytes.constData(), groupBytes.size());
+                QString normalizedGroup;
+                if (group.toUtf8() != groupBytes
+                    || !normalizeTimelineMarkerGroup(group, &normalizedGroup)
+                    || normalizedGroup != group) {
+                    return fail(error, tr("O arquivo de speedpaint contém um grupo inválido."));
+                }
+            }
+
             if (in.status() != QDataStream::Ok || label.toUtf8() != labelBytes
                 || normalizedTimelineMarkerLabel(label) != label
                 || timestamp < 0 || timestamp <= previousMarkerTimestamp
@@ -713,7 +785,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 return fail(error, tr("O arquivo de speedpaint contém um capítulo inválido."));
             }
 
-            timelineMarkers.append(ProcessTimelineMarker{timestamp, label, colorRgba});
+            timelineMarkers.append(ProcessTimelineMarker{timestamp, label, colorRgba, group});
             previousMarkerTimestamp = timestamp;
         }
     }
