@@ -24,6 +24,10 @@
 #include <QShortcut>
 #include <QKeySequence>
 #include <QPixmap>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QStyle>
+#include <QStyleOptionSlider>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QProgressDialog>
@@ -78,6 +82,67 @@ qint64 playbackTimeAfter(qint64 startMs, qint64 elapsedMs, int speedPercent)
         return maximum;
     return startMs + delta;
 }
+
+class SnapshotTimelineSlider final : public QSlider
+{
+public:
+    explicit SnapshotTimelineSlider(QWidget *parent = nullptr)
+        : QSlider(Qt::Horizontal, parent)
+    {
+        setMinimumHeight(24);
+        setAccessibleName(tr("Linha do tempo do speedpaint"));
+        setToolTip(tr("Os marcadores indicam pontos com estados editáveis salvos."));
+    }
+
+    void setSnapshotFrames(const QVector<int> &frameIndices)
+    {
+        m_snapshotFrames = frameIndices;
+        QVariantList values;
+        values.reserve(frameIndices.size());
+        for (int frameIndex : frameIndices)
+            values.append(frameIndex);
+        setProperty("snapshotFrameIndices", values);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QSlider::paintEvent(event);
+        if (m_snapshotFrames.isEmpty() || maximum() <= minimum())
+            return;
+
+        QStyleOptionSlider option;
+        initStyleOption(&option);
+        const QRect groove = style()->subControlRect(
+            QStyle::CC_Slider, &option, QStyle::SC_SliderGroove, this);
+        const QRect handle = style()->subControlRect(
+            QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
+        const int firstPosition = groove.left() + handle.width() / 2;
+        const int lastPosition = groove.right() - handle.width() / 2 + 1;
+        const int span = lastPosition - firstPosition;
+        if (span <= 0)
+            return;
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        QPen outline(palette().color(QPalette::Window));
+        outline.setWidth(1);
+        painter.setPen(outline);
+        painter.setBrush(palette().color(QPalette::Highlight));
+        const int markerY = height() - 4;
+        for (int frameIndex : m_snapshotFrames) {
+            if (frameIndex < minimum() || frameIndex > maximum())
+                continue;
+            const int x = firstPosition + QStyle::sliderPositionFromValue(
+                minimum(), maximum(), frameIndex, span, option.upsideDown);
+            painter.drawEllipse(QPointF(x, markerY), 2.5, 2.5);
+        }
+    }
+
+private:
+    QVector<int> m_snapshotFrames;
+};
 
 class PreviewLabel final : public QLabel
 {
@@ -142,9 +207,11 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_preview = preview;
     preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    m_timeline = new QSlider(Qt::Horizontal, this);
-    m_timeline->setObjectName(QStringLiteral("speedpaintTimeline"));
-    m_timeline->setRange(0, qMax(0, m_recorder.frameCount() - 1));
+    auto *timeline = new SnapshotTimelineSlider(this);
+    timeline->setObjectName(QStringLiteral("speedpaintTimeline"));
+    timeline->setRange(0, qMax(0, m_recorder.frameCount() - 1));
+    timeline->setSnapshotFrames(m_recorder.projectSnapshotFrameIndices());
+    m_timeline = timeline;
     m_timeline->setSingleStep(1);
     m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 10));
     connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
