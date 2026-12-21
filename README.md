@@ -76,7 +76,7 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 | Projeto editável | `.aris` |
 | Processo de Speedpaint | `.aris.speedpaint` |
 | Importação | PSD de 8 bits |
-| Imagens | PNG |
+| Imagens | PNG e SVG (somente o conteúdo vetorial) |
 | Animações | GIF e sequências PNG |
 | Vídeos | AVI, MP4 e MOV |
 

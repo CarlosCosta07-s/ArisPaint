@@ -8,6 +8,8 @@
 
 #include <cmath>
 
+#include <QPainterPath>
+
 class QPainter;
 
 // Caminhos vetoriais editáveis: traços abertos ou contornos fechados com espessura e cor.
@@ -42,6 +44,17 @@ struct VectorStroke {
 };
 
 namespace VectorLayer {
+
+// Geometria do traço como caminho, com a mesma forma que "paint" desenha. Serve a
+// exportações vetoriais: preenche o caminho com a cor do traço e/ou o contorna com
+// "strokeWidth" e extremidades arredondadas.
+struct Outline {
+    QPainterPath path;
+    bool fill = false;
+    qreal strokeWidth = 0; // zero: sem contorno
+    bool closed = false;   // o caminho é um único contorno fechado
+};
+Outline outline(const VectorStroke &stroke);
 
 void paint(QPainter &p, const VectorStroke &stroke);
 QImage render(const QSize &page, const QVector<VectorStroke> &strokes);

@@ -23,6 +23,7 @@
 #include "core/Materials.h"
 #include "core/Brush.h"
 #include "core/FileIO.h"
+#include "core/SvgExport.h"
 #include "ui/ColorPicker.h"
 #include "ui/CurveEditor.h"
 #include "ui/LayerPanel.h"
@@ -6764,14 +6765,28 @@ void MainWindow::exportAs()
         ? QString() : QDir(initialDirectory).filePath(baseName + QStringLiteral(".png"));
     QString path = QFileDialog::getSaveFileName(
         this, tr("Exportar imagem"), initialPath,
-        tr("PNG (*.png);;PSD com camadas (*.psd);;JPEG (*.jpg);;BMP (*.bmp)"),
+        tr("PNG (*.png);;PSD com camadas (*.psd);;SVG vetorial (*.svg);;JPEG (*.jpg);;BMP (*.bmp)"),
         &filter);
     if (path.isEmpty())
         return;
     if (QFileInfo(path).suffix().isEmpty())
         path += filter.startsWith("JPEG") ? ".jpg" : filter.startsWith("BMP") ? ".bmp"
-            : filter.startsWith("PSD") ? ".psd" : ".png";
+            : filter.startsWith("PSD") ? ".psd" : filter.startsWith("SVG") ? ".svg" : ".png";
     QString error;
+    if (QFileInfo(path).suffix().compare(QStringLiteral("svg"), Qt::CaseInsensitive) == 0) {
+        QStringList notes;
+        if (!SvgExport::save(*m_doc, path, &error, &notes)) {
+            QMessageBox::warning(this, tr("Não foi possível exportar"), error);
+            return;
+        }
+        statusBar()->showMessage(tr("SVG exportado"), 3000);
+        if (!notes.isEmpty()) {
+            QMessageBox::information(this, tr("SVG exportado com limitações"),
+                                     tr("O SVG contém apenas o conteúdo vetorial:\n\n%1")
+                                         .arg(notes.join(QLatin1Char('\n'))));
+        }
+        return;
+    }
     if (!FileIO::exportImage(*m_doc, path, &error))
         QMessageBox::warning(this, tr("Não foi possível exportar"), error);
     else

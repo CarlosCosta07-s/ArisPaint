@@ -3,6 +3,7 @@
 #include "core/Document.h"
 #include "core/Pages.h"
 #include "core/Psd.h"
+#include "core/SvgExport.h"
 
 #include <QBuffer>
 #include <QDataStream>
@@ -607,6 +608,8 @@ bool exportImage(const Document &doc, const QString &path, QString *error)
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == "psd") // mantém as camadas
         return Psd::save(doc, path, error);
+    if (suffix == "svg") // só o conteúdo vetorial
+        return SvgExport::save(doc, path, error);
     QImage image = doc.composite();
     if (suffix != "png") { // sem transparência: usa fundo branco
         QImage flat(image.size(), QImage::Format_RGB32);

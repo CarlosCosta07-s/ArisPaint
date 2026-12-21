@@ -23,6 +23,55 @@ qreal toSegment(const QPointF &p, const QPointF &a, const QPointF &b)
 
 }
 
+Outline outline(const VectorStroke &s)
+{
+    Outline result;
+    if (s.points.isEmpty())
+        return result;
+    if (s.points.size() == 1) {
+        const qreal radius = s.widthAt(0) / 2;
+        result.path.addEllipse(s.points.first(), radius, radius);
+        result.fill = true;
+    } else if (s.closed) {
+        result.path.moveTo(s.points.first());
+        for (int i = 1; i < s.points.size(); ++i)
+            result.path.lineTo(s.points.at(i));
+        result.path.closeSubpath();
+        result.strokeWidth = qMax(qreal(0.5), s.width);
+        result.fill = s.filled;
+        result.closed = true;
+    } else if (s.widths.size() == s.points.size()) {
+        result.path.setFillRule(Qt::WindingFill);
+        for (int i = 0; i + 1 < s.points.size(); ++i) {
+            const QPointF a = s.points.at(i);
+            const QPointF b = s.points.at(i + 1);
+            const QPointF delta = b - a;
+            const qreal length = QLineF(QPointF(), delta).length();
+            if (length < 0.001)
+                continue;
+            const QPointF normal(-delta.y() / length, delta.x() / length);
+            const qreal radiusA = s.widthAt(i) / 2;
+            const qreal radiusB = s.widthAt(i + 1) / 2;
+            QPolygonF segment;
+            segment << a + normal * radiusA << b + normal * radiusB
+                    << b - normal * radiusB << a - normal * radiusA;
+            result.path.addPolygon(segment);
+        }
+        for (int i = 0; i < s.points.size(); ++i) {
+            const qreal radius = s.widthAt(i) / 2;
+            result.path.addEllipse(s.points.at(i), radius, radius);
+        }
+        result.fill = true;
+    } else {
+        result.path.moveTo(s.points.first());
+        for (int i = 1; i + 1 < s.points.size(); ++i)
+            result.path.quadTo(s.points.at(i), (s.points.at(i) + s.points.at(i + 1)) / 2);
+        result.path.lineTo(s.points.last());
+        result.strokeWidth = s.width;
+    }
+    return result;
+}
+
 void paint(QPainter &p, const VectorStroke &s)
 {
     if (s.points.isEmpty())

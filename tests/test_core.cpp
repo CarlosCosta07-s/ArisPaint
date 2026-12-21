@@ -1,4 +1,6 @@
 #include "core/VectorLayer.h"
+#include "core/SvgExport.h"
+#include <QRegularExpression>
 #include "core/Pages.h"
 #include <QImageReader>
 #include "core/Animation.h"
@@ -2175,6 +2177,235 @@ private slots:
         QVERIFY2(sparse.buffer() == dense.buffer(),
                  "Dynamic spacing changed with event density.");
         QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
+    // Rasteriza o SVG gerado reconstruindo cada <path> a partir dos próprios dados do
+    // arquivo, sem depender de um renderizador SVG externo.
+    static QImage rasterizeExportedSvg(const QByteArray &svg, const QSize &size)
+    {
+        QImage image = Document::blankImage(size);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QString text = QString::fromUtf8(svg);
+        const QRegularExpression pathPattern(QStringLiteral("<path d=\"([^\"]*)\"([^>]*)/>"));
+        const QRegularExpression commandPattern(QStringLiteral("([MLCZ])([^MLCZ]*)"));
+        const QRegularExpression attributePattern(QStringLiteral("(\\S+)=\"([^\"]*)\""));
+        auto matches = pathPattern.globalMatch(text);
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            QPainterPath path;
+            path.setFillRule(Qt::WindingFill);
+            auto commands = commandPattern.globalMatch(match.captured(1));
+            while (commands.hasNext()) {
+                const auto command = commands.next();
+                const QStringList v = command.captured(2).split(' ', Qt::SkipEmptyParts);
+                const QChar kind = command.captured(1).at(0);
+                if (kind == 'M' && v.size() == 2)
+                    path.moveTo(v[0].toDouble(), v[1].toDouble());
+                else if (kind == 'L' && v.size() == 2)
+                    path.lineTo(v[0].toDouble(), v[1].toDouble());
+                else if (kind == 'C' && v.size() == 6)
+                    path.cubicTo(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(),
+                                 v[3].toDouble(), v[4].toDouble(), v[5].toDouble());
+                else if (kind == 'Z')
+                    path.closeSubpath();
+            }
+            QHash<QString, QString> attributes;
+            auto found = attributePattern.globalMatch(match.captured(2));
+            while (found.hasNext()) {
+                const auto a = found.next();
+                attributes.insert(a.captured(1), a.captured(2));
+            }
+            auto colorOf = [&](const QString &name) {
+                QColor color(attributes.value(name));
+                if (attributes.contains(name + QStringLiteral("-opacity")))
+                    color.setAlphaF(attributes.value(name + QStringLiteral("-opacity")).toDouble());
+                return color;
+            };
+            const bool filled = attributes.value(QStringLiteral("fill")) != QLatin1String("none");
+            painter.setBrush(filled ? QBrush(colorOf(QStringLiteral("fill"))) : QBrush(Qt::NoBrush));
+            if (attributes.contains(QStringLiteral("stroke")))
+                painter.setPen(QPen(colorOf(QStringLiteral("stroke")),
+                                    attributes.value(QStringLiteral("stroke-width")).toDouble(),
+                                    Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            else
+                painter.setPen(Qt::NoPen);
+            painter.drawPath(path);
+        }
+        return image;
+    }
+
+    void svgExportReproducesTheRenderedVectorStrokes()
+    {
+        Document doc;
+        doc.reset(QSize(120, 90), Qt::white);
+
+        VectorStroke pressure;
+        pressure.points = {{8, 20}, {40, 28}, {80, 20}, {112, 30}};
+        pressure.width = 14;
+        pressure.widths = {2, 14, 9, 3};
+        pressure.color = QColor(30, 60, 200, 200);
+        VectorStroke box;
+        box.points = {{20, 45}, {60, 45}, {60, 80}, {20, 80}};
+        box.width = 4;
+        box.closed = true;
+        box.filled = true;
+        box.color = QColor(20, 150, 40, 180);
+        VectorStroke outline;
+        outline.points = {{70, 50}, {112, 50}, {112, 80}};
+        outline.width = 5;
+        outline.closed = true;
+        outline.color = QColor(200, 30, 30);
+        VectorStroke legacy;
+        legacy.points = {{66, 62}, {80, 75}, {96, 62}, {108, 74}};
+        legacy.width = 3;
+        legacy.color = QColor(90, 20, 140);
+        VectorStroke dot;
+        dot.points = {{10, 60}};
+        dot.width = 9;
+        dot.color = Qt::black;
+
+        const QVector<VectorStroke> strokes{pressure, box, outline, legacy, dot};
+        const QImage image = VectorLayer::render(doc.size(), strokes);
+        doc.addImageLayer(image, QPoint(), QStringLiteral("Traços"),
+                          LayerObject::pack(strokes, image));
+
+        SvgExport::Result result;
+        QString error;
+        QVERIFY2(SvgExport::build(doc, &result, &error), qPrintable(error));
+        QCOMPARE(result.layers, 1);
+        QCOMPARE(result.strokes, 5);
+        QVERIFY(result.svg.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+        QVERIFY(result.svg.contains("viewBox=\"0 0 120 90\""));
+
+        const QImage expected = VectorLayer::render(doc.size(), strokes);
+        const QImage exported = rasterizeExportedSvg(result.svg, doc.size());
+        int worst = 0;
+        for (int y = 0; y < expected.height(); ++y) {
+            for (int x = 0; x < expected.width(); ++x) {
+                const QRgb a = expected.pixel(x, y);
+                const QRgb b = exported.pixel(x, y);
+                worst = qMax(worst, qAbs(qRed(a) - qRed(b)));
+                worst = qMax(worst, qAbs(qGreen(a) - qGreen(b)));
+                worst = qMax(worst, qAbs(qBlue(a) - qBlue(b)));
+                worst = qMax(worst, qAbs(qAlpha(a) - qAlpha(b)));
+            }
+        }
+        QVERIFY2(worst <= 24, qPrintable(QStringLiteral("Maior diferença por canal: %1").arg(worst)));
+    }
+
+    void svgExportKeepsLayerOrderGroupsOpacityAndBlend()
+    {
+        Document doc;
+        doc.reset(QSize(60, 40), Qt::white);
+
+        auto vectorLayer = [&](const QString &name, const QColor &color) {
+            VectorStroke stroke;
+            stroke.points = {{5, 5}, {50, 30}};
+            stroke.width = 6;
+            stroke.color = color;
+            const QVector<VectorStroke> strokes{stroke};
+            const QImage image = VectorLayer::render(doc.size(), strokes);
+            doc.addImageLayer(image, QPoint(), name, LayerObject::pack(strokes, image));
+            return doc.layerCount() - 1;
+        };
+        const int first = vectorLayer(QStringLiteral("Primeira & <um>"), Qt::red);
+        const int second = vectorLayer(QStringLiteral("Segunda"), Qt::green);
+        const int hidden = vectorLayer(QStringLiteral("Oculta"), Qt::blue);
+        doc.setLayerVisible(hidden, false);
+        doc.setLayerOpacity(first, 0.5);
+        doc.setLayerBlend(second, QPainter::CompositionMode_Multiply);
+        doc.setLayerBlend(first, QPainter::CompositionMode_DestinationOver);
+        const int third = vectorLayer(QStringLiteral("Agrupada"), Qt::magenta);
+        const int fourth = vectorLayer(QStringLiteral("Agrupada 2"), Qt::cyan);
+        QVERIFY(doc.createGroup({third, fourth}, QStringLiteral("Pasta")));
+        doc.setGroupOpacity(doc.layer(third).groupId, 0.25);
+
+        SvgExport::Result result;
+        QString error;
+        QVERIFY2(SvgExport::build(doc, &result, &error), qPrintable(error));
+        const QString svg = QString::fromUtf8(result.svg);
+        QCOMPARE(result.layers, 4);
+        QCOMPARE(svg.count(QStringLiteral("<g id=\"grupo-")), 1); // as duas camadas dividem a pasta
+        QVERIFY(!svg.contains(QStringLiteral("camada-%1\"").arg(hidden + 1)));
+        QVERIFY(svg.contains(QStringLiteral("Primeira &amp; &lt;um&gt;")));
+        QVERIFY(svg.indexOf(QStringLiteral("camada-%1\"").arg(first + 1))
+                < svg.indexOf(QStringLiteral("camada-%1\"").arg(second + 1)));
+        QVERIFY(svg.contains(QStringLiteral("opacity=\"0.5\"")));
+        QVERIFY(svg.contains(QStringLiteral("mix-blend-mode:multiply")));
+        QVERIFY(svg.contains(QStringLiteral("opacity=\"0.25\" style=\"isolation:isolate\"")));
+        // O modo DestinationOver não existe no CSS: a perda é informada.
+        QVERIFY(result.notes.join('\n').contains(QStringLiteral("Primeira")));
+        // A camada de fundo branca é de pixels e fica fora do SVG.
+        QVERIFY(result.notes.join('\n').contains(QStringLiteral("pixels")));
+    }
+
+    void svgExportReportsUnsupportedFeaturesAndRefusesEmptyDocuments()
+    {
+        Document doc;
+        doc.reset(QSize(30, 30), Qt::white);
+        SvgExport::Result result;
+        QString error;
+        QVERIFY(!SvgExport::build(doc, &result, &error));
+        QVERIFY(!error.isEmpty());
+
+        VectorStroke stroke;
+        stroke.points = {{3, 3}, {25, 25}};
+        stroke.width = 4;
+        const QVector<VectorStroke> strokes{stroke};
+        const QImage image = VectorLayer::render(doc.size(), strokes);
+        doc.addImageLayer(image, QPoint(), QStringLiteral("Traço"),
+                          LayerObject::pack(strokes, image));
+        const int index = doc.layerCount() - 1;
+        LayerEffects effects;
+        effects.shadowEnabled = true;
+        doc.setLayerEffects(index, effects);
+        QVERIFY(doc.addLayerMask(index));
+
+        QVERIFY2(SvgExport::build(doc, &result, &error), qPrintable(error));
+        const QString notes = result.notes.join('\n');
+        QVERIFY(notes.contains(QStringLiteral("efeitos")));
+        QVERIFY(notes.contains(QStringLiteral("máscara")));
+    }
+
+    void svgExportWritesAtomicallyAndExportImageDispatchesBySuffix()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        Document empty;
+        empty.reset(QSize(20, 20), Qt::white);
+        const QString path = dir.filePath("arte.svg");
+        QFile existing(path);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        existing.write("conteudo anterior");
+        existing.close();
+        QString error;
+        QVERIFY(!FileIO::exportImage(empty, path, &error));
+        QFile unchanged(path);
+        QVERIFY(unchanged.open(QIODevice::ReadOnly));
+        QCOMPARE(unchanged.readAll(), QByteArray("conteudo anterior"));
+        unchanged.close();
+
+        Document doc;
+        doc.reset(QSize(20, 20), Qt::white);
+        VectorStroke stroke;
+        stroke.points = {{2, 2}, {18, 18}};
+        stroke.width = 3;
+        const QVector<VectorStroke> strokes{stroke};
+        const QImage image = VectorLayer::render(doc.size(), strokes);
+        doc.addImageLayer(image, QPoint(), QStringLiteral("Traço"),
+                          LayerObject::pack(strokes, image));
+        QStringList notes;
+        QVERIFY2(SvgExport::save(doc, path, &error, &notes), qPrintable(error));
+        QFile written(path);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        const QByteArray data = written.readAll();
+        QVERIFY(data.contains("<svg"));
+        QVERIFY(data.endsWith("</svg>\n"));
+        QVERIFY(!notes.isEmpty()); // o fundo de pixels não entra
+        QVERIFY2(FileIO::exportImage(doc, dir.filePath("via-export.svg"), &error), qPrintable(error));
+        QVERIFY(QFileInfo::exists(dir.filePath("via-export.svg")));
     }
 
     void dynamicBrushRespondsToPressureWhilePointerIsStationary()

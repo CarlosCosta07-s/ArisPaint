@@ -36,6 +36,7 @@ add_library(arispaint_lib STATIC
     src/core/AnimationExport.cpp
     src/core/AutoAction.cpp
     src/core/Pages.cpp
+    src/core/SvgExport.cpp
     src/core/VectorLayer.cpp
     src/core/Gif.cpp
     src/core/ProcessRecorder.cpp

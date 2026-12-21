@@ -44,7 +44,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (vetor):** camadas vetoriais desenhadas com pincel e lápis, com espessura variável conforme a pressão e as curvas de resposta configuradas para o pincel. Cada nó guarda sua largura, preservada pela simplificação geométrica, pelo salvamento e pela edição posterior. É possível mover nós, inserir pontos por duplo clique com interpolação da espessura, remover pontos e traços, alterar cor e redimensionar o perfil de espessura proporcionalmente. A simetria horizontal e vertical e a repetição radial usam o mesmo centro e ângulo ajustáveis no canvas, tanto para o pincel quanto para a borracha; a borracha replica o gesto pelos mesmos eixos e remove os traços vetoriais correspondentes. Cópias coincidentes são deduplicadas para evitar sobreposição e acúmulo de opacidade. Linhas, retângulos, elipses, polígonos e estrelas podem ser criados como geometrias fechadas, com contorno ou preenchimento, permanecendo editáveis pelos nós e pelo editor vetorial; o preenchimento pode ser ligado ou desligado no editor, e pontos podem ser inseridos inclusive no segmento de fechamento. O formato de objeto inclui extensões opcionais: traços antigos sem perfil continuam sendo lidos com espessura uniforme e objetos sem metadados de forma permanecem compatíveis. As alterações entram no histórico. Pintar com outras ferramentas transforma a camada em desenho comum.
 
-**Planejado (vetor):** curvas Bézier como objetos vetoriais e exportação SVG.
+**Já existe (vetor):** exportação SVG do conteúdo vetorial (`Exportar imagem…` → SVG vetorial). Cada camada vetorial visível vira um grupo com sua opacidade, modo de mesclagem equivalente no CSS e a ordem da pilha; pastas viram grupos isolados com a opacidade da pasta. A geometria é a mesma que o desenho usa (`VectorLayer::outline`), inclusive a largura variável por nó. Pixels, máscaras, recortes, efeitos, ajustes e modos de mesclagem sem equivalente não são representáveis: a interface lista o que ficou de fora. O arquivo é gravado de forma atômica.
+
+**Planejado (vetor):** curvas Bézier como objetos vetoriais.
 
 **Já existe:** linha, retângulo, elipse, polígonos regulares e estrelas configuráveis de 3 a 12 lados/pontas, formas preenchidas, reconhecimento opcional de linhas, retângulos alinhados e elipses a partir de traços livres, degradê linear/radial, réguas, grade, guias horizontais/verticais, guia de perspectiva de um ponto e referência visual.
 
@@ -140,7 +142,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Ajustes de equilíbrio de cores por camada são aplicados aos pixels exportados. Quando há camadas de ajuste independentes ou efeitos não representáveis, a composição é exportada achatada para preservar a aparência; os parâmetros desses recursos não são mantidos no PSD.
 
-**Planejado:** PSD de 16 bits e compressão ZIP, SVG para conteúdo vetorial, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
+**Planejado:** PSD de 16 bits e compressão ZIP, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
 
 ## 11. Experiência de uso e confiabilidade
 
