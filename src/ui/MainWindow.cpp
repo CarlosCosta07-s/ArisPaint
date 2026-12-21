@@ -4755,6 +4755,7 @@ void MainWindow::buildPanels()
     brushLayout->addWidget(m_brushPreview);
     auto *tabs = new QTabWidget;
     tabs->setObjectName(QStringLiteral("brushPanelTabs"));
+    tabs->setDocumentMode(true);
     brushLayout->addWidget(tabs);
     auto *libraryPage = new QWidget;
     libraryPage->setObjectName(QStringLiteral("brushLibraryPage"));
@@ -4764,6 +4765,7 @@ void MainWindow::buildPanels()
 
     auto *settingsTabs = new QTabWidget;
     settingsTabs->setObjectName(QStringLiteral("brushSettingsSections"));
+    settingsTabs->setDocumentMode(true);
     tabs->addTab(settingsTabs, tr("Ajustes"));
     auto makeSettingsForm = [settingsTabs](const QString &title) {
         auto *pageScroll = new QScrollArea;
@@ -5430,12 +5432,16 @@ void MainWindow::buildPanels()
     m_presetList->setObjectName(QStringLiteral("brushPresetList"));
     m_presetList->setModel(m_brushPresets->model());
     m_presetList->setIconSize(QSize(104, 32));
+    m_presetList->setSpacing(3);
+    m_presetList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_presetList->setItemDelegate(new BrushSizeDelegate(m_presetList));
     m_presetList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_presetList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList = new QListWidget;
     m_brushCategoryList->setObjectName(QStringLiteral("brushCategoryList"));
     m_brushCategoryList->setFixedWidth(112);
+    m_brushCategoryList->setSpacing(2);
+    m_brushCategoryList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_brushCategoryList->setFocusPolicy(Qt::NoFocus);
     m_brushCategoryList->setToolTip(tr("Categorias de pincéis"));
     auto *presetColumns = new QHBoxLayout;

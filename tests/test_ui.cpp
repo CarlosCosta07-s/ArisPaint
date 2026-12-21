@@ -670,6 +670,15 @@ private slots:
     void brushPresetLibraryShowsThumbnailsAndFiltersCategories()
     {
         MainWindow w;
+        auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("brushPanelTabs"));
+        auto *presetView = w.findChild<QWidget *>(QStringLiteral("brushPresetList"));
+        auto *categoryView = w.findChild<QWidget *>(QStringLiteral("brushCategoryList"));
+        auto *savePreset = w.findChild<QPushButton *>(QStringLiteral("saveBrushPresetButton"));
+        QVERIFY(tabs);
+        QVERIFY(presetView);
+        QVERIFY(categoryView);
+        QVERIFY(savePreset);
+        QCOMPARE(tabs->count(), 2);
         auto *presets = w.findChild<QComboBox *>(QStringLiteral("brushPresetCombo"));
         auto *categories = w.findChild<QComboBox *>(QStringLiteral("brushPresetCategoryCombo"));
         QVERIFY(presets);
