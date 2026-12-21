@@ -127,6 +127,7 @@ private:
     void balloonDialog(const QRect &area, int editing = -1);
     void setRecording(bool on);
     void captureFrame(bool preserveFrame = false);
+    void scheduleRecoverySave();
     void captureProjectSnapshot(bool initial = false);
     void finishCaptureSegment();
     qint64 recordingTimelineMs() const;
@@ -194,6 +195,7 @@ private:
     QString m_materialFolder;
     ProcessRecorder m_recorder;
     QTimer m_captureTimer;   // junta mudanças seguidas em um quadro só
+    QTimer m_recoverySaveTimer; // persiste o Speedpaint pouco após cada operação concluída
     QElapsedTimer m_captureSegmentTimer;
     qint64 m_recordingActiveElapsedMs = 0;
     QAction *m_recordAction = nullptr;
