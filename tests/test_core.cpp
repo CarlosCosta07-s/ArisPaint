@@ -6727,6 +6727,8 @@ private slots:
         original.addFrame(frame, 250);
         frame.fill(Qt::blue);
         original.addFrame(frame, 500);
+        frame.fill(Qt::yellow);
+        original.addFrame(frame, 750);
 
         QVERIFY(!original.addTimelineMarker(-1, QStringLiteral("Inválido")));
         QVERIFY(!original.addTimelineMarker(501, QStringLiteral("Fora do tempo")));
@@ -6736,14 +6738,19 @@ private slots:
         QVERIFY(!original.addTimelineMarker(250, QStringLiteral("Duplicado")));
         QVERIFY(original.addTimelineMarker(500, QStringLiteral("Cores finais")));
         QVERIFY(original.renameTimelineMarker(500, QStringLiteral("Acabamento")));
+        QVERIFY(original.addTimelineMarker(750, QStringLiteral("Exportação")));
         QVERIFY(original.setTimelineMarkerColor(500, 0xFFFF9500));
         QVERIFY(!original.setTimelineMarkerColor(123, 0xFFFFFFFF));
         QVERIFY(original.setTimelineMarkerGroup(250, QStringLiteral("Processo")));
-        QVERIFY(original.setTimelineMarkerGroup(500, QStringLiteral("Acabamento")));
+        QVERIFY(original.setTimelineMarkerGroup(500, QStringLiteral("Processo")));
+        QVERIFY(original.setTimelineMarkerGroup(750, QStringLiteral("Acabamento")));
         QVERIFY(!original.setTimelineMarkerGroup(
             250, QString(49, QLatin1Char('X'))));
         QVERIFY(original.renameTimelineGroup(
             QStringLiteral("Processo"), QStringLiteral("Desenho")));
+        const QVector<ProcessTimelineMarker> renamedMarkers = original.timelineMarkers();
+        QCOMPARE(renamedMarkers.at(0).group, QStringLiteral("Desenho"));
+        QCOMPARE(renamedMarkers.at(1).group, QStringLiteral("Desenho"));
         QVERIFY(!original.renameTimelineGroup(
             QStringLiteral("Desenho"), QStringLiteral("Acabamento")));
         QVERIFY(original.ungroupTimelineGroup(QStringLiteral("Acabamento")));
@@ -6758,7 +6765,7 @@ private slots:
         ProcessRecorder restored;
         QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
         const QVector<ProcessTimelineMarker> markers = restored.timelineMarkers();
-        QCOMPARE(markers.size(), 2);
+        QCOMPARE(markers.size(), 3);
         QCOMPARE(markers.at(0).timestampMs, qint64(250));
         QCOMPARE(markers.at(0).label, QStringLiteral("Esboço"));
         QCOMPARE(markers.at(0).colorRgba, quint32(0xFF34C759));
@@ -6766,11 +6773,14 @@ private slots:
         QCOMPARE(markers.at(1).timestampMs, qint64(500));
         QCOMPARE(markers.at(1).label, QStringLiteral("Acabamento"));
         QCOMPARE(markers.at(1).colorRgba, quint32(0xFFFF9500));
-        QVERIFY(markers.at(1).group.isEmpty());
+        QCOMPARE(markers.at(1).group, QStringLiteral("Desenho"));
+        QCOMPARE(markers.at(2).timestampMs, qint64(750));
+        QCOMPARE(markers.at(2).label, QStringLiteral("Exportação"));
+        QVERIFY(markers.at(2).group.isEmpty());
 
         QVERIFY(restored.removeTimelineMarker(250));
         QVERIFY(!restored.removeTimelineMarker(250));
-        QCOMPARE(restored.timelineMarkers().size(), 1);
+        QCOMPARE(restored.timelineMarkers().size(), 2);
         restored.clear();
         QVERIFY(restored.timelineMarkers().isEmpty());
     }
