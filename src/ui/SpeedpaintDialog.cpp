@@ -225,6 +225,7 @@ private:
 
         m_lastPreviewIndex = frameIndex;
         setProperty("hoveredFrameIndex", frameIndex);
+        m_previewImage->setProperty("frameIndex", frameIndex);
         m_previewImage->setPixmap(QPixmap::fromImage(frame).scaled(
             m_previewImage->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
         const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(frameIndex));
