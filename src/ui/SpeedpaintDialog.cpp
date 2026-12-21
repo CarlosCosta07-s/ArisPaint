@@ -384,7 +384,7 @@ void SpeedpaintDialog::updateArtworkStateAvailability()
         return;
     const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
     m_saveArtworkAction->setEnabled(
-        timestamp >= 0 && !m_recorder.projectSnapshotAtTime(timestamp).isEmpty());
+        timestamp >= 0 && m_recorder.hasProjectSnapshotAtTime(timestamp));
 }
 
 void SpeedpaintDialog::chooseSaveArtworkAtCurrentPoint()
