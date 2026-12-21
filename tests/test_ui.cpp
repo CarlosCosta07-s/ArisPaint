@@ -5111,6 +5111,8 @@ private slots:
         QVERIFY(timeline->minimum() <= 640);
         QVERIFY(timeline->maximum() >= 640);
 
+        frameNumber->setValue(100);
+        QCOMPARE(dialog.currentFrameIndex(), 99);
         scroll->setValue(scroll->maximum());
         QCOMPARE(timeline->minimum(), scroll->maximum());
         QCOMPARE(dialog.currentFrameIndex(), timeline->minimum());
