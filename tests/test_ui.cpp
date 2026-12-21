@@ -4017,7 +4017,19 @@ private slots:
             window.canvas()->settings().hardness = 1.0;
             window.canvas()->setColor(Qt::black);
 
-            drag(window.canvas(), QPointF(20, 50), QPointF(180, 50));
+            const QPoint strokeStart = window.canvas()
+                ->toWidget(QPointF(20, 50)).toPoint();
+            const QPoint strokeEnd = window.canvas()
+                ->toWidget(QPointF(180, 50)).toPoint();
+            QTest::mousePress(window.canvas(), Qt::LeftButton,
+                              Qt::NoModifier, strokeStart);
+            QTest::qWait(20); // separa o checkpoint do estado inicial
+            QMouseEvent strokeMove(QEvent::MouseMove, strokeEnd,
+                                   window.canvas()->mapToGlobal(strokeEnd),
+                                   Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(window.canvas(), &strokeMove);
+            QTest::mouseRelease(window.canvas(), Qt::LeftButton,
+                                Qt::NoModifier, strokeEnd);
 
             // O timer periódico está configurado para 60 s. O arquivo precisa
             // surgir pelo salvamento curto disparado ao concluir o traço.
