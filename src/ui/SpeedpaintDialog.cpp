@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QScreen>
 #include <QLabel>
