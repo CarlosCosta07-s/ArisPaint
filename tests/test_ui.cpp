@@ -4959,7 +4959,8 @@ private slots:
             QStringLiteral("speedpaintTimelinePreviewTime"));
         QVERIFY(thumbnail);
         QVERIFY(previewTime);
-        QVERIFY(!thumbnail->pixmap().isNull());
+        QCOMPARE(thumbnail->property("frameIndex").toInt(), 1);
+        QVERIFY(thumbnail->isVisible());
         QVERIFY(previewTime->text().contains(QStringLiteral("00:00.125")));
         QEvent pointerLeave(QEvent::Leave);
         QApplication::sendEvent(timeline, &pointerLeave);
