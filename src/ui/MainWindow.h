@@ -126,7 +126,7 @@ private:
     void editObjectLayer(int layer);
     void balloonDialog(const QRect &area, int editing = -1);
     void setRecording(bool on);
-    void captureFrame();
+    void captureFrame(bool preserveFrame = false);
     void captureProjectSnapshot(bool initial = false);
     void finishCaptureSegment();
     qint64 recordingTimelineMs() const;
