@@ -289,7 +289,7 @@ private:
             }
         }
         if (!chapterLabel.isEmpty())
-            previewText += QStringLiteral("\\n") + chapterLabel;
+            previewText += QStringLiteral("\n") + chapterLabel;
         m_previewTime->setText(previewText);
         m_previewTime->setToolTip(chapterLabel);
         setProperty("hoveredChapterLabel", chapterLabel);
@@ -579,7 +579,6 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
     controls->addWidget(m_frameNumber);
-    controls->addWidget(m_chaptersButton);
     controls->addWidget(moreButton);
 
     auto *timelineNavigation = new QHBoxLayout;
@@ -587,6 +586,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     timelineNavigation->addWidget(m_timelineZoom);
     timelineNavigation->addWidget(m_previousSnapshotButton);
     timelineNavigation->addWidget(m_nextSnapshotButton);
+    timelineNavigation->addWidget(m_chaptersButton);
     timelineNavigation->addWidget(m_timelineScroll, 1);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
