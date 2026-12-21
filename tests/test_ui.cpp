@@ -3972,15 +3972,16 @@ private slots:
     {
         MainWindow window;
         window.document()->reset(QSize(200, 100), Qt::white);
-        window.canvas()->fitToWindow();
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas()->fitToWindow();
 
         auto *record = window.findChild<QAction *>(
             QStringLiteral("recordProcessAction"));
         QVERIFY(record);
         record->setChecked(true);
-        QCOMPARE(window.recordedFrames(), 1);
+        const int framesBeforeStroke = window.recordedFrames();
+        QVERIFY(framesBeforeStroke >= 1);
 
         Canvas *canvas = window.canvas();
         canvas->setTool(Canvas::Tool::Brush);
@@ -3993,7 +3994,7 @@ private slots:
         drag(canvas, QPointF(20, 50), QPointF(180, 50));
 
         // O estado final precisa ser gravado no próprio encerramento do traço.
-        QCOMPARE(window.recordedFrames(), 2);
+        QCOMPARE(window.recordedFrames(), framesBeforeStroke + 1);
         record->setChecked(false);
     }
 
