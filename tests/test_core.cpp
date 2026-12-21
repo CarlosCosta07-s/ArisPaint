@@ -6844,8 +6844,7 @@ private slots:
         QVERIFY(sourceFile.atEnd());
         sourceFile.close();
 
-        auto writeLegacyArchive = [&](quint32 legacyVersion,
-                                      const QString &legacyPath) {
+        auto makeLegacyArchive = [&](quint32 legacyVersion) {
             QByteArray bytes;
             QDataStream out(&bytes, QIODevice::WriteOnly);
             out.setVersion(QDataStream::Qt_6_4);
@@ -6862,22 +6861,22 @@ private slots:
                 else
                     out << marker.timestamp;
                 out << qint32(marker.label.size());
-                QCOMPARE(qint64(out.writeRawData(
-                             marker.label.constData(), int(marker.label.size()))),
-                         qint64(marker.label.size()));
+                if (out.writeRawData(
+                        marker.label.constData(), int(marker.label.size()))
+                    != marker.label.size()) {
+                    return QByteArray{};
+                }
             }
-            QCOMPARE(out.status(), QDataStream::Ok);
-
-            QFile output(legacyPath);
-            if (!output.open(QIODevice::WriteOnly))
-                return false;
-            const bool written = output.write(bytes) == bytes.size();
-            output.close();
-            return written;
+            return out.status() == QDataStream::Ok ? bytes : QByteArray{};
         };
 
         const QString v5Path = directory.filePath(QStringLiteral("legacy-v5.speedpaint"));
-        QVERIFY(writeLegacyArchive(5, v5Path));
+        const QByteArray v5Bytes = makeLegacyArchive(5);
+        QVERIFY(!v5Bytes.isEmpty());
+        QFile v5File(v5Path);
+        QVERIFY(v5File.open(QIODevice::WriteOnly));
+        QCOMPARE(v5File.write(v5Bytes), qint64(v5Bytes.size()));
+        v5File.close();
         ProcessRecorder restoredV5;
         QVERIFY2(restoredV5.loadArchive(v5Path, &error), qPrintable(error));
         QCOMPARE(restoredV5.timelineMarkers().size(), 1);
@@ -6886,7 +6885,12 @@ private slots:
         QVERIFY(restoredV5.timelineMarkers().first().group.isEmpty());
 
         const QString v4Path = directory.filePath(QStringLiteral("legacy-v4.speedpaint"));
-        QVERIFY(writeLegacyArchive(4, v4Path));
+        const QByteArray v4Bytes = makeLegacyArchive(4);
+        QVERIFY(!v4Bytes.isEmpty());
+        QFile v4File(v4Path);
+        QVERIFY(v4File.open(QIODevice::WriteOnly));
+        QCOMPARE(v4File.write(v4Bytes), qint64(v4Bytes.size()));
+        v4File.close();
         ProcessRecorder restoredV4;
         QVERIFY2(restoredV4.loadArchive(v4Path, &error), qPrintable(error));
         QCOMPARE(restoredV4.timelineMarkers().size(), 1);
