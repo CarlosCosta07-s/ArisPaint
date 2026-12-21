@@ -306,6 +306,51 @@ bool ProcessRecorder::setTimelineMarkerGroup(qint64 timestampMs, const QString &
     return true;
 }
 
+bool ProcessRecorder::renameTimelineGroup(
+    const QString &currentGroup, const QString &newGroup)
+{
+    QString normalizedCurrent;
+    QString normalizedNew;
+    if (!normalizeTimelineMarkerGroup(currentGroup, &normalizedCurrent)
+        || !normalizeTimelineMarkerGroup(newGroup, &normalizedNew)
+        || normalizedCurrent.isEmpty() || normalizedNew.isEmpty()
+        || normalizedCurrent == normalizedNew) {
+        return false;
+    }
+
+    bool foundCurrent = false;
+    for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
+        if (marker.group == normalizedCurrent)
+            foundCurrent = true;
+        else if (marker.group == normalizedNew)
+            return false;
+    }
+    if (!foundCurrent)
+        return false;
+
+    for (ProcessTimelineMarker &marker : m_timelineMarkers) {
+        if (marker.group == normalizedCurrent)
+            marker.group = normalizedNew;
+    }
+    return true;
+}
+
+bool ProcessRecorder::ungroupTimelineGroup(const QString &group)
+{
+    QString normalized;
+    if (!normalizeTimelineMarkerGroup(group, &normalized) || normalized.isEmpty())
+        return false;
+
+    bool found = false;
+    for (ProcessTimelineMarker &marker : m_timelineMarkers) {
+        if (marker.group == normalized) {
+            marker.group.clear();
+            found = true;
+        }
+    }
+    return found;
+}
+
 bool ProcessRecorder::removeTimelineMarker(qint64 timestampMs)
 {
     const auto it = std::lower_bound(

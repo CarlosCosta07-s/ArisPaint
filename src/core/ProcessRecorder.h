@@ -57,6 +57,8 @@ public:
     bool renameTimelineMarker(qint64 timestampMs, const QString &label);
     bool setTimelineMarkerColor(qint64 timestampMs, quint32 colorRgba);
     bool setTimelineMarkerGroup(qint64 timestampMs, const QString &group);
+    bool renameTimelineGroup(const QString &currentGroup, const QString &newGroup);
+    bool ungroupTimelineGroup(const QString &group);
     bool removeTimelineMarker(qint64 timestampMs);
     QVector<ProcessTimelineMarker> timelineMarkers() const { return m_timelineMarkers; }
     void clear();

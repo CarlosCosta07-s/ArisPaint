@@ -48,6 +48,8 @@ private:
     void addTimelineChapter();
     void renameTimelineChapter(qint64 timestampMs);
     void moveTimelineChapterToGroup(qint64 timestampMs);
+    void renameTimelineGroup(const QString &group);
+    void ungroupTimelineGroup(const QString &group);
     void chooseTimelineChapterColor(qint64 timestampMs);
     void removeTimelineChapter(qint64 timestampMs);
     void seekTimelineChapter(qint64 timestampMs);

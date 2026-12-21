@@ -5380,6 +5380,16 @@ private slots:
         QMenu *processMenu = chaptersMenu->findChild<QMenu *>(
             QStringLiteral("speedpaintChapterGroupMenu_Processo"));
         QVERIFY(processMenu);
+        bool hasRenameGroupAction = false;
+        bool hasUngroupAction = false;
+        for (QAction *action : processMenu->actions()) {
+            hasRenameGroupAction |= action->objectName()
+                == QStringLiteral("speedpaintRenameChapterGroupAction");
+            hasUngroupAction |= action->objectName()
+                == QStringLiteral("speedpaintUngroupChapterGroupAction");
+        }
+        QVERIFY(hasRenameGroupAction);
+        QVERIFY(hasUngroupAction);
         QMenu *chapterMenu = processMenu->findChild<QMenu *>(
             QStringLiteral("speedpaintChapterMenu_250"));
         QVERIFY(chapterMenu);

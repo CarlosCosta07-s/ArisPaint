@@ -138,7 +138,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (speedpaint):** marcadores na linha do tempo identificam os quadros em que há estados editáveis preservados; ao passar o cursor pela linha, uma miniatura mostra o conteúdo e o tempo do quadro correspondente. A prévia usa cache limitado para evitar decodificações repetidas, e o campo numérico permite saltar diretamente para qualquer quadro, inclusive em gravações longas. O zoom de 100%, 50%, 25%, 10% e 5% trabalha com deslocamento horizontal, sem perder a numeração absoluta. Botões e atalhos permitem saltar entre estados editáveis preservados. Capítulos nomeados pelo usuário aparecem como marcadores distintos, exibem o nome na prévia ao passar o cursor e podem ser criados, renomeados, removidos ou usados para navegar diretamente. Cada capítulo pode ter uma cor própria, escolhida pelo seletor de cores. Os capítulos podem ser agrupados por nome, reorganizados entre grupos e exibidos em submenus próprios. Cada capítulo mantém sua cor e posição ao mudar de grupo. A organização é gravada no arquivo `.speedpaint` versão 6; versões 1 a 5 continuam sendo aceitas, e arquivos antigos recebem grupo vazio por padrão.
 
-**Planejado (speedpaint):** renomeação de grupos em lote e possibilidade de recolher grupos na linha do tempo.
+**Planejado (speedpaint):** recolher e expandir grupos diretamente na linha do tempo e atribuir atalhos a capítulos.
 
 **Planejado (animação quadro a quadro):** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores e áudio de referência.
 

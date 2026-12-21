@@ -6742,6 +6742,12 @@ private slots:
         QVERIFY(original.setTimelineMarkerGroup(500, QStringLiteral("Acabamento")));
         QVERIFY(!original.setTimelineMarkerGroup(
             250, QString(49, QLatin1Char('X'))));
+        QVERIFY(original.renameTimelineGroup(
+            QStringLiteral("Processo"), QStringLiteral("Desenho")));
+        QVERIFY(!original.renameTimelineGroup(
+            QStringLiteral("Desenho"), QStringLiteral("Acabamento")));
+        QVERIFY(original.ungroupTimelineGroup(QStringLiteral("Acabamento")));
+        QVERIFY(!original.ungroupTimelineGroup(QStringLiteral("Inexistente")));
         QVERIFY(!original.setTimelineMarkerGroup(123, QStringLiteral("Inexistente")));
         QVERIFY(!original.renameTimelineMarker(123, QStringLiteral("Inexistente")));
 
@@ -6756,11 +6762,11 @@ private slots:
         QCOMPARE(markers.at(0).timestampMs, qint64(250));
         QCOMPARE(markers.at(0).label, QStringLiteral("Esboço"));
         QCOMPARE(markers.at(0).colorRgba, quint32(0xFF34C759));
-        QCOMPARE(markers.at(0).group, QStringLiteral("Processo"));
+        QCOMPARE(markers.at(0).group, QStringLiteral("Desenho"));
         QCOMPARE(markers.at(1).timestampMs, qint64(500));
         QCOMPARE(markers.at(1).label, QStringLiteral("Acabamento"));
         QCOMPARE(markers.at(1).colorRgba, quint32(0xFFFF9500));
-        QCOMPARE(markers.at(1).group, QStringLiteral("Acabamento"));
+        QVERIFY(markers.at(1).group.isEmpty());
 
         QVERIFY(restored.removeTimelineMarker(250));
         QVERIFY(!restored.removeTimelineMarker(250));

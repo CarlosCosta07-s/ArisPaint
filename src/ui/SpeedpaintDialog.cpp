@@ -1078,18 +1078,34 @@ void SpeedpaintDialog::refreshTimelineMarkers()
     menu->addSeparator();
     QMap<QString, QMenu *> groupMenus;
     for (const ProcessTimelineMarker &marker : markers) {
-        const QString groupLabel = marker.group.isEmpty() ? tr("Sem grupo") : marker.group;
-        if (!groupMenus.contains(groupLabel)) {
+        if (!groupMenus.contains(marker.group)) {
+            const QString groupLabel = marker.group.isEmpty()
+                ? tr("Sem grupo") : marker.group;
             QMenu *groupMenu = menu->addMenu(groupLabel);
-            groupMenu->setObjectName(
-                QStringLiteral("speedpaintChapterGroupMenu_%1").arg(groupLabel));
-            groupMenus.insert(groupLabel, groupMenu);
+            groupMenu->setObjectName(QStringLiteral("speedpaintChapterGroupMenu_%1")
+                .arg(marker.group.isEmpty() ? QStringLiteral("default") : marker.group));
+            groupMenus.insert(marker.group, groupMenu);
         }
     }
 
+    for (auto it = groupMenus.cbegin(); it != groupMenus.cend(); ++it) {
+        if (it.key().isEmpty())
+            continue;
+        QMenu *groupMenu = it.value();
+        QAction *renameGroupAction = groupMenu->addAction(tr("Renomear grupo…"));
+        renameGroupAction->setObjectName(QStringLiteral("speedpaintRenameChapterGroupAction"));
+        connect(renameGroupAction, &QAction::triggered, this,
+                [this, group = it.key()] { renameTimelineGroup(group); });
+
+        QAction *ungroupAction = groupMenu->addAction(tr("Desagrupar capítulos"));
+        ungroupAction->setObjectName(QStringLiteral("speedpaintUngroupChapterGroupAction"));
+        connect(ungroupAction, &QAction::triggered, this,
+                [this, group = it.key()] { ungroupTimelineGroup(group); });
+        groupMenu->addSeparator();
+    }
+
     for (const ProcessTimelineMarker &marker : markers) {
-        const QString groupLabel = marker.group.isEmpty() ? tr("Sem grupo") : marker.group;
-        QMenu *groupMenu = groupMenus.value(groupLabel);
+        QMenu *groupMenu = groupMenus.value(marker.group);
         const QString title = QStringLiteral("%1  ·  %2")
             .arg(marker.label, formatSpeedpaintTime(marker.timestampMs));
         QMenu *chapterMenu = groupMenu->addMenu(title);
@@ -1217,6 +1233,42 @@ void SpeedpaintDialog::moveTimelineChapterToGroup(qint64 timestampMs)
             tr("O nome do grupo deve ter até 48 caracteres imprimíveis."));
         return;
     }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::renameTimelineGroup(const QString &group)
+{
+    bool accepted = false;
+    const QString newGroup = QInputDialog::getText(
+        this, tr("Renomear grupo"), tr("Novo nome do grupo:"),
+        QLineEdit::Normal, group, &accepted);
+    if (!accepted)
+        return;
+
+    if (!m_recorder.renameTimelineGroup(group, newGroup)) {
+        QMessageBox::warning(
+            this, tr("Não foi possível renomear o grupo"),
+            tr("O nome deve ter de 1 a 48 caracteres. Ele também não pode coincidir com outro grupo."));
+        return;
+    }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::ungroupTimelineGroup(const QString &group)
+{
+    if (QMessageBox::question(
+            this, tr("Desagrupar capítulos"),
+            tr("Os capítulos do grupo '%1' continuarão na gravação, mas ficarão sem grupo. Continuar?")
+                .arg(group))
+        != QMessageBox::Yes) {
+        return;
+    }
+    if (!m_recorder.ungroupTimelineGroup(group))
+        return;
 
     refreshTimelineMarkers();
     emit timelineMarkersChanged();
