@@ -5203,10 +5203,15 @@ private slots:
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
             QStringLiteral("speedpaintTimeline"));
-        auto *saveArtwork = dialog.findChild<QPushButton *>(
-            QStringLiteral("speedpaintSaveArtworkButton"));
+        auto *saveArtwork = dialog.findChild<QAction *>(
+            QStringLiteral("speedpaintSaveArtworkAction"));
+        auto *moreActions = dialog.findChild<QToolButton *>(
+            QStringLiteral("speedpaintMoreActionsButton"));
         QVERIFY(timeline);
         QVERIFY(saveArtwork);
+        QVERIFY(moreActions);
+        QVERIFY(moreActions->menu());
+        QVERIFY(moreActions->menu()->actions().contains(saveArtwork));
 
         timeline->setValue(1);
         QVERIFY(saveArtwork->isEnabled());
@@ -5233,8 +5238,8 @@ private slots:
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
             QStringLiteral("speedpaintTimeline"));
-        auto *saveButton = dialog.findChild<QPushButton *>(
-            QStringLiteral("speedpaintSaveFrameButton"));
+        auto *saveButton = dialog.findChild<QAction *>(
+            QStringLiteral("speedpaintSaveFrameAction"));
         QVERIFY(timeline);
         QVERIFY(saveButton);
 
