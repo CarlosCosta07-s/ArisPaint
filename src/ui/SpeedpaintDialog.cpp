@@ -48,6 +48,7 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStringList>
+#include <QSet>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -152,6 +153,14 @@ public:
         }
         setProperty("timelineMarkerFrameIndices", frameIndices);
         setProperty("timelineMarkerColorValues", markerColors);
+        updateTimelineMarkerProperties();
+        update();
+    }
+
+    void setCollapsedGroups(const QSet<QString> &groups)
+    {
+        m_collapsedGroups = groups;
+        updateTimelineMarkerProperties();
         update();
     }
 
@@ -192,7 +201,8 @@ protected:
     void paintEvent(QPaintEvent *event) override
     {
         QSlider::paintEvent(event);
-        if (m_snapshotFrames.isEmpty() || maximum() <= minimum())
+        if (maximum() <= minimum()
+            || (m_snapshotFrames.isEmpty() && m_timelineMarkers.isEmpty()))
             return;
 
         QStyleOptionSlider option;
@@ -222,28 +232,82 @@ protected:
             painter.drawEllipse(QPointF(x, markerY), 2.5, 2.5);
         }
 
-        const QColor chapterColor = palette().color(QPalette::Link);
-        painter.setPen(QPen(chapterColor, 1));
-        painter.setBrush(chapterColor);
+        QMap<QString, int> collapsedGroupCounts;
+        for (const auto &marker : std::as_const(m_timelineMarkers)) {
+            if (!marker.second.group.isEmpty()
+                && m_collapsedGroups.contains(marker.second.group))
+                ++collapsedGroupCounts[marker.second.group];
+        }
+
+        QSet<QString> representedGroups;
         for (const auto &marker : std::as_const(m_timelineMarkers)) {
             const int frameIndex = marker.first;
             if (frameIndex < minimum() || frameIndex > maximum())
                 continue;
+
+            const QString &group = marker.second.group;
+            const bool collapsed = !group.isEmpty() && m_collapsedGroups.contains(group);
+            if (collapsed) {
+                if (representedGroups.contains(group))
+                    continue;
+                representedGroups.insert(group);
+            }
+
             const int x = firstPosition + QStyle::sliderPositionFromValue(
                 minimum(), maximum(), frameIndex, span, option.upsideDown);
             const QColor color = QColor::fromRgba(marker.second.colorRgba);
             painter.setPen(QPen(palette().color(QPalette::Window), 1));
             painter.setBrush(color);
-            QPolygonF diamond;
-            diamond << QPointF(x, markerY - 7)
-                    << QPointF(x + 4, markerY - 3)
-                    << QPointF(x, markerY + 1)
-                    << QPointF(x - 4, markerY - 3);
-            painter.drawPolygon(diamond);
+
+            if (collapsed) {
+                QPolygonF diamond;
+                diamond << QPointF(x, markerY - 9)
+                        << QPointF(x + 6, markerY - 3)
+                        << QPointF(x, markerY + 3)
+                        << QPointF(x - 6, markerY - 3);
+                painter.drawPolygon(diamond);
+
+                const QRectF countBadge(qBound(0, x + 5, width() - 20),
+                                        markerY - 19, 18, 14);
+                painter.setPen(QPen(color.darker(145), 1));
+                painter.setBrush(color);
+                painter.drawRoundedRect(countBadge, 4, 4);
+                painter.setPen(palette().color(QPalette::HighlightedText));
+                painter.drawText(countBadge, Qt::AlignCenter,
+                                 QString::number(collapsedGroupCounts.value(group)));
+            } else {
+                QPolygonF diamond;
+                diamond << QPointF(x, markerY - 7)
+                        << QPointF(x + 4, markerY - 3)
+                        << QPointF(x, markerY + 1)
+                        << QPointF(x - 4, markerY - 3);
+                painter.drawPolygon(diamond);
+            }
         }
     }
 
 private:
+    void updateTimelineMarkerProperties()
+    {
+        QVariantList collapsedGroups;
+        for (const QString &group : std::as_const(m_collapsedGroups))
+            collapsedGroups.append(group);
+        setProperty("timelineCollapsedGroups", collapsedGroups);
+
+        QVariantList visibleFrames;
+        QSet<QString> representedGroups;
+        for (const auto &marker : std::as_const(m_timelineMarkers)) {
+            const QString &group = marker.second.group;
+            if (!group.isEmpty() && m_collapsedGroups.contains(group)) {
+                if (representedGroups.contains(group))
+                    continue;
+                representedGroups.insert(group);
+            }
+            visibleFrames.append(marker.first);
+        }
+        setProperty("timelineVisibleMarkerFrameIndices", visibleFrames);
+    }
+
     void updatePreviewAt(const QPoint &point)
     {
         QStyleOptionSlider option;
@@ -339,6 +403,7 @@ private:
     QLabel *m_previewTime = nullptr;
     QVector<int> m_snapshotFrames;
     QVector<QPair<int, ProcessTimelineMarker>> m_timelineMarkers;
+    QSet<QString> m_collapsedGroups;
     QCache<int, QPixmap> m_previewCache{24};
     int m_previewCacheHits = 0;
     int m_lastPreviewIndex = -1;
@@ -414,6 +479,13 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     m_timeline = timeline;
     m_timeline->setSingleStep(1);
     m_timelineWindowSize = qMax(1, m_recorder.frameCount());
+
+    m_timelineGroupsContainer = new QWidget(this);
+    m_timelineGroupsContainer->setObjectName(QStringLiteral("speedpaintTimelineGroups"));
+    m_timelineGroupsContainer->setVisible(false);
+    m_timelineGroupsLayout = new QHBoxLayout(m_timelineGroupsContainer);
+    m_timelineGroupsLayout->setContentsMargins(0, 0, 0, 0);
+    m_timelineGroupsLayout->setSpacing(6);
 
     m_timelineZoom = new QComboBox(this);
     m_timelineZoom->setObjectName(QStringLiteral("speedpaintTimelineZoom"));
@@ -626,6 +698,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     root->addWidget(heading);
     root->addWidget(description);
     root->addWidget(preview, 1);
+    root->addWidget(m_timelineGroupsContainer);
     root->addWidget(m_timeline);
     root->addWidget(m_position);
     root->addLayout(timelineNavigation);
@@ -1054,8 +1127,68 @@ void SpeedpaintDialog::stepSnapshot(int direction)
 
 void SpeedpaintDialog::refreshTimelineMarkers()
 {
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
     if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
-        timeline->setTimelineMarkers(m_recorder.timelineMarkers());
+        timeline->setTimelineMarkers(markers);
+
+    QMap<QString, int> groupCounts;
+    for (const ProcessTimelineMarker &marker : markers) {
+        if (!marker.group.isEmpty())
+            ++groupCounts[marker.group];
+    }
+
+    for (auto it = m_collapsedTimelineGroups.begin();
+         it != m_collapsedTimelineGroups.end();) {
+        if (!groupCounts.contains(*it))
+            it = m_collapsedTimelineGroups.erase(it);
+        else
+            ++it;
+    }
+
+    if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
+        timeline->setCollapsedGroups(m_collapsedTimelineGroups);
+
+    if (m_timelineGroupsLayout) {
+        while (QLayoutItem *item = m_timelineGroupsLayout->takeAt(0)) {
+            if (QWidget *widget = item->widget())
+                widget->deleteLater();
+            delete item;
+        }
+
+        for (auto it = groupCounts.cbegin(); it != groupCounts.cend(); ++it) {
+            const QString group = it.key();
+            const int chapterCount = it.value();
+            auto *toggle = new QToolButton(m_timelineGroupsContainer);
+            toggle->setObjectName(QStringLiteral("speedpaintTimelineGroupToggle"));
+            toggle->setProperty("timelineGroupName", group);
+            toggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            toggle->setAutoRaise(true);
+            toggle->setCheckable(true);
+            toggle->setChecked(m_collapsedTimelineGroups.contains(group));
+
+            auto updateToggleText = [toggle, group, chapterCount](bool collapsed) {
+                toggle->setText(QStringLiteral("%1 %2 (%3)")
+                    .arg(collapsed ? QStringLiteral("▸") : QStringLiteral("▾"),
+                         group)
+                    .arg(chapterCount));
+                const QString action = collapsed
+                    ? tr("Expandir") : tr("Recolher");
+                toggle->setToolTip(
+                    tr("%1 o grupo %2 na linha do tempo. Os capítulos continuam "
+                       "acessíveis no menu Capítulos.").arg(action, group));
+                toggle->setAccessibleName(tr("%1 grupo %2").arg(action, group));
+            };
+            updateToggleText(toggle->isChecked());
+            connect(toggle, &QToolButton::toggled, this,
+                    [this, group, updateToggleText](bool collapsed) {
+                setTimelineGroupCollapsed(group, collapsed);
+                updateToggleText(collapsed);
+            });
+            m_timelineGroupsLayout->addWidget(toggle);
+        }
+        m_timelineGroupsLayout->addStretch();
+        m_timelineGroupsContainer->setVisible(!groupCounts.isEmpty());
+    }
 
     if (!m_chaptersButton || !m_chaptersButton->menu())
         return;
@@ -1068,7 +1201,6 @@ void SpeedpaintDialog::refreshTimelineMarkers()
     connect(addAction, &QAction::triggered,
             this, &SpeedpaintDialog::addTimelineChapter);
 
-    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
     if (markers.isEmpty()) {
         QAction *emptyAction = menu->addAction(tr("Nenhum capítulo salvo"));
         emptyAction->setEnabled(false);
@@ -1147,6 +1279,20 @@ void SpeedpaintDialog::refreshTimelineMarkers()
             removeTimelineChapter(timestamp);
         });
     }
+}
+
+void SpeedpaintDialog::setTimelineGroupCollapsed(const QString &group, bool collapsed)
+{
+    if (group.isEmpty())
+        return;
+
+    if (collapsed)
+        m_collapsedTimelineGroups.insert(group);
+    else
+        m_collapsedTimelineGroups.remove(group);
+
+    if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
+        timeline->setCollapsedGroups(m_collapsedTimelineGroups);
 }
 
 void SpeedpaintDialog::addTimelineChapter()

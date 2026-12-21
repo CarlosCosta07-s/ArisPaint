@@ -5351,15 +5351,18 @@ private slots:
         QVERIFY(recorder.addTimelineMarker(500, QStringLiteral("Cores finais")));
         QVERIFY(recorder.setTimelineMarkerColor(250, 0xFF34C759));
         QVERIFY(recorder.setTimelineMarkerGroup(250, QStringLiteral("Processo")));
-        QVERIFY(recorder.setTimelineMarkerGroup(500, QStringLiteral("Finalização")));
+        QVERIFY(recorder.setTimelineMarkerGroup(500, QStringLiteral("Processo")));
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
             QStringLiteral("speedpaintTimeline"));
         auto *chaptersButton = dialog.findChild<QToolButton *>(
             QStringLiteral("speedpaintChaptersButton"));
+        auto *groupsContainer = dialog.findChild<QWidget *>(
+            QStringLiteral("speedpaintTimelineGroups"));
         QVERIFY(timeline);
         QVERIFY(chaptersButton);
+        QVERIFY(groupsContainer);
         QVERIFY(chaptersButton->menu());
 
         const QVariantList markerFrames =
@@ -5372,6 +5375,31 @@ private slots:
         QCOMPARE(markerColors.size(), 2);
         QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
+
+        const auto groupToggles = groupsContainer->findChildren<QToolButton *>(
+            QStringLiteral("speedpaintTimelineGroupToggle"));
+        QCOMPARE(groupToggles.size(), 1);
+        QToolButton *processToggle = groupToggles.first();
+        QCOMPARE(processToggle->property("timelineGroupName").toString(),
+                 QStringLiteral("Processo"));
+        QVERIFY(!processToggle->isChecked());
+        QVERIFY(processToggle->text().contains(QStringLiteral("(2)")));
+        QCOMPARE(timeline->property("timelineVisibleMarkerFrameIndices")
+                     .toList().size(), 2);
+        processToggle->click();
+        QVERIFY(processToggle->isChecked());
+        const QVariantList collapsedGroups =
+            timeline->property("timelineCollapsedGroups").toList();
+        QCOMPARE(collapsedGroups.size(), 1);
+        QCOMPARE(collapsedGroups.first().toString(), QStringLiteral("Processo"));
+        const QVariantList collapsedMarkers =
+            timeline->property("timelineVisibleMarkerFrameIndices").toList();
+        QCOMPARE(collapsedMarkers.size(), 1);
+        QCOMPARE(collapsedMarkers.first().toInt(), 1);
+        processToggle->click();
+        QVERIFY(!processToggle->isChecked());
+        QCOMPARE(timeline->property("timelineVisibleMarkerFrameIndices")
+                     .toList().size(), 2);
 
         QMenu *chaptersMenu = chaptersButton->menu();
         chaptersMenu->popup(QPoint(20, 20));

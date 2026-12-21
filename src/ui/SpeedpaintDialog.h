@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QSet>
 
 class QAction;
 class QCheckBox;
@@ -9,6 +10,8 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QSlider;
+class QHBoxLayout;
+class QWidget;
 class QSpinBox;
 class QScrollBar;
 class QTimer;
@@ -45,6 +48,7 @@ private:
     void updateTimelineZoom();
     void stepSnapshot(int direction);
     void refreshTimelineMarkers();
+    void setTimelineGroupCollapsed(const QString &group, bool collapsed);
     void addTimelineChapter();
     void renameTimelineChapter(qint64 timestampMs);
     void moveTimelineChapterToGroup(qint64 timestampMs);
@@ -67,6 +71,9 @@ private:
     QSpinBox *m_frameNumber = nullptr;
     QComboBox *m_timelineZoom = nullptr;
     QScrollBar *m_timelineScroll = nullptr;
+    QWidget *m_timelineGroupsContainer = nullptr;
+    QHBoxLayout *m_timelineGroupsLayout = nullptr;
+    QSet<QString> m_collapsedTimelineGroups;
     QPushButton *m_previousSnapshotButton = nullptr;
     QPushButton *m_nextSnapshotButton = nullptr;
     int m_timelineWindowSize = 1;
