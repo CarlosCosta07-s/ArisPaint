@@ -6616,9 +6616,17 @@ private slots:
         QVERIFY(recorder.addProjectSnapshot(laterState, 1500));
 
         QCOMPARE(recorder.projectSnapshotCount(), 2);
+        QVERIFY(recorder.hasProjectSnapshotAtTime(0));
+        QVERIFY(recorder.hasProjectSnapshotAtTime(499));
+        QVERIFY(recorder.hasProjectSnapshotAtTime(500));
+        QVERIFY(recorder.hasProjectSnapshotAtTime(10000));
+        QVERIFY(!recorder.hasProjectSnapshotAtTime(-1));
         QCOMPARE(recorder.projectSnapshotAtTime(0), initialState);
         QCOMPARE(recorder.projectSnapshotAtTime(499), initialState);
         QCOMPARE(recorder.projectSnapshotAtTime(500), laterState);
+
+        ProcessRecorder withoutSnapshots;
+        QVERIFY(!withoutSnapshots.hasProjectSnapshotAtTime(0));
 
         const QString archivePath = directory.filePath(QStringLiteral("editable.speedpaint"));
         QVERIFY2(recorder.saveArchive(archivePath, &error), qPrintable(error));
@@ -6626,6 +6634,9 @@ private slots:
         ProcessRecorder restored;
         QVERIFY2(restored.loadArchive(archivePath, &error), qPrintable(error));
         QCOMPARE(restored.projectSnapshotCount(), 2);
+        QVERIFY(restored.hasProjectSnapshotAtTime(0));
+        QVERIFY(restored.hasProjectSnapshotAtTime(500));
+        QVERIFY(!restored.hasProjectSnapshotAtTime(-1));
         QCOMPARE(restored.projectSnapshotAtTime(0), initialState);
         QCOMPARE(restored.projectSnapshotAtTime(500), laterState);
 
