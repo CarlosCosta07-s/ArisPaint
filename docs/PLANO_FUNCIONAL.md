@@ -136,9 +136,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (publicação do speedpaint):** exportação em GIF e vídeo AVI (Motion JPEG). A exportação MP4/MOV usa FFmpeg quando disponível e oferece ajustes de duração, taxa de quadros, resolução, qualidade e música de fundo.
 
-**Já existe (speedpaint):** marcadores na linha do tempo identificam os quadros em que há estados editáveis preservados; ao passar o cursor pela linha, uma miniatura mostra o conteúdo e o tempo do quadro correspondente.
+**Já existe (speedpaint):** marcadores na linha do tempo identificam os quadros em que há estados editáveis preservados; ao passar o cursor pela linha, uma miniatura mostra o conteúdo e o tempo do quadro correspondente. A prévia usa cache limitado para evitar decodificações repetidas, e o campo numérico permite saltar diretamente para qualquer quadro, inclusive em gravações longas.
 
-**Planejado (speedpaint):** miniaturas e controles de busca mais precisos em gravações longas.
+**Planejado (speedpaint):** zoom visual da linha do tempo e marcadores de capítulos para navegação por trechos.
 
 **Planejado (animação quadro a quadro):** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores e áudio de referência.
 
