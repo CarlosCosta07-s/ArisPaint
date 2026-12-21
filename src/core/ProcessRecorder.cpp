@@ -480,6 +480,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         previousSnapshotTimestamp = snapshot.timestampMs;
     }
 
+    payloadSize += sizeof(qint32); // contagem dos capítulos
     qint64 previousMarkerTimestamp = -1;
     for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
         const QByteArray labelBytes = marker.label.toUtf8();

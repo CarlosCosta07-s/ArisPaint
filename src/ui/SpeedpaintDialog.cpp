@@ -32,6 +32,8 @@
 #include <QPixmap>
 #include <QPainter>
 #include <QPolygonF>
+#include <QColor>
+#include <QPair>
 #include <QCache>
 #include <QPaintEvent>
 #include <QStyle>
@@ -50,6 +52,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace {
 
