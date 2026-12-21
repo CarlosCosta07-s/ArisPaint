@@ -4939,6 +4939,10 @@ private slots:
             QStringLiteral("speedpaintSpeedCombo"));
         auto *frameNumber = dialog.findChild<QSpinBox *>(
             QStringLiteral("speedpaintFrameNumber"));
+        auto *zoom = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintTimelineZoom"));
+        auto *scroll = dialog.findChild<QScrollBar *>(
+            QStringLiteral("speedpaintTimelineScroll"));
         QVERIFY(timeline);
         QVERIFY(position);
         QVERIFY(play);
@@ -4946,6 +4950,12 @@ private slots:
         QVERIFY(next);
         QVERIFY(speed);
         QVERIFY(frameNumber);
+        QVERIFY(zoom);
+        QVERIFY(scroll);
+        QCOMPARE(zoom->currentData().toInt(), 100);
+        QCOMPARE(timeline->minimum(), 0);
+        QCOMPARE(timeline->maximum(), 2);
+        QVERIFY(!scroll->isVisible());
         QCOMPARE(frameNumber->minimum(), 1);
         QCOMPARE(frameNumber->maximum(), 3);
         QCOMPARE(frameNumber->value(), 1);
@@ -5080,6 +5090,76 @@ private slots:
         QVERIFY(position->text().startsWith(QStringLiteral("641 /")));
         timeline->setValue(699);
         QCOMPARE(frameNumber->value(), 700);
+
+        const int tenPercent = zoom->findData(10);
+        QVERIFY(tenPercent >= 0);
+        zoom->setCurrentIndex(tenPercent);
+        QVERIFY(scroll->isVisible());
+        QCOMPARE(timeline->maximum() - timeline->minimum() + 1, 70);
+        QVERIFY(timeline->minimum() <= dialog.currentFrameIndex());
+        QVERIFY(dialog.currentFrameIndex() <= timeline->maximum());
+
+        frameNumber->setValue(641);
+        QCOMPARE(dialog.currentFrameIndex(), 640);
+        QVERIFY(timeline->minimum() <= 640);
+        QVERIFY(timeline->maximum() >= 640);
+
+        scroll->setValue(scroll->maximum());
+        QCOMPARE(timeline->minimum(), scroll->maximum());
+        QCOMPARE(dialog.currentFrameIndex(), timeline->minimum());
+        frameNumber->setValue(641);
+        QVERIFY(dialog.currentFrameIndex() >= timeline->minimum());
+        QVERIFY(dialog.currentFrameIndex() <= timeline->maximum());
+
+        zoom->setCurrentIndex(zoom->findData(100));
+        QCOMPARE(timeline->minimum(), 0);
+        QCOMPARE(timeline->maximum(), recorder.frameCount() - 1);
+        QVERIFY(!scroll->isVisible());
+    }
+
+    void speedpaintCanJumpBetweenEditableStages()
+    {
+        ProcessRecorder recorder;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        for (int index = 0; index < 700; ++index) {
+            frame.fill(QColor::fromHsv(index % 360, 220, 240));
+            recorder.addFrame(frame);
+            if (index == 99 || index == 399 || index == 649)
+                QVERIFY(recorder.addProjectSnapshot(
+                    QByteArray::number(index), qint64(index) * 125));
+        }
+        const QVector<int> stages = recorder.projectSnapshotFrameIndices();
+        QCOMPARE(stages.size(), 3);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *frameNumber = dialog.findChild<QSpinBox *>(
+            QStringLiteral("speedpaintFrameNumber"));
+        auto *zoom = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintTimelineZoom"));
+        auto *scroll = dialog.findChild<QScrollBar *>(
+            QStringLiteral("speedpaintTimelineScroll"));
+        auto *previous = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPreviousSnapshotButton"));
+        auto *next = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintNextSnapshotButton"));
+        QVERIFY(timeline && frameNumber && zoom && scroll && previous && next);
+
+        const int tenPercent = zoom->findData(10);
+        QVERIFY(tenPercent >= 0);
+        zoom->setCurrentIndex(tenPercent);
+        frameNumber->setValue(101);
+        QCOMPARE(dialog.currentFrameIndex(), stages.at(0));
+        QVERIFY(next->isEnabled());
+        next->click();
+        QCOMPARE(dialog.currentFrameIndex(), stages.at(1));
+        QVERIFY(previous->isEnabled());
+        next->click();
+        QCOMPARE(dialog.currentFrameIndex(), stages.at(2));
+        QVERIFY(!next->isEnabled());
+        previous->click();
+        QCOMPARE(dialog.currentFrameIndex(), stages.at(1));
     }
 
     void speedpaintPlaybackCanRepeatUntilStopped()
