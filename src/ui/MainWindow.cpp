@@ -6541,7 +6541,19 @@ void MainWindow::openPath(const QString &path)
             return;
         }
         SpeedpaintDialog playback(recorder, this);
+        bool markersChanged = false;
+        connect(&playback, &SpeedpaintDialog::timelineMarkersChanged, this,
+                [&markersChanged] { markersChanged = true; });
         playback.exec();
+        if (markersChanged) {
+            QString saveError;
+            if (!recorder.saveArchive(path, &saveError)) {
+                QMessageBox::warning(
+                    this, tr("Não foi possível salvar os capítulos"),
+                    tr("As alterações nos capítulos não foram gravadas no arquivo: %1")
+                        .arg(saveError));
+            }
+        }
         return;
     }
 
@@ -7060,8 +7072,12 @@ void MainWindow::viewSpeedpaint()
         captureFrame(true);
         finishCaptureSegment();
     }
-    const ProcessRecorder playback = m_recorder;
-    SpeedpaintDialog dialog(playback, this);
+    SpeedpaintDialog dialog(m_recorder, this);
+    connect(&dialog, &SpeedpaintDialog::timelineMarkersChanged, this, [this] {
+        m_recordingSaved = false;
+        updateUnsavedIndicator();
+        scheduleRecoverySave();
+    });
     dialog.exec();
 }
 

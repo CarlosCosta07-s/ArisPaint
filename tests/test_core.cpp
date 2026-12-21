@@ -6714,6 +6714,49 @@ private slots:
         QCOMPARE(restored.projectSnapshotAtTime(5000), checkpoint);
     }
 
+    void processRecordingNamedChaptersRoundTripAndValidate()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ProcessRecorder original;
+        QImage frame(64, 48, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        original.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        original.addFrame(frame, 250);
+        frame.fill(Qt::blue);
+        original.addFrame(frame, 500);
+
+        QVERIFY(!original.addTimelineMarker(-1, QStringLiteral("Inválido")));
+        QVERIFY(!original.addTimelineMarker(501, QStringLiteral("Fora do tempo")));
+        QVERIFY(!original.addTimelineMarker(250, QString()));
+        QVERIFY(original.addTimelineMarker(250, QStringLiteral("Esboço")));
+        QVERIFY(!original.addTimelineMarker(250, QStringLiteral("Duplicado")));
+        QVERIFY(original.addTimelineMarker(500, QStringLiteral("Cores finais")));
+        QVERIFY(original.renameTimelineMarker(500, QStringLiteral("Acabamento")));
+        QVERIFY(!original.renameTimelineMarker(123, QStringLiteral("Inexistente")));
+
+        const QString path = directory.filePath(QStringLiteral("chapters.speedpaint"));
+        QString error;
+        QVERIFY2(original.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        const QVector<ProcessTimelineMarker> markers = restored.timelineMarkers();
+        QCOMPARE(markers.size(), 2);
+        QCOMPARE(markers.at(0).timestampMs, qint64(250));
+        QCOMPARE(markers.at(0).label, QStringLiteral("Esboço"));
+        QCOMPARE(markers.at(1).timestampMs, qint64(500));
+        QCOMPARE(markers.at(1).label, QStringLiteral("Acabamento"));
+
+        QVERIFY(restored.removeTimelineMarker(250));
+        QVERIFY(!restored.removeTimelineMarker(250));
+        QCOMPARE(restored.timelineMarkers().size(), 1);
+        restored.clear();
+        QVERIFY(restored.timelineMarkers().isEmpty());
+    }
+
     void processRecordingArchiveCanBeSavedAndReopened()
     {
         QTemporaryDir directory;

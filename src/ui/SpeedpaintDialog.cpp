@@ -16,6 +16,8 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QFrame>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QScreen>
@@ -29,6 +31,7 @@
 #include <QKeySequence>
 #include <QPixmap>
 #include <QPainter>
+#include <QPolygonF>
 #include <QCache>
 #include <QPaintEvent>
 #include <QStyle>
@@ -127,6 +130,22 @@ public:
         m_previewPopup->hide();
     }
 
+    void setTimelineMarkers(const QVector<ProcessTimelineMarker> &markers)
+    {
+        m_timelineMarkers.clear();
+        QVariantList frameIndices;
+        frameIndices.reserve(markers.size());
+        for (const ProcessTimelineMarker &marker : markers) {
+            const int frameIndex = m_recorder.frameIndexAtTime(marker.timestampMs);
+            if (frameIndex < 0)
+                continue;
+            m_timelineMarkers.append(qMakePair(frameIndex, marker.label));
+            frameIndices.append(frameIndex);
+        }
+        setProperty("timelineMarkerFrameIndices", frameIndices);
+        update();
+    }
+
     void setSnapshotFrames(const QVector<int> &frameIndices)
     {
         m_snapshotFrames = frameIndices;
@@ -193,6 +212,23 @@ protected:
                 minimum(), maximum(), frameIndex, span, option.upsideDown);
             painter.drawEllipse(QPointF(x, markerY), 2.5, 2.5);
         }
+
+        const QColor chapterColor = palette().color(QPalette::Link);
+        painter.setPen(QPen(chapterColor, 1));
+        painter.setBrush(chapterColor);
+        for (const auto &marker : std::as_const(m_timelineMarkers)) {
+            const int frameIndex = marker.first;
+            if (frameIndex < minimum() || frameIndex > maximum())
+                continue;
+            const int x = firstPosition + QStyle::sliderPositionFromValue(
+                minimum(), maximum(), frameIndex, span, option.upsideDown);
+            QPolygonF diamond;
+            diamond << QPointF(x, markerY - 7)
+                    << QPointF(x + 4, markerY - 3)
+                    << QPointF(x, markerY + 1)
+                    << QPointF(x - 4, markerY - 3);
+            painter.drawPolygon(diamond);
+        }
     }
 
 private:
@@ -239,9 +275,21 @@ private:
         m_previewImage->setProperty("frameIndex", frameIndex);
         m_previewImage->setPixmap(*thumbnail);
         const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(frameIndex));
-        m_previewTime->setText(tr("Quadro %1  ·  %2")
+        QString previewText = tr("Quadro %1  ·  %2")
             .arg(frameIndex + 1)
-            .arg(formatSpeedpaintTime(timestamp)));
+            .arg(formatSpeedpaintTime(timestamp));
+        QString chapterLabel;
+        for (const auto &marker : std::as_const(m_timelineMarkers)) {
+            if (marker.first == frameIndex) {
+                chapterLabel = marker.second;
+                break;
+            }
+        }
+        if (!chapterLabel.isEmpty())
+            previewText += QStringLiteral("\\n") + chapterLabel;
+        m_previewTime->setText(previewText);
+        m_previewTime->setToolTip(chapterLabel);
+        setProperty("hoveredChapterLabel", chapterLabel);
 
         m_previewPopup->adjustSize();
         const QPoint globalAnchor = mapToGlobal(QPoint(point.x(), 0));
@@ -270,6 +318,7 @@ private:
             m_previewPopup->hide();
         m_lastPreviewIndex = -1;
         setProperty("hoveredFrameIndex", -1);
+        setProperty("hoveredChapterLabel", QString());
     }
 
     const ProcessRecorder &m_recorder;
@@ -277,6 +326,7 @@ private:
     QLabel *m_previewImage = nullptr;
     QLabel *m_previewTime = nullptr;
     QVector<int> m_snapshotFrames;
+    QVector<QPair<int, QString>> m_timelineMarkers;
     QCache<int, QPixmap> m_previewCache{24};
     int m_previewCacheHits = 0;
     int m_lastPreviewIndex = -1;
@@ -321,7 +371,7 @@ private:
 
 } // namespace
 
-SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *parent)
+SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     : QDialog(parent), m_recorder(recorder)
 {
     setObjectName(QStringLiteral("speedpaintDialog"));
@@ -485,6 +535,18 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
             togglePlayback();
     });
 
+    m_chaptersButton = new QToolButton(this);
+    m_chaptersButton->setObjectName(QStringLiteral("speedpaintChaptersButton"));
+    m_chaptersButton->setText(tr("Capítulos"));
+    m_chaptersButton->setToolTip(
+        tr("Adicionar, renomear, remover e navegar pelos capítulos desta gravação."));
+    m_chaptersButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_chaptersButton->setPopupMode(QToolButton::InstantPopup);
+    m_chaptersButton->setMenu(new QMenu(m_chaptersButton));
+    m_chaptersButton->menu()->setObjectName(QStringLiteral("speedpaintChaptersMenu"));
+    connect(m_chaptersButton->menu(), &QMenu::aboutToShow,
+            this, &SpeedpaintDialog::refreshTimelineMarkers);
+
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
     m_position->setMinimumWidth(0);
@@ -514,6 +576,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
     controls->addWidget(m_frameNumber);
+    controls->addWidget(m_chaptersButton);
     controls->addWidget(moreButton);
 
     auto *timelineNavigation = new QHBoxLayout;
@@ -614,6 +677,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     connect(nextSnapshotShortcut, &QShortcut::activated,
             this, [this] { stepSnapshot(1); });
 
+    refreshTimelineMarkers();
     updatePlaybackInterval();
     showFrame(0);
     updateArtworkStateAvailability();
@@ -974,6 +1038,142 @@ void SpeedpaintDialog::stepSnapshot(int direction)
     }
     if (target >= 0)
         setTimelineFrame(target, true);
+}
+
+void SpeedpaintDialog::refreshTimelineMarkers()
+{
+    if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
+        timeline->setTimelineMarkers(m_recorder.timelineMarkers());
+
+    if (!m_chaptersButton || !m_chaptersButton->menu())
+        return;
+
+    QMenu *menu = m_chaptersButton->menu();
+    menu->clear();
+
+    QAction *addAction = menu->addAction(tr("Adicionar capítulo neste ponto…"));
+    addAction->setObjectName(QStringLiteral("speedpaintAddChapterAction"));
+    connect(addAction, &QAction::triggered,
+            this, &SpeedpaintDialog::addTimelineChapter);
+
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    if (markers.isEmpty()) {
+        QAction *emptyAction = menu->addAction(tr("Nenhum capítulo salvo"));
+        emptyAction->setEnabled(false);
+        return;
+    }
+
+    menu->addSeparator();
+    for (const ProcessTimelineMarker &marker : markers) {
+        const QString title = QStringLiteral("%1  ·  %2")
+            .arg(marker.label, formatSpeedpaintTime(marker.timestampMs));
+        QMenu *chapterMenu = menu->addMenu(title);
+        chapterMenu->setObjectName(
+            QStringLiteral("speedpaintChapterMenu_%1").arg(marker.timestampMs));
+
+        QAction *goToAction = chapterMenu->addAction(tr("Ir para capítulo"));
+        goToAction->setObjectName(QStringLiteral("speedpaintGoToChapterAction"));
+        connect(goToAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            seekTimelineChapter(timestamp);
+        });
+
+        QAction *renameAction = chapterMenu->addAction(tr("Renomear…"));
+        renameAction->setObjectName(QStringLiteral("speedpaintRenameChapterAction"));
+        connect(renameAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            renameTimelineChapter(timestamp);
+        });
+
+        QAction *removeAction = chapterMenu->addAction(tr("Remover capítulo"));
+        removeAction->setObjectName(QStringLiteral("speedpaintRemoveChapterAction"));
+        connect(removeAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            removeTimelineChapter(timestamp);
+        });
+    }
+}
+
+void SpeedpaintDialog::addTimelineChapter()
+{
+    if (isPlaying())
+        togglePlayback();
+
+    const qint64 timestamp = m_recorder.timestampAt(currentFrameIndex());
+    if (timestamp < 0)
+        return;
+
+    bool accepted = false;
+    const QString suggested = tr("Capítulo %1")
+        .arg(m_recorder.timelineMarkers().size() + 1);
+    const QString label = QInputDialog::getText(
+        this, tr("Adicionar capítulo"), tr("Nome do capítulo:"),
+        QLineEdit::Normal, suggested, &accepted).trimmed();
+    if (!accepted)
+        return;
+
+    if (!m_recorder.addTimelineMarker(timestamp, label)) {
+        QMessageBox::warning(
+            this, tr("Não foi possível adicionar o capítulo"),
+            tr("Escolha um nome de até 64 caracteres e um ponto da gravação que ainda não tenha capítulo."));
+        return;
+    }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::renameTimelineChapter(qint64 timestampMs)
+{
+    if (isPlaying())
+        togglePlayback();
+
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const auto it = std::find_if(markers.cbegin(), markers.cend(),
+        [timestampMs](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs == timestampMs;
+        });
+    if (it == markers.cend())
+        return;
+
+    bool accepted = false;
+    const QString label = QInputDialog::getText(
+        this, tr("Renomear capítulo"), tr("Nome do capítulo:"),
+        QLineEdit::Normal, it->label, &accepted).trimmed();
+    if (!accepted)
+        return;
+
+    if (!m_recorder.renameTimelineMarker(timestampMs, label)) {
+        QMessageBox::warning(
+            this, tr("Não foi possível renomear o capítulo"),
+            tr("O nome deve conter entre 1 e 64 caracteres."));
+        return;
+    }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::removeTimelineChapter(qint64 timestampMs)
+{
+    if (QMessageBox::question(
+            this, tr("Remover capítulo"),
+            tr("Deseja remover este capítulo da linha do tempo?"))
+        != QMessageBox::Yes) {
+        return;
+    }
+    if (!m_recorder.removeTimelineMarker(timestampMs))
+        return;
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::seekTimelineChapter(qint64 timestampMs)
+{
+    const int frameIndex = m_recorder.frameIndexAtTime(timestampMs);
+    if (frameIndex >= 0)
+        setTimelineFrame(frameIndex, true);
 }
 
 void SpeedpaintDialog::advanceFrame()

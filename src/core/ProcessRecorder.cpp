@@ -21,7 +21,9 @@
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 3;
+constexpr quint32 ArchiveVersion = 4;
+constexpr quint32 TimelineMarkerArchiveVersion = 4;
+constexpr quint32 ProjectSnapshotArchiveVersion = 3;
 constexpr quint32 TimestampedArchiveVersion = 2;
 constexpr quint32 LegacyArchiveVersion = 1;
 constexpr qint64 LegacyFrameIntervalMs = 125;
@@ -31,6 +33,23 @@ constexpr qint64 MaxProjectSnapshotBytes = 16LL * 1024 * 1024;
 constexpr qint64 MaxSingleProjectSnapshotBytes = 8LL * 1024 * 1024;
 constexpr int MaxProjectSnapshots = 64;
 constexpr int MaxFrameBytes = 8 * 1024 * 1024;
+constexpr int MaxTimelineMarkers = 256;
+constexpr int MaxTimelineMarkerLabelLength = 64;
+constexpr int MaxTimelineMarkerLabelBytes = 256;
+
+QString normalizedTimelineMarkerLabel(const QString &label)
+{
+    const QString normalized = label.trimmed();
+    if (normalized.isEmpty() || normalized.size() > MaxTimelineMarkerLabelLength
+        || normalized.toUtf8().size() > MaxTimelineMarkerLabelBytes) {
+        return {};
+    }
+    for (QChar character : normalized) {
+        if (!character.isPrint())
+            return {};
+    }
+    return normalized;
+}
 
 bool fail(QString *error, const QString &message)
 {
@@ -196,6 +215,58 @@ QVector<int> ProcessRecorder::projectSnapshotFrameIndices() const
     return frameIndices;
 }
 
+bool ProcessRecorder::addTimelineMarker(qint64 timestampMs, const QString &label)
+{
+    const QString normalized = normalizedTimelineMarkerLabel(label);
+    if (normalized.isEmpty() || m_frames.isEmpty() || timestampMs < 0
+        || timestampMs > m_timestampsMs.constLast()
+        || m_timelineMarkers.size() >= MaxTimelineMarkers) {
+        return false;
+    }
+
+    const auto it = std::lower_bound(
+        m_timelineMarkers.cbegin(), m_timelineMarkers.cend(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it != m_timelineMarkers.cend() && it->timestampMs == timestampMs)
+        return false;
+
+    const int index = int(std::distance(m_timelineMarkers.cbegin(), it));
+    m_timelineMarkers.insert(index, ProcessTimelineMarker{timestampMs, normalized});
+    return true;
+}
+
+bool ProcessRecorder::renameTimelineMarker(qint64 timestampMs, const QString &label)
+{
+    const QString normalized = normalizedTimelineMarkerLabel(label);
+    if (normalized.isEmpty())
+        return false;
+
+    const auto it = std::lower_bound(
+        m_timelineMarkers.begin(), m_timelineMarkers.end(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
+        return false;
+    it->label = normalized;
+    return true;
+}
+
+bool ProcessRecorder::removeTimelineMarker(qint64 timestampMs)
+{
+    const auto it = std::lower_bound(
+        m_timelineMarkers.begin(), m_timelineMarkers.end(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
+        return false;
+    m_timelineMarkers.erase(it);
+    return true;
+}
+
 void ProcessRecorder::compactProjectSnapshots()
 {
     const qint64 availableForSnapshots = MaxArchiveBytes
@@ -322,6 +393,7 @@ void ProcessRecorder::clear()
     m_frames.clear();
     m_timestampsMs.clear();
     m_projectSnapshots.clear();
+    m_timelineMarkers.clear();
     m_projectSnapshotBytes = 0;
     m_timestampOriginMs = -1;
     m_size = QSize();
@@ -408,6 +480,27 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         previousSnapshotTimestamp = snapshot.timestampMs;
     }
 
+    qint64 previousMarkerTimestamp = -1;
+    for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
+        const QByteArray labelBytes = marker.label.toUtf8();
+        if (normalizedTimelineMarkerLabel(marker.label) != marker.label
+            || labelBytes.isEmpty() || labelBytes.size() > MaxTimelineMarkerLabelBytes
+            || marker.timestampMs < 0
+            || marker.timestampMs <= previousMarkerTimestamp
+            || marker.timestampMs > m_timestampsMs.constLast()) {
+            return fail(error, tr("A gravação contém um marcador de capítulo inválido."));
+        }
+        payloadSize += labelBytes.size() + 4 + qint64(sizeof(qint64));
+        if (payloadSize > MaxArchiveBytes - 20
+            || m_timelineMarkers.size() > MaxTimelineMarkers) {
+            return fail(error, tr("Os marcadores excedem o limite do arquivo de speedpaint."));
+        }
+        previousMarkerTimestamp = marker.timestampMs;
+    }
+
+    if (m_timelineMarkers.size() > MaxTimelineMarkers)
+        return fail(error, tr("A gravação contém marcadores demais."));
+
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return fail(error, file.errorString());
@@ -420,6 +513,13 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     out << qint32(m_projectSnapshots.size());
     for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots))
         out << snapshot.data << snapshot.timestampMs;
+    out << qint32(m_timelineMarkers.size());
+    for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
+        const QByteArray labelBytes = marker.label.toUtf8();
+        out << marker.timestampMs << qint32(labelBytes.size());
+        if (out.writeRawData(labelBytes.constData(), labelBytes.size()) != labelBytes.size())
+            return fail(error, tr("Não foi possível gravar os marcadores do speedpaint."));
+    }
 
     if (out.status() != QDataStream::Ok || !file.commit())
         return fail(error, file.errorString());
@@ -507,7 +607,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
 
     QVector<ProjectSnapshot> projectSnapshots;
     qint64 projectSnapshotBytes = 0;
-    if (version >= ArchiveVersion) {
+    if (version >= ProjectSnapshotArchiveVersion) {
         qint32 snapshotCount = 0;
         in >> snapshotCount;
         if (in.status() != QDataStream::Ok
@@ -556,12 +656,53 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         }
     }
 
+    QVector<ProcessTimelineMarker> timelineMarkers;
+    if (version >= TimelineMarkerArchiveVersion) {
+        qint32 markerCount = 0;
+        in >> markerCount;
+        if (in.status() != QDataStream::Ok
+            || markerCount < 0 || markerCount > MaxTimelineMarkers) {
+            return fail(error, tr("O arquivo de speedpaint contém uma contagem inválida de capítulos."));
+        }
+
+        timelineMarkers.reserve(markerCount);
+        qint64 previousMarkerTimestamp = -1;
+        for (int i = 0; i < markerCount; ++i) {
+            qint64 timestamp = -1;
+            qint32 labelLength = 0;
+            in >> timestamp >> labelLength;
+            const qint64 remainingBytes = file.bytesAvailable();
+            if (in.status() != QDataStream::Ok || labelLength < 1
+                || labelLength > MaxTimelineMarkerLabelBytes
+                || remainingBytes < labelLength) {
+                return fail(error, tr("Um capítulo do speedpaint está incompleto."));
+            }
+
+            QByteArray labelBytes;
+            labelBytes.resize(labelLength);
+            if (in.readRawData(labelBytes.data(), labelLength) != labelLength)
+                return fail(error, tr("Um capítulo do speedpaint está incompleto."));
+
+            const QString label = QString::fromUtf8(labelBytes.constData(), labelBytes.size());
+            if (in.status() != QDataStream::Ok || label.toUtf8() != labelBytes
+                || normalizedTimelineMarkerLabel(label) != label
+                || timestamp < 0 || timestamp <= previousMarkerTimestamp
+                || timestamp > timestamps.constLast()) {
+                return fail(error, tr("O arquivo de speedpaint contém um capítulo inválido."));
+            }
+
+            timelineMarkers.append(ProcessTimelineMarker{timestamp, label});
+            previousMarkerTimestamp = timestamp;
+        }
+    }
+
     if (in.status() != QDataStream::Ok || !file.atEnd())
         return fail(error, tr("O arquivo de speedpaint está incompleto ou contém dados extras."));
 
     m_frames = frames;
     m_timestampsMs = timestamps;
     m_projectSnapshots = std::move(projectSnapshots);
+    m_timelineMarkers = std::move(timelineMarkers);
     m_projectSnapshotBytes = projectSnapshotBytes;
     m_timestampOriginMs = 0;
     m_size = size;

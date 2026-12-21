@@ -5334,6 +5334,71 @@ private slots:
         QCOMPARE(dialog.currentFrameIndex(), stages.at(1));
     }
 
+    void speedpaintTimelineShowsNamedChaptersAndNavigates()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 250);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 500);
+        QVERIFY(recorder.addTimelineMarker(250, QStringLiteral("Esboço")));
+        QVERIFY(recorder.addTimelineMarker(500, QStringLiteral("Cores finais")));
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *chaptersButton = dialog.findChild<QToolButton *>(
+            QStringLiteral("speedpaintChaptersButton"));
+        QVERIFY(timeline);
+        QVERIFY(chaptersButton);
+        QVERIFY(chaptersButton->menu());
+
+        const QVariantList markerFrames =
+            timeline->property("timelineMarkerFrameIndices").toList();
+        QCOMPARE(markerFrames.size(), 2);
+        QCOMPARE(markerFrames.at(0).toInt(), 1);
+        QCOMPARE(markerFrames.at(1).toInt(), 2);
+
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QTest::mouseMove(timeline, QPoint(timeline->width() / 2, timeline->height() / 2));
+        QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 1);
+        auto *previewTime = timeline->findChild<QLabel *>(
+            QStringLiteral("speedpaintTimelinePreviewTime"));
+        QVERIFY(previewTime);
+        QVERIFY(previewTime->text().contains(QStringLiteral("Esboço")));
+
+        QMenu *chaptersMenu = chaptersButton->menu();
+        chaptersMenu->popup(QPoint(20, 20));
+        QTRY_VERIFY(chaptersMenu->isVisible());
+
+        QMenu *chapterMenu = nullptr;
+        for (QAction *action : chaptersMenu->actions()) {
+            if (action->menu()
+                && action->menu()->objectName() == QStringLiteral("speedpaintChapterMenu_250")) {
+                chapterMenu = action->menu();
+                break;
+            }
+        }
+        QVERIFY(chapterMenu);
+
+        QAction *goToChapter = nullptr;
+        for (QAction *action : chapterMenu->actions()) {
+            if (action->objectName() == QStringLiteral("speedpaintGoToChapterAction")) {
+                goToChapter = action;
+                break;
+            }
+        }
+        QVERIFY(goToChapter);
+        timeline->setValue(0);
+        goToChapter->trigger();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        chaptersMenu->hide();
+    }
+
     void speedpaintPlaybackCanRepeatUntilStopped()
     {
         ProcessRecorder recorder;

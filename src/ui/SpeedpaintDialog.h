@@ -12,18 +12,22 @@ class QSlider;
 class QSpinBox;
 class QScrollBar;
 class QTimer;
+class QToolButton;
 class ProcessRecorder;
 
 class SpeedpaintDialog final : public QDialog
 {
     Q_OBJECT
 public:
-    explicit SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *parent = nullptr);
+    explicit SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent = nullptr);
 
     int currentFrameIndex() const;
     bool isPlaying() const;
     bool saveCurrentFrame(const QString &path, QString *error = nullptr) const;
     bool saveCurrentArtworkState(const QString &path, QString *error = nullptr) const;
+
+signals:
+    void timelineMarkersChanged();
 
 private:
     void showFrame(int index);
@@ -40,6 +44,11 @@ private:
     void updateTimelineViewport(int firstFrame);
     void updateTimelineZoom();
     void stepSnapshot(int direction);
+    void refreshTimelineMarkers();
+    void addTimelineChapter();
+    void renameTimelineChapter(qint64 timestampMs);
+    void removeTimelineChapter(qint64 timestampMs);
+    void seekTimelineChapter(qint64 timestampMs);
     void chooseSaveArtworkAtCurrentPoint();
     void chooseSaveFrame();
     bool saveCurrentArtworkStateAtFrame(int frameIndex, const QString &path,
@@ -47,7 +56,7 @@ private:
     bool saveCurrentFrameAtIndex(int frameIndex, const QString &path,
                                  QString *error = nullptr) const;
 
-    const ProcessRecorder &m_recorder;
+    ProcessRecorder &m_recorder;
     QLabel *m_preview = nullptr;
     QLabel *m_position = nullptr;
     QSlider *m_timeline = nullptr;
@@ -62,6 +71,7 @@ private:
     QPushButton *m_previousFrameButton = nullptr;
     QPushButton *m_nextFrameButton = nullptr;
     QAction *m_saveArtworkAction = nullptr;
+    QToolButton *m_chaptersButton = nullptr;
     QComboBox *m_speed = nullptr;
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;

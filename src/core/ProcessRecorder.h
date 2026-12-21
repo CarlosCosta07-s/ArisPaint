@@ -8,6 +8,11 @@
 #include <functional>
 
 // Guarda quadros do desenho (em JPEG, na memória) e grava vídeos do processo.
+struct ProcessTimelineMarker {
+    qint64 timestampMs = 0;
+    QString label;
+};
+
 struct VideoExportOptions {
     int fps = 30;
     int targetDurationSeconds = 30;
@@ -44,6 +49,11 @@ public:
     bool hasProjectSnapshotAtTime(qint64 timestampMs) const;
     QVector<int> projectSnapshotFrameIndices() const;
     int projectSnapshotCount() const { return m_projectSnapshots.size(); }
+
+    bool addTimelineMarker(qint64 timestampMs, const QString &label);
+    bool renameTimelineMarker(qint64 timestampMs, const QString &label);
+    bool removeTimelineMarker(qint64 timestampMs);
+    QVector<ProcessTimelineMarker> timelineMarkers() const { return m_timelineMarkers; }
     void clear();
 
     int frameCount() const { return m_frames.size(); }
@@ -85,6 +95,7 @@ private:
 
     QVector<QByteArray> m_frames;
     QVector<ProjectSnapshot> m_projectSnapshots;
+    QVector<ProcessTimelineMarker> m_timelineMarkers;
     qint64 m_projectSnapshotBytes = 0;
     QVector<qint64> m_timestampsMs;
     qint64 m_timestampOriginMs = -1;
