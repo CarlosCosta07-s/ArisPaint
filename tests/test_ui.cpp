@@ -5082,9 +5082,15 @@ private slots:
             QStringLiteral("speedpaintFrameNumber"));
         auto *position = dialog.findChild<QLabel *>(
             QStringLiteral("speedpaintFramePosition"));
+        auto *zoom = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintTimelineZoom"));
+        auto *scroll = dialog.findChild<QScrollBar *>(
+            QStringLiteral("speedpaintTimelineScroll"));
         QVERIFY(timeline);
         QVERIFY(frameNumber);
         QVERIFY(position);
+        QVERIFY(zoom);
+        QVERIFY(scroll);
         QCOMPARE(frameNumber->maximum(), recorder.frameCount());
         frameNumber->setValue(641);
         QCOMPARE(dialog.currentFrameIndex(), 640);
