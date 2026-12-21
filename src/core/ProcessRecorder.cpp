@@ -165,6 +165,21 @@ QByteArray ProcessRecorder::projectSnapshotAtTime(qint64 timestampMs) const
     return std::prev(it)->data;
 }
 
+bool ProcessRecorder::hasProjectSnapshotAtTime(qint64 timestampMs) const
+{
+    if (m_projectSnapshots.isEmpty()
+        || timestampMs < m_projectSnapshots.constFirst().timestampMs) {
+        return false;
+    }
+
+    const auto it = std::upper_bound(
+        m_projectSnapshots.cbegin(), m_projectSnapshots.cend(), timestampMs,
+        [](qint64 time, const ProjectSnapshot &snapshot) {
+            return time < snapshot.timestampMs;
+        });
+    return it != m_projectSnapshots.cbegin();
+}
+
 void ProcessRecorder::compactProjectSnapshots()
 {
     const qint64 availableForSnapshots = MaxArchiveBytes
