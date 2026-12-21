@@ -37,9 +37,6 @@ AnimatedToolButton::AnimatedToolButton(QWidget *parent)
         animateProperty(m_activeAnimation, "activeProgress",
                         m_activeProgress, checked ? 1.0 : 0.0);
     });
-    setStyleSheet(QStringLiteral(
-        "QToolButton#animatedToolButton { background: transparent; "
-        "border: 1px solid transparent; border-radius: 8px; padding: 6px; }"));
 }
 
 void AnimatedToolButton::setHoverProgress(qreal value)

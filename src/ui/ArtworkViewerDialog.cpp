@@ -110,15 +110,4 @@ ArtworkViewerDialog::ArtworkViewerDialog(const QString &title, const QImage &art
     root->addWidget(preview, 1);
     root->addLayout(actions);
 
-    setStyleSheet(QStringLiteral(R"(
-QDialog#artworkViewerDialog { background: #20232b; }
-#artworkViewerTitle { color: #f2f4f8; font-size: 20px; font-weight: 700; }
-#artworkViewerDetails { color: #aab3c2; font-size: 11px; }
-#artworkViewerPreview { background: #151820; border: 1px solid #343b49; border-radius: 10px; }
-QPushButton { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 7px; padding: 9px 15px; }
-QPushButton:hover { background: #3d4859; }
-QPushButton:disabled { color: #747d8c; background: #282e38; }
-QPushButton#artworkViewerEditButton { background: #376cc0; border-color: #4b80d2; }
-QPushButton#artworkViewerEditButton:hover { background: #477ccc; }
-)"));
 }

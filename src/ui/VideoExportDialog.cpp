@@ -223,19 +223,6 @@ VideoExportDialog::VideoExportDialog(const ProcessRecorder *recorder, QWidget *p
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     root->addWidget(buttons);
 
-    setStyleSheet(QStringLiteral(R"(
-QDialog#videoExportDialog { background: #20232b; color: #edf1f7; }
-QLabel { color: #edf1f7; }
-#videoExportDescription { color: #c8d0dc; }
-#videoExportPreviewTitle { color: #edf1f7; font-weight: 600; }
-#videoExportPreviewImage { background: #151820; border: 1px solid #4a5668; border-radius: 8px; }
-#videoExportPreviewPosition { color: #aab3c2; font-size: 10px; }
-#videoExportNote { color: #aab3c2; font-size: 10px; }
-#videoExportSummary { color: #d8e4f5; background: #303744; border: 1px solid #4a5668; border-radius: 7px; padding: 10px; }
-QComboBox, QSpinBox, QLineEdit { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 6px 8px; }
-QDialogButtonBox QPushButton { background: #303744; color: #edf1f7; border: 1px solid #4a5668; border-radius: 6px; padding: 7px 16px; }
-QDialogButtonBox QPushButton:hover { background: #3d4859; }
-)"));
 }
 
 VideoExportOptions VideoExportDialog::options() const

@@ -244,6 +244,47 @@ QToolBar::separator {
     margin: 5px 7px;
 }
 
+/* Visualizador de arte e exportação: superfícies e realces da identidade comum. */
+QDialog#artworkViewerDialog, QDialog#videoExportDialog {
+    background: #27292d;
+}
+#artworkViewerTitle {
+    color: #f4f5f7;
+    font-size: 20px;
+    font-weight: 700;
+}
+#artworkViewerDetails, #videoExportDescription {
+    color: #a9adb6;
+    font-size: 11px;
+}
+#artworkViewerPreview, #videoExportPreviewImage {
+    background: #202226;
+    border: 1px solid #484b53;
+    border-radius: 10px;
+}
+QPushButton#artworkViewerEditButton {
+    background: #2678c8;
+    color: #ffffff;
+    border-color: #73b8ff;
+}
+QPushButton#artworkViewerEditButton:hover {
+    background: #4a9cf0;
+}
+#videoExportPreviewTitle {
+    color: #f4f5f7;
+    font-weight: 650;
+}
+#videoExportPreviewPosition, #videoExportNote {
+    color: #a9adb6;
+    font-size: 10px;
+}
+#videoExportSummary {
+    color: #d8e4f5;
+    background: #303238;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 10px;
+}
 /* Painel de cores: seções reconhecíveis e controles com hierarquia clara. */
 QWidget#colorPanelContent {
     background: transparent;
