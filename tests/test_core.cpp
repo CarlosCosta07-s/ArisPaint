@@ -6731,10 +6731,13 @@ private slots:
         QVERIFY(!original.addTimelineMarker(-1, QStringLiteral("Inválido")));
         QVERIFY(!original.addTimelineMarker(501, QStringLiteral("Fora do tempo")));
         QVERIFY(!original.addTimelineMarker(250, QString()));
-        QVERIFY(original.addTimelineMarker(250, QStringLiteral("Esboço")));
+        QVERIFY(original.addTimelineMarker(
+            250, QStringLiteral("Esboço"), 0xFF34C759));
         QVERIFY(!original.addTimelineMarker(250, QStringLiteral("Duplicado")));
         QVERIFY(original.addTimelineMarker(500, QStringLiteral("Cores finais")));
         QVERIFY(original.renameTimelineMarker(500, QStringLiteral("Acabamento")));
+        QVERIFY(original.setTimelineMarkerColor(500, 0xFFFF9500));
+        QVERIFY(!original.setTimelineMarkerColor(123, 0xFFFFFFFF));
         QVERIFY(!original.renameTimelineMarker(123, QStringLiteral("Inexistente")));
 
         const QString path = directory.filePath(QStringLiteral("chapters.speedpaint"));
@@ -6747,8 +6750,10 @@ private slots:
         QCOMPARE(markers.size(), 2);
         QCOMPARE(markers.at(0).timestampMs, qint64(250));
         QCOMPARE(markers.at(0).label, QStringLiteral("Esboço"));
+        QCOMPARE(markers.at(0).colorRgba, quint32(0xFF34C759));
         QCOMPARE(markers.at(1).timestampMs, qint64(500));
         QCOMPARE(markers.at(1).label, QStringLiteral("Acabamento"));
+        QCOMPARE(markers.at(1).colorRgba, quint32(0xFFFF9500));
 
         QVERIFY(restored.removeTimelineMarker(250));
         QVERIFY(!restored.removeTimelineMarker(250));

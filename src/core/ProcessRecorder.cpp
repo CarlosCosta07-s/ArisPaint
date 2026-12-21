@@ -21,8 +21,9 @@
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 4;
+constexpr quint32 ArchiveVersion = 5;
 constexpr quint32 TimelineMarkerArchiveVersion = 4;
+constexpr quint32 TimelineMarkerColorArchiveVersion = 5;
 constexpr quint32 ProjectSnapshotArchiveVersion = 3;
 constexpr quint32 TimestampedArchiveVersion = 2;
 constexpr quint32 LegacyArchiveVersion = 1;
@@ -215,7 +216,8 @@ QVector<int> ProcessRecorder::projectSnapshotFrameIndices() const
     return frameIndices;
 }
 
-bool ProcessRecorder::addTimelineMarker(qint64 timestampMs, const QString &label)
+bool ProcessRecorder::addTimelineMarker(
+    qint64 timestampMs, const QString &label, quint32 colorRgba)
 {
     const QString normalized = normalizedTimelineMarkerLabel(label);
     if (normalized.isEmpty() || m_frames.isEmpty() || timestampMs < 0
@@ -233,7 +235,8 @@ bool ProcessRecorder::addTimelineMarker(qint64 timestampMs, const QString &label
         return false;
 
     const int index = int(std::distance(m_timelineMarkers.cbegin(), it));
-    m_timelineMarkers.insert(index, ProcessTimelineMarker{timestampMs, normalized});
+    m_timelineMarkers.insert(
+        index, ProcessTimelineMarker{timestampMs, normalized, colorRgba});
     return true;
 }
 
@@ -251,6 +254,19 @@ bool ProcessRecorder::renameTimelineMarker(qint64 timestampMs, const QString &la
     if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
         return false;
     it->label = normalized;
+    return true;
+}
+
+bool ProcessRecorder::setTimelineMarkerColor(qint64 timestampMs, quint32 colorRgba)
+{
+    const auto it = std::lower_bound(
+        m_timelineMarkers.begin(), m_timelineMarkers.end(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
+        return false;
+    it->colorRgba = colorRgba;
     return true;
 }
 
@@ -517,7 +533,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     out << qint32(m_timelineMarkers.size());
     for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
         const QByteArray labelBytes = marker.label.toUtf8();
-        out << marker.timestampMs << qint32(labelBytes.size());
+        out << marker.timestampMs << marker.colorRgba << qint32(labelBytes.size());
         if (out.writeRawData(labelBytes.constData(), labelBytes.size()) != labelBytes.size())
             return fail(error, tr("Não foi possível gravar os marcadores do speedpaint."));
     }
@@ -670,8 +686,12 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         qint64 previousMarkerTimestamp = -1;
         for (int i = 0; i < markerCount; ++i) {
             qint64 timestamp = -1;
+            quint32 colorRgba = 0xFF5B9CFF;
             qint32 labelLength = 0;
-            in >> timestamp >> labelLength;
+            in >> timestamp;
+            if (version >= TimelineMarkerColorArchiveVersion)
+                in >> colorRgba;
+            in >> labelLength;
             const qint64 remainingBytes = file.bytesAvailable();
             if (in.status() != QDataStream::Ok || labelLength < 1
                 || labelLength > MaxTimelineMarkerLabelBytes
@@ -692,7 +712,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 return fail(error, tr("O arquivo de speedpaint contém um capítulo inválido."));
             }
 
-            timelineMarkers.append(ProcessTimelineMarker{timestamp, label});
+            timelineMarkers.append(ProcessTimelineMarker{timestamp, label, colorRgba});
             previousMarkerTimestamp = timestamp;
         }
     }

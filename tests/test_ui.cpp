@@ -5361,6 +5361,11 @@ private slots:
         QCOMPARE(markerFrames.size(), 2);
         QCOMPARE(markerFrames.at(0).toInt(), 1);
         QCOMPARE(markerFrames.at(1).toInt(), 2);
+        const QVariantList markerColors =
+            timeline->property("timelineMarkerColorValues").toList();
+        QCOMPARE(markerColors.size(), 2);
+        QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF5B9CFF));
+        QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
 
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -5384,6 +5389,14 @@ private slots:
             }
         }
         QVERIFY(chapterMenu);
+        bool hasColorAction = false;
+        for (QAction *action : chapterMenu->actions()) {
+            if (action->objectName() == QStringLiteral("speedpaintChapterColorAction")) {
+                hasColorAction = true;
+                break;
+            }
+        }
+        QVERIFY(hasColorAction);
 
         QAction *goToChapter = nullptr;
         for (QAction *action : chapterMenu->actions()) {

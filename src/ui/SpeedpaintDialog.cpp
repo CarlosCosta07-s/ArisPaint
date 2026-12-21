@@ -10,6 +10,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QDir>
 #include <QDesktopServices>
 #include <QComboBox>
@@ -137,15 +138,19 @@ public:
     {
         m_timelineMarkers.clear();
         QVariantList frameIndices;
+        QVariantList markerColors;
         frameIndices.reserve(markers.size());
+        markerColors.reserve(markers.size());
         for (const ProcessTimelineMarker &marker : markers) {
             const int frameIndex = m_recorder.frameIndexAtTime(marker.timestampMs);
             if (frameIndex < 0)
                 continue;
-            m_timelineMarkers.append(qMakePair(frameIndex, marker.label));
+            m_timelineMarkers.append(qMakePair(frameIndex, marker));
             frameIndices.append(frameIndex);
+            markerColors.append(marker.colorRgba);
         }
         setProperty("timelineMarkerFrameIndices", frameIndices);
+        setProperty("timelineMarkerColorValues", markerColors);
         update();
     }
 
@@ -225,6 +230,9 @@ protected:
                 continue;
             const int x = firstPosition + QStyle::sliderPositionFromValue(
                 minimum(), maximum(), frameIndex, span, option.upsideDown);
+            const QColor color = QColor::fromRgba(marker.second.colorRgba);
+            painter.setPen(QPen(palette().color(QPalette::Window), 1));
+            painter.setBrush(color);
             QPolygonF diamond;
             diamond << QPointF(x, markerY - 7)
                     << QPointF(x + 4, markerY - 3)
@@ -284,7 +292,7 @@ private:
         QString chapterLabel;
         for (const auto &marker : std::as_const(m_timelineMarkers)) {
             if (marker.first == frameIndex) {
-                chapterLabel = marker.second;
+                chapterLabel = marker.second.label;
                 break;
             }
         }
@@ -329,7 +337,7 @@ private:
     QLabel *m_previewImage = nullptr;
     QLabel *m_previewTime = nullptr;
     QVector<int> m_snapshotFrames;
-    QVector<QPair<int, QString>> m_timelineMarkers;
+    QVector<QPair<int, ProcessTimelineMarker>> m_timelineMarkers;
     QCache<int, QPixmap> m_previewCache{24};
     int m_previewCacheHits = 0;
     int m_lastPreviewIndex = -1;
@@ -1088,6 +1096,13 @@ void SpeedpaintDialog::refreshTimelineMarkers()
             renameTimelineChapter(timestamp);
         });
 
+        QAction *colorAction = chapterMenu->addAction(tr("Cor do marcador…"));
+        colorAction->setObjectName(QStringLiteral("speedpaintChapterColorAction"));
+        connect(colorAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            chooseTimelineChapterColor(timestamp);
+        });
+
         QAction *removeAction = chapterMenu->addAction(tr("Remover capítulo"));
         removeAction->setObjectName(QStringLiteral("speedpaintRemoveChapterAction"));
         connect(removeAction, &QAction::triggered, this,
@@ -1152,6 +1167,29 @@ void SpeedpaintDialog::renameTimelineChapter(qint64 timestampMs)
             tr("O nome deve conter entre 1 e 64 caracteres."));
         return;
     }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
+}
+
+void SpeedpaintDialog::chooseTimelineChapterColor(qint64 timestampMs)
+{
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const auto it = std::find_if(markers.cbegin(), markers.cend(),
+        [timestampMs](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs == timestampMs;
+        });
+    if (it == markers.cend())
+        return;
+
+    const QColor initial = QColor::fromRgba(it->colorRgba);
+    const QColor selected = QColorDialog::getColor(
+        initial, this, tr("Cor do capítulo"));
+    if (!selected.isValid())
+        return;
+
+    if (!m_recorder.setTimelineMarkerColor(timestampMs, selected.rgba()))
+        return;
 
     refreshTimelineMarkers();
     emit timelineMarkersChanged();
