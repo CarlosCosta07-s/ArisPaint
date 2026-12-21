@@ -1229,6 +1229,7 @@ void SpeedpaintDialog::refreshTimelineMarkers()
     const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
     if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
         timeline->setTimelineMarkers(markers);
+    updateFrameNavigationButtons();
 
     QMap<QString, int> groupCounts;
     for (const ProcessTimelineMarker &marker : markers) {
@@ -1419,7 +1420,6 @@ void SpeedpaintDialog::refreshTimelineMarkers()
         });
     }
 
-    updateFrameNavigationButtons();
 }
 
 void SpeedpaintDialog::setTimelineGroupCollapsed(const QString &group, bool collapsed)
