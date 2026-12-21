@@ -507,7 +507,8 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
             || marker.timestampMs > m_timestampsMs.constLast()) {
             return fail(error, tr("A gravação contém um marcador de capítulo inválido."));
         }
-        payloadSize += labelBytes.size() + 4 + qint64(sizeof(qint64));
+        payloadSize += labelBytes.size() + 4 + qint64(sizeof(qint64))
+            + qint64(sizeof(quint32));
         if (payloadSize > MaxArchiveBytes - 20
             || m_timelineMarkers.size() > MaxTimelineMarkers) {
             return fail(error, tr("Os marcadores excedem o limite do arquivo de speedpaint."));

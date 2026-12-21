@@ -5346,6 +5346,7 @@ private slots:
         recorder.addFrame(frame, 500);
         QVERIFY(recorder.addTimelineMarker(250, QStringLiteral("Esboço")));
         QVERIFY(recorder.addTimelineMarker(500, QStringLiteral("Cores finais")));
+        QVERIFY(recorder.setTimelineMarkerColor(250, 0xFF34C759));
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
@@ -5364,7 +5365,7 @@ private slots:
         const QVariantList markerColors =
             timeline->property("timelineMarkerColorValues").toList();
         QCOMPARE(markerColors.size(), 2);
-        QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF5B9CFF));
+        QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
 
         dialog.show();

@@ -6762,6 +6762,111 @@ private slots:
         QVERIFY(restored.timelineMarkers().isEmpty());
     }
 
+    void processRecordingLoadsVersionFourChaptersWithDefaultColor()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ProcessRecorder source;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        source.addFrame(frame, 0);
+        frame.fill(Qt::blue);
+        source.addFrame(frame, 250);
+        QVERIFY(source.addTimelineMarker(250, QStringLiteral("Etapa antiga")));
+
+        const QString v5Path = directory.filePath(QStringLiteral("source-v5.speedpaint"));
+        QString error;
+        QVERIFY2(source.saveArchive(v5Path, &error), qPrintable(error));
+
+        QFile sourceFile(v5Path);
+        QVERIFY(sourceFile.open(QIODevice::ReadOnly));
+        QDataStream in(&sourceFile);
+        in.setVersion(QDataStream::Qt_6_4);
+
+        quint32 magic = 0;
+        quint32 version = 0;
+        QSize size;
+        qint32 frameCount = 0;
+        in >> magic >> version >> size >> frameCount;
+        QCOMPARE(version, quint32(5));
+
+        QVector<QByteArray> frames;
+        QVector<qint64> timestamps;
+        for (int i = 0; i < frameCount; ++i) {
+            QByteArray jpeg;
+            qint64 timestamp = -1;
+            in >> jpeg >> timestamp;
+            frames.append(jpeg);
+            timestamps.append(timestamp);
+        }
+
+        qint32 snapshotCount = 0;
+        in >> snapshotCount;
+        QVector<QByteArray> snapshots;
+        QVector<qint64> snapshotTimes;
+        for (int i = 0; i < snapshotCount; ++i) {
+            QByteArray snapshot;
+            qint64 timestamp = -1;
+            in >> snapshot >> timestamp;
+            snapshots.append(snapshot);
+            snapshotTimes.append(timestamp);
+        }
+
+        qint32 markerCount = 0;
+        in >> markerCount;
+        struct LegacyMarker {
+            qint64 timestamp = 0;
+            QByteArray label;
+        };
+        QVector<LegacyMarker> markers;
+        for (int i = 0; i < markerCount; ++i) {
+            qint64 timestamp = -1;
+            quint32 ignoredColor = 0;
+            qint32 labelLength = 0;
+            in >> timestamp >> ignoredColor >> labelLength;
+            QVERIFY(labelLength > 0);
+            LegacyMarker marker;
+            marker.timestamp = timestamp;
+            marker.label.resize(labelLength);
+            QCOMPARE(in.readRawData(marker.label.data(), labelLength), labelLength);
+            markers.append(marker);
+        }
+        QVERIFY(in.status() == QDataStream::Ok);
+        QVERIFY(sourceFile.atEnd());
+        sourceFile.close();
+
+        QByteArray legacyBytes;
+        QDataStream out(&legacyBytes, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_4);
+        out << magic << quint32(4) << size << frameCount;
+        for (int i = 0; i < frameCount; ++i)
+            out << frames.at(i) << timestamps.at(i);
+        out << snapshotCount;
+        for (int i = 0; i < snapshotCount; ++i)
+            out << snapshots.at(i) << snapshotTimes.at(i);
+        out << markerCount;
+        for (const LegacyMarker &marker : std::as_const(markers)) {
+            out << marker.timestamp << qint32(marker.label.size());
+            QCOMPARE(out.writeRawData(marker.label.constData(), marker.label.size()),
+                     marker.label.size());
+        }
+        QCOMPARE(out.status(), QDataStream::Ok);
+
+        const QString v4Path = directory.filePath(QStringLiteral("legacy-v4.speedpaint"));
+        QFile legacyFile(v4Path);
+        QVERIFY(legacyFile.open(QIODevice::WriteOnly));
+        QCOMPARE(legacyFile.write(legacyBytes), qint64(legacyBytes.size()));
+        legacyFile.close();
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(v4Path, &error), qPrintable(error));
+        const QVector<ProcessTimelineMarker> restoredMarkers = restored.timelineMarkers();
+        QCOMPARE(restoredMarkers.size(), 1);
+        QCOMPARE(restoredMarkers.first().label, QStringLiteral("Etapa antiga"));
+        QCOMPARE(restoredMarkers.first().colorRgba, quint32(0xFF5B9CFF));
+    }
+
     void processRecordingArchiveCanBeSavedAndReopened()
     {
         QTemporaryDir directory;
