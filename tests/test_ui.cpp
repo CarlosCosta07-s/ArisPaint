@@ -8124,6 +8124,58 @@ private slots:
         QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
     }
 
+    void referencePanelRotatesImagesAndRestoresOriginalOrientation()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(80, 60), Qt::white);
+
+        QImage reference(40, 20, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        for (int y = 0; y < reference.height(); ++y) {
+            for (int x = 20; x < reference.width(); ++x)
+                reference.setPixelColor(x, y, Qt::blue);
+        }
+        QVERIFY(window.canvas()->setReferenceImage(reference));
+        window.canvas()->setReferencePosition(QPointF(13, 17));
+        window.canvas()->setReferenceScale(1.5);
+        window.canvas()->setReferenceOpacity(0.3);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showReferencePanel();
+
+        auto *panel = window.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        auto *rotateRight = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceRotateRightButton"));
+        auto *rotateLeft = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceRotateLeftButton"));
+        QVERIFY(rotateRight && rotateRight->isEnabled());
+        QVERIFY(rotateLeft && rotateLeft->isEnabled());
+
+        const QPointF originalCenter = window.canvas()->referenceBounds().center();
+        rotateRight->click();
+        QCOMPARE(window.canvas()->referenceImage().size(), QSize(20, 40));
+        QCOMPARE(window.canvas()->referenceScale(), 1.5);
+        QCOMPARE(window.canvas()->referenceOpacity(), 0.3);
+        QVERIFY(QLineF(originalCenter,
+                       window.canvas()->referenceBounds().center()).length() < 0.01);
+
+        rotateLeft->click();
+        QCOMPARE(window.canvas()->referenceImage().size(), QSize(40, 20));
+        QVERIFY(QLineF(originalCenter,
+                       window.canvas()->referenceBounds().center()).length() < 0.01);
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceResetButton"))->click();
+        QCOMPARE(window.canvas()->referenceImage().size(), QSize(40, 20));
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(5, 10), QColor(Qt::red));
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(35, 10), QColor(Qt::blue));
+        QCOMPARE(window.canvas()->referenceOpacity(), 0.3);
+        QVERIFY(window.canvas()->referenceVisible());
+    }
+
     void referenceLibraryPersistsImagesBetweenPanels()
     {
         QTemporaryDir libraryDirectory;

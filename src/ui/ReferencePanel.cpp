@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTransform>
 #include <QUuid>
 #include <QSet>
 #include <QHBoxLayout>
@@ -193,6 +194,21 @@ ReferencePanel::ReferencePanel(
     tools->addWidget(center);
     tools->addWidget(flip);
     grid->addLayout(tools, 3, 0, 1, 3);
+
+    auto *rotationTools = new QHBoxLayout;
+    auto *rotateLeft = makeButton(
+        tr("Girar −90°"), QStringLiteral("referenceRotateLeftButton"),
+        tr("Girar a referência 90 graus no sentido anti-horário"));
+    auto *rotateRight = makeButton(
+        tr("Girar +90°"), QStringLiteral("referenceRotateRightButton"),
+        tr("Girar a referência 90 graus no sentido horário"));
+    rotationTools->addWidget(rotateLeft);
+    rotationTools->addWidget(rotateRight);
+    grid->addLayout(rotationTools, 4, 0, 1, 3);
+    connect(rotateLeft, &QPushButton::clicked, this,
+            [this] { rotateCurrentReference(-90); });
+    connect(rotateRight, &QPushButton::clicked, this,
+            [this] { rotateCurrentReference(90); });
     root->addWidget(m_controls);
 
     connect(m_visible, &QCheckBox::toggled, this, [this](bool on) {
@@ -396,6 +412,46 @@ void ReferencePanel::resetCurrentReference()
     m_canvas->setReferenceOpacity(opacity);
     m_canvas->setReferenceVisible(visible);
     m_canvas->centerReferenceImage();
+    captureCurrentReference();
+    refresh();
+}
+
+void ReferencePanel::rotateCurrentReference(int degrees)
+{
+    if (m_activeReference < 0 || m_activeReference >= m_references.size()
+        || (degrees != -90 && degrees != 90)
+        || !m_canvas->hasReferenceImage()) {
+        return;
+    }
+
+    const QRectF previousBounds = m_canvas->referenceBounds();
+    const QPointF previousCenter = previousBounds.center();
+    const qreal previousScale = m_canvas->referenceScale();
+    const qreal previousOpacity = m_canvas->referenceOpacity();
+    const bool previousVisibility = m_canvas->referenceVisible();
+
+    QTransform rotation;
+    rotation.rotate(degrees);
+    const QImage rotated = m_canvas->referenceImage().transformed(
+        rotation, Qt::SmoothTransformation);
+    if (rotated.isNull()) {
+        m_hint->setText(tr("Não foi possível girar a imagem de referência."));
+        return;
+    }
+
+    if (!m_canvas->setReferenceImage(rotated)) {
+        m_hint->setText(tr("A imagem girada excede os limites permitidos."));
+        return;
+    }
+
+    m_canvas->setReferenceScale(previousScale);
+    m_canvas->setReferenceOpacity(previousOpacity);
+    m_canvas->setReferenceVisible(previousVisibility);
+    const QSizeF scaledSize(rotated.width() * previousScale,
+                            rotated.height() * previousScale);
+    m_canvas->setReferencePosition(previousCenter
+        - QPointF(scaledSize.width() / 2.0, scaledSize.height() / 2.0));
+
     captureCurrentReference();
     refresh();
 }

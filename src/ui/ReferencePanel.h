@@ -66,6 +66,7 @@ private:
     bool applyReference(int index);
     void selectReference(int index);
     void resetCurrentReference();
+    void rotateCurrentReference(int degrees);
     void saveCurrentReferenceToLibrary();
     void showLibraryMenu();
     QVector<LibraryEntry> readLibraryIndex(QString *error = nullptr) const;
