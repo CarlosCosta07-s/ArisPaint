@@ -25,12 +25,6 @@ CommandPalette::CommandPalette(QMenu *root, const QStringList &recent, QWidget *
     setObjectName(QStringLiteral("commandPalette"));
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumWidth(560);
-    setStyleSheet(QStringLiteral(
-        "#commandPalette { background: #2b2d33; border: 1px solid #5f7f9a; border-radius: 12px; }"
-        "#commandPaletteList { background: #24262b; border: none; border-radius: 8px; }"
-        "#commandPaletteList::item { padding: 6px 8px; border-radius: 6px; }"
-        "#commandPaletteList::item:selected { background: #2f5f93; }"
-        "#commandPaletteHint { color: #a9adb6; }"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(8);

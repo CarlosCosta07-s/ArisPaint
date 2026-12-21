@@ -6,6 +6,7 @@
 #include "core/LayerObject.h"
 #include "ui/VectorDialog.h"
 #include "ui/UiKit.h"
+#include "ui/Theme.h"
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/LibraryWindow.h"
@@ -106,6 +107,23 @@ private slots:
         QVERIFY(m_settingsDir.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    }
+
+    void sharedThemeCoversEditorLibraryPanelsAndDialogs()
+    {
+        const QString style = arisStyleSheet();
+        const QStringList requiredSelectors = {
+            QStringLiteral("#editorTopBar"),
+            QStringLiteral("QDockWidget::title"),
+            QStringLiteral("QTabBar::tab:selected"),
+            QStringLiteral("QTreeView"),
+            QStringLiteral("QProgressBar"),
+            QStringLiteral("#libraryHeader"),
+            QStringLiteral("QDialog#speedpaintDialog"),
+            QStringLiteral("QDialog#commandPalette")
+        };
+        for (const QString &selector : requiredSelectors)
+            QVERIFY2(style.contains(selector), qPrintable(QStringLiteral("Seletor ausente: %1").arg(selector)));
     }
 
     void init()

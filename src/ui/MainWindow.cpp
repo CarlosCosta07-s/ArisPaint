@@ -1501,6 +1501,8 @@ void MainWindow::setGalleryAvailable(bool available)
 QWidget *MainWindow::buildTopBar()
 {
     QWidget *bar = barWidget();
+    bar->setObjectName(QStringLiteral("editorTopBar"));
+    bar->setAttribute(Qt::WA_StyledBackground);
     auto *layout = new QHBoxLayout(bar);
     layout->setContentsMargins(24, 10, 24, 10);
     layout->setSpacing(8);
@@ -1566,9 +1568,11 @@ QWidget *MainWindow::buildTopBar()
     layout->addWidget(m_workspaceSelector);
 
     m_title = new QLabel;
+    m_title->setObjectName(QStringLiteral("editorDocumentTitle"));
     m_title->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_title, 1);
     m_zoomLabel = new QLabel;
+    m_zoomLabel->setObjectName(QStringLiteral("editorZoomLabel"));
     layout->addWidget(m_zoomLabel);
     auto *viewButton = new QToolButton(bar);
     viewButton->setObjectName(QStringLiteral("viewOptionsButton"));
