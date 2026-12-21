@@ -17,7 +17,7 @@ inline constexpr const char *Accent = "#4c9fff";    // azul de identidade
 
 inline QString arisStyleSheet()
 {
-    return QStringLiteral(R"(
+    QString style = QStringLiteral(R"(
 QWidget { color: #e8e9ed; font-size: 13px; font-family: "Segoe UI", "Noto Sans", sans-serif; }
 QMainWindow, QDialog { background: #27292d; }
 #bar { background: #27292d; border: none; }
@@ -144,7 +144,9 @@ QDialog#newCanvasDialog QLabel#librarySectionLabel { color: #a9adb6; font-size: 
 QDialog#newCanvasDialog QSpinBox, QDialog#newCanvasDialog QComboBox { color: #e8e9ed; background: #303238; border: 1px solid #4d515a; border-radius: 9px; padding: 5px 9px; }
 QDialog#newCanvasDialog QLabel#dimensionSeparator { color: #a9adb6; font-size: 16px; font-weight: 700; }
 
-/* Linguagem visual compartilhada: editor, biblioteca, painéis e diálogos. */
+
+)");
+    style += QStringLiteral(R"(/* Linguagem visual compartilhada: editor, biblioteca, painéis e diálogos. */
 #editorTopBar {
     background: #27292d;
     border-bottom: 1px solid #3d4047;
@@ -450,6 +452,6 @@ QListWidget#commandPaletteList {
 QListWidget#commandPaletteList::item { padding: 6px 8px; border-radius: 6px; }
 QListWidget#commandPaletteList::item:selected { background: #2d5578; }
 QLabel#commandPaletteHint { color: #a9adb6; }
-
 )");
+    return style;
 }
