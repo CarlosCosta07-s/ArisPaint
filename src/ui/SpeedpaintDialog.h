@@ -39,6 +39,7 @@ private:
     void updateArtworkStateAvailability();
     void stepFrame(int delta);
     void updateFrameNavigationButtons();
+    void stepTimelineChapter(int direction);
     void updatePlaybackInterval();
     void togglePlayback();
     void exportProcessArchive();
@@ -87,6 +88,8 @@ private:
     QPushButton *m_nextFrameButton = nullptr;
     QAction *m_saveArtworkAction = nullptr;
     QToolButton *m_chaptersButton = nullptr;
+    QPushButton *m_previousChapterButton = nullptr;
+    QPushButton *m_nextChapterButton = nullptr;
     QComboBox *m_speed = nullptr;
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;

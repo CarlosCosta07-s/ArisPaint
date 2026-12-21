@@ -661,6 +661,22 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     connect(m_chaptersButton->menu(), &QMenu::aboutToShow,
             this, &SpeedpaintDialog::refreshTimelineMarkers);
 
+    m_previousChapterButton = new QPushButton(tr("◀ Cap."), this);
+    m_previousChapterButton->setObjectName(
+        QStringLiteral("speedpaintPreviousChapterButton"));
+    m_previousChapterButton->setToolTip(
+        tr("Ir para o capítulo anterior da gravação."));
+    connect(m_previousChapterButton, &QPushButton::clicked, this,
+            [this] { stepTimelineChapter(-1); });
+
+    m_nextChapterButton = new QPushButton(tr("Cap. ▶"), this);
+    m_nextChapterButton->setObjectName(
+        QStringLiteral("speedpaintNextChapterButton"));
+    m_nextChapterButton->setToolTip(
+        tr("Ir para o próximo capítulo da gravação."));
+    connect(m_nextChapterButton, &QPushButton::clicked, this,
+            [this] { stepTimelineChapter(1); });
+
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
     m_position->setMinimumWidth(0);
@@ -698,6 +714,8 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     timelineNavigation->addWidget(m_previousSnapshotButton);
     timelineNavigation->addWidget(m_nextSnapshotButton);
     timelineNavigation->addWidget(m_chaptersButton);
+    timelineNavigation->addWidget(m_previousChapterButton);
+    timelineNavigation->addWidget(m_nextChapterButton);
     timelineNavigation->addWidget(m_timelineScroll, 1);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
@@ -977,6 +995,53 @@ void SpeedpaintDialog::updateFrameNavigationButtons()
         m_previousSnapshotButton->setEnabled(hasPreviousSnapshot);
     if (m_nextSnapshotButton)
         m_nextSnapshotButton->setEnabled(hasNextSnapshot);
+
+    const qint64 currentTimestamp = m_recorder.frameCount() > 0
+        ? m_recorder.timestampAt(index) : -1;
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const bool hasPreviousChapter = currentTimestamp >= 0 && std::any_of(
+        markers.cbegin(), markers.cend(),
+        [currentTimestamp](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs < currentTimestamp;
+        });
+    const bool hasNextChapter = currentTimestamp >= 0 && std::any_of(
+        markers.cbegin(), markers.cend(),
+        [currentTimestamp](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs > currentTimestamp;
+        });
+    if (m_previousChapterButton)
+        m_previousChapterButton->setEnabled(hasPreviousChapter);
+    if (m_nextChapterButton)
+        m_nextChapterButton->setEnabled(hasNextChapter);
+}
+
+void SpeedpaintDialog::stepTimelineChapter(int direction)
+{
+    if (direction == 0)
+        return;
+
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const qint64 currentTimestamp = m_recorder.timestampAt(currentFrameIndex());
+    qint64 targetTimestamp = -1;
+
+    if (direction < 0) {
+        for (auto it = markers.crbegin(); it != markers.crend(); ++it) {
+            if (it->timestampMs < currentTimestamp) {
+                targetTimestamp = it->timestampMs;
+                break;
+            }
+        }
+    } else {
+        for (const ProcessTimelineMarker &marker : markers) {
+            if (marker.timestampMs > currentTimestamp) {
+                targetTimestamp = marker.timestampMs;
+                break;
+            }
+        }
+    }
+
+    if (targetTimestamp >= 0)
+        seekTimelineChapter(targetTimestamp);
 }
 
 void SpeedpaintDialog::exportGif()
@@ -1353,6 +1418,8 @@ void SpeedpaintDialog::refreshTimelineMarkers()
             removeTimelineChapter(timestamp);
         });
     }
+
+    updateFrameNavigationButtons();
 }
 
 void SpeedpaintDialog::setTimelineGroupCollapsed(const QString &group, bool collapsed)

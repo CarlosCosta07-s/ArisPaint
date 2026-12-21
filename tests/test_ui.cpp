@@ -5361,9 +5361,15 @@ private slots:
             QStringLiteral("speedpaintChaptersButton"));
         auto *groupsContainer = dialog.findChild<QWidget *>(
             QStringLiteral("speedpaintTimelineGroups"));
+        auto *previousChapter = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPreviousChapterButton"));
+        auto *nextChapter = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintNextChapterButton"));
         QVERIFY(timeline);
         QVERIFY(chaptersButton);
         QVERIFY(groupsContainer);
+        QVERIFY(previousChapter);
+        QVERIFY(nextChapter);
         QVERIFY(chaptersButton->menu());
 
         const QVariantList markerFrames =
@@ -5376,6 +5382,19 @@ private slots:
         QCOMPARE(markerColors.size(), 2);
         QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
+
+        QVERIFY(!previousChapter->isEnabled());
+        QVERIFY(nextChapter->isEnabled());
+        nextChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(previousChapter->isEnabled());
+        QVERIFY(nextChapter->isEnabled());
+        nextChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QVERIFY(previousChapter->isEnabled());
+        QVERIFY(!nextChapter->isEnabled());
+        previousChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
 
         const auto groupToggles = groupsContainer->findChildren<QToolButton *>(
             QStringLiteral("speedpaintTimelineGroupToggle"));
