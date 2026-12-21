@@ -40,11 +40,13 @@ bool fail(QString *error, const QString &message)
 }
 }
 
-void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs)
+void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs, bool preserveFrame)
 {
     if (image.isNull())
         return;
-    if (!m_frames.isEmpty() && ++m_skipped < m_stride)
+    // A compactação reduz o custo de capturas periódicas, mas não pode descartar
+    // o estado exato que conclui um traço ou outra operação do usuário.
+    if (!preserveFrame && !m_frames.isEmpty() && ++m_skipped < m_stride)
         return;
     m_skipped = 0;
 
