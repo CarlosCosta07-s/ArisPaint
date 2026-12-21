@@ -4951,6 +4951,21 @@ private slots:
 
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QTest::mouseMove(timeline, QPoint(timeline->width() / 2, timeline->height() / 2));
+        QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 1);
+        auto *thumbnail = timeline->findChild<QLabel *>(
+            QStringLiteral("speedpaintTimelineThumbnail"));
+        auto *previewTime = timeline->findChild<QLabel *>(
+            QStringLiteral("speedpaintTimelinePreviewTime"));
+        QVERIFY(thumbnail);
+        QVERIFY(previewTime);
+        QVERIFY(!thumbnail->pixmap().isNull());
+        QVERIFY(previewTime->text().contains(QStringLiteral("00:00.125")));
+        QEvent pointerLeave(QEvent::Leave);
+        QApplication::sendEvent(timeline, &pointerLeave);
+        QCOMPARE(timeline->property("hoveredFrameIndex").toInt(), -1);
+        QVERIFY(!timeline->findChild<QFrame *>(
+            QStringLiteral("speedpaintTimelinePreview"))->isVisible());
         QTest::keyClick(&dialog, Qt::Key_Right);
         QCOMPARE(dialog.currentFrameIndex(), 1);
         QTest::keyClick(&dialog, Qt::Key_Left);
