@@ -3968,6 +3968,35 @@ private slots:
         QVERIFY(!exportButton->isEnabled());
     }
 
+    void speedpaintCapturesFastCompletedStrokeImmediately()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(200, 100), Qt::white);
+        window.canvas()->fitToWindow();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto *record = window.findChild<QAction *>(
+            QStringLiteral("recordProcessAction"));
+        QVERIFY(record);
+        record->setChecked(true);
+        QCOMPARE(window.recordedFrames(), 1);
+
+        Canvas *canvas = window.canvas();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 18;
+        canvas->settings().hardness = 1.0;
+        canvas->setColor(Qt::black);
+
+        // Este gesto é enviado sem espera: o temporizador de 125 ms não tem
+        // oportunidade de capturar um quadro intermediário.
+        drag(canvas, QPointF(20, 50), QPointF(180, 50));
+
+        // O estado final precisa ser gravado no próprio encerramento do traço.
+        QCOMPARE(window.recordedFrames(), 2);
+        record->setChecked(false);
+    }
+
     void unsavedSpeedpaintIsProtectedWhenOpeningAnotherProject()
     {
         QTemporaryDir directory;
