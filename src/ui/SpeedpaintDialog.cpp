@@ -15,6 +15,9 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QImage>
+#include <QFrame>
+#include <QMouseEvent>
+#include <QScreen>
 #include <QLabel>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -86,12 +89,42 @@ qint64 playbackTimeAfter(qint64 startMs, qint64 elapsedMs, int speedPercent)
 class SnapshotTimelineSlider final : public QSlider
 {
 public:
-    explicit SnapshotTimelineSlider(QWidget *parent = nullptr)
-        : QSlider(Qt::Horizontal, parent)
+    explicit SnapshotTimelineSlider(const ProcessRecorder &recorder, QWidget *parent = nullptr)
+        : QSlider(Qt::Horizontal, parent), m_recorder(recorder)
     {
         setMinimumHeight(24);
+        setMouseTracking(true);
         setAccessibleName(tr("Linha do tempo do speedpaint"));
-        setToolTip(tr("Os marcadores indicam pontos com estados editáveis salvos."));
+        setToolTip(tr("Passe o cursor para pré-visualizar um quadro. Os marcadores indicam "
+                      "pontos com estados editáveis salvos."));
+
+        m_previewPopup = new QFrame(this, Qt::ToolTip | Qt::FramelessWindowHint);
+        m_previewPopup->setObjectName(QStringLiteral("speedpaintTimelinePreview"));
+        m_previewPopup->setAttribute(Qt::WA_ShowWithoutActivating);
+        m_previewPopup->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_previewPopup->setFixedWidth(196);
+        auto *previewLayout = new QVBoxLayout(m_previewPopup);
+        previewLayout->setContentsMargins(7, 7, 7, 7);
+        previewLayout->setSpacing(4);
+
+        m_previewImage = new QLabel(m_previewPopup);
+        m_previewImage->setObjectName(QStringLiteral("speedpaintTimelineThumbnail"));
+        m_previewImage->setFixedSize(180, 108);
+        m_previewImage->setAlignment(Qt::AlignCenter);
+        m_previewImage->setStyleSheet(QStringLiteral(
+            "background: #151820; border-radius: 4px;"));
+        previewLayout->addWidget(m_previewImage);
+
+        m_previewTime = new QLabel(m_previewPopup);
+        m_previewTime->setObjectName(QStringLiteral("speedpaintTimelinePreviewTime"));
+        m_previewTime->setAlignment(Qt::AlignCenter);
+        previewLayout->addWidget(m_previewTime);
+
+        m_previewPopup->setStyleSheet(QStringLiteral(
+            "QFrame#speedpaintTimelinePreview { background: #252b36; "
+            "border: 1px solid #596579; border-radius: 7px; } "
+            "QLabel#speedpaintTimelinePreviewTime { color: #edf1f7; font-size: 11px; }"));
+        m_previewPopup->hide();
     }
 
     void setSnapshotFrames(const QVector<int> &frameIndices)
@@ -106,6 +139,28 @@ public:
     }
 
 protected:
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (event->buttons() & Qt::LeftButton) {
+            hidePreview();
+        } else {
+            updatePreviewAt(event->position().toPoint());
+        }
+        QSlider::mouseMoveEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        hidePreview();
+        QSlider::mousePressEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        hidePreview();
+        QSlider::leaveEvent(event);
+    }
+
     void paintEvent(QPaintEvent *event) override
     {
         QSlider::paintEvent(event);
@@ -141,7 +196,77 @@ protected:
     }
 
 private:
+    void updatePreviewAt(const QPoint &point)
+    {
+        QStyleOptionSlider option;
+        initStyleOption(&option);
+        const QRect groove = style()->subControlRect(
+            QStyle::CC_Slider, &option, QStyle::SC_SliderGroove, this);
+        const QRect handle = style()->subControlRect(
+            QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
+        const int firstPosition = groove.left() + handle.width() / 2;
+        const int lastPosition = groove.right() - handle.width() / 2 + 1;
+        const int span = lastPosition - firstPosition;
+        if (span <= 0 || point.x() < firstPosition || point.x() > lastPosition) {
+            hidePreview();
+            return;
+        }
+
+        const int frameIndex = QStyle::sliderValueFromPosition(
+            minimum(), maximum(), point.x() - firstPosition, span, option.upsideDown);
+        if (frameIndex == m_lastPreviewIndex && m_previewPopup->isVisible())
+            return;
+
+        const QImage frame = m_recorder.frameAt(frameIndex);
+        if (frame.isNull()) {
+            hidePreview();
+            return;
+        }
+
+        m_lastPreviewIndex = frameIndex;
+        setProperty("hoveredFrameIndex", frameIndex);
+        m_previewImage->setPixmap(QPixmap::fromImage(frame).scaled(
+            m_previewImage->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(frameIndex));
+        m_previewTime->setText(tr("Quadro %1  ·  %2")
+            .arg(frameIndex + 1)
+            .arg(formatSpeedpaintTime(timestamp)));
+
+        m_previewPopup->adjustSize();
+        const QPoint globalAnchor = mapToGlobal(QPoint(point.x(), 0));
+        QScreen *screen = QGuiApplication::screenAt(globalAnchor);
+        if (!screen)
+            screen = QGuiApplication::primaryScreen();
+        int popupX = globalAnchor.x() - m_previewPopup->width() / 2;
+        int popupY = globalAnchor.y() - m_previewPopup->height() - 10;
+        if (screen) {
+            const QRect available = screen->availableGeometry();
+            popupX = qBound(available.left(),
+                            popupX,
+                            qMax(available.left(), available.right() - m_previewPopup->width() + 1));
+            if (popupY < available.top())
+                popupY = mapToGlobal(QPoint(point.x(), height() + 8)).y();
+            popupY = qMin(popupY,
+                          available.bottom() - m_previewPopup->height() + 1);
+        }
+        m_previewPopup->move(popupX, popupY);
+        m_previewPopup->show();
+    }
+
+    void hidePreview()
+    {
+        if (m_previewPopup)
+            m_previewPopup->hide();
+        m_lastPreviewIndex = -1;
+        setProperty("hoveredFrameIndex", -1);
+    }
+
+    const ProcessRecorder &m_recorder;
+    QFrame *m_previewPopup = nullptr;
+    QLabel *m_previewImage = nullptr;
+    QLabel *m_previewTime = nullptr;
     QVector<int> m_snapshotFrames;
+    int m_lastPreviewIndex = -1;
 };
 
 class PreviewLabel final : public QLabel
@@ -207,7 +332,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_preview = preview;
     preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    auto *timeline = new SnapshotTimelineSlider(this);
+    auto *timeline = new SnapshotTimelineSlider(m_recorder, this);
     timeline->setObjectName(QStringLiteral("speedpaintTimeline"));
     timeline->setRange(0, qMax(0, m_recorder.frameCount() - 1));
     timeline->setSnapshotFrames(m_recorder.projectSnapshotFrameIndices());
