@@ -4937,12 +4937,18 @@ private slots:
             QStringLiteral("speedpaintNextFrameButton"));
         auto *speed = dialog.findChild<QComboBox *>(
             QStringLiteral("speedpaintSpeedCombo"));
+        auto *frameNumber = dialog.findChild<QSpinBox *>(
+            QStringLiteral("speedpaintFrameNumber"));
         QVERIFY(timeline);
         QVERIFY(position);
         QVERIFY(play);
         QVERIFY(previous);
         QVERIFY(next);
         QVERIFY(speed);
+        QVERIFY(frameNumber);
+        QCOMPARE(frameNumber->minimum(), 1);
+        QCOMPARE(frameNumber->maximum(), 3);
+        QCOMPARE(frameNumber->value(), 1);
         QCOMPARE(timeline->maximum(), 2);
         QCOMPARE(dialog.currentFrameIndex(), 0);
         QCOMPARE(position->text(), QStringLiteral("1 / 3  ·  00:00.000 / 00:00.250"));
@@ -4962,6 +4968,17 @@ private slots:
         QCOMPARE(thumbnail->property("frameIndex").toInt(), 1);
         QVERIFY(thumbnail->isVisible());
         QVERIFY(previewTime->text().contains(QStringLiteral("00:00.125")));
+        QCOMPARE(timeline->property("thumbnailCacheEntries").toInt(), 1);
+        const QPoint lastFramePoint(timeline->width() - 8, timeline->height() / 2);
+        QTest::mouseMove(timeline, lastFramePoint);
+        QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 2);
+        const int cacheEntriesAfterSecondFrame =
+            timeline->property("thumbnailCacheEntries").toInt();
+        QCOMPARE(cacheEntriesAfterSecondFrame, 2);
+        QTest::mouseMove(timeline, QPoint(timeline->width() / 2, timeline->height() / 2));
+        QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 1);
+        QCOMPARE(timeline->property("thumbnailCacheHits").toInt(), 1);
+        QCOMPARE(timeline->property("thumbnailCacheEntries").toInt(), 2);
         QEvent pointerLeave(QEvent::Leave);
         QApplication::sendEvent(timeline, &pointerLeave);
         QCOMPARE(timeline->property("hoveredFrameIndex").toInt(), -1);
@@ -4973,8 +4990,14 @@ private slots:
         QCOMPARE(dialog.currentFrameIndex(), 0);
         QTest::keyClick(&dialog, Qt::Key_End);
         QCOMPARE(dialog.currentFrameIndex(), 2);
+        QCOMPARE(frameNumber->value(), 3);
         QTest::keyClick(&dialog, Qt::Key_Home);
         QCOMPARE(dialog.currentFrameIndex(), 0);
+        QCOMPARE(frameNumber->value(), 1);
+        frameNumber->setValue(2);
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        timeline->setValue(0);
+        QCOMPARE(frameNumber->value(), 1);
 
         next->click();
         QCOMPARE(dialog.currentFrameIndex(), 1);
@@ -5027,6 +5050,36 @@ private slots:
         QTest::mouseClick(timeline, Qt::LeftButton, Qt::NoModifier, trackEnd);
         QVERIFY(!dialog.isPlaying());
         QCOMPARE(dialog.currentFrameIndex(), 1);
+    }
+
+    void speedpaintFrameNumberCanSeekPreciselyInLongRecordings()
+    {
+        ProcessRecorder recorder;
+        QImage frame(32, 24, QImage::Format_RGB32);
+        for (int index = 0; index < 700; ++index) {
+            frame.fill(QColor::fromHsv(index % 360, 255, 255));
+            frame.setPixelColor(index % frame.width(), (index / frame.width()) % frame.height(),
+                                QColor::fromHsv((index * 17) % 360, 220, 245));
+            recorder.addFrame(frame);
+        }
+        QVERIFY(recorder.frameCount() > 600);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *frameNumber = dialog.findChild<QSpinBox *>(
+            QStringLiteral("speedpaintFrameNumber"));
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintFramePosition"));
+        QVERIFY(timeline);
+        QVERIFY(frameNumber);
+        QVERIFY(position);
+        QCOMPARE(frameNumber->maximum(), recorder.frameCount());
+        frameNumber->setValue(641);
+        QCOMPARE(dialog.currentFrameIndex(), 640);
+        QVERIFY(position->text().startsWith(QStringLiteral("641 /")));
+        timeline->setValue(699);
+        QCOMPARE(frameNumber->value(), 700);
     }
 
     void speedpaintPlaybackCanRepeatUntilStopped()
