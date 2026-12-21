@@ -216,6 +216,10 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     moreButton->setToolTip(tr("Mais ações para o ponto selecionado."));
     moreButton->setPopupMode(QToolButton::InstantPopup);
     moreButton->setMenu(moreMenu);
+    connect(moreButton, &QToolButton::pressed, this, [this] {
+        if (isPlaying())
+            togglePlayback();
+    });
 
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
