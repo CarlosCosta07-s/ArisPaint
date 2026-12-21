@@ -80,7 +80,9 @@ bool isValidChapterShortcut(const QKeySequence &sequence)
         QKeySequence(Qt::Key_Home),
         QKeySequence(Qt::Key_End),
         QKeySequence(Qt::CTRL | Qt::Key_Left),
-        QKeySequence(Qt::CTRL | Qt::Key_Right)
+        QKeySequence(Qt::CTRL | Qt::Key_Right),
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left),
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right)
     };
     for (const QKeySequence &shortcut : reserved) {
         if (sequence == shortcut)
@@ -665,7 +667,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     m_previousChapterButton->setObjectName(
         QStringLiteral("speedpaintPreviousChapterButton"));
     m_previousChapterButton->setToolTip(
-        tr("Ir para o capítulo anterior da gravação."));
+        tr("Ir para o capítulo anterior da gravação (Ctrl+Alt+←)."));
     connect(m_previousChapterButton, &QPushButton::clicked, this,
             [this] { stepTimelineChapter(-1); });
 
@@ -673,7 +675,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     m_nextChapterButton->setObjectName(
         QStringLiteral("speedpaintNextChapterButton"));
     m_nextChapterButton->setToolTip(
-        tr("Ir para o próximo capítulo da gravação."));
+        tr("Ir para o próximo capítulo da gravação (Ctrl+Alt+→)."));
     connect(m_nextChapterButton, &QPushButton::clicked, this,
             [this] { stepTimelineChapter(1); });
 
@@ -809,6 +811,22 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     nextSnapshotShortcut->setContext(Qt::WindowShortcut);
     connect(nextSnapshotShortcut, &QShortcut::activated,
             this, [this] { stepSnapshot(1); });
+
+    auto *previousChapterShortcut = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left), this);
+    previousChapterShortcut->setObjectName(
+        QStringLiteral("speedpaintPreviousChapterShortcut"));
+    previousChapterShortcut->setContext(Qt::WindowShortcut);
+    connect(previousChapterShortcut, &QShortcut::activated,
+            this, [this] { stepTimelineChapter(-1); });
+
+    auto *nextChapterShortcut = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right), this);
+    nextChapterShortcut->setObjectName(
+        QStringLiteral("speedpaintNextChapterShortcut"));
+    nextChapterShortcut->setContext(Qt::WindowShortcut);
+    connect(nextChapterShortcut, &QShortcut::activated,
+            this, [this] { stepTimelineChapter(1); });
 
     refreshTimelineMarkers();
     updatePlaybackInterval();

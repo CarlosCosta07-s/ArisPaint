@@ -5365,11 +5365,21 @@ private slots:
             QStringLiteral("speedpaintPreviousChapterButton"));
         auto *nextChapter = dialog.findChild<QPushButton *>(
             QStringLiteral("speedpaintNextChapterButton"));
+        auto *previousChapterShortcut = dialog.findChild<QShortcut *>(
+            QStringLiteral("speedpaintPreviousChapterShortcut"));
+        auto *nextChapterShortcut = dialog.findChild<QShortcut *>(
+            QStringLiteral("speedpaintNextChapterShortcut"));
         QVERIFY(timeline);
         QVERIFY(chaptersButton);
         QVERIFY(groupsContainer);
         QVERIFY(previousChapter);
         QVERIFY(nextChapter);
+        QVERIFY(previousChapterShortcut);
+        QVERIFY(nextChapterShortcut);
+        QCOMPARE(previousChapterShortcut->key(),
+                 QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left));
+        QCOMPARE(nextChapterShortcut->key(),
+                 QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right));
         QVERIFY(chaptersButton->menu());
 
         const QVariantList markerFrames =
@@ -5488,6 +5498,12 @@ private slots:
         timeline->setValue(0);
         QVERIFY(QMetaObject::invokeMethod(
             chapterShortcut, "activated", Qt::DirectConnection));
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(QMetaObject::invokeMethod(
+            nextChapterShortcut, "activated", Qt::DirectConnection));
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        QVERIFY(QMetaObject::invokeMethod(
+            previousChapterShortcut, "activated", Qt::DirectConnection));
         QCOMPARE(dialog.currentFrameIndex(), 1);
         chaptersMenu->hide();
     }
