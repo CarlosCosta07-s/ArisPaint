@@ -375,8 +375,11 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_timelineScroll->setVisible(false);
     connect(m_timelineZoom, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [this] { updateTimelineZoom(); });
-    connect(m_timelineScroll, &QScrollBar::valueChanged,
-            this, &SpeedpaintDialog::updateTimelineViewport);
+    connect(m_timelineScroll, &QScrollBar::valueChanged, this, [this](int firstFrame) {
+        if (isPlaying())
+            togglePlayback();
+        updateTimelineViewport(firstFrame);
+    });
     updateTimelineViewport(0);
 
     connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
@@ -412,8 +415,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     connect(m_restartButton, &QPushButton::clicked, this, [this] {
         if (m_timer)
             m_timer->stop();
-        m_playButton->setText(tr("Reproduzir"));
-        m_timeline->setValue(0);
+        setTimelineFrame(0, true);
     });
 
     m_previousFrameButton = new QPushButton(tr("◀ Quadro"), this);
@@ -441,7 +443,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
         tr("Digite o número do quadro para ir diretamente a qualquer ponto da gravação."));
     connect(m_frameNumber, qOverload<int>(&QSpinBox::valueChanged),
             this, [this](int oneBasedIndex) {
-        setTimelineFrame(oneBasedIndex - 1);
+        setTimelineFrame(oneBasedIndex - 1, true);
     });
 
     m_previousSnapshotButton = new QPushButton(tr("◀ Etapa"), this);
@@ -789,13 +791,7 @@ void SpeedpaintDialog::stepFrame(int delta)
 {
     if (!m_timeline)
         return;
-    if (m_timer && m_timer->isActive())
-        m_timer->stop();
-    if (m_playButton)
-        m_playButton->setText(tr("Reproduzir"));
-    m_timeline->setValue(qBound(0, currentFrameIndex() + delta,
-                                m_timeline->maximum()));
-    updateFrameNavigationButtons();
+    setTimelineFrame(currentFrameIndex() + delta, true);
 }
 
 void SpeedpaintDialog::updateFrameNavigationButtons()
@@ -897,10 +893,12 @@ void SpeedpaintDialog::togglePlayback()
     m_timer->start();
 }
 
-void SpeedpaintDialog::setTimelineFrame(int index)
+void SpeedpaintDialog::setTimelineFrame(int index, bool stopPlayback)
 {
     if (!m_timeline || m_recorder.frameCount() <= 0)
         return;
+    if (stopPlayback && isPlaying())
+        togglePlayback();
     index = qBound(0, index, m_recorder.frameCount() - 1);
     if (index < m_timeline->minimum() || index > m_timeline->maximum()) {
         const int firstFrame = qMax(0, index - m_timelineWindowSize / 2);
@@ -985,7 +983,7 @@ void SpeedpaintDialog::stepSnapshot(int direction)
         }
     }
     if (target >= 0)
-        setTimelineFrame(target);
+        setTimelineFrame(target, true);
 }
 
 void SpeedpaintDialog::advanceFrame()
