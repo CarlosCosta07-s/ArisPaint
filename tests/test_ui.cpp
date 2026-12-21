@@ -1,4 +1,5 @@
 #include <QPlainTextEdit>
+#include "ui/ReferencePanel.h"
 #include "core/FileIO.h"
 #include "core/Document.h"
 #include "core/Filters.h"
@@ -8044,6 +8045,78 @@ private slots:
         panel->findChild<QPushButton *>(QStringLiteral("referenceRemoveButton"))->click();
         QVERIFY(!w.canvas()->hasReferenceImage());
         QVERIFY(!w.findChild<QAction *>(QStringLiteral("toggleReferenceVisibilityAction"))->isEnabled());
+    }
+
+    void referencePanelSupportsMultipleImagesAndCanvasMode()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(40, 30), Qt::white);
+        QImage first(10, 10, QImage::Format_ARGB32_Premultiplied);
+        first.fill(Qt::red);
+        QVERIFY(w.canvas()->setReferenceImage(first));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.showReferencePanel();
+
+        auto *panel = w.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        QCOMPARE(panel->referenceCount(), 1);
+        QCOMPARE(panel->currentReferenceIndex(), 0);
+
+        QImage second(12, 8, QImage::Format_ARGB32_Premultiplied);
+        second.fill(Qt::blue);
+        QString error;
+        QVERIFY2(panel->addReferenceImage(second, QStringLiteral("Azul"), &error),
+                 qPrintable(error));
+        QCOMPARE(panel->referenceCount(), 2);
+        QCOMPARE(panel->currentReferenceIndex(), 1);
+        QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::blue));
+
+        w.canvas()->setReferenceOpacity(0.3);
+        w.canvas()->setReferenceScale(1.5);
+        w.canvas()->setReferencePosition(QPointF(7, 8));
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referencePreviousButton"))->click();
+        QCOMPARE(panel->currentReferenceIndex(), 0);
+        QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
+        w.canvas()->setReferenceOpacity(0.7);
+        w.canvas()->setReferenceScale(2.0);
+        w.canvas()->setReferencePosition(QPointF(3, 4));
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceNextButton"))->click();
+        QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::blue));
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(0.3));
+        QCOMPARE(w.canvas()->referenceScale(), qreal(1.5));
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(7, 8));
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceResetButton"))->click();
+        QCOMPARE(w.canvas()->referenceScale(), qreal(1.0));
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(14, 11));
+
+        QSignalSpy picked(panel, SIGNAL(colorPicked(QColor)));
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceModeButton"))->click();
+        QVERIFY(panel->isCanvasMode());
+        auto *thumbnail = panel->findChild<QLabel *>(
+            QStringLiteral("referenceThumbnail"));
+        QVERIFY(thumbnail);
+        QCOMPARE(thumbnail->property("referencePreviewSource").toString(),
+                 QStringLiteral("canvas"));
+        QTest::mouseClick(thumbnail, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(thumbnail->width() / 2, thumbnail->height() / 2));
+        QTRY_VERIFY(picked.count() >= 1);
+        QCOMPARE(picked.last().first().value<QColor>(), QColor(Qt::white));
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceModeButton"))->click();
+        QVERIFY(!panel->isCanvasMode());
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceRemoveButton"))->click();
+        QCOMPARE(panel->referenceCount(), 1);
+        QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
     }
 
     void referenceImageIsMovableWithoutChangingTheArtwork()

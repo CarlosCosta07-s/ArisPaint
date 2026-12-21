@@ -118,7 +118,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 ## 7. Materiais e referências
 
-**Já existe:** edição de pontas PNG com corte de margens transparentes, inversão alfa, espelhamento horizontal/vertical e rotação em 90 graus; inversão das máscaras de textura próprias, com os resultados integrados aos parâmetros do pincel e salvos nas predefinições. Imagem de referência flutuante, importação de pontas/texturas próprias para pincéis e biblioteca local de materiais (retículas, padrões, linhas de velocidade e foco, e padrões importados) com preenchimento da seleção.
+**Já existe:** painel flutuante de referências com até oito imagens por sessão, navegação entre elas, posição/escala/opacidade independentes, espelhamento, restauração de transformação e captura de cores. O modo de prévia mostra a composição completa da tela e também permite capturar cores sem alterar a ilustração. A soma das referências possui limite de 32 milhões de pixels para manter o uso de memória sob controle. Edição de pontas PNG com corte de margens transparentes, inversão alfa, espelhamento horizontal/vertical e rotação em 90 graus; inversão das máscaras de textura próprias, com os resultados integrados aos parâmetros do pincel e salvos nas predefinições. Imagem de referência flutuante, importação de pontas/texturas próprias para pincéis e biblioteca local de materiais (retículas, padrões, linhas de velocidade e foco, e padrões importados) com preenchimento da seleção.
 
 **Planejado:** organização dos materiais em categorias, guias de estudo, importação organizada de materiais e figuras de referência 3D articuláveis.
 

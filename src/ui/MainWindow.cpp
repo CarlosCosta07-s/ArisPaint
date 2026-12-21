@@ -1025,6 +1025,9 @@ QMenu *MainWindow::buildMenus()
     visibility->setEnabled(false);
     connect(visibility, &QAction::toggled, this, [this](bool visible) {
         m_canvas->setReferenceVisible(visible);
+        if (m_referencePanel)
+            m_referencePanel->refresh();
+        syncReferenceActions();
     });
     QAction *moveReference = add(reference, tr("Mover imagem (K)"), QKeySequence(),
         [this] { m_canvas->setTool(Canvas::Tool::Reference); });
@@ -6422,7 +6425,7 @@ void MainWindow::openReferenceFile()
         return;
     }
     const QImage image = reader.read();
-    if (!useReferenceImage(image)) {
+    if (!useReferenceImage(image, QFileInfo(path).fileName())) {
         QMessageBox::warning(this, tr("Falha ao abrir imagem"),
             reader.errorString().isEmpty()
                 ? tr("Não foi possível preparar a imagem de referência.")
@@ -6437,44 +6440,53 @@ void MainWindow::pasteReferenceImage()
         statusBar()->showMessage(tr("Não há imagem na área de transferência."), 4000);
         return;
     }
-    if (!useReferenceImage(image))
+    if (!useReferenceImage(image, tr("Imagem colada")))
         QMessageBox::warning(this, tr("Imagem inválida"),
             tr("A imagem de referência deve ter no máximo 4096 × 4096 pixels e 16 milhões de pixels no total."));
 }
 
-bool MainWindow::useReferenceImage(const QImage &image)
+bool MainWindow::useReferenceImage(const QImage &image, const QString &name)
 {
-    if (image.isNull() || !m_canvas->setReferenceImage(image))
+    if (image.isNull())
         return false;
-    for (QAction *action : findChildren<QAction *>()) {
-        if (!action->property("referenceAction").toBool())
-            continue;
-        action->setEnabled(true);
-        if (action->isCheckable()) {
-            const QSignalBlocker block(action);
-            action->setChecked(true);
-        }
+    if (!m_referencePanel)
+        showReferencePanel();
+
+    QString error;
+    if (!m_referencePanel->addReferenceImage(image, name, &error)) {
+        if (!error.isEmpty())
+            statusBar()->showMessage(error, 6000);
+        return false;
     }
-    showReferencePanel();
+
+    syncReferenceActions();
     statusBar()->showMessage(
-        tr("Referência carregada. Ajuste no painel ou use a ferramenta Referência (K) para movê-la."), 5000);
+        tr("Referência adicionada. Use os controles do painel para alternar, ajustar ou capturar cores."), 5000);
     return true;
 }
 
 void MainWindow::clearReferenceImage()
 {
-    m_canvas->clearReferenceImage();
+    const bool removed = m_referencePanel
+        ? m_referencePanel->removeCurrentReference() : false;
+    if (!removed && m_canvas->hasReferenceImage())
+        m_canvas->clearReferenceImage();
+    syncReferenceActions();
+}
+
+void MainWindow::syncReferenceActions()
+{
+    const bool has = m_canvas->hasReferenceImage();
+    const bool visible = has && m_canvas->referenceVisible();
     for (QAction *action : findChildren<QAction *>()) {
         if (!action->property("referenceAction").toBool())
             continue;
+        action->setEnabled(has);
         if (action->isCheckable()) {
-            const QSignalBlocker block(action);
-            action->setChecked(false);
+            const QSignalBlocker blocker(action);
+            action->setChecked(visible);
         }
-        action->setEnabled(false);
     }
-    if (m_referencePanel)
-        m_referencePanel->refresh();
 }
 
 void MainWindow::showViewOptions(QWidget *anchor)
@@ -6494,7 +6506,12 @@ void MainWindow::showViewOptions(QWidget *anchor)
                     !guides.isEmpty() && m_doc->layer(guides.first()).visible, !guides.isEmpty(),
                     ViewOptionsPopup::Zoom(m_canvas->zoomRenderMode()));
     connect(popup, &ViewOptionsPopup::referenceToggled, this,
-            [this](bool on) { m_canvas->setReferenceVisible(on); });
+            [this](bool on) {
+        m_canvas->setReferenceVisible(on);
+        if (m_referencePanel)
+            m_referencePanel->refresh();
+        syncReferenceActions();
+    });
     connect(popup, &ViewOptionsPopup::referenceSettingsRequested, this,
             [this] { showReferencePanel(); });
     connect(popup, &ViewOptionsPopup::gridToggled, this,
@@ -6520,9 +6537,13 @@ void MainWindow::showReferencePanel()
         m_referencePanel = new ReferencePanel(m_canvas, this);
         connect(m_referencePanel, &ReferencePanel::openRequested, this, [this] { openReferenceFile(); });
         connect(m_referencePanel, &ReferencePanel::pasteRequested, this, [this] { pasteReferenceImage(); });
-        connect(m_referencePanel, &ReferencePanel::removeRequested, this, [this] { clearReferenceImage(); });
-        connect(m_referencePanel, &ReferencePanel::colorPicked, this, &MainWindow::setColor);
-        m_referencePanel->move(mapToGlobal(QPoint(width() - 340, 120)));
+        connect(m_referencePanel, &ReferencePanel::removeRequested,
+                this, &MainWindow::clearReferenceImage);
+        connect(m_referencePanel, &ReferencePanel::colorPicked,
+                this, &MainWindow::setColor);
+        connect(m_referencePanel, &ReferencePanel::referenceStateChanged,
+                this, [this](bool, bool) { syncReferenceActions(); });
+        m_referencePanel->move(mapToGlobal(QPoint(width() - 360, 120)));
     }
     m_referencePanel->show();
     m_referencePanel->raise();

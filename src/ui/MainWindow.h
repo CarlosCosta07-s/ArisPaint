@@ -82,8 +82,9 @@ protected:
 private:
     void openReferenceFile();
     void pasteReferenceImage();
-    bool useReferenceImage(const QImage &image);
+    bool useReferenceImage(const QImage &image, const QString &name);
     void clearReferenceImage();
+    void syncReferenceActions();
     ReferencePanel *m_referencePanel = nullptr;
     ColorSliders *m_colorSliders = nullptr;
     QMenu *buildMenus();

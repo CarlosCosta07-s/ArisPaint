@@ -156,6 +156,8 @@ public:
     QRectF referenceBounds() const;
     void setReferencePosition(const QPointF &position);
     void centerReferenceImage();
+    QImage artworkPreview() const { return m_doc ? m_doc->composite() : QImage(); }
+    Document *document() const { return m_doc; }
     void setStabilizer(qreal amount) { settings().stabilizer = qBound(0.0, amount, 0.95); }
     void setFillTolerance(int t) { m_tolerance = t; }
     void setFillAllLayers(bool all) { m_fillAllLayers = all; }
