@@ -387,17 +387,28 @@ private:
             .arg(frameIndex + 1)
             .arg(formatSpeedpaintTime(timestamp));
         QString chapterLabel;
+        QString chapterShortcut;
         for (const auto &marker : std::as_const(m_timelineMarkers)) {
             if (marker.first == frameIndex) {
                 chapterLabel = marker.second.label;
+                const QKeySequence sequence = QKeySequence::fromString(
+                    marker.second.shortcut, QKeySequence::PortableText);
+                chapterShortcut = sequence.toString(QKeySequence::NativeText);
                 break;
             }
         }
         if (!chapterLabel.isEmpty())
             previewText += QStringLiteral("\n") + chapterLabel;
+        if (!chapterShortcut.isEmpty()) {
+            previewText += QStringLiteral("\n")
+                + tr("Atalho: %1").arg(chapterShortcut);
+        }
         m_previewTime->setText(previewText);
-        m_previewTime->setToolTip(chapterLabel);
+        m_previewTime->setToolTip(chapterShortcut.isEmpty()
+            ? chapterLabel
+            : tr("%1\nAtalho: %2").arg(chapterLabel, chapterShortcut));
         setProperty("hoveredChapterLabel", chapterLabel);
+        setProperty("hoveredChapterShortcut", chapterShortcut);
 
         m_previewPopup->adjustSize();
         const QPoint globalAnchor = mapToGlobal(QPoint(point.x(), 0));

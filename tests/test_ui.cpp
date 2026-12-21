@@ -5065,6 +5065,8 @@ private slots:
         recorder.addFrame(frame);
 
         QVERIFY(recorder.addTimelineMarker(125, QStringLiteral("Esboço")));
+        QVERIFY(recorder.setTimelineMarkerShortcut(
+            125, QStringLiteral("Ctrl+Alt+1")));
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
@@ -5121,6 +5123,11 @@ private slots:
         QVERIFY(thumbnail->isVisible());
         QVERIFY(previewTime->text().contains(QStringLiteral("00:00.125")));
         QVERIFY(previewTime->text().contains(QStringLiteral("Esboço")));
+        QVERIFY(previewTime->text().contains(QStringLiteral("Atalho: Ctrl+Alt+1")));
+        QCOMPARE(timeline->property("hoveredChapterLabel").toString(),
+                 QStringLiteral("Esboço"));
+        QCOMPARE(timeline->property("hoveredChapterShortcut").toString(),
+                 QStringLiteral("Ctrl+Alt+1"));
         QCOMPARE(timeline->property("thumbnailCacheEntries").toInt(), 1);
         const QPoint lastFramePoint(timeline->width() - 8, timeline->height() / 2);
         QTest::mouseMove(timeline, lastFramePoint);
