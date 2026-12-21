@@ -4956,7 +4956,7 @@ private slots:
         QCOMPARE(zoom->currentData().toInt(), 100);
         QCOMPARE(timeline->minimum(), 0);
         QCOMPARE(timeline->maximum(), 2);
-        QVERIFY(!scroll->isVisible());
+        QVERIFY(scroll->isHidden());
         QCOMPARE(frameNumber->minimum(), 1);
         QCOMPARE(frameNumber->maximum(), 3);
         QCOMPARE(frameNumber->value(), 1);
@@ -5101,7 +5101,7 @@ private slots:
         const int tenPercent = zoom->findData(10);
         QVERIFY(tenPercent >= 0);
         zoom->setCurrentIndex(tenPercent);
-        QVERIFY(scroll->isVisible());
+        QVERIFY(!scroll->isHidden());
         QCOMPARE(timeline->maximum() - timeline->minimum() + 1, 70);
         QVERIFY(timeline->minimum() <= dialog.currentFrameIndex());
         QVERIFY(dialog.currentFrameIndex() <= timeline->maximum());
@@ -5121,7 +5121,7 @@ private slots:
         zoom->setCurrentIndex(zoom->findData(100));
         QCOMPARE(timeline->minimum(), 0);
         QCOMPARE(timeline->maximum(), recorder.frameCount() - 1);
-        QVERIFY(!scroll->isVisible());
+        QVERIFY(scroll->isHidden());
     }
 
     void speedpaintCanJumpBetweenEditableStages()
