@@ -35,7 +35,9 @@ public:
     // O primeiro quadro define o tamanho do vídeo; os seguintes são ajustados a ele.
     // timestampMs é o tempo ativo da sessão, sem contar pausas entre gestos.
     // -1 mantém a cadência sintética de 125 ms para chamadas legadas/testes.
-    void addFrame(const QImage &image, qint64 timestampMs = -1);
+    // preserveFrame ignora a amostragem adaptativa nos limites de uma operação concluída.
+    void addFrame(const QImage &image, qint64 timestampMs = -1,
+                  bool preserveFrame = false);
     // Guarda estados editáveis do projeto em pontos concluídos do processo.
     bool addProjectSnapshot(const QByteArray &projectData, qint64 timestampMs = -1);
     QByteArray projectSnapshotAtTime(qint64 timestampMs) const;
