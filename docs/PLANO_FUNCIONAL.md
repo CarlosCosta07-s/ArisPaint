@@ -132,9 +132,13 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 ## 9. Animação e gravação
 
-**Já existe:** gravação do processo de desenho com exportação em vídeo AVI (Motion JPEG).
+**Já existe (speedpaint):** gravação contínua com marcação temporal, reprodução e pausa, reinício, repetição, navegação quadro a quadro, busca pela linha do tempo e velocidades de 0,5× a 64×. O reprodutor mostra o tempo decorrido e a duração total. É possível salvar o quadro selecionado em PNG, recuperar uma cópia editável do projeto `.aris` no estado salvo mais próximo daquele instante e exportar o processo completo em `.speedpaint` para reabrir e reproduzir depois.
 
-**Planejado:** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores, áudio de referência e controles extras de exportação.
+**Já existe (publicação do speedpaint):** exportação em GIF e vídeo AVI (Motion JPEG). A exportação MP4/MOV usa FFmpeg quando disponível e oferece ajustes de duração, taxa de quadros, resolução, qualidade e música de fundo.
+
+**Planejado (speedpaint):** miniaturas e marcadores na linha do tempo, além de controles de busca mais precisos em gravações longas.
+
+**Planejado (animação quadro a quadro):** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores e áudio de referência.
 
 ## 10. Arquivos, cor e publicação
 
