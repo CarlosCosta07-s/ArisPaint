@@ -5387,7 +5387,8 @@ private slots:
         QVERIFY(nextChapter->isEnabled());
         nextChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 1);
-        QVERIFY(previousChapter->isEnabled());
+        // O primeiro capítulo não tem outro capítulo nomeado antes dele.
+        QVERIFY(!previousChapter->isEnabled());
         QVERIFY(nextChapter->isEnabled());
         nextChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 2);
