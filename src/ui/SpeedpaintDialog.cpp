@@ -38,6 +38,8 @@
 #include <QProgressDialog>
 #include <QSlider>
 #include <QSpinBox>
+#include <QScrollBar>
+#include <QSignalBlocker>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
@@ -354,7 +356,28 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     timeline->setSnapshotFrames(m_recorder.projectSnapshotFrameIndices());
     m_timeline = timeline;
     m_timeline->setSingleStep(1);
-    m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 100));
+    m_timelineWindowSize = qMax(1, m_recorder.frameCount());
+
+    m_timelineZoom = new QComboBox(this);
+    m_timelineZoom->setObjectName(QStringLiteral("speedpaintTimelineZoom"));
+    m_timelineZoom->addItem(tr("100%"), 100);
+    m_timelineZoom->addItem(tr("50%"), 50);
+    m_timelineZoom->addItem(tr("25%"), 25);
+    m_timelineZoom->addItem(tr("10%"), 10);
+    m_timelineZoom->addItem(tr("5%"), 5);
+    m_timelineZoom->setToolTip(tr("Aproximar ou afastar a linha do tempo."));
+    m_timelineZoom->setCurrentIndex(0);
+
+    m_timelineScroll = new QScrollBar(Qt::Horizontal, this);
+    m_timelineScroll->setObjectName(QStringLiteral("speedpaintTimelineScroll"));
+    m_timelineScroll->setToolTip(tr("Deslocar a janela visível da linha do tempo."));
+    m_timelineScroll->setVisible(false);
+    connect(m_timelineZoom, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this] { updateTimelineZoom(); });
+    connect(m_timelineScroll, &QScrollBar::valueChanged,
+            this, &SpeedpaintDialog::updateTimelineViewport);
+    updateTimelineViewport(0);
+
     connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
         if (m_timer && m_timer->isActive() && !m_syncingTimeline) {
             m_timer->stop();
@@ -417,9 +440,24 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
         tr("Digite o número do quadro para ir diretamente a qualquer ponto da gravação."));
     connect(m_frameNumber, qOverload<int>(&QSpinBox::valueChanged),
             this, [this](int oneBasedIndex) {
-        if (m_timeline)
-            m_timeline->setValue(oneBasedIndex - 1);
+        setTimelineFrame(oneBasedIndex - 1);
     });
+
+    m_previousSnapshotButton = new QPushButton(tr("◀ Etapa"), this);
+    m_previousSnapshotButton->setObjectName(
+        QStringLiteral("speedpaintPreviousSnapshotButton"));
+    m_previousSnapshotButton->setToolTip(
+        tr("Ir ao estado editável preservado anterior (Ctrl+←)."));
+    connect(m_previousSnapshotButton, &QPushButton::clicked,
+            this, [this] { stepSnapshot(-1); });
+
+    m_nextSnapshotButton = new QPushButton(tr("Etapa ▶"), this);
+    m_nextSnapshotButton->setObjectName(
+        QStringLiteral("speedpaintNextSnapshotButton"));
+    m_nextSnapshotButton->setToolTip(
+        tr("Ir ao próximo estado editável preservado (Ctrl+→)."));
+    connect(m_nextSnapshotButton, &QPushButton::clicked,
+            this, [this] { stepSnapshot(1); });
 
     m_saveArtworkAction = new QAction(tr("Salvar arte neste ponto…"), this);
     m_saveArtworkAction->setObjectName(QStringLiteral("speedpaintSaveArtworkAction"));
@@ -478,6 +516,13 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_restartButton);
     controls->addWidget(m_frameNumber);
     controls->addWidget(moreButton);
+
+    auto *timelineNavigation = new QHBoxLayout;
+    timelineNavigation->addWidget(new QLabel(tr("Zoom"), this));
+    timelineNavigation->addWidget(m_timelineZoom);
+    timelineNavigation->addWidget(m_previousSnapshotButton);
+    timelineNavigation->addWidget(m_nextSnapshotButton);
+    timelineNavigation->addWidget(m_timelineScroll, 1);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
     controls->addWidget(m_speed);
@@ -509,6 +554,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     root->addWidget(preview, 1);
     root->addWidget(m_timeline);
     root->addWidget(m_position);
+    root->addLayout(timelineNavigation);
     root->addLayout(controls);
     root->addLayout(exportControls);
 
@@ -539,8 +585,7 @@ QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; ba
             m_timer->stop();
         if (m_playButton)
             m_playButton->setText(tr("Reproduzir"));
-        if (m_timeline)
-            m_timeline->setValue(qBound(0, index, m_timeline->maximum()));
+        setTimelineFrame(index);
         updateFrameNavigationButtons();
     };
     auto *previousShortcut = new QShortcut(QKeySequence(Qt::Key_Left), this);
@@ -567,6 +612,20 @@ QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; ba
     connect(endShortcut, &QShortcut::activated, this, [this, stopAndSelect] {
         stopAndSelect(m_recorder.frameCount() - 1);
     });
+    auto *previousSnapshotShortcut = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::Key_Left), this);
+    previousSnapshotShortcut->setObjectName(
+        QStringLiteral("speedpaintPreviousSnapshotShortcut"));
+    previousSnapshotShortcut->setContext(Qt::WindowShortcut);
+    connect(previousSnapshotShortcut, &QShortcut::activated,
+            this, [this] { stepSnapshot(-1); });
+    auto *nextSnapshotShortcut = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::Key_Right), this);
+    nextSnapshotShortcut->setObjectName(
+        QStringLiteral("speedpaintNextSnapshotShortcut"));
+    nextSnapshotShortcut->setContext(Qt::WindowShortcut);
+    connect(nextSnapshotShortcut, &QShortcut::activated,
+            this, [this] { stepSnapshot(1); });
 
     updatePlaybackInterval();
     showFrame(0);
@@ -746,6 +805,18 @@ void SpeedpaintDialog::updateFrameNavigationButtons()
         m_previousFrameButton->setEnabled(index > 0);
     if (m_nextFrameButton)
         m_nextFrameButton->setEnabled(index < lastIndex);
+
+    const QVector<int> snapshotFrames = m_recorder.projectSnapshotFrameIndices();
+    const bool hasPreviousSnapshot = std::any_of(
+        snapshotFrames.cbegin(), snapshotFrames.cend(),
+        [index](int frameIndex) { return frameIndex < index; });
+    const bool hasNextSnapshot = std::any_of(
+        snapshotFrames.cbegin(), snapshotFrames.cend(),
+        [index](int frameIndex) { return frameIndex > index; });
+    if (m_previousSnapshotButton)
+        m_previousSnapshotButton->setEnabled(hasPreviousSnapshot);
+    if (m_nextSnapshotButton)
+        m_nextSnapshotButton->setEnabled(hasNextSnapshot);
 }
 
 void SpeedpaintDialog::exportGif()
@@ -827,9 +898,93 @@ void SpeedpaintDialog::togglePlayback()
 
 void SpeedpaintDialog::setTimelineFrame(int index)
 {
+    if (!m_timeline || m_recorder.frameCount() <= 0)
+        return;
+    index = qBound(0, index, m_recorder.frameCount() - 1);
+    if (index < m_timeline->minimum() || index > m_timeline->maximum()) {
+        const int firstFrame = qMax(0, index - m_timelineWindowSize / 2);
+        updateTimelineViewport(firstFrame);
+    }
     m_syncingTimeline = true;
     m_timeline->setValue(index);
     m_syncingTimeline = false;
+    if (m_frameNumber && m_frameNumber->value() != index + 1)
+        m_frameNumber->setValue(index + 1);
+    showFrame(index);
+    updateArtworkStateAvailability();
+    updateFrameNavigationButtons();
+}
+
+void SpeedpaintDialog::updateTimelineZoom()
+{
+    if (!m_timelineZoom || m_recorder.frameCount() <= 0)
+        return;
+    const int totalFrames = m_recorder.frameCount();
+    const int zoomPercent = qBound(1, m_timelineZoom->currentData().toInt(), 100);
+    const int visibleFrames = qBound(1,
+        (totalFrames * zoomPercent + 99) / 100, totalFrames);
+    m_timelineWindowSize = visibleFrames;
+    const int firstFrame = qMax(0, currentFrameIndex() - visibleFrames / 2);
+    updateTimelineViewport(firstFrame);
+}
+
+void SpeedpaintDialog::updateTimelineViewport(int firstFrame)
+{
+    if (!m_timeline || !m_timelineScroll || m_recorder.frameCount() <= 0)
+        return;
+    const int totalFrames = m_recorder.frameCount();
+    const int visibleFrames = qBound(1, m_timelineWindowSize, totalFrames);
+    const int maxFirstFrame = qMax(0, totalFrames - visibleFrames);
+    const int first = qBound(0, firstFrame, maxFirstFrame);
+    const int last = qMin(totalFrames - 1, first + visibleFrames - 1);
+    const int previousSelection = currentFrameIndex();
+    const int selectedFrame = qBound(first, previousSelection, last);
+
+    {
+        const QSignalBlocker sliderBlocker(m_timeline);
+        const QSignalBlocker scrollBlocker(m_timelineScroll);
+        m_timelineScroll->setRange(0, maxFirstFrame);
+        m_timelineScroll->setPageStep(visibleFrames);
+        m_timelineScroll->setSingleStep(qMax(1, visibleFrames / 20));
+        m_timelineScroll->setValue(first);
+        m_timeline->setRange(first, last);
+        m_timeline->setPageStep(qMax(1, visibleFrames / 100));
+        m_timeline->setValue(selectedFrame);
+    }
+    m_timelineScroll->setVisible(visibleFrames < totalFrames);
+    if (m_frameNumber && m_frameNumber->value() != selectedFrame + 1)
+        m_frameNumber->setValue(selectedFrame + 1);
+    if (selectedFrame != previousSelection) {
+        showFrame(selectedFrame);
+        updateArtworkStateAvailability();
+    }
+    updateFrameNavigationButtons();
+}
+
+void SpeedpaintDialog::stepSnapshot(int direction)
+{
+    if (direction == 0)
+        return;
+    const QVector<int> snapshotFrames = m_recorder.projectSnapshotFrameIndices();
+    const int current = currentFrameIndex();
+    int target = -1;
+    if (direction < 0) {
+        for (auto it = snapshotFrames.crbegin(); it != snapshotFrames.crend(); ++it) {
+            if (*it < current) {
+                target = *it;
+                break;
+            }
+        }
+    } else {
+        for (int frameIndex : snapshotFrames) {
+            if (frameIndex > current) {
+                target = frameIndex;
+                break;
+            }
+        }
+    }
+    if (target >= 0)
+        setTimelineFrame(target);
 }
 
 void SpeedpaintDialog::advanceFrame()
