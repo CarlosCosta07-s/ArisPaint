@@ -180,6 +180,20 @@ bool ProcessRecorder::hasProjectSnapshotAtTime(qint64 timestampMs) const
     return it != m_projectSnapshots.cbegin();
 }
 
+QVector<int> ProcessRecorder::projectSnapshotFrameIndices() const
+{
+    QVector<int> frameIndices;
+    frameIndices.reserve(m_projectSnapshots.size());
+    for (const ProjectSnapshot &snapshot : m_projectSnapshots) {
+        const int frameIndex = frameIndexAtTime(snapshot.timestampMs);
+        if (frameIndex >= 0
+            && (frameIndices.isEmpty() || frameIndices.constLast() != frameIndex)) {
+            frameIndices.append(frameIndex);
+        }
+    }
+    return frameIndices;
+}
+
 void ProcessRecorder::compactProjectSnapshots()
 {
     const qint64 availableForSnapshots = MaxArchiveBytes
