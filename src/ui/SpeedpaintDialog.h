@@ -9,6 +9,7 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QSlider;
+class QSpinBox;
 class QTimer;
 class ProcessRecorder;
 
@@ -46,6 +47,7 @@ private:
     QLabel *m_preview = nullptr;
     QLabel *m_position = nullptr;
     QSlider *m_timeline = nullptr;
+    QSpinBox *m_frameNumber = nullptr;
     QPushButton *m_playButton = nullptr;
     QPushButton *m_restartButton = nullptr;
     QPushButton *m_previousFrameButton = nullptr;
