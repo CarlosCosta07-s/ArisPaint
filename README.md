@@ -67,7 +67,7 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 - **Vetor:** formas editáveis por nós e traços com largura variável pela pressão.
 - **Quadrinhos:** criação de quadros e balões de fala.
 - **Animação:** linha do tempo, papel de seda, reprodução e exportação quadro a quadro.
-- **Speedpaint:** gravação automática do processo de criação, reprodução acelerada, navegação pelas etapas e exportação de vídeos. Também é possível salvar uma etapa como uma nova ilustração editável.
+- **Speedpaint:** gravação automática do processo de criação, reprodução acelerada, navegação pelas etapas e exportação de vídeos. O quadro final de cada operação concluída é priorizado, inclusive em traços rápidos; capturas intermediárias são compactadas para controlar o uso de memória. Também é possível salvar uma etapa como uma nova ilustração editável.
 
 ## Arquivos e formatos
 
