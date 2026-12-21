@@ -37,6 +37,10 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <QTemporaryDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDialogButtonBox>
@@ -8188,8 +8192,69 @@ private slots:
                  QColor(25, 180, 90));
     }
 
-    void referenceImageIsMovableWithoutChangingTheArtwork()
+    void referenceLibraryRejectsTamperedPng()
     {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        QImage original(14, 9, QImage::Format_ARGB32_Premultiplied);
+        original.fill(QColor(20, 160, 70));
+        QVERIFY(window.canvas()->setReferenceImage(original));
+
+        ReferencePanel saver(window.canvas(), &window, libraryDirectory.path());
+        auto *saveButton = saver.findChild<QPushButton *>(
+            QStringLiteral("referenceSaveLibraryButton"));
+        QVERIFY(saveButton);
+        saveButton->click();
+        QCOMPARE(saver.libraryCount(), 1);
+
+        QFile indexFile(QDir(libraryDirectory.path()).filePath(
+            QStringLiteral("library.json")));
+        QVERIFY(indexFile.open(QIODevice::ReadOnly));
+        const QJsonDocument indexDocument = QJsonDocument::fromJson(
+            indexFile.readAll());
+        QVERIFY(indexDocument.isObject());
+        const QJsonArray entries = indexDocument.object()
+            .value(QStringLiteral("items")).toArray();
+        QCOMPARE(entries.size(), 1);
+        const QString id = entries.first().toObject()
+            .value(QStringLiteral("id")).toString();
+        QVERIFY(!id.isEmpty());
+
+        QImage tampered(14, 9, QImage::Format_ARGB32_Premultiplied);
+        tampered.fill(Qt::red);
+        const QString imagePath = QDir(libraryDirectory.path()).filePath(
+            id + QStringLiteral(".png"));
+        QVERIFY(tampered.save(imagePath, "PNG"));
+
+        window.canvas()->clearReferenceImage();
+        ReferencePanel reopened(window.canvas(), &window, libraryDirectory.path());
+        reopened.show();
+        auto *libraryButton = reopened.findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryButton"));
+        QVERIFY(libraryButton);
+        libraryButton->click();
+        auto *libraryMenu = reopened.findChild<QMenu *>(
+            QStringLiteral("referenceLibraryMenu"));
+        QVERIFY(libraryMenu);
+        QTRY_VERIFY(libraryMenu->isVisible());
+        QMenu *entryMenu = libraryMenu->actions().first()->menu();
+        QVERIFY(entryMenu);
+        QAction *load = entryMenu->findChild<QAction *>(
+            QStringLiteral("referenceLibraryLoadAction"));
+        QVERIFY(load);
+        load->trigger();
+
+        QCOMPARE(reopened.referenceCount(), 0);
+        auto *hint = reopened.findChild<QLabel *>(
+            QStringLiteral("referenceHint"));
+        QVERIFY(hint);
+        QVERIFY(hint->text().contains(QStringLiteral("corrompida")));
+    }
+
+    void referenceImageIsMovableWithoutChangingTheArtwork()
+{
         MainWindow w;
         w.document()->reset(QSize(200, 150), Qt::white);
         w.show();

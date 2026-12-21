@@ -2,6 +2,8 @@
 
 #include "ui/Canvas.h"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QCryptographicHash>
 #include <QBuffer>
@@ -12,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QImageReader>
 #include <QMenu>
 #include <QMessageBox>
 #include <QRegularExpression>
@@ -736,13 +739,24 @@ bool ReferencePanel::loadLibraryReference(const QString &id, QString *error)
         return false;
     }
 
-    const QImage image = QImage::fromData(encoded, "PNG");
-    if (image.isNull() || image.width() != it->width
-        || image.height() != it->height
-        || static_cast<quint64>(image.width())
-            * static_cast<quint64>(image.height()) > 16777216ULL) {
+    QImageReader reader(imagePath);
+    reader.setAutoTransform(false);
+    const QSize sourceSize = reader.size();
+    if (!sourceSize.isValid() || sourceSize.width() != it->width
+        || sourceSize.height() != it->height
+        || sourceSize.width() > 4096 || sourceSize.height() > 4096
+        || static_cast<quint64>(sourceSize.width())
+            * static_cast<quint64>(sourceSize.height()) > 16777216ULL) {
         if (error)
-            *error = tr("O arquivo da referência não corresponde aos dados da biblioteca.");
+            *error = tr("O tamanho real do arquivo não corresponde aos dados da biblioteca.");
+        return false;
+    }
+
+    const QImage image = reader.read();
+    if (image.isNull() || image.width() != it->width
+        || image.height() != it->height) {
+        if (error)
+            *error = tr("Não foi possível decodificar a referência salva.");
         return false;
     }
     return addReferenceImage(image, it->name, error);
