@@ -8209,21 +8209,47 @@ private slots:
             QStringLiteral("referenceLibraryButton"));
         QVERIFY(libraryButton);
         libraryButton->click();
-        auto *libraryMenu = reopenedPanel.findChild<QMenu *>(
-            QStringLiteral("referenceLibraryMenu"));
-        QVERIFY(libraryMenu);
-        QTRY_VERIFY(libraryMenu->isVisible());
-        QCOMPARE(libraryMenu->actions().size(), 1);
+        auto *libraryDialog = reopenedPanel.findChild<QDialog *>(
+            QStringLiteral("referenceLibraryDialog"));
+        QVERIFY(libraryDialog);
+        QTRY_VERIFY(libraryDialog->isVisible());
 
-        QMenu *entryMenu = libraryMenu->actions().first()->menu();
-        QVERIFY(entryMenu);
-        QAction *load = entryMenu->findChild<QAction *>(
-            QStringLiteral("referenceLibraryLoadAction"));
-        QAction *remove = entryMenu->findChild<QAction *>(
-            QStringLiteral("referenceLibraryDeleteAction"));
-        QVERIFY(load);
-        QVERIFY(remove);
-        load->trigger();
+        auto *libraryList = libraryDialog->findChild<QListWidget *>(
+            QStringLiteral("referenceLibraryList"));
+        auto *search = libraryDialog->findChild<QLineEdit *>(
+            QStringLiteral("referenceLibrarySearch"));
+        auto *categoryFilter = libraryDialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryFilter"));
+        auto *categoryEditor = libraryDialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryEditor"));
+        auto *load = libraryDialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryLoadButton"));
+        auto *remove = libraryDialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryDeleteButton"));
+        QVERIFY(libraryList && search && categoryFilter && categoryEditor);
+        QVERIFY(load && remove);
+        QCOMPARE(libraryList->count(), 1);
+        QVERIFY(!libraryList->item(0)->icon().isNull());
+
+        search->setText(QStringLiteral("nao-existe"));
+        QCOMPARE(libraryList->count(), 1);
+        QVERIFY(libraryList->item(0)->data(Qt::UserRole).toString().isEmpty());
+        search->clear();
+        QCOMPARE(libraryList->count(), 1);
+        QVERIFY(!libraryList->item(0)->data(Qt::UserRole).toString().isEmpty());
+
+        const int characterCategory = categoryEditor->findData(
+            QStringLiteral("Personagens"));
+        QVERIFY(characterCategory >= 0);
+        categoryEditor->setCurrentIndex(characterCategory);
+        QCOMPARE(categoryFilter->currentData().toString(), QString());
+        const int filterCategory = categoryFilter->findData(
+            QStringLiteral("Personagens"));
+        QVERIFY(filterCategory >= 0);
+        categoryFilter->setCurrentIndex(filterCategory);
+        QCOMPARE(libraryList->count(), 1);
+
+        load->click();
         QCOMPARE(reopenedPanel.referenceCount(), 1);
         QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 4),
                  QColor(25, 180, 90));
@@ -8238,7 +8264,7 @@ private slots:
                 }
             }
         });
-        remove->trigger();
+        remove->click();
         QCOMPARE(reopenedPanel.libraryCount(), 0);
         QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 4),
                  QColor(25, 180, 90));
@@ -8260,6 +8286,15 @@ private slots:
         QVERIFY(saveButton);
         saveButton->click();
         QCOMPARE(saver.libraryCount(), 1);
+        QFile savedIndex(QDir(libraryDirectory.path()).filePath(
+            QStringLiteral("library.json")));
+        QVERIFY(savedIndex.open(QIODevice::ReadOnly));
+        const QJsonDocument savedDocument = QJsonDocument::fromJson(
+            savedIndex.readAll());
+        QCOMPARE(savedDocument.object().value(QStringLiteral("version")).toInt(), 2);
+        QCOMPARE(savedDocument.object().value(QStringLiteral("items")).toArray()
+                     .first().toObject().value(QStringLiteral("category")).toString(),
+                 QStringLiteral("Geral"));
 
         QFile indexFile(QDir(libraryDirectory.path()).filePath(
             QStringLiteral("library.json")));

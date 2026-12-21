@@ -12,7 +12,10 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 class QSlider;
-class QMenu;
+class QComboBox;
+class QDialog;
+class QLineEdit;
+class QListWidget;
 class QWidget;
 
 class ReferencePanel final : public QDialog
@@ -47,6 +50,7 @@ private:
         QString id;
         QString name;
         QString sha256;
+        QString category = QStringLiteral("Geral");
         int width = 0;
         int height = 0;
     };
@@ -68,7 +72,11 @@ private:
     void resetCurrentReference();
     void rotateCurrentReference(int degrees);
     void saveCurrentReferenceToLibrary();
-    void showLibraryMenu();
+    void showLibraryManager();
+    void refreshLibraryManager();
+    void updateLibraryCategory();
+    void loadSelectedLibraryReference();
+    void deleteSelectedLibraryReference();
     QVector<LibraryEntry> readLibraryIndex(QString *error = nullptr) const;
     bool writeLibraryIndex(const QVector<LibraryEntry> &entries,
                            QString *error = nullptr) const;
@@ -94,7 +102,13 @@ private:
     QPushButton *m_resetButton = nullptr;
     QPushButton *m_saveLibraryButton = nullptr;
     QPushButton *m_libraryButton = nullptr;
-    QMenu *m_libraryMenu = nullptr;
+    QDialog *m_libraryDialog = nullptr;
+    QLineEdit *m_librarySearch = nullptr;
+    QComboBox *m_libraryCategoryFilter = nullptr;
+    QComboBox *m_libraryCategoryEditor = nullptr;
+    QListWidget *m_libraryList = nullptr;
+    QPushButton *m_libraryLoadButton = nullptr;
+    QPushButton *m_libraryDeleteButton = nullptr;
     QString m_libraryDirectory;
     QVector<ReferenceEntry> m_references;
     QImage m_displayImage;

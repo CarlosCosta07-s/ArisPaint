@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QCryptographicHash>
 #include <QBuffer>
 #include <QDir>
@@ -15,7 +16,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QImageReader>
-#include <QMenu>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -27,6 +29,8 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QIcon>
+#include <QAbstractItemView>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -40,6 +44,11 @@ constexpr int MaxLibraryImages = 64;
 constexpr quint64 MaxLibraryPixels = 64ULL * 1024ULL * 1024ULL;
 constexpr qint64 MaxLibraryIndexBytes = 1024LL * 1024LL;
 constexpr qint64 MaxLibraryImageBytes = 96LL * 1024LL * 1024LL;
+const QStringList LibraryCategories = {
+    QStringLiteral("Geral"), QStringLiteral("Personagens"),
+    QStringLiteral("Cenários"), QStringLiteral("Poses"),
+    QStringLiteral("Texturas")
+};
 
 QPushButton *makeButton(const QString &text, const QString &name, const QString &tip)
 {
@@ -113,15 +122,13 @@ ReferencePanel::ReferencePanel(
     m_libraryButton = makeButton(
         tr("Biblioteca"), QStringLiteral("referenceLibraryButton"),
         tr("Abrir referências salvas neste computador"));
-    m_libraryMenu = new QMenu(this);
-    m_libraryMenu->setObjectName(QStringLiteral("referenceLibraryMenu"));
     libraryRow->addWidget(m_saveLibraryButton, 1);
     libraryRow->addWidget(m_libraryButton);
     root->addLayout(libraryRow);
     connect(m_saveLibraryButton, &QPushButton::clicked,
             this, &ReferencePanel::saveCurrentReferenceToLibrary);
     connect(m_libraryButton, &QPushButton::clicked,
-            this, &ReferencePanel::showLibraryMenu);
+            this, &ReferencePanel::showLibraryManager);
 
     auto *navigation = new QHBoxLayout;
     m_previous = makeButton(QStringLiteral("◀"), QStringLiteral("referencePreviousButton"),
@@ -575,7 +582,8 @@ QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
     }
 
     const QJsonObject root = document.object();
-    if (root.value(QStringLiteral("version")).toInt(-1) != 1
+    const int indexVersion = root.value(QStringLiteral("version")).toInt(-1);
+    if ((indexVersion != 1 && indexVersion != 2)
         || !root.value(QStringLiteral("items")).isArray()) {
         if (error)
             *error = tr("A versão do índice da biblioteca não é compatível.");
@@ -600,6 +608,11 @@ QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
         entry.id = object.value(QStringLiteral("id")).toString();
         entry.name = object.value(QStringLiteral("name")).toString().trimmed();
         entry.sha256 = object.value(QStringLiteral("sha256")).toString();
+        entry.category = indexVersion >= 2
+            ? object.value(QStringLiteral("category")).toString()
+            : QStringLiteral("Geral");
+        if (!LibraryCategories.contains(entry.category))
+            entry.category = QStringLiteral("Geral");
         entry.width = object.value(QStringLiteral("width")).toInt(-1);
         entry.height = object.value(QStringLiteral("height")).toInt(-1);
 
@@ -644,13 +657,15 @@ bool ReferencePanel::writeLibraryIndex(
         object.insert(QStringLiteral("id"), entry.id);
         object.insert(QStringLiteral("name"), entry.name);
         object.insert(QStringLiteral("sha256"), entry.sha256);
+        object.insert(QStringLiteral("category"), LibraryCategories.contains(entry.category)
+            ? entry.category : QStringLiteral("Geral"));
         object.insert(QStringLiteral("width"), entry.width);
         object.insert(QStringLiteral("height"), entry.height);
         items.append(object);
     }
 
     QJsonObject root;
-    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("version"), 2);
     root.insert(QStringLiteral("items"), items);
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (data.size() > MaxLibraryIndexBytes) {
@@ -738,6 +753,7 @@ void ReferencePanel::saveCurrentReferenceToLibrary()
     if (entry.name.isEmpty())
         entry.name = tr("Referência salva");
     entry.sha256 = hash;
+    entry.category = QStringLiteral("Geral");
     entry.width = image.width();
     entry.height = image.height();
 
@@ -763,6 +779,7 @@ void ReferencePanel::saveCurrentReferenceToLibrary()
     m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
     m_hint->setText(tr("“%1” foi salva na biblioteca deste computador.")
                         .arg(entry.name));
+    refreshLibraryManager();
 }
 
 bool ReferencePanel::loadLibraryReference(const QString &id, QString *error)
@@ -837,59 +854,276 @@ bool ReferencePanel::deleteLibraryReference(const QString &id, QString *error)
         return false;
     QFile::remove(imagePath);
     m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
+    refreshLibraryManager();
     return true;
 }
 
-void ReferencePanel::showLibraryMenu()
+void ReferencePanel::showLibraryManager()
 {
-    m_libraryMenu->clear();
+    if (!m_libraryDialog) {
+        m_libraryDialog = new QDialog(this, Qt::Window);
+        m_libraryDialog->setObjectName(QStringLiteral("referenceLibraryDialog"));
+        m_libraryDialog->setWindowTitle(tr("Biblioteca de referências"));
+        m_libraryDialog->setModal(false);
+        m_libraryDialog->resize(640, 500);
+
+        auto *layout = new QVBoxLayout(m_libraryDialog);
+        auto *heading = new QLabel(tr("Suas imagens de referência salvas"));
+        heading->setObjectName(QStringLiteral("referenceLibraryHeading"));
+        layout->addWidget(heading);
+
+        m_librarySearch = new QLineEdit(m_libraryDialog);
+        m_librarySearch->setObjectName(QStringLiteral("referenceLibrarySearch"));
+        m_librarySearch->setPlaceholderText(tr("Buscar por nome..."));
+        layout->addWidget(m_librarySearch);
+
+        auto *filterRow = new QHBoxLayout;
+        filterRow->addWidget(new QLabel(tr("Categoria:")));
+        m_libraryCategoryFilter = new QComboBox(m_libraryDialog);
+        m_libraryCategoryFilter->setObjectName(
+            QStringLiteral("referenceLibraryCategoryFilter"));
+        m_libraryCategoryFilter->addItem(tr("Todas"), QString());
+        for (const QString &category : LibraryCategories)
+            m_libraryCategoryFilter->addItem(category, category);
+        filterRow->addWidget(m_libraryCategoryFilter, 1);
+        layout->addLayout(filterRow);
+
+        m_libraryList = new QListWidget(m_libraryDialog);
+        m_libraryList->setObjectName(QStringLiteral("referenceLibraryList"));
+        m_libraryList->setViewMode(QListView::IconMode);
+        m_libraryList->setMovement(QListView::Static);
+        m_libraryList->setResizeMode(QListView::Adjust);
+        m_libraryList->setWrapping(true);
+        m_libraryList->setWordWrap(true);
+        m_libraryList->setSelectionMode(QAbstractItemView::SingleSelection);
+        m_libraryList->setIconSize(QSize(112, 78));
+        m_libraryList->setGridSize(QSize(156, 126));
+        layout->addWidget(m_libraryList, 1);
+
+        auto *categoryRow = new QHBoxLayout;
+        categoryRow->addWidget(new QLabel(tr("Organizar em:")));
+        m_libraryCategoryEditor = new QComboBox(m_libraryDialog);
+        m_libraryCategoryEditor->setObjectName(
+            QStringLiteral("referenceLibraryCategoryEditor"));
+        for (const QString &category : LibraryCategories)
+            m_libraryCategoryEditor->addItem(category, category);
+        categoryRow->addWidget(m_libraryCategoryEditor, 1);
+        layout->addLayout(categoryRow);
+
+        auto *actions = new QHBoxLayout;
+        m_libraryLoadButton = makeButton(
+            tr("Adicionar ao painel"), QStringLiteral("referenceLibraryLoadButton"),
+            tr("Adicionar a imagem selecionada às referências abertas"));
+        m_libraryDeleteButton = makeButton(
+            tr("Excluir"), QStringLiteral("referenceLibraryDeleteButton"),
+            tr("Excluir definitivamente a imagem salva da biblioteca"));
+        auto *closeButton = makeButton(
+            tr("Fechar"), QStringLiteral("referenceLibraryCloseButton"),
+            tr("Fechar a biblioteca"));
+        actions->addWidget(m_libraryLoadButton);
+        actions->addWidget(m_libraryDeleteButton);
+        actions->addStretch(1);
+        actions->addWidget(closeButton);
+        layout->addLayout(actions);
+
+        connect(closeButton, &QPushButton::clicked,
+                m_libraryDialog, &QDialog::hide);
+        connect(m_librarySearch, &QLineEdit::textChanged,
+                this, [this] { refreshLibraryManager(); });
+        connect(m_libraryCategoryFilter,
+                qOverload<int>(&QComboBox::currentIndexChanged),
+                this, [this] { refreshLibraryManager(); });
+        connect(m_libraryList, &QListWidget::currentItemChanged,
+                this, [this] {
+            const bool hasSelection = m_libraryList
+                && m_libraryList->currentItem()
+                && !m_libraryList->currentItem()->data(Qt::UserRole).toString().isEmpty();
+            m_libraryLoadButton->setEnabled(hasSelection);
+            m_libraryDeleteButton->setEnabled(hasSelection);
+            if (!hasSelection)
+                return;
+            const QString category = m_libraryList->currentItem()->data(
+                Qt::UserRole + 1).toString();
+            const QSignalBlocker blocker(m_libraryCategoryEditor);
+            const int index = m_libraryCategoryEditor->findData(category);
+            m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
+        });
+        connect(m_libraryCategoryEditor,
+                qOverload<int>(&QComboBox::currentIndexChanged),
+                this, [this] { updateLibraryCategory(); });
+        connect(m_libraryLoadButton, &QPushButton::clicked,
+                this, &ReferencePanel::loadSelectedLibraryReference);
+        connect(m_libraryDeleteButton, &QPushButton::clicked,
+                this, &ReferencePanel::deleteSelectedLibraryReference);
+    }
+
+    refreshLibraryManager();
+    m_libraryDialog->show();
+    m_libraryDialog->raise();
+    m_libraryDialog->activateWindow();
+}
+
+void ReferencePanel::refreshLibraryManager()
+{
+    if (!m_libraryList || !m_libraryDialog)
+        return;
+
+    QString selectedId;
+    if (m_libraryList->currentItem())
+        selectedId = m_libraryList->currentItem()->data(Qt::UserRole).toString();
+
     QString error;
     const QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    m_libraryList->clear();
+
     if (!error.isEmpty()) {
-        QAction *invalid = m_libraryMenu->addAction(error);
-        invalid->setEnabled(false);
-    } else if (entries.isEmpty()) {
-        QAction *empty = m_libraryMenu->addAction(
-            tr("Biblioteca vazia — salve uma referência para reutilizá-la"));
-        empty->setEnabled(false);
-    } else {
-        for (const LibraryEntry &entry : entries) {
-            QMenu *entryMenu = m_libraryMenu->addMenu(entry.name);
-            entryMenu->setObjectName(
-                QStringLiteral("referenceLibraryEntry_%1").arg(entry.id));
-            entryMenu->setProperty("referenceLibraryId", entry.id);
-            QAction *load = entryMenu->addAction(tr("Adicionar ao painel"));
-            load->setObjectName(QStringLiteral("referenceLibraryLoadAction"));
-            connect(load, &QAction::triggered, this, [this, id = entry.id] {
-                QString loadError;
-                if (!loadLibraryReference(id, &loadError)) {
-                    m_hint->setText(loadError);
-                    return;
-                }
-                m_hint->setText(tr("Referência adicionada ao painel."));
-            });
-            entryMenu->addSeparator();
-            QAction *remove = entryMenu->addAction(tr("Excluir da biblioteca…"));
-            remove->setObjectName(QStringLiteral("referenceLibraryDeleteAction"));
-            connect(remove, &QAction::triggered, this, [this, id = entry.id] {
-                if (QMessageBox::question(
-                        this, tr("Excluir referência salva"),
-                        tr("Excluir esta imagem da biblioteca? A cópia já aberta no painel não será removida."),
-                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                    != QMessageBox::Yes) {
-                    return;
-                }
-                QString removeError;
-                if (!deleteLibraryReference(id, &removeError))
-                    m_hint->setText(removeError);
-                else
-                    m_hint->setText(tr("Referência removida da biblioteca."));
-            });
-        }
+        auto *item = new QListWidgetItem(tr("Erro ao ler a biblioteca"));
+        item->setToolTip(error);
+        item->setFlags(Qt::NoItemFlags);
+        m_libraryList->addItem(item);
+        m_libraryLoadButton->setEnabled(false);
+        m_libraryDeleteButton->setEnabled(false);
+        m_libraryDialog->setWindowTitle(tr("Biblioteca de referências"));
+        return;
     }
-    m_libraryButton->setText(tr("Biblioteca (%1)").arg(entries.size()));
-    m_libraryMenu->popup(m_libraryButton->mapToGlobal(
-        QPoint(0, m_libraryButton->height())));
+
+    const QString search = m_librarySearch->text().trimmed();
+    const QString categoryFilter = m_libraryCategoryFilter->currentData().toString();
+    for (const LibraryEntry &entry : entries) {
+        if (!search.isEmpty()
+            && !entry.name.contains(search, Qt::CaseInsensitive))
+            continue;
+        if (!categoryFilter.isEmpty() && entry.category != categoryFilter)
+            continue;
+
+        QImage thumbnail;
+        QFile imageFile(libraryImagePath(entry.id));
+        if (imageFile.open(QIODevice::ReadOnly)
+            && imageFile.size() > 0 && imageFile.size() <= MaxLibraryImageBytes) {
+            const QByteArray encoded = imageFile.readAll();
+            const QString digest = QString::fromLatin1(
+                QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex());
+            if (digest == entry.sha256) {
+                QBuffer buffer;
+                buffer.setData(encoded);
+                if (buffer.open(QIODevice::ReadOnly)) {
+                    QImageReader reader(&buffer);
+                    reader.setAutoTransform(false);
+                    const QSize sourceSize = reader.size();
+                    if (sourceSize.isValid()
+                        && sourceSize.width() == entry.width
+                        && sourceSize.height() == entry.height
+                        && static_cast<quint64>(sourceSize.width())
+                            * static_cast<quint64>(sourceSize.height()) <= 16777216ULL) {
+                        reader.setScaledSize(sourceSize.scaled(
+                            QSize(224, 156), Qt::KeepAspectRatio));
+                        thumbnail = reader.read();
+                    }
+                }
+            }
+        }
+
+        const QString label = entry.name + QStringLiteral("\n[") +
+            entry.category + QStringLiteral("]");
+        auto *item = new QListWidgetItem(
+            thumbnail.isNull() ? QIcon() : QIcon(QPixmap::fromImage(thumbnail)),
+            label);
+        item->setTextAlignment(Qt::AlignHCenter);
+        item->setData(Qt::UserRole, entry.id);
+        item->setData(Qt::UserRole + 1, entry.category);
+        item->setToolTip(tr("%1 × %2 pixels").arg(entry.width).arg(entry.height));
+        if (thumbnail.isNull())
+            item->setToolTip(tr("A prévia não pôde ser carregada. A integridade será verificada novamente ao adicionar."));
+        m_libraryList->addItem(item);
+        if (entry.id == selectedId)
+            m_libraryList->setCurrentItem(item);
+    }
+
+    if (m_libraryList->count() > 0 && !m_libraryList->currentItem())
+        m_libraryList->setCurrentRow(0);
+
+    if (m_libraryList->count() == 0) {
+        auto *empty = new QListWidgetItem(search.isEmpty()
+            ? tr("Nenhuma imagem salva nesta categoria")
+            : tr("Nenhuma referência corresponde à busca"));
+        empty->setFlags(Qt::NoItemFlags);
+        m_libraryList->addItem(empty);
+    }
+
+    const bool hasSelection = m_libraryList->currentItem()
+        && !m_libraryList->currentItem()->data(Qt::UserRole).toString().isEmpty();
+    m_libraryLoadButton->setEnabled(hasSelection);
+    m_libraryDeleteButton->setEnabled(hasSelection);
+    m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1)")
+        .arg(entries.size()));
+}
+
+void ReferencePanel::updateLibraryCategory()
+{
+    if (!m_libraryList || !m_libraryList->currentItem())
+        return;
+    const QString id = m_libraryList->currentItem()->data(Qt::UserRole).toString();
+    const QString category = m_libraryCategoryEditor->currentData().toString();
+    if (id.isEmpty() || !LibraryCategories.contains(category))
+        return;
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+    auto it = std::find_if(entries.begin(), entries.end(),
+        [&id](const LibraryEntry &entry) { return entry.id == id; });
+    if (it == entries.end() || it->category == category)
+        return;
+    it->category = category;
+    if (!writeLibraryIndex(entries, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+    m_hint->setText(tr("Categoria da referência atualizada."));
+    refreshLibraryManager();
+}
+
+void ReferencePanel::loadSelectedLibraryReference()
+{
+    if (!m_libraryList || !m_libraryList->currentItem())
+        return;
+    const QString id = m_libraryList->currentItem()->data(Qt::UserRole).toString();
+    if (id.isEmpty())
+        return;
+    QString error;
+    if (!loadLibraryReference(id, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+    m_hint->setText(tr("Referência adicionada ao painel."));
+    refresh();
+    refreshLibraryManager();
+}
+
+void ReferencePanel::deleteSelectedLibraryReference()
+{
+    if (!m_libraryList || !m_libraryList->currentItem())
+        return;
+    const QString id = m_libraryList->currentItem()->data(Qt::UserRole).toString();
+    if (id.isEmpty())
+        return;
+    if (QMessageBox::question(
+            m_libraryDialog, tr("Excluir referência salva"),
+            tr("Excluir esta imagem da biblioteca? A cópia já aberta no painel não será removida."),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes)
+        return;
+
+    QString error;
+    if (!deleteLibraryReference(id, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+    m_hint->setText(tr("Referência removida da biblioteca."));
+    refreshLibraryManager();
 }
 
 void ReferencePanel::showEvent(QShowEvent *event)
