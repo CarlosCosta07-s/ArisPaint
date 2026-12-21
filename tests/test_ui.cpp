@@ -3998,6 +3998,61 @@ private slots:
         record->setChecked(false);
     }
 
+    void completedStrokeIsPersistedToRecoveryWithoutWaitingForPeriodicAutosave()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString recoveryFolder = directory.path();
+        QString recoveryPath;
+
+        {
+            MainWindow window;
+            window.initializeNewDocument(QSize(200, 100), Qt::white);
+            window.startAutoSave(recoveryFolder, 60000);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            window.canvas()->fitToWindow();
+            window.canvas()->setTool(Canvas::Tool::Brush);
+            window.canvas()->settings().size = 18;
+            window.canvas()->settings().hardness = 1.0;
+            window.canvas()->setColor(Qt::black);
+
+            drag(window.canvas(), QPointF(20, 50), QPointF(180, 50));
+
+            // O timer periódico está configurado para 60 s. O arquivo precisa
+            // surgir pelo salvamento curto disparado ao concluir o traço.
+            QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                const QStringList projects = QDir(recoveryFolder).entryList(
+                    {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
+                for (const QString &project : projects) {
+                    const QString candidate = QDir(recoveryFolder).filePath(project);
+                    if (QFileInfo::isFile(candidate)
+                        && QFileInfo::isFile(candidate + QStringLiteral(".speedpaint"))) {
+                        recoveryPath = candidate;
+                        return true;
+                    }
+                }
+                return false;
+            })(), 7000);
+        }
+
+        QVERIFY(!recoveryPath.isEmpty());
+        QVERIFY(AutoSave::orphans(recoveryFolder).contains(recoveryPath));
+
+        ProcessRecorder restored;
+        QString error;
+        QVERIFY2(restored.loadArchive(
+            recoveryPath + QStringLiteral(".speedpaint"), &error), qPrintable(error));
+        QVERIFY(restored.frameCount() >= 2);
+        QVERIFY(restored.projectSnapshotCount() >= 2);
+
+        Document recovered;
+        QVERIFY2(FileIO::loadProject(recovered, recoveryPath, &error), qPrintable(error));
+        QVERIFY(recovered.layerCount() >= 2);
+        AutoSave::discard(recoveryPath);
+        QVERIFY(!QFileInfo::exists(recoveryPath));
+    }
+
     void unsavedSpeedpaintIsProtectedWhenOpeningAnotherProject()
     {
         QTemporaryDir directory;
