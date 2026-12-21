@@ -2084,6 +2084,69 @@ private slots:
         QCOMPARE(sparse.bounds(), dense.bounds());
     }
 
+    void dynamicSpacingDoesNotPlaceDabsInZeroDensityTailOfSparseSegment()
+    {
+        // Depois do pico estreito (x entre 55 e 57) a densidade volta a zero. O último
+        // carimbo do evento esparso pertence ao fim do pico, não ao fim do segmento.
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1|radius_logarithmic=0"
+            "|dabs_per_basic_radius=0 pressure:0,0;0.3515625,0;0.359375,200;0.3671875,0;1,0"
+            "|dabs_per_actual_radius=0|dabs_per_second=0"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke sparse(QSize(160, 64), settings, Qt::black);
+        sparse.addPoint(QPointF(10.0, 32.0), 0.0);
+        sparse.addPoint(QPointF(138.0, 32.0), 1.0);
+
+        QVERIFY(!sparse.bounds().isEmpty());
+        QVERIFY2(sparse.bounds().right() < 70,
+                 "A dab was placed after the pressure peak, at the end of the segment.");
+        for (int y = 0; y < sparse.buffer().height(); ++y) {
+            for (int x = 70; x < sparse.buffer().width(); ++x)
+                QCOMPARE(qAlpha(sparse.buffer().pixel(x, y)), 0);
+        }
+    }
+
+    void dynamicSpacingIntegratesNarrowTiltDeclinationCurvesAcrossEventDensities()
+    {
+        // O pico de declinação (44,9° a 45,1°, cerca de 0,3 px de largura) é mais estreito
+        // que a malha uniforme do segmento esparso e não coincide com nenhum evento denso;
+        // só os pontos de quebra da curva o resolvem.
+        const auto dynamics = BrushDynamics::fromText(QStringLiteral(
+            "ref=20|opaque=1|opaque_multiply=1|hardness=1|radius_logarithmic=0"
+            "|dabs_per_basic_radius=0 tilt_declination:0,0;44.9,0;45,200;45.1,0;90,0"
+            "|dabs_per_actual_radius=0|dabs_per_second=0"));
+        QVERIFY(dynamics);
+
+        BrushSettings settings;
+        settings.size = 20.0;
+        settings.pressureSize = false;
+        settings.antialias = false;
+        settings.dynamics = dynamics;
+
+        Stroke sparse(QSize(160, 64), settings, Qt::black);
+        sparse.addPoint(QPointF(10.0, 32.0), 1.0, 0.0, 0.0, 0.0);
+        sparse.addPoint(QPointF(138.0, 32.0), 1.0, 0.0, 0.0, 1.0);
+
+        Stroke dense(QSize(160, 64), settings, Qt::black);
+        for (int i = 0; i <= 128; ++i) {
+            const qreal progress = i / 128.0;
+            dense.addPoint(QPointF(10.0 + 128.0 * progress, 32.0), 1.0, 0.0, 0.0, progress);
+        }
+
+        QVERIFY(!sparse.bounds().isEmpty());
+        QVERIFY(sparse.bounds().right() < 100);
+        QVERIFY2(sparse.buffer() == dense.buffer(),
+                 "Narrow tilt declination curves changed dynamic dab placement with event density.");
+        QCOMPARE(sparse.bounds(), dense.bounds());
+    }
+
     void dynamicSpacingIntegratesPressureAndTiltAcrossSparseSegments()
     {
         const auto dynamics = BrushDynamics::fromText(QStringLiteral(

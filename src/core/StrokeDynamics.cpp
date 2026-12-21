@@ -363,27 +363,80 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         };
 
         // O passo limitado mantém o custo previsível mesmo em segmentos enormes.
-        // Uma malha mais fina reduz a divergência entre curvas estreitas e eventos
-        // de tablet esparsos ou densos, sem custo proporcional à distância total.
+        // Os nós da integração juntam essa malha uniforme (que cobre curvas suaves
+        // e a direção do ataque) com os pontos de quebra das curvas lineares por
+        // trechos de pressão e declinação. Entre dois nós consecutivos esses
+        // mapeamentos são lineares, então a regra trapezoidal é exata e um pico
+        // estreito não depende mais de a malha acertá-lo: um evento esparso que
+        // cobre o pico inteiro produz os mesmos carimbos que vários eventos densos.
         const qreal desiredSteps = std::ceil(
             distance / std::max<qreal>(1.0, baseRadius * 0.25));
         constexpr int MaxDensitySteps = 256;
+        constexpr int MaxCurveKnotNodes = 128;
+        constexpr int MaxDensityNodes = MaxDensitySteps + MaxCurveKnotNodes + 1;
         const int steps = desiredSteps >= qreal(MaxDensitySteps)
             ? MaxDensitySteps : qMax(1, int(desiredSteps));
-        const qreal intervalWidth = 1.0 / steps;
-        qreal densities[MaxDensitySteps + 1] = {};
-        qreal cumulative[MaxDensitySteps + 1] = {};
+        qreal nodes[MaxDensityNodes];
+        int nodeCount = 0;
+        for (int i = 0; i <= steps; ++i)
+            nodes[nodeCount++] = qreal(i) / steps;
+
+        // "startValue" e "endValue" estão na unidade da curva; "lowest" e "highest"
+        // são os limites onde a amostra é saturada, que também quebram a linearidade.
+        auto addCurveKnots = [&](BrushInput input, qreal startValue, qreal endValue,
+                                 qreal lowest, qreal highest) {
+            const qreal change = endValue - startValue;
+            if (!(std::fabs(change) > 1e-12) || !std::isfinite(change))
+                return;
+            auto addAt = [&](qreal x) {
+                const qreal t = (x - startValue) / change;
+                if (t > 1e-9 && t < 1.0 - 1e-9 && nodeCount < MaxDensityNodes)
+                    nodes[nodeCount++] = t;
+            };
+            addAt(lowest);
+            addAt(highest);
+            for (BrushParam param : {BrushParam::RadiusLog, BrushParam::DabsPerBasicRadius,
+                                     BrushParam::DabsPerActualRadius,
+                                     BrushParam::DabsPerSecond}) {
+                for (const QPointF &knot : dyn[param].curves[int(input)])
+                    addAt(knot.x());
+            }
+        };
+        addCurveKnots(BrushInput::Pressure, st.lastPressure, pressure, 0.0, 1.0);
+        addCurveKnots(BrushInput::TiltDeclination, previousTiltMagnitude * 90.0,
+                      tiltMagnitude * 90.0, 0.0, 90.0);
+        if (nodeCount > steps + 1) {
+            std::sort(nodes, nodes + nodeCount);
+            int unique = 1;
+            for (int i = 1; i < nodeCount; ++i) {
+                if (nodes[i] - nodes[unique - 1] > 1e-12)
+                    nodes[unique++] = nodes[i];
+            }
+            nodeCount = unique;
+        }
+
+        // Sem pontos de quebra a malha é uniforme e mantém a aritmética original.
+        const bool uniformNodes = nodeCount == steps + 1;
+        const qreal uniformWidth = 1.0 / steps;
+        auto widthOf = [&](int node) {
+            return uniformNodes ? uniformWidth : nodes[node] - nodes[node - 1];
+        };
+
+        qreal densities[MaxDensityNodes];
+        qreal cumulative[MaxDensityNodes];
         densities[0] = densityAt(0.0);
-        for (int i = 1; i <= steps; ++i) {
-            densities[i] = densityAt(qreal(i) / steps);
+        cumulative[0] = 0.0;
+        for (int i = 1; i < nodeCount; ++i) {
+            densities[i] = densityAt(nodes[i]);
             const qreal average = densities[i - 1] * 0.5 + densities[i] * 0.5;
             const qreal intervalDabs = saturatedMultiplyPositive(
-                average, intervalWidth, densityLimit);
+                average, widthOf(i), densityLimit);
             cumulative[i] = saturatedAddPositive(
                 cumulative[i - 1], intervalDabs, densityLimit);
         }
+        const int lastNode = nodeCount - 1;
 
-        const qreal fraction = cumulative[steps];
+        const qreal fraction = cumulative[lastNode];
         if (fraction > 1e-9) {
             const qreal before = st.dabAccum;
             const qreal total = before + fraction;
@@ -396,18 +449,26 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             auto positionAtDensity = [&](qreal target) {
                 if (target <= 0.0)
                     return qreal(0.0);
-                if (target >= fraction)
-                    return qreal(1.0);
+                if (target >= fraction) {
+                    // O último carimbo fica onde a integral termina, não no fim do
+                    // segmento: depois de um pico estreito a densidade volta a zero
+                    // e nenhum carimbo pode ser colocado nessa cauda.
+                    int reached = 1;
+                    while (reached < lastNode && cumulative[reached] < fraction)
+                        ++reached;
+                    return nodes[reached];
+                }
 
                 int segment = 1;
-                while (segment <= steps && cumulative[segment] < target)
+                while (segment <= lastNode && cumulative[segment] < target)
                     ++segment;
-                if (segment > steps)
+                if (segment > lastNode)
                     return qreal(1.0);
 
                 const qreal wanted = target - cumulative[segment - 1];
                 const qreal firstDensity = densities[segment - 1];
                 const qreal lastDensity = densities[segment];
+                const qreal intervalWidth = widthOf(segment);
                 qreal low = 0.0;
                 qreal high = 1.0;
                 // Resolve a integral local de uma densidade linear com busca
@@ -422,7 +483,9 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
                     else
                         high = middle;
                 }
-                return (segment - 1 + (low + high) * 0.5) * intervalWidth;
+                const qreal within = (low + high) * 0.5;
+                return uniformNodes ? (segment - 1 + within) * uniformWidth
+                                    : nodes[segment - 1] + within * intervalWidth;
             };
 
             for (int i = 1; i <= count; ++i) {
