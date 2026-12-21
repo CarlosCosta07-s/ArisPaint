@@ -43,7 +43,7 @@ jobs:
         if: runner.os == 'Linux'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build -C Release --output-on-failure --verbose
+      - run: ctest --test-dir build -C Release --output-on-failure
       - name: Diagnóstico de teste do núcleo (Windows)
         if: failure() && runner.os == 'Windows'
         shell: pwsh
@@ -54,7 +54,7 @@ jobs:
           $testExit = $LASTEXITCODE
           Write-Host "QtTest test_core exit code: $testExit"
           if (Test-Path $testLog) {
-            Get-Content $testLog
+            Select-String -Path $testLog -Pattern 'FAIL!|QFATAL|Totals:' -Context 2,4
           } else {
             Write-Host "QtTest output file was not created."
           }
@@ -74,6 +74,26 @@ jobs:
             Write-Host "QtTest output file was not created."
           }
           exit $testExit
+      - name: Diagnóstico QtTest (Linux)
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen ./build/test_core -o core-test-output.txt,txt
+          coreExit=$?
+          QT_QPA_PLATFORM=offscreen ./build/test_ui -o ui-test-output.txt,txt
+          uiExit=$?
+          echo "QtTest test_core exit code: $coreExit"
+          echo "QtTest test_ui exit code: $uiExit"
+          for testLog in core-test-output.txt ui-test-output.txt; do
+            if [ -f "$testLog" ]; then
+              grep -E -B 2 -A 4 'FAIL!|QFATAL|Totals:' "$testLog" || tail -n 20 "$testLog"
+            fi
+          done
+          if [ "$coreExit" -ne 0 ] || [ "$uiExit" -ne 0 ]; then
+            exit 1
+          fi
+          exit 0
       - name: Empacotar (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
