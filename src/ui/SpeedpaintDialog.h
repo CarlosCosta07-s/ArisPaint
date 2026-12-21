@@ -10,6 +10,7 @@ class QLabel;
 class QPushButton;
 class QSlider;
 class QSpinBox;
+class QScrollBar;
 class QTimer;
 class ProcessRecorder;
 
@@ -36,6 +37,9 @@ private:
     void exportGif();
     void advanceFrame();
     void setTimelineFrame(int index);
+    void updateTimelineViewport(int firstFrame);
+    void updateTimelineZoom();
+    void stepSnapshot(int direction);
     void chooseSaveArtworkAtCurrentPoint();
     void chooseSaveFrame();
     bool saveCurrentArtworkStateAtFrame(int frameIndex, const QString &path,
@@ -48,6 +52,11 @@ private:
     QLabel *m_position = nullptr;
     QSlider *m_timeline = nullptr;
     QSpinBox *m_frameNumber = nullptr;
+    QComboBox *m_timelineZoom = nullptr;
+    QScrollBar *m_timelineScroll = nullptr;
+    QPushButton *m_previousSnapshotButton = nullptr;
+    QPushButton *m_nextSnapshotButton = nullptr;
+    int m_timelineWindowSize = 1;
     QPushButton *m_playButton = nullptr;
     QPushButton *m_restartButton = nullptr;
     QPushButton *m_previousFrameButton = nullptr;
