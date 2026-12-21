@@ -929,7 +929,8 @@ void SpeedpaintDialog::updateTimelineZoom()
         return;
     const int totalFrames = m_recorder.frameCount();
     const int zoomPercent = qBound(1, m_timelineZoom->currentData().toInt(), 100);
-    const int visibleFrames = qBound(1,
+    const int minimumVisibleFrames = qMin(2, totalFrames);
+    const int visibleFrames = qBound(minimumVisibleFrames,
         (totalFrames * zoomPercent + 99) / 100, totalFrames);
     m_timelineWindowSize = visibleFrames;
     const int firstFrame = qMax(0, currentFrameIndex() - visibleFrames / 2);
@@ -941,7 +942,8 @@ void SpeedpaintDialog::updateTimelineViewport(int firstFrame)
     if (!m_timeline || !m_timelineScroll || m_recorder.frameCount() <= 0)
         return;
     const int totalFrames = m_recorder.frameCount();
-    const int visibleFrames = qBound(1, m_timelineWindowSize, totalFrames);
+    const int visibleFrames = qBound(qMin(2, totalFrames),
+                                      m_timelineWindowSize, totalFrames);
     const int maxFirstFrame = qMax(0, totalFrames - visibleFrames);
     const int first = qBound(0, firstFrame, maxFirstFrame);
     const int last = qMin(totalFrames - 1, first + visibleFrames - 1);
