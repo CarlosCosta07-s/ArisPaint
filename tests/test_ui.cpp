@@ -4881,6 +4881,38 @@ private slots:
         QVERIFY(!emptyDialog.findChild<QPushButton *>(QStringLiteral("speedpaintExportGifButton"))->isEnabled());
     }
 
+    void speedpaintTimelineDisplaysElapsedAndTotalTime()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 1250);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 3723);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintFramePosition"));
+        QVERIFY(timeline);
+        QVERIFY(position);
+
+        QCOMPARE(position->text(),
+                 QStringLiteral("1 / 3  ·  00:00.000 / 00:03.723"));
+        QVERIFY(position->toolTip().contains(QStringLiteral("00:00.000")));
+        QVERIFY(position->toolTip().contains(QStringLiteral("00:03.723")));
+
+        timeline->setValue(1);
+        QCOMPARE(position->text(),
+                 QStringLiteral("2 / 3  ·  00:01.250 / 00:03.723"));
+        timeline->setValue(2);
+        QCOMPARE(position->text(),
+                 QStringLiteral("3 / 3  ·  00:03.723 / 00:03.723"));
+    }
+
     void speedpaintDialogSupportsScrubbingAndPlayback()
     {
         ProcessRecorder recorder;
@@ -4913,7 +4945,7 @@ private slots:
         QVERIFY(speed);
         QCOMPARE(timeline->maximum(), 2);
         QCOMPARE(dialog.currentFrameIndex(), 0);
-        QCOMPARE(position->text(), QStringLiteral("1 / 3"));
+        QCOMPARE(position->text(), QStringLiteral("1 / 3  ·  00:00.000 / 00:00.250"));
         QVERIFY(!previous->isEnabled());
         QVERIFY(next->isEnabled());
 
@@ -4955,7 +4987,7 @@ private slots:
 
         timeline->setValue(2);
         QCOMPARE(dialog.currentFrameIndex(), 2);
-        QCOMPARE(position->text(), QStringLiteral("3 / 3"));
+        QCOMPARE(position->text(), QStringLiteral("3 / 3  ·  00:00.250 / 00:00.250"));
 
         speed->setCurrentIndex(4);
         QCOMPARE(speed->currentData().toInt(), 800);
