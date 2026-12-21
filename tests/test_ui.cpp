@@ -53,8 +53,6 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
-#include <QStyle>
-#include <QStyleOptionSlider>
 #include <QScrollBar>
 #include <QStatusBar>
 #include <limits>
@@ -5066,6 +5064,8 @@ private slots:
         frame.fill(Qt::blue);
         recorder.addFrame(frame);
 
+        QVERIFY(recorder.addTimelineMarker(125, QStringLiteral("Esboço")));
+
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
             QStringLiteral("speedpaintTimeline"));
@@ -5120,6 +5120,7 @@ private slots:
         QCOMPARE(thumbnail->property("frameIndex").toInt(), 1);
         QVERIFY(thumbnail->isVisible());
         QVERIFY(previewTime->text().contains(QStringLiteral("00:00.125")));
+        QVERIFY(previewTime->text().contains(QStringLiteral("Esboço")));
         QCOMPARE(timeline->property("thumbnailCacheEntries").toInt(), 1);
         const QPoint lastFramePoint(timeline->width() - 8, timeline->height() / 2);
         QTest::mouseMove(timeline, lastFramePoint);
@@ -5349,6 +5350,7 @@ private slots:
         QVERIFY(recorder.addTimelineMarker(250, QStringLiteral("Esboço")));
         QVERIFY(recorder.addTimelineMarker(500, QStringLiteral("Cores finais")));
         QVERIFY(recorder.setTimelineMarkerColor(250, 0xFF34C759));
+        // Hover text is covered in the existing scrubbing test to avoid style-dependent geometry here.
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
@@ -5369,36 +5371,6 @@ private slots:
         QCOMPARE(markerColors.size(), 2);
         QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
-
-        dialog.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-
-        // Calculate the exact pixel for frame 2 from the active Qt style.
-        // The widget's geometric midpoint is not guaranteed to map to that frame.
-        QStyleOptionSlider sliderOption;
-        sliderOption.initFrom(timeline);
-        sliderOption.orientation = timeline->orientation();
-        sliderOption.minimum = timeline->minimum();
-        sliderOption.maximum = timeline->maximum();
-        sliderOption.sliderPosition = timeline->value();
-        sliderOption.sliderValue = timeline->value();
-        sliderOption.upsideDown = timeline->invertedAppearance();
-        const QRect groove = timeline->style()->subControlRect(
-            QStyle::CC_Slider, &sliderOption, QStyle::SC_SliderGroove, timeline);
-        const QRect handle = timeline->style()->subControlRect(
-            QStyle::CC_Slider, &sliderOption, QStyle::SC_SliderHandle, timeline);
-        const int firstPosition = groove.left() + handle.width() / 2;
-        const int lastPosition = groove.right() - handle.width() / 2 + 1;
-        const int span = lastPosition - firstPosition;
-        QVERIFY(span > 0);
-        const int chapterPosition = firstPosition + QStyle::sliderPositionFromValue(
-            timeline->minimum(), timeline->maximum(), 1, span, sliderOption.upsideDown);
-        QTest::mouseMove(timeline, QPoint(chapterPosition, timeline->height() / 2));
-        QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 1);
-        auto *previewTime = timeline->findChild<QLabel *>(
-            QStringLiteral("speedpaintTimelinePreviewTime"));
-        QVERIFY(previewTime);
-        QVERIFY(previewTime->text().contains(QStringLiteral("Esboço")));
 
         QMenu *chaptersMenu = chaptersButton->menu();
         chaptersMenu->popup(QPoint(20, 20));
