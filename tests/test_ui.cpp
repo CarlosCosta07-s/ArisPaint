@@ -5352,6 +5352,7 @@ private slots:
         QVERIFY(recorder.setTimelineMarkerColor(250, 0xFF34C759));
         QVERIFY(recorder.setTimelineMarkerGroup(250, QStringLiteral("Processo")));
         QVERIFY(recorder.setTimelineMarkerGroup(500, QStringLiteral("Processo")));
+        QVERIFY(recorder.setTimelineMarkerShortcut(250, QStringLiteral("Ctrl+Alt+1")));
 
         SpeedpaintDialog dialog(recorder);
         auto *timeline = dialog.findChild<QSlider *>(
@@ -5375,6 +5376,13 @@ private slots:
         QCOMPARE(markerColors.size(), 2);
         QCOMPARE(markerColors.at(0).toUInt(), quint32(0xFF34C759));
         QCOMPARE(markerColors.at(1).toUInt(), quint32(0xFF5B9CFF));
+
+        QShortcut *chapterShortcut = dialog.findChild<QShortcut *>(
+            QStringLiteral("speedpaintChapterShortcut_250"));
+        QVERIFY(chapterShortcut);
+        QCOMPARE(chapterShortcut->key(),
+                 QKeySequence::fromString(QStringLiteral("Ctrl+Alt+1"),
+                                          QKeySequence::PortableText));
 
         const auto groupToggles = groupsContainer->findChildren<QToolButton *>(
             QStringLiteral("speedpaintTimelineGroupToggle"));
@@ -5437,6 +5445,12 @@ private slots:
             }
         }
         QVERIFY(hasMoveToGroupAction);
+        bool hasSetShortcutAction = false;
+        for (QAction *action : chapterMenu->actions()) {
+            hasSetShortcutAction |= action->objectName()
+                == QStringLiteral("speedpaintSetChapterShortcutAction");
+        }
+        QVERIFY(hasSetShortcutAction);
 
         QAction *goToChapter = nullptr;
         for (QAction *action : chapterMenu->actions()) {
@@ -5448,6 +5462,10 @@ private slots:
         QVERIFY(goToChapter);
         timeline->setValue(0);
         goToChapter->trigger();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        timeline->setValue(0);
+        QVERIFY(QMetaObject::invokeMethod(
+            chapterShortcut, "activated", Qt::DirectConnection));
         QCOMPARE(dialog.currentFrameIndex(), 1);
         chaptersMenu->hide();
     }

@@ -13,6 +13,7 @@ struct ProcessTimelineMarker {
     QString label;
     quint32 colorRgba = 0xFF5B9CFF;
     QString group;
+    QString shortcut;
 };
 
 struct VideoExportOptions {
@@ -57,6 +58,7 @@ public:
     bool renameTimelineMarker(qint64 timestampMs, const QString &label);
     bool setTimelineMarkerColor(qint64 timestampMs, quint32 colorRgba);
     bool setTimelineMarkerGroup(qint64 timestampMs, const QString &group);
+    bool setTimelineMarkerShortcut(qint64 timestampMs, const QString &shortcut);
     bool renameTimelineGroup(const QString &currentGroup, const QString &newGroup);
     bool ungroupTimelineGroup(const QString &group);
     bool removeTimelineMarker(qint64 timestampMs);

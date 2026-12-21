@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QSet>
+#include <QVector>
 
 class QAction;
 class QCheckBox;
@@ -15,6 +16,7 @@ class QWidget;
 class QSpinBox;
 class QScrollBar;
 class QTimer;
+class QShortcut;
 class QToolButton;
 class ProcessRecorder;
 
@@ -48,6 +50,7 @@ private:
     void updateTimelineZoom();
     void stepSnapshot(int direction);
     void refreshTimelineMarkers();
+    void setTimelineChapterShortcut(qint64 timestampMs);
     void setTimelineGroupCollapsed(const QString &group, bool collapsed);
     void addTimelineChapter();
     void renameTimelineChapter(qint64 timestampMs);
@@ -74,6 +77,7 @@ private:
     QWidget *m_timelineGroupsContainer = nullptr;
     QHBoxLayout *m_timelineGroupsLayout = nullptr;
     QSet<QString> m_collapsedTimelineGroups;
+    QVector<QShortcut *> m_chapterShortcuts;
     QPushButton *m_previousSnapshotButton = nullptr;
     QPushButton *m_nextSnapshotButton = nullptr;
     int m_timelineWindowSize = 1;

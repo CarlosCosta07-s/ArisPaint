@@ -6744,6 +6744,11 @@ private slots:
         QVERIFY(original.setTimelineMarkerGroup(250, QStringLiteral("Processo")));
         QVERIFY(original.setTimelineMarkerGroup(500, QStringLiteral("Processo")));
         QVERIFY(original.setTimelineMarkerGroup(750, QStringLiteral("Acabamento")));
+        QVERIFY(original.setTimelineMarkerShortcut(250, QStringLiteral("Ctrl+Alt+1")));
+        QVERIFY(original.setTimelineMarkerShortcut(500, QStringLiteral("Ctrl+Alt+2")));
+        QVERIFY(!original.setTimelineMarkerShortcut(750, QStringLiteral("Ctrl+Alt+1")));
+        QVERIFY(!original.setTimelineMarkerShortcut(123, QStringLiteral("Ctrl+Alt+3")));
+        QVERIFY(!original.setTimelineMarkerShortcut(750, QString(65, QLatin1Char('X'))));
         QVERIFY(!original.setTimelineMarkerGroup(
             250, QString(49, QLatin1Char('X'))));
         QVERIFY(original.renameTimelineGroup(
@@ -6770,13 +6775,18 @@ private slots:
         QCOMPARE(markers.at(0).label, QStringLiteral("Esboço"));
         QCOMPARE(markers.at(0).colorRgba, quint32(0xFF34C759));
         QCOMPARE(markers.at(0).group, QStringLiteral("Desenho"));
+        QCOMPARE(markers.at(0).shortcut, QStringLiteral("Ctrl+Alt+1"));
         QCOMPARE(markers.at(1).timestampMs, qint64(500));
         QCOMPARE(markers.at(1).label, QStringLiteral("Acabamento"));
         QCOMPARE(markers.at(1).colorRgba, quint32(0xFFFF9500));
         QCOMPARE(markers.at(1).group, QStringLiteral("Desenho"));
+        QCOMPARE(markers.at(1).shortcut, QStringLiteral("Ctrl+Alt+2"));
         QCOMPARE(markers.at(2).timestampMs, qint64(750));
         QCOMPARE(markers.at(2).label, QStringLiteral("Exportação"));
         QVERIFY(markers.at(2).group.isEmpty());
+        QVERIFY(markers.at(2).shortcut.isEmpty());
+        QVERIFY(restored.setTimelineMarkerShortcut(750, QString()));
+        QVERIFY(restored.timelineMarkers().last().shortcut.isEmpty());
 
         QVERIFY(restored.removeTimelineMarker(250));
         QVERIFY(!restored.removeTimelineMarker(250));
@@ -6796,13 +6806,16 @@ private slots:
         source.addFrame(frame, 0);
         frame.fill(Qt::blue);
         source.addFrame(frame, 250);
-        QVERIFY(source.addTimelineMarker(250, QStringLiteral("Etapa antiga")));
+        QVERIFY(source.addTimelineMarker(
+            250, QStringLiteral("Etapa antiga"), 0xFF34C759));
+        QVERIFY(source.setTimelineMarkerGroup(250, QStringLiteral("Grupo antigo")));
+        QVERIFY(source.setTimelineMarkerShortcut(250, QStringLiteral("Ctrl+Alt+8")));
 
-        const QString v6Path = directory.filePath(QStringLiteral("source-v6.speedpaint"));
+        const QString v7Path = directory.filePath(QStringLiteral("source-v7.speedpaint"));
         QString error;
-        QVERIFY2(source.saveArchive(v6Path, &error), qPrintable(error));
+        QVERIFY2(source.saveArchive(v7Path, &error), qPrintable(error));
 
-        QFile sourceFile(v6Path);
+        QFile sourceFile(v7Path);
         QVERIFY(sourceFile.open(QIODevice::ReadOnly));
         QDataStream in(&sourceFile);
         in.setVersion(QDataStream::Qt_6_4);
@@ -6812,7 +6825,7 @@ private slots:
         QSize size;
         qint32 frameCount = 0;
         in >> magic >> version >> size >> frameCount;
-        QCOMPARE(version, quint32(6));
+        QCOMPARE(version, quint32(7));
 
         QVector<QByteArray> frames;
         QVector<qint64> timestamps;
@@ -6840,6 +6853,7 @@ private slots:
             qint64 timestamp = 0;
             quint32 color = 0;
             QByteArray label;
+            QByteArray group;
         };
         qint32 markerCount = 0;
         in >> markerCount;
@@ -6848,12 +6862,22 @@ private slots:
             MarkerFields marker;
             qint32 labelLength = 0;
             qint32 groupLength = -1;
+            qint32 shortcutLength = -1;
             in >> marker.timestamp >> marker.color >> labelLength;
             QVERIFY(labelLength > 0);
             marker.label.resize(labelLength);
             QCOMPARE(in.readRawData(marker.label.data(), labelLength), labelLength);
             in >> groupLength;
-            QCOMPARE(groupLength, 0);
+            QVERIFY(groupLength >= 0);
+            marker.group.resize(groupLength);
+            if (groupLength > 0)
+                QCOMPARE(in.readRawData(marker.group.data(), groupLength), groupLength);
+            in >> shortcutLength;
+            QCOMPARE(shortcutLength, 10);
+            QByteArray shortcut;
+            shortcut.resize(shortcutLength);
+            QCOMPARE(in.readRawData(shortcut.data(), shortcutLength), shortcutLength);
+            QCOMPARE(QString::fromUtf8(shortcut), QStringLiteral("Ctrl+Alt+8"));
             markers.append(marker);
         }
         QVERIFY(in.status() == QDataStream::Ok);
@@ -6882,6 +6906,15 @@ private slots:
                     != marker.label.size()) {
                     return QByteArray{};
                 }
+                if (legacyVersion >= 6) {
+                    out << qint32(marker.group.size());
+                    if (!marker.group.isEmpty()
+                        && out.writeRawData(
+                            marker.group.constData(), int(marker.group.size()))
+                            != marker.group.size()) {
+                        return QByteArray{};
+                    }
+                }
             }
             return out.status() == QDataStream::Ok ? bytes : QByteArray{};
         };
@@ -6897,8 +6930,24 @@ private slots:
         QVERIFY2(restoredV5.loadArchive(v5Path, &error), qPrintable(error));
         QCOMPARE(restoredV5.timelineMarkers().size(), 1);
         QCOMPARE(restoredV5.timelineMarkers().first().label, QStringLiteral("Etapa antiga"));
-        QCOMPARE(restoredV5.timelineMarkers().first().colorRgba, quint32(0xFF5B9CFF));
+        QCOMPARE(restoredV5.timelineMarkers().first().colorRgba, quint32(0xFF34C759));
         QVERIFY(restoredV5.timelineMarkers().first().group.isEmpty());
+        QVERIFY(restoredV5.timelineMarkers().first().shortcut.isEmpty());
+
+        const QString v6Path = directory.filePath(QStringLiteral("legacy-v6.speedpaint"));
+        const QByteArray v6Bytes = makeLegacyArchive(6);
+        QVERIFY(!v6Bytes.isEmpty());
+        QFile v6File(v6Path);
+        QVERIFY(v6File.open(QIODevice::WriteOnly));
+        QCOMPARE(v6File.write(v6Bytes), qint64(v6Bytes.size()));
+        v6File.close();
+        ProcessRecorder restoredV6;
+        QVERIFY2(restoredV6.loadArchive(v6Path, &error), qPrintable(error));
+        QCOMPARE(restoredV6.timelineMarkers().size(), 1);
+        QCOMPARE(restoredV6.timelineMarkers().first().label, QStringLiteral("Etapa antiga"));
+        QCOMPARE(restoredV6.timelineMarkers().first().colorRgba, quint32(0xFF34C759));
+        QCOMPARE(restoredV6.timelineMarkers().first().group, QStringLiteral("Grupo antigo"));
+        QVERIFY(restoredV6.timelineMarkers().first().shortcut.isEmpty());
 
         const QString v4Path = directory.filePath(QStringLiteral("legacy-v4.speedpaint"));
         const QByteArray v4Bytes = makeLegacyArchive(4);
@@ -6913,6 +6962,7 @@ private slots:
         QCOMPARE(restoredV4.timelineMarkers().first().label, QStringLiteral("Etapa antiga"));
         QCOMPARE(restoredV4.timelineMarkers().first().colorRgba, quint32(0xFF5B9CFF));
         QVERIFY(restoredV4.timelineMarkers().first().group.isEmpty());
+        QVERIFY(restoredV4.timelineMarkers().first().shortcut.isEmpty());
     }
 
     void processRecordingArchiveCanBeSavedAndReopened()

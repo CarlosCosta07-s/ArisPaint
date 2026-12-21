@@ -21,10 +21,11 @@
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveVersion = 6;
+constexpr quint32 ArchiveVersion = 7;
 constexpr quint32 TimelineMarkerArchiveVersion = 4;
 constexpr quint32 TimelineMarkerColorArchiveVersion = 5;
 constexpr quint32 TimelineMarkerGroupArchiveVersion = 6;
+constexpr quint32 TimelineMarkerShortcutArchiveVersion = 7;
 constexpr quint32 ProjectSnapshotArchiveVersion = 3;
 constexpr quint32 TimestampedArchiveVersion = 2;
 constexpr quint32 LegacyArchiveVersion = 1;
@@ -40,6 +41,8 @@ constexpr int MaxTimelineMarkerLabelLength = 64;
 constexpr int MaxTimelineMarkerLabelBytes = 256;
 constexpr int MaxTimelineMarkerGroupLength = 48;
 constexpr int MaxTimelineMarkerGroupBytes = 192;
+constexpr int MaxTimelineMarkerShortcutLength = 64;
+constexpr int MaxTimelineMarkerShortcutBytes = 128;
 
 bool normalizeTimelineMarkerGroup(const QString &group, QString *normalized)
 {
@@ -48,6 +51,22 @@ bool normalizeTimelineMarkerGroup(const QString &group, QString *normalized)
     *normalized = group.trimmed();
     if (normalized->size() > MaxTimelineMarkerGroupLength
         || normalized->toUtf8().size() > MaxTimelineMarkerGroupBytes) {
+        return false;
+    }
+    for (QChar character : *normalized) {
+        if (!character.isPrint())
+            return false;
+    }
+    return true;
+}
+
+bool normalizeTimelineMarkerShortcut(const QString &shortcut, QString *normalized)
+{
+    if (!normalized)
+        return false;
+    *normalized = shortcut.trimmed();
+    if (normalized->size() > MaxTimelineMarkerShortcutLength
+        || normalized->toUtf8().size() > MaxTimelineMarkerShortcutBytes) {
         return false;
     }
     for (QChar character : *normalized) {
@@ -303,6 +322,32 @@ bool ProcessRecorder::setTimelineMarkerGroup(qint64 timestampMs, const QString &
     if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
         return false;
     it->group = normalized;
+    return true;
+}
+
+bool ProcessRecorder::setTimelineMarkerShortcut(
+    qint64 timestampMs, const QString &shortcut)
+{
+    QString normalized;
+    if (!normalizeTimelineMarkerShortcut(shortcut, &normalized))
+        return false;
+
+    const auto it = std::lower_bound(
+        m_timelineMarkers.begin(), m_timelineMarkers.end(), timestampMs,
+        [](const ProcessTimelineMarker &marker, qint64 timestamp) {
+            return marker.timestampMs < timestamp;
+        });
+    if (it == m_timelineMarkers.end() || it->timestampMs != timestampMs)
+        return false;
+
+    if (!normalized.isEmpty()) {
+        for (auto marker = m_timelineMarkers.cbegin();
+             marker != m_timelineMarkers.cend(); ++marker) {
+            if (marker != it && marker->shortcut == normalized)
+                return false;
+        }
+    }
+    it->shortcut = normalized;
     return true;
 }
 
@@ -579,6 +624,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
 
     payloadSize += sizeof(qint32); // contagem dos capítulos
     qint64 previousMarkerTimestamp = -1;
+    QStringList assignedShortcuts;
     for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
         const QByteArray labelBytes = marker.label.toUtf8();
         if (normalizedTimelineMarkerLabel(marker.label) != marker.label
@@ -594,8 +640,20 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
             return fail(error, tr("A gravação contém um grupo de capítulos inválido."));
         }
         const QByteArray groupBytes = marker.group.toUtf8();
+        QString normalizedShortcut;
+        if (!normalizeTimelineMarkerShortcut(marker.shortcut, &normalizedShortcut)
+            || normalizedShortcut != marker.shortcut) {
+            return fail(error, tr("A gravação contém um atalho de capítulo inválido."));
+        }
+        if (!marker.shortcut.isEmpty()) {
+            if (assignedShortcuts.contains(marker.shortcut))
+                return fail(error, tr("Dois capítulos não podem usar o mesmo atalho."));
+            assignedShortcuts.append(marker.shortcut);
+        }
+        const QByteArray shortcutBytes = marker.shortcut.toUtf8();
         payloadSize += labelBytes.size() + 4 + qint64(sizeof(qint64))
-            + qint64(sizeof(quint32)) + groupBytes.size() + 4;
+            + qint64(sizeof(quint32)) + groupBytes.size() + 4
+            + shortcutBytes.size() + 4;
         if (payloadSize > MaxArchiveBytes - 20
             || m_timelineMarkers.size() > MaxTimelineMarkers) {
             return fail(error, tr("Os marcadores excedem o limite do arquivo de speedpaint."));
@@ -629,6 +687,13 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         if (!groupBytes.isEmpty()
             && out.writeRawData(groupBytes.constData(), groupBytes.size()) != groupBytes.size()) {
             return fail(error, tr("Não foi possível gravar os grupos do speedpaint."));
+        }
+        const QByteArray shortcutBytes = marker.shortcut.toUtf8();
+        out << qint32(shortcutBytes.size());
+        if (!shortcutBytes.isEmpty()
+            && out.writeRawData(shortcutBytes.constData(), shortcutBytes.size())
+                != shortcutBytes.size()) {
+            return fail(error, tr("Não foi possível gravar os atalhos dos capítulos."));
         }
     }
 
@@ -823,6 +888,38 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 }
             }
 
+            QString shortcut;
+            if (version >= TimelineMarkerShortcutArchiveVersion) {
+                qint32 shortcutLength = -1;
+                in >> shortcutLength;
+                if (in.status() != QDataStream::Ok || shortcutLength < 0
+                    || shortcutLength > MaxTimelineMarkerShortcutBytes
+                    || file.bytesAvailable() < shortcutLength) {
+                    return fail(error, tr("Um atalho de capítulo está incompleto."));
+                }
+
+                QByteArray shortcutBytes;
+                shortcutBytes.resize(shortcutLength);
+                if (shortcutLength > 0
+                    && in.readRawData(shortcutBytes.data(), shortcutLength) != shortcutLength) {
+                    return fail(error, tr("Um atalho de capítulo está incompleto."));
+                }
+                shortcut = QString::fromUtf8(
+                    shortcutBytes.constData(), shortcutBytes.size());
+                QString normalizedShortcut;
+                if (shortcut.toUtf8() != shortcutBytes
+                    || !normalizeTimelineMarkerShortcut(shortcut, &normalizedShortcut)
+                    || normalizedShortcut != shortcut) {
+                    return fail(error, tr("O arquivo de speedpaint contém um atalho inválido."));
+                }
+                if (!shortcut.isEmpty()) {
+                    for (const ProcessTimelineMarker &existing : std::as_const(timelineMarkers)) {
+                        if (existing.shortcut == shortcut)
+                            return fail(error, tr("O arquivo de speedpaint repete um atalho de capítulo."));
+                    }
+                }
+            }
+
             if (in.status() != QDataStream::Ok || label.toUtf8() != labelBytes
                 || normalizedTimelineMarkerLabel(label) != label
                 || timestamp < 0 || timestamp <= previousMarkerTimestamp
@@ -830,7 +927,7 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 return fail(error, tr("O arquivo de speedpaint contém um capítulo inválido."));
             }
 
-            timelineMarkers.append(ProcessTimelineMarker{timestamp, label, colorRgba, group});
+            timelineMarkers.append(ProcessTimelineMarker{timestamp, label, colorRgba, group, shortcut});
             previousMarkerTimestamp = timestamp;
         }
     }

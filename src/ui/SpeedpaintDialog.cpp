@@ -12,6 +12,7 @@
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QDir>
+#include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -31,6 +32,7 @@
 #include <QSaveFile>
 #include <QShortcut>
 #include <QKeySequence>
+#include <QKeySequenceEdit>
 #include <QPixmap>
 #include <QPainter>
 #include <QPolygonF>
@@ -58,6 +60,35 @@
 #include <utility>
 
 namespace {
+
+bool isValidChapterShortcut(const QKeySequence &sequence)
+{
+    if (sequence.isEmpty() || sequence.count() != 1)
+        return false;
+
+    const int keyCombination = sequence[0];
+    const Qt::KeyboardModifiers modifiers =
+        Qt::KeyboardModifiers(keyCombination & Qt::KeyboardModifierMask);
+    if (!modifiers.testFlag(Qt::ControlModifier)
+        && !modifiers.testFlag(Qt::AltModifier)) {
+        return false;
+    }
+
+    const QKeySequence reserved[] = {
+        QKeySequence(Qt::Key_Space),
+        QKeySequence(Qt::Key_Left),
+        QKeySequence(Qt::Key_Right),
+        QKeySequence(Qt::Key_Home),
+        QKeySequence(Qt::Key_End),
+        QKeySequence(Qt::CTRL | Qt::Key_Left),
+        QKeySequence(Qt::CTRL | Qt::Key_Right)
+    };
+    for (const QKeySequence &shortcut : reserved) {
+        if (sequence == shortcut)
+            return false;
+    }
+    return true;
+}
 
 QString formatSpeedpaintTime(qint64 timestampMs)
 {
@@ -1127,6 +1158,10 @@ void SpeedpaintDialog::stepSnapshot(int direction)
 
 void SpeedpaintDialog::refreshTimelineMarkers()
 {
+    for (QShortcut *shortcut : std::as_const(m_chapterShortcuts))
+        delete shortcut;
+    m_chapterShortcuts.clear();
+
     const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
     if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
         timeline->setTimelineMarkers(markers);
@@ -1251,6 +1286,46 @@ void SpeedpaintDialog::refreshTimelineMarkers()
             seekTimelineChapter(timestamp);
         });
 
+        QAction *shortcutAction = chapterMenu->addAction(
+            marker.shortcut.isEmpty()
+                ? tr("Definir atalho…")
+                : tr("Alterar atalho (%1)…").arg(
+                    QKeySequence::fromString(
+                        marker.shortcut, QKeySequence::PortableText)
+                        .toString(QKeySequence::NativeText)));
+        shortcutAction->setObjectName(
+            QStringLiteral("speedpaintSetChapterShortcutAction"));
+        connect(shortcutAction, &QAction::triggered, this,
+                [this, timestamp = marker.timestampMs] {
+            setTimelineChapterShortcut(timestamp);
+        });
+
+        const QKeySequence assignedShortcut = QKeySequence::fromString(
+            marker.shortcut, QKeySequence::PortableText);
+        if (isValidChapterShortcut(assignedShortcut)
+            && assignedShortcut.toString(QKeySequence::PortableText) == marker.shortcut) {
+            bool alreadyUsed = false;
+            for (QShortcut *existing : std::as_const(m_chapterShortcuts)) {
+                if (existing->key() == assignedShortcut) {
+                    alreadyUsed = true;
+                    break;
+                }
+            }
+            if (!alreadyUsed) {
+                auto *chapterShortcut = new QShortcut(assignedShortcut, this);
+                chapterShortcut->setObjectName(
+                    QStringLiteral("speedpaintChapterShortcut_%1")
+                        .arg(marker.timestampMs));
+                chapterShortcut->setContext(Qt::WindowShortcut);
+                chapterShortcut->setAutoRepeat(false);
+                connect(chapterShortcut, &QShortcut::activated, this,
+                        [this, timestamp = marker.timestampMs] {
+                    seekTimelineChapter(timestamp);
+                });
+                m_chapterShortcuts.append(chapterShortcut);
+            }
+        }
+
         QAction *renameAction = chapterMenu->addAction(tr("Renomear…"));
         renameAction->setObjectName(QStringLiteral("speedpaintRenameChapterAction"));
         connect(renameAction, &QAction::triggered, this,
@@ -1293,6 +1368,84 @@ void SpeedpaintDialog::setTimelineGroupCollapsed(const QString &group, bool coll
 
     if (auto *timeline = dynamic_cast<SnapshotTimelineSlider *>(m_timeline))
         timeline->setCollapsedGroups(m_collapsedTimelineGroups);
+}
+
+void SpeedpaintDialog::setTimelineChapterShortcut(qint64 timestampMs)
+{
+    const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
+    const auto it = std::find_if(markers.cbegin(), markers.cend(),
+        [timestampMs](const ProcessTimelineMarker &marker) {
+            return marker.timestampMs == timestampMs;
+        });
+    if (it == markers.cend())
+        return;
+
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("speedpaintChapterShortcutDialog"));
+    dialog.setWindowTitle(tr("Atalho do capítulo"));
+    dialog.setModal(true);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *description = new QLabel(
+        tr("Pressione uma combinação com Ctrl ou Alt. Teclas simples são "
+           "reservadas para edição de texto e navegação."), &dialog);
+    description->setWordWrap(true);
+    layout->addWidget(description);
+
+    auto *editor = new QKeySequenceEdit(&dialog);
+    editor->setObjectName(QStringLiteral("speedpaintChapterShortcutEditor"));
+    editor->setKeySequence(QKeySequence::fromString(
+        it->shortcut, QKeySequence::PortableText));
+    layout->addWidget(editor);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText(tr("Salvar"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancelar"));
+    QPushButton *clearButton = buttons->addButton(
+        tr("Remover atalho"), QDialogButtonBox::ResetRole);
+    connect(clearButton, &QPushButton::clicked, editor, &QKeySequenceEdit::clear);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QKeySequence sequence = editor->keySequence();
+    if (!sequence.isEmpty() && !isValidChapterShortcut(sequence)) {
+        QMessageBox::warning(
+            this, tr("Atalho inválido"),
+            tr("Use apenas uma combinação de teclas com Ctrl ou Alt. "
+               "Os atalhos de reprodução e navegação já estão reservados."));
+        return;
+    }
+
+    const QString portableShortcut =
+        sequence.toString(QKeySequence::PortableText);
+    if (!portableShortcut.isEmpty()) {
+        for (QShortcut *existing : findChildren<QShortcut *>()) {
+            if (existing->objectName().startsWith(
+                    QStringLiteral("speedpaintChapterShortcut_")))
+                continue;
+            if (existing->key() == sequence) {
+                QMessageBox::warning(
+                    this, tr("Atalho em uso"),
+                    tr("Essa combinação já está atribuída a um comando desta janela."));
+                return;
+            }
+        }
+    }
+
+    if (!m_recorder.setTimelineMarkerShortcut(timestampMs, portableShortcut)) {
+        QMessageBox::warning(
+            this, tr("Atalho em uso"),
+            tr("Essa combinação já pertence a outro capítulo ou não é válida."));
+        return;
+    }
+
+    refreshTimelineMarkers();
+    emit timelineMarkersChanged();
 }
 
 void SpeedpaintDialog::addTimelineChapter()
