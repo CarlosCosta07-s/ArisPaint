@@ -243,7 +243,8 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
 
     m_position = new QLabel(this);
     m_position->setObjectName(QStringLiteral("speedpaintFramePosition"));
-    m_position->setMinimumWidth(230);
+    m_position->setMinimumWidth(0);
+    m_position->setAlignment(Qt::AlignCenter);
     m_position->setAlignment(Qt::AlignCenter);
 
     m_speed = new QComboBox(this);
@@ -275,7 +276,6 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(new QLabel(tr("Velocidade"), this));
     controls->addWidget(m_speed);
     controls->addWidget(m_loop);
-    controls->addWidget(m_position);
 
     auto *exportControls = new QHBoxLayout;
     auto *exportVideoButton = new QPushButton(tr("Exportar vídeo…"), this);
@@ -302,6 +302,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     root->addWidget(description);
     root->addWidget(preview, 1);
     root->addWidget(m_timeline);
+    root->addWidget(m_position);
     root->addLayout(controls);
     root->addLayout(exportControls);
 
