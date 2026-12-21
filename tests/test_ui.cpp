@@ -5212,7 +5212,7 @@ private slots:
         const int tenPercent = zoom->findData(10);
         QVERIFY(tenPercent >= 0);
         zoom->setCurrentIndex(tenPercent);
-        frameNumber->setValue(101);
+        frameNumber->setValue(stages.at(0) + 1); // quadro exibido começa em 1; índice interno começa em 0
         QCOMPARE(dialog.currentFrameIndex(), stages.at(0));
         QVERIFY(next->isEnabled());
         next->click();
