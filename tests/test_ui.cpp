@@ -52,6 +52,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QScrollBar>
 #include <QStatusBar>
 #include <limits>
 #include <memory>
