@@ -29,6 +29,7 @@
 #include <QKeySequence>
 #include <QPixmap>
 #include <QPainter>
+#include <QCache>
 #include <QPaintEvent>
 #include <QStyle>
 #include <QStyleOptionSlider>
@@ -36,6 +37,7 @@
 #include <QResizeEvent>
 #include <QProgressDialog>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
@@ -218,17 +220,27 @@ private:
         if (frameIndex == m_lastPreviewIndex && m_previewPopup->isVisible())
             return;
 
-        const QImage frame = m_recorder.frameAt(frameIndex);
-        if (frame.isNull()) {
-            hidePreview();
-            return;
+        QPixmap *thumbnail = m_previewCache.object(frameIndex);
+        if (thumbnail) {
+            ++m_previewCacheHits;
+            setProperty("thumbnailCacheHits", m_previewCacheHits);
+        } else {
+            const QImage frame = m_recorder.frameAt(frameIndex);
+            if (frame.isNull()) {
+                hidePreview();
+                return;
+            }
+            auto *scaled = new QPixmap(QPixmap::fromImage(frame).scaled(
+                m_previewImage->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            m_previewCache.insert(frameIndex, scaled);
+            thumbnail = m_previewCache.object(frameIndex);
+            setProperty("thumbnailCacheEntries", m_previewCache.size());
         }
 
         m_lastPreviewIndex = frameIndex;
         setProperty("hoveredFrameIndex", frameIndex);
         m_previewImage->setProperty("frameIndex", frameIndex);
-        m_previewImage->setPixmap(QPixmap::fromImage(frame).scaled(
-            m_previewImage->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        m_previewImage->setPixmap(*thumbnail);
         const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(frameIndex));
         m_previewTime->setText(tr("Quadro %1  ·  %2")
             .arg(frameIndex + 1)
@@ -268,6 +280,8 @@ private:
     QLabel *m_previewImage = nullptr;
     QLabel *m_previewTime = nullptr;
     QVector<int> m_snapshotFrames;
+    QCache<int, QPixmap> m_previewCache{24};
+    int m_previewCacheHits = 0;
     int m_lastPreviewIndex = -1;
 };
 
@@ -340,7 +354,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     timeline->setSnapshotFrames(m_recorder.projectSnapshotFrameIndices());
     m_timeline = timeline;
     m_timeline->setSingleStep(1);
-    m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 10));
+    m_timeline->setPageStep(qMax(1, m_recorder.frameCount() / 100));
     connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
         if (m_timer && m_timer->isActive() && !m_syncingTimeline) {
             m_timer->stop();
@@ -348,6 +362,8 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
             m_playButton->setText(tr("Reproduzir"));
         }
         showFrame(index);
+        if (m_frameNumber && m_frameNumber->value() != index + 1)
+            m_frameNumber->setValue(index + 1);
         updateArtworkStateAvailability();
     });
     connect(m_timeline, &QSlider::sliderPressed, this, [this] {
@@ -387,6 +403,23 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     m_nextFrameButton->setToolTip(tr("Ir para o próximo quadro (→)."));
     connect(m_nextFrameButton, &QPushButton::clicked, this,
             [this] { stepFrame(1); });
+
+    m_frameNumber = new QSpinBox(this);
+    m_frameNumber->setObjectName(QStringLiteral("speedpaintFrameNumber"));
+    m_frameNumber->setRange(1, qMax(1, m_recorder.frameCount()));
+    m_frameNumber->setValue(1);
+    m_frameNumber->setPrefix(tr("Quadro "));
+    m_frameNumber->setKeyboardTracking(false);
+    m_frameNumber->setAccelerated(true);
+    m_frameNumber->setMinimumWidth(112);
+    m_frameNumber->setMaximumWidth(132);
+    m_frameNumber->setToolTip(
+        tr("Digite o número do quadro para ir diretamente a qualquer ponto da gravação."));
+    connect(m_frameNumber, qOverload<int>(&QSpinBox::valueChanged),
+            this, [this](int oneBasedIndex) {
+        if (m_timeline)
+            m_timeline->setValue(oneBasedIndex - 1);
+    });
 
     m_saveArtworkAction = new QAction(tr("Salvar arte neste ponto…"), this);
     m_saveArtworkAction->setObjectName(QStringLiteral("speedpaintSaveArtworkAction"));
@@ -443,6 +476,7 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
     controls->addWidget(m_previousFrameButton);
     controls->addWidget(m_nextFrameButton);
     controls->addWidget(m_restartButton);
+    controls->addWidget(m_frameNumber);
     controls->addWidget(moreButton);
     controls->addStretch();
     controls->addWidget(new QLabel(tr("Velocidade"), this));
