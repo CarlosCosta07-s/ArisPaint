@@ -6616,6 +6616,7 @@ private slots:
         QVERIFY(recorder.addProjectSnapshot(laterState, 1500));
 
         QCOMPARE(recorder.projectSnapshotCount(), 2);
+        QCOMPARE(recorder.projectSnapshotFrameIndices(), QVector<int>({0, 1}));
         QVERIFY(recorder.hasProjectSnapshotAtTime(0));
         QVERIFY(recorder.hasProjectSnapshotAtTime(499));
         QVERIFY(recorder.hasProjectSnapshotAtTime(500));
