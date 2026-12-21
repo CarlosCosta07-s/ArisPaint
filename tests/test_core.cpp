@@ -6102,6 +6102,42 @@ private slots:
         QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
+    void processRecordingPreservesUserActionBoundaryAfterCompaction()
+    {
+        ProcessRecorder recorder(5, 1024 * 1024);
+        QImage frame(32, 24, QImage::Format_RGB32);
+
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 100);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 200);
+        frame.fill(Qt::yellow);
+        recorder.addFrame(frame, 300);
+        frame.fill(Qt::cyan);
+        recorder.addFrame(frame, 400);
+
+        // A quinta captura aciona a compactação e aumenta o intervalo adaptativo.
+        QCOMPARE(recorder.frameCount(), 3);
+
+        frame.fill(QColor(230, 80, 30));
+        recorder.addFrame(frame, 500); // amostra intermediária descartada
+        frame.fill(QColor(20, 210, 80));
+        recorder.addFrame(frame, 600); // próxima amostra periódica preservada
+        QCOMPARE(recorder.timestampAt(recorder.frameCount() - 1), qint64(600));
+
+        frame.fill(Qt::magenta);
+        recorder.addFrame(frame, 700, true); // limite da operação: nunca descartar
+        QCOMPARE(recorder.timestampAt(recorder.frameCount() - 1), qint64(700));
+
+        const QColor latest = recorder.frameAt(recorder.frameCount() - 1)
+                                  .pixelColor(16, 12);
+        QVERIFY(latest.red() > 180);
+        QVERIFY(latest.blue() > 180);
+        QVERIFY(latest.green() < 100);
+    }
+
     void processRecordingRejectsFramesAfterTimestampLimit()
     {
         ProcessRecorder recorder;
