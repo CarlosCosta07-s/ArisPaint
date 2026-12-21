@@ -5210,6 +5210,11 @@ private slots:
         QVERIFY(timeline);
         QVERIFY(saveArtwork);
         QVERIFY(moreActions);
+        const QVariantList snapshotMarkers =
+            timeline->property("snapshotFrameIndices").toList();
+        QCOMPARE(snapshotMarkers.size(), 2);
+        QCOMPARE(snapshotMarkers.at(0).toInt(), 0);
+        QCOMPARE(snapshotMarkers.at(1).toInt(), 1);
         QVERIFY(moreActions->menu());
         QVERIFY(moreActions->menu()->actions().contains(saveArtwork));
 
