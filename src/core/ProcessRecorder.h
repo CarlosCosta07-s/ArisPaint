@@ -39,6 +39,7 @@ public:
     // Guarda estados editáveis do projeto em pontos concluídos do processo.
     bool addProjectSnapshot(const QByteArray &projectData, qint64 timestampMs = -1);
     QByteArray projectSnapshotAtTime(qint64 timestampMs) const;
+    bool hasProjectSnapshotAtTime(qint64 timestampMs) const;
     int projectSnapshotCount() const { return m_projectSnapshots.size(); }
     void clear();
 
