@@ -5126,6 +5126,30 @@ private slots:
         QVERIFY(scroll->isHidden());
     }
 
+    void speedpaintTimelineZoomKeepsTwoFramesVisibleWhenPossible()
+    {
+        ProcessRecorder recorder;
+        QImage frame(32, 24, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *zoom = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintTimelineZoom"));
+        QVERIFY(timeline);
+        QVERIFY(zoom);
+
+        const int fivePercent = zoom->findData(5);
+        QVERIFY(fivePercent >= 0);
+        zoom->setCurrentIndex(fivePercent);
+        QCOMPARE(timeline->minimum(), 0);
+        QCOMPARE(timeline->maximum(), 1);
+    }
+
     void speedpaintCanJumpBetweenEditableStages()
     {
         ProcessRecorder recorder;
