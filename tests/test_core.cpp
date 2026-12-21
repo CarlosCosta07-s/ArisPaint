@@ -6848,8 +6848,9 @@ private slots:
         out << markerCount;
         for (const LegacyMarker &marker : std::as_const(markers)) {
             out << marker.timestamp << qint32(marker.label.size());
-            QCOMPARE(out.writeRawData(marker.label.constData(), marker.label.size()),
-                     marker.label.size());
+            QCOMPARE(qint64(out.writeRawData(
+                         marker.label.constData(), int(marker.label.size()))),
+                     qint64(marker.label.size()));
         }
         QCOMPARE(out.status(), QDataStream::Ok);
 
