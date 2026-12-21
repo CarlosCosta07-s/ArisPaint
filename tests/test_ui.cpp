@@ -4026,8 +4026,8 @@ private slots:
                     {QStringLiteral("recuperacao-*.aris")}, QDir::Files);
                 for (const QString &project : projects) {
                     const QString candidate = QDir(recoveryFolder).filePath(project);
-                    if (QFileInfo::isFile(candidate)
-                        && QFileInfo::isFile(candidate + QStringLiteral(".speedpaint"))) {
+                    if (QFileInfo(candidate).isFile()
+                        && QFileInfo(candidate + QStringLiteral(".speedpaint")).isFile()) {
                         recoveryPath = candidate;
                         return true;
                     }
