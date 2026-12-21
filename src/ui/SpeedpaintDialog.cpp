@@ -389,8 +389,10 @@ SpeedpaintDialog::SpeedpaintDialog(const ProcessRecorder &recorder, QWidget *par
             m_playButton->setText(tr("Reproduzir"));
         }
         showFrame(index);
-        if (m_frameNumber && m_frameNumber->value() != index + 1)
+        if (m_frameNumber && m_frameNumber->value() != index + 1) {
+            const QSignalBlocker frameNumberBlocker(m_frameNumber);
             m_frameNumber->setValue(index + 1);
+        }
         updateArtworkStateAvailability();
     });
     connect(m_timeline, &QSlider::sliderPressed, this, [this] {
@@ -907,8 +909,10 @@ void SpeedpaintDialog::setTimelineFrame(int index, bool stopPlayback)
     m_syncingTimeline = true;
     m_timeline->setValue(index);
     m_syncingTimeline = false;
-    if (m_frameNumber && m_frameNumber->value() != index + 1)
+    if (m_frameNumber && m_frameNumber->value() != index + 1) {
+        const QSignalBlocker frameNumberBlocker(m_frameNumber);
         m_frameNumber->setValue(index + 1);
+    }
     showFrame(index);
     updateArtworkStateAvailability();
     updateFrameNavigationButtons();
@@ -951,8 +955,10 @@ void SpeedpaintDialog::updateTimelineViewport(int firstFrame)
         m_timeline->setValue(selectedFrame);
     }
     m_timelineScroll->setVisible(visibleFrames < totalFrames);
-    if (m_frameNumber && m_frameNumber->value() != selectedFrame + 1)
+    if (m_frameNumber && m_frameNumber->value() != selectedFrame + 1) {
+        const QSignalBlocker frameNumberBlocker(m_frameNumber);
         m_frameNumber->setValue(selectedFrame + 1);
+    }
     if (selectedFrame != previousSelection) {
         showFrame(selectedFrame);
         updateArtworkStateAvailability();
