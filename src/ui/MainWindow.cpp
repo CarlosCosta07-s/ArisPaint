@@ -4139,15 +4139,19 @@ void MainWindow::buildPanels()
     colorPanelScroll->setFrameShape(QFrame::NoFrame);
     colorPanelScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *colorContent = new QWidget;
+    colorContent->setObjectName(QStringLiteral("colorPanelContent"));
     auto *colorContentLayout = new QVBoxLayout(colorContent);
-    colorContentLayout->setContentsMargins(0, 0, 0, 0);
+    colorContentLayout->setContentsMargins(8, 8, 8, 8);
+    colorContentLayout->setSpacing(9);
     colorPanelScroll->setWidget(colorContent);
     colorLayout->addWidget(colorPanelScroll, 1);
     m_picker = new ColorPicker;
     m_picker->setMinimumHeight(170);
     {
         auto *titleRow = new QHBoxLayout;
-        titleRow->addWidget(new QLabel(tr("Cores ativas")), 1);
+        auto *activeTitleLabel = new QLabel(tr("Cores ativas"));
+        activeTitleLabel->setObjectName(QStringLiteral("colorSectionHeading"));
+        titleRow->addWidget(activeTitleLabel, 1);
         auto *wheelToggle = new QToolButton;
         wheelToggle->setObjectName(QStringLiteral("colorWheelToggle"));
         wheelToggle->setText(tr("Roda"));
@@ -4208,7 +4212,9 @@ void MainWindow::buildPanels()
     colorContentLayout->addLayout(swatchRow);
 
     auto *sampleControls = new QHBoxLayout;
-    sampleControls->addWidget(new QLabel(tr("Área do conta-gotas")));
+    auto *sampleLabel = new QLabel(tr("Área do conta-gotas"));
+    sampleLabel->setObjectName(QStringLiteral("colorFieldLabel"));
+    sampleControls->addWidget(sampleLabel);
     m_colorSampleSize = new QComboBox;
     m_colorSampleSize->setObjectName(QStringLiteral("colorSampleSizeCombo"));
     m_colorSampleSize->addItem(tr("1 × 1 — ponto"), 1);
@@ -4225,7 +4231,9 @@ void MainWindow::buildPanels()
             m_canvas->setColorSampleSize(m_colorSampleSize->itemData(index).toInt());
     });
 
-    colorContentLayout->addWidget(new QLabel(tr("Paletas de cores")));
+    auto *paletteTitleLabel = new QLabel(tr("Paletas de cores"));
+    paletteTitleLabel->setObjectName(QStringLiteral("colorSectionHeading"));
+    colorContentLayout->addWidget(paletteTitleLabel);
     auto *paletteControls = new QHBoxLayout;
     m_colorPaletteCombo = new QComboBox;
     m_colorPaletteCombo->setObjectName(QStringLiteral("colorPaletteCombo"));

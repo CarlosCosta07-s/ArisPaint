@@ -244,6 +244,52 @@ QToolBar::separator {
     margin: 5px 7px;
 }
 
+/* Painel de cores: seções reconhecíveis e controles com hierarquia clara. */
+QWidget#colorPanelContent {
+    background: transparent;
+}
+QLabel#colorSectionHeading {
+    color: #f4f5f7;
+    background: #2b2d32;
+    border: 1px solid #41454d;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+QLabel#colorFieldLabel {
+    color: #a9adb6;
+    font-size: 10px;
+    font-weight: 600;
+}
+QWidget#colorPanelContent QComboBox {
+    min-height: 24px;
+    border-radius: 8px;
+}
+QWidget#colorPanelContent QPushButton {
+    min-height: 27px;
+    padding: 5px 8px;
+    border-radius: 8px;
+}
+QToolButton#colorWheelToggle {
+    color: #a9adb6;
+    background: #303238;
+    border: 1px solid #484b53;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 10px;
+    font-weight: 600;
+}
+QToolButton#colorWheelToggle:hover {
+    color: #ffffff;
+    background: #3a414b;
+    border-color: #6b8499;
+}
+QToolButton#colorWheelToggle:checked {
+    color: #ffffff;
+    background: #243d56;
+    border-color: #73b8ff;
+}
 /* Navegação, listas e tabelas usadas nas bibliotecas e opções avançadas. */
 QTreeView, QTableView, QTreeWidget, QTableWidget {
     color: #e8e9ed;
