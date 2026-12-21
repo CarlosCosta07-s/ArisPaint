@@ -5142,6 +5142,8 @@ private slots:
         QEvent pointerLeave(QEvent::Leave);
         QApplication::sendEvent(timeline, &pointerLeave);
         QCOMPARE(timeline->property("hoveredFrameIndex").toInt(), -1);
+        QCOMPARE(timeline->property("hoveredChapterLabel").toString(), QString());
+        QCOMPARE(timeline->property("hoveredChapterShortcut").toString(), QString());
         QVERIFY(!timeline->findChild<QFrame *>(
             QStringLiteral("speedpaintTimelinePreview"))->isVisible());
         QTest::keyClick(&dialog, Qt::Key_Right);

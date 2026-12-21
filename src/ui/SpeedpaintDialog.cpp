@@ -438,6 +438,7 @@ private:
         m_lastPreviewIndex = -1;
         setProperty("hoveredFrameIndex", -1);
         setProperty("hoveredChapterLabel", QString());
+        setProperty("hoveredChapterShortcut", QString());
     }
 
     const ProcessRecorder &m_recorder;
