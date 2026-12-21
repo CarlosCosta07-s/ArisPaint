@@ -53,6 +53,8 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
+#include <QStyle>
+#include <QStyleOptionSlider>
 #include <QScrollBar>
 #include <QStatusBar>
 #include <limits>
@@ -5370,7 +5372,28 @@ private slots:
 
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-        QTest::mouseMove(timeline, QPoint(timeline->width() / 2, timeline->height() / 2));
+
+        // Calculate the exact pixel for frame 2 from the active Qt style.
+        // The widget's geometric midpoint is not guaranteed to map to that frame.
+        QStyleOptionSlider sliderOption;
+        sliderOption.initFrom(timeline);
+        sliderOption.orientation = timeline->orientation();
+        sliderOption.minimum = timeline->minimum();
+        sliderOption.maximum = timeline->maximum();
+        sliderOption.sliderPosition = timeline->value();
+        sliderOption.sliderValue = timeline->value();
+        sliderOption.upsideDown = timeline->invertedAppearance();
+        const QRect groove = timeline->style()->subControlRect(
+            QStyle::CC_Slider, &sliderOption, QStyle::SC_SliderGroove, timeline);
+        const QRect handle = timeline->style()->subControlRect(
+            QStyle::CC_Slider, &sliderOption, QStyle::SC_SliderHandle, timeline);
+        const int firstPosition = groove.left() + handle.width() / 2;
+        const int lastPosition = groove.right() - handle.width() / 2 + 1;
+        const int span = lastPosition - firstPosition;
+        QVERIFY(span > 0);
+        const int chapterPosition = firstPosition + QStyle::sliderPositionFromValue(
+            timeline->minimum(), timeline->maximum(), 1, span, sliderOption.upsideDown);
+        QTest::mouseMove(timeline, QPoint(chapterPosition, timeline->height() / 2));
         QTRY_COMPARE(timeline->property("hoveredFrameIndex").toInt(), 1);
         auto *previewTime = timeline->findChild<QLabel *>(
             QStringLiteral("speedpaintTimelinePreviewTime"));
