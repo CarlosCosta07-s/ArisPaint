@@ -4025,6 +4025,50 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), afterUndo);
     }
 
+    void bulkMaskVisibilityChangesOnlyExistingMasks()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta com máscaras")));
+        const quint32 groupId = doc.layer(1).groupId;
+        QVERIFY(doc.addLayerMask(1));
+        QVERIFY(doc.addLayerMask(2));
+        QVERIFY(doc.addLayerMask(3));
+        doc.setLayerMaskEnabled(2, false);
+
+        const int undoCount = doc.undoStack()->count();
+        QVERIFY(doc.setItemsMaskEnabled({0, 3}, {groupId}, false));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QVERIFY(doc.layer(1).maskEnabled == false);
+        QVERIFY(!doc.layer(2).maskEnabled);
+        QVERIFY(!doc.layer(3).maskEnabled);
+        QVERIFY(doc.layer(0).mask.isNull());
+
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(1).maskEnabled);
+        QVERIFY(!doc.layer(2).maskEnabled);
+        QVERIFY(doc.layer(3).maskEnabled);
+
+        const int beforeEnable = doc.undoStack()->count();
+        QVERIFY(doc.setItemsMaskEnabled({3}, {groupId}, true));
+        QCOMPARE(doc.undoStack()->count(), beforeEnable + 1);
+        QVERIFY(doc.layer(1).maskEnabled);
+        QVERIFY(doc.layer(2).maskEnabled);
+        QVERIFY(doc.layer(3).maskEnabled);
+
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(1).maskEnabled);
+        QVERIFY(!doc.layer(2).maskEnabled);
+        QVERIFY(doc.layer(3).maskEnabled);
+
+        const int afterUndo = doc.undoStack()->count();
+        QVERIFY(!doc.setItemsMaskEnabled({-1, 99}, {0, 123456}, false));
+        QCOMPARE(doc.undoStack()->count(), afterUndo);
+    }
+
     void bulkDuplicatePreservesFolderStructureInOneUndoStep()
     {
         Document doc;
