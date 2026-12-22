@@ -5160,6 +5160,51 @@ private slots:
         QCOMPARE(normalized.animation().masterVolume, 200);
     }
 
+    void animationProjectRoundTripsMoreThanEightClipsOnOneTrack()
+    {
+        Document doc;
+        doc.reset(QSize(24, 16), Qt::white);
+
+        AnimationSettings settings;
+        settings.enabled = true;
+        settings.fps = 12;
+        settings.masterVolume = 90;
+        for (int i = 0; i < 12; ++i) {
+            AudioTrack clip;
+            clip.path = QStringLiteral("track-a-clip-%1.wav").arg(i);
+            clip.trackId = 42;
+            clip.offsetMs = i * 250;
+            clip.volume = 100 - i * 3;
+            clip.trackVolume = 80;
+            clip.trackMuted = (i == 3);
+            clip.muted = (i == 5);
+            settings.audio.append(clip);
+        }
+
+        doc.setAnimation(settings);
+        QCOMPARE(doc.animation().audio.size(), 12);
+        for (const AudioTrack &clip : doc.animation().audio)
+            QCOMPARE(clip.trackId, quint32(42));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("many-audio-clips.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.animation().audio.size(), 12);
+        for (int i = 0; i < 12; ++i) {
+            const AudioTrack &clip = loaded.animation().audio.at(i);
+            QCOMPARE(clip.trackId, quint32(42));
+            QCOMPARE(clip.offsetMs, i * 250);
+            QCOMPARE(clip.trackVolume, 80);
+            QCOMPARE(clip.trackMuted, i == 3);
+            QCOMPARE(clip.muted, i == 5);
+        }
+    }
+
     void animationPlaybackMapSupportsPingPongWithoutDuplicatingEdges()
     {
         QCOMPARE(Animation::playbackMap({1, 1, 1}, false), (QVector<int>{0, 1, 2}));

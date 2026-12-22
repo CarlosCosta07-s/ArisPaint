@@ -551,7 +551,7 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             in >> animation.onionEnabled;
         in >> tracks;
         if (in.status() != QDataStream::Ok || tracks < 0
-            || tracks > AnimationSettings::MaxAudioTracks) {
+            || tracks > AnimationSettings::MaxAudioClips) {
             return fail(error, invalid);
         }
         animation.onionBefore = before;
