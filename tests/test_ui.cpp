@@ -1234,6 +1234,59 @@ private slots:
         QCOMPARE(end->value(), 0);
     }
 
+    void brushPressureCurvesCanBeEditedAndResetPerPreset()
+    {
+        MainWindow window;
+        auto *sizeCurve = window.findChild<QPushButton *>(
+            QStringLiteral("brushPressureSizeCurveButton"));
+        auto *opacityCurve = window.findChild<QPushButton *>(
+            QStringLiteral("brushPressureOpacityCurveButton"));
+        auto *resetSize = window.findChild<QPushButton *>(
+            QStringLiteral("brushPressureSizeCurveResetButton"));
+        auto *resetOpacity = window.findChild<QPushButton *>(
+            QStringLiteral("brushPressureOpacityCurveResetButton"));
+        QVERIFY(sizeCurve && opacityCurve && resetSize && resetOpacity);
+
+        QTimer::singleShot(0, &window, [&window] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *editor = dialog->findChild<CurveEditor *>(
+                QStringLiteral("brushPressureSizeCurveEditor"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(editor && buttons);
+            editor->setPoints({QPointF(0, 0), QPointF(128, 48), QPointF(255, 255)});
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        sizeCurve->click();
+        QCOMPARE(window.canvas()->brushSettings().pressureSizeCurve.size(), 3);
+        QVERIFY(qAbs(window.canvas()->brushSettings().pressureSizeCurve.at(1).y()
+                     - 48.0) < 0.001);
+        QVERIFY(resetSize->isEnabled());
+
+        QTimer::singleShot(0, &window, [&window] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *editor = dialog->findChild<CurveEditor *>(
+                QStringLiteral("brushPressureOpacityCurveEditor"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(editor && buttons);
+            editor->setPoints({QPointF(0, 0), QPointF(128, 176), QPointF(255, 255)});
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        opacityCurve->click();
+        QCOMPARE(window.canvas()->brushSettings().pressureOpacityCurve.size(), 3);
+        QVERIFY(qAbs(window.canvas()->brushSettings().pressureOpacityCurve.at(1).y()
+                     - 176.0) < 0.001);
+        QVERIFY(resetOpacity->isEnabled());
+
+        resetSize->click();
+        resetOpacity->click();
+        QVERIFY(window.canvas()->brushSettings().pressureSizeCurve.isEmpty());
+        QVERIFY(window.canvas()->brushSettings().pressureOpacityCurve.isEmpty());
+        QVERIFY(!resetSize->isEnabled());
+        QVERIFY(!resetOpacity->isEnabled());
+    }
+
     void colorPanelExposesSwapAndResetControls()
     {
         MainWindow w;
