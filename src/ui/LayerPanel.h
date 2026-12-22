@@ -40,6 +40,7 @@ private:
     void setSelectedVisibility(bool visible);
     void setSelectedOpacity();
     void toggleSelectedLayerFlag(bool clipping);
+    void toggleSelectedMasks();
     void duplicateSelectedItems();
     void removeSelectedItems();
     quint32 selectedGroupId() const;
