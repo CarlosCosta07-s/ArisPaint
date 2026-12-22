@@ -13,6 +13,12 @@ enum class BrushTipShape { Round = 0, Square = 1, Diamond = 2 };
 enum class BrushTexturePattern { None = 0, Paper = 1, Canvas = 2, Grain = 3, Dots = 4 };
 enum class PressureCurve { Linear = 0, Sensitive = 1, Firm = 2, S = 3 };
 
+// Curvas personalizadas usam coordenadas de 0 a 255. Uma lista vazia mantém
+// a resposta PressureCurve legada.
+QVector<QPointF> normalizeBrushPressureCurve(const QVector<QPointF> &source);
+qreal brushPressureResponse(qreal pressure, PressureCurve fallback,
+                            const QVector<QPointF> &customCurve = {});
+
 // Combina a suavização legada com correções constantes e dependentes da velocidade.
 qreal strokeStabilizerAlpha(qreal legacyAmount, qreal constantCorrection,
                             qreal fastCorrection, qreal speedPixelsPerMs);
@@ -84,7 +90,9 @@ struct BrushSettings {
     qreal pressureHardnessMinimum = 0.0; // dureza mínima sob pressão baixa, em %
     bool tiltAffectsShape = false; // inclinação afina pontas geométricas
     qreal tiltShapeMinimum = 35.0; // espessura mínima em % na inclinação máxima
-    PressureCurve pressureCurve = PressureCurve::Linear; // resposta aplicada ao tamanho e à opacidade
+    PressureCurve pressureCurve = PressureCurve::Linear; // resposta padrão para pressão
+    QVector<QPointF> pressureSizeCurve; // resposta personalizada para o diâmetro
+    QVector<QPointF> pressureOpacityCurve; // resposta personalizada para a opacidade
     bool rotationFollowsStylus = false; // rotação do corpo da caneta, quando disponível
     bool rotationFollowsTilt = false; // direção da inclinação da caneta
     bool rotationFollowsDirection = false; // gira a ponta conforme a direção do traço
