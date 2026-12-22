@@ -2897,6 +2897,35 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void layerMaskCanBeInitializedFromGrayscaleCoverageInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(5, 4), Qt::white);
+        const int historyBefore = doc.undoStack()->count();
+
+        QImage initialMask(5, 4, QImage::Format_ARGB32_Premultiplied);
+        initialMask.fill(Qt::black);
+        initialMask.setPixelColor(2, 1, QColor(128, 128, 128));
+        initialMask.setPixelColor(3, 2, Qt::white);
+
+        QImage invalidSize(2, 2, QImage::Format_ARGB32_Premultiplied);
+        invalidSize.fill(Qt::white);
+        QVERIFY(!doc.addLayerMask(1, invalidSize));
+        QCOMPARE(doc.undoStack()->count(), historyBefore);
+
+        QVERIFY(doc.addLayerMask(1, initialMask));
+        QCOMPARE(doc.undoStack()->count(), historyBefore + 1);
+        QCOMPARE(qRed(doc.layer(1).mask.pixel(0, 0)), 0);
+        QVERIFY(qAbs(qRed(doc.layer(1).mask.pixel(2, 1)) - 128) <= 1);
+        QCOMPARE(qRed(doc.layer(1).mask.pixel(3, 2)), 255);
+
+        doc.undoStack()->undo();
+        QVERIFY(doc.layer(1).mask.isNull());
+        doc.undoStack()->redo();
+        QVERIFY(!doc.layer(1).mask.isNull());
+        QCOMPARE(qRed(doc.layer(1).mask.pixel(2, 1)), 128);
+    }
+
     void layerMasksModifyCompositeAndSupportUndoRedo()
     {
         Document doc;
