@@ -41,11 +41,23 @@ public:
     void setStrokePredictionEnabled(bool enabled)
     {
         m_strokePredictionEnabled = enabled;
-        if (!enabled)
+        if (!strokePredictionEnabledForCurrentBrush())
             m_predictionVisible = false;
         update();
     }
     bool strokePredictionEnabled() const { return m_strokePredictionEnabled; }
+    bool strokePredictionEnabledForCurrentBrush() const
+    {
+        const BrushSettings &active = m_tool == Tool::Eraser ? m_eraser : m_settings;
+        return m_strokePredictionEnabled && !active.disableStrokePrediction;
+    }
+    void setBrushStrokePredictionDisabled(bool disabled)
+    {
+        settings().disableStrokePrediction = disabled;
+        if (!strokePredictionEnabledForCurrentBrush())
+            m_predictionVisible = false;
+        update();
+    }
     void setFillShapes(bool fill) { m_fillShapes = fill; }
     void setShapeSides(int sides) { m_shapeSides = qBound(3, sides, 12); }
     int shapeSides() const { return m_shapeSides; }
