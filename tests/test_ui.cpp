@@ -7679,7 +7679,6 @@ private slots:
         QVERIFY(w.document()->isLayerLocked(2));
         QVERIFY(lock->isChecked());
 
-        list->setCurrentItem(folder);
         lock->setChecked(false);
         QVERIFY(!w.document()->group(groupId)->locked);
         QVERIFY(!w.document()->isLayerLocked(1));
