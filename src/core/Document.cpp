@@ -1203,6 +1203,8 @@ static AnimationSettings normalizedAnimation(AnimationSettings a)
     for (AudioTrack &t : a.audio) {
         t.offsetMs = qBound(0, t.offsetMs, 3600000);
         t.volume = qBound(0, t.volume, 200);
+        t.fadeInMs = qBound(0, t.fadeInMs, 3600000);
+        t.fadeOutMs = qBound(0, t.fadeOutMs, 3600000);
     }
     return a;
 }

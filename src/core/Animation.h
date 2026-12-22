@@ -14,10 +14,13 @@ struct AudioTrack {
     QString path;       // arquivo de áudio no disco (referência, não é embutido)
     int offsetMs = 0;   // onde a faixa começa na linha do tempo
     int volume = 100;   // 0 a 200 %
+    int fadeInMs = 0;   // transição de entrada, em milissegundos
+    int fadeOutMs = 0;  // transição de saída, em milissegundos
 
     bool operator==(const AudioTrack &o) const
     {
-        return path == o.path && offsetMs == o.offsetMs && volume == o.volume;
+        return path == o.path && offsetMs == o.offsetMs && volume == o.volume
+            && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs;
     }
 };
 

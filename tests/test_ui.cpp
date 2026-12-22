@@ -6557,6 +6557,51 @@ private slots:
         QTRY_COMPARE(list->count(), 2);
     }
 
+    void animationAudioTrackDialogEditsFadeControls()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+
+        AnimationSettings settings = w.document()->animation();
+        AudioTrack track;
+        track.path = QStringLiteral("ambiente.wav");
+        track.offsetMs = 250;
+        track.volume = 75;
+        settings.audio.append(track);
+        w.document()->setAnimation(settings);
+
+        auto *audioButton = w.findChild<QToolButton *>(
+            QStringLiteral("audioTracksButton"));
+        QVERIFY(audioButton);
+        QTimer::singleShot(0, &w, [&w] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *fadeIn = dialog->findChild<QSpinBox *>(
+                QStringLiteral("audioFadeInSpin"));
+            auto *fadeOut = dialog->findChild<QSpinBox *>(
+                QStringLiteral("audioFadeOutSpin"));
+            QVERIFY(fadeIn);
+            QVERIFY(fadeOut);
+            QVERIFY(fadeIn->isEnabled());
+            QVERIFY(fadeOut->isEnabled());
+            QCOMPARE(fadeIn->value(), 0);
+            QCOMPARE(fadeOut->value(), 0);
+            fadeIn->setValue(450);
+            fadeOut->setValue(700);
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(buttons);
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        audioButton->click();
+
+        QCOMPARE(w.document()->animation().audio.size(), 1);
+        QCOMPARE(w.document()->animation().audio.at(0).fadeInMs, 450);
+        QCOMPARE(w.document()->animation().audio.at(0).fadeOutMs, 700);
+    }
+
     void animationTimelineControlsHoldOnionLoopAndPreview()
     {
         MainWindow w;

@@ -74,9 +74,22 @@ QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
     int input = 1;
     for (const AudioTrack &track : audio) {
         args << QStringLiteral("-i") << track.path;
-        graph << QStringLiteral("[%1:a]adelay=%2:all=1,volume=%3[a%1]")
-                     .arg(input).arg(track.offsetMs)
-                     .arg(QString::number(track.volume / 100.0, 'f', 2));
+        QStringList filters;
+        if (track.fadeInMs > 0) {
+            filters << QStringLiteral("afade=t=in:st=0:d=%1")
+                           .arg(QString::number(track.fadeInMs / 1000.0, 'f', 3));
+        }
+        if (track.fadeOutMs > 0) {
+            const int fadeStartMs = qMax(0, durationMs - track.offsetMs - track.fadeOutMs);
+            filters << QStringLiteral("afade=t=out:st=%1:d=%2")
+                           .arg(QString::number(fadeStartMs / 1000.0, 'f', 3),
+                                QString::number(track.fadeOutMs / 1000.0, 'f', 3));
+        }
+        filters << QStringLiteral("volume=%1")
+                       .arg(QString::number(track.volume / 100.0, 'f', 2));
+        filters << QStringLiteral("adelay=%1:all=1").arg(track.offsetMs);
+        graph << QStringLiteral("[%1:a]%2[a%1]")
+                     .arg(input).arg(filters.join(QLatin1Char(',')));
         mixed << QStringLiteral("[a%1]").arg(input);
         ++input;
     }

@@ -718,6 +718,27 @@ void Timeline::editAudio()
     form->addWidget(add);
     form->addWidget(remove);
     box->addLayout(form);
+
+    auto *fadeForm = new QHBoxLayout;
+    auto makeFadeSpin = [&](const QString &name, const QString &tip) {
+        auto *spin = new QSpinBox;
+        spin->setObjectName(name);
+        spin->setRange(0, 60000);
+        spin->setSingleStep(50);
+        spin->setSuffix(tr(" ms"));
+        spin->setToolTip(tip);
+        fadeForm->addWidget(spin);
+        return spin;
+    };
+    fadeForm->addWidget(new QLabel(tr("Fade-in")));
+    auto *fadeIn = makeFadeSpin(QStringLiteral("audioFadeInSpin"),
+                                tr("Duração da transição de entrada da faixa."));
+    fadeForm->addWidget(new QLabel(tr("Fade-out")));
+    auto *fadeOut = makeFadeSpin(QStringLiteral("audioFadeOutSpin"),
+                                 tr("Duração da transição de saída no final do vídeo."));
+    fadeForm->addStretch();
+    box->addLayout(fadeForm);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     box->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -730,15 +751,22 @@ void Timeline::editAudio()
         list->clear();
         for (const AudioTrack &t : std::as_const(settings.audio))
             list->addItem(QFileInfo(t.path).fileName());
-        list->setCurrentRow(qMin(row, int(settings.audio.size()) - 1));
+        const int nextRow = settings.audio.isEmpty()
+            ? -1 : qBound(0, row, int(settings.audio.size()) - 1);
+        list->setCurrentRow(nextRow);
         const bool has = list->currentRow() >= 0;
         offset->setEnabled(has);
         volume->setEnabled(has);
+        fadeIn->setEnabled(has);
+        fadeOut->setEnabled(has);
         remove->setEnabled(has);
         add->setEnabled(settings.audio.size() < AnimationSettings::MaxAudioTracks);
         if (has) {
-            offset->setValue(settings.audio.at(list->currentRow()).offsetMs);
-            volume->setValue(settings.audio.at(list->currentRow()).volume);
+            const AudioTrack &track = settings.audio.at(list->currentRow());
+            offset->setValue(track.offsetMs);
+            volume->setValue(track.volume);
+            fadeIn->setValue(qMin(track.fadeInMs, 60000));
+            fadeOut->setValue(qMin(track.fadeOutMs, 60000));
         }
         filling = false;
     };
@@ -746,8 +774,11 @@ void Timeline::editAudio()
         if (filling || row < 0)
             return;
         filling = true;
-        offset->setValue(settings.audio.at(row).offsetMs);
-        volume->setValue(settings.audio.at(row).volume);
+        const AudioTrack &track = settings.audio.at(row);
+        offset->setValue(track.offsetMs);
+        volume->setValue(track.volume);
+        fadeIn->setValue(qMin(track.fadeInMs, 60000));
+        fadeOut->setValue(qMin(track.fadeOutMs, 60000));
         filling = false;
     });
     connect(offset, &QSpinBox::valueChanged, &dialog, [&](int v) {
@@ -757,6 +788,14 @@ void Timeline::editAudio()
     connect(volume, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
             settings.audio[list->currentRow()].volume = v;
+    });
+    connect(fadeIn, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0)
+            settings.audio[list->currentRow()].fadeInMs = v;
+    });
+    connect(fadeOut, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0)
+            settings.audio[list->currentRow()].fadeOutMs = v;
     });
     connect(add, &QPushButton::clicked, &dialog, [&] {
         const QString path = QFileDialog::getOpenFileName(

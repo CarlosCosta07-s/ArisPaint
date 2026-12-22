@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 23; // 23: visibilidade persistente do papel de seda
+constexpr quint32 Version = 24; // 24: transições de entrada e saída das faixas de áudio
 
 bool fail(QString *error, const QString &message)
 {
@@ -184,7 +184,8 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
             << a.onionEnabled;
         out << qint32(a.audio.size());
         for (const AudioTrack &t : a.audio)
-            out << t.path << qint32(t.offsetMs) << qint32(t.volume);
+            out << t.path << qint32(t.offsetMs) << qint32(t.volume)
+                << qint32(t.fadeInMs) << qint32(t.fadeOutMs);
         for (int i = 0; i < doc.layerCount(); ++i)
             out << qint32(doc.layer(i).frameHold);
     }
@@ -555,9 +556,14 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         for (int i = 0; i < tracks; ++i) {
             AudioTrack t;
             qint32 offset = 0, volume = 100;
+            qint32 fadeIn = 0, fadeOut = 0;
             in >> t.path >> offset >> volume;
+            if (version >= 24)
+                in >> fadeIn >> fadeOut;
             t.offsetMs = offset;
             t.volume = volume;
+            t.fadeInMs = fadeIn;
+            t.fadeOutMs = fadeOut;
             animation.audio.append(t);
         }
         for (Layer &layer : layers) {

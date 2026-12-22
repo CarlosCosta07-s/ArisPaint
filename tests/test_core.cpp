@@ -5089,6 +5089,8 @@ private slots:
         track.path = QStringLiteral("/tmp/som.wav");
         track.offsetMs = 500;
         track.volume = 150;
+        track.fadeInMs = 350;
+        track.fadeOutMs = 600;
         settings.audio.append(track);
         doc.setAnimation(settings);
         doc.setLayerFrameHold(1, 3);
@@ -5115,6 +5117,8 @@ private slots:
         QVERIFY(!loaded.animation().loop);
         QCOMPARE(loaded.animation().audio.size(), 1);
         QCOMPARE(loaded.animation().audio.at(0).volume, 150);
+        QCOMPARE(loaded.animation().audio.at(0).fadeInMs, 350);
+        QCOMPARE(loaded.animation().audio.at(0).fadeOutMs, 600);
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
     }
 
@@ -5255,11 +5259,16 @@ private slots:
         track.path = QStringLiteral("a.wav");
         track.offsetMs = 250;
         track.volume = 50;
+        track.fadeInMs = 200;
+        track.fadeOutMs = 300;
         const QStringList args = AnimationExport::ffmpegArguments(
             AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 1000,
             QStringLiteral("o.mp4"));
-        QVERIFY(args.join(' ').contains("adelay=250"));
-        QVERIFY(args.join(' ').contains("volume=0.50"));
+        const QString filterGraph = args.join(' ');
+        QVERIFY(filterGraph.contains("adelay=250"));
+        QVERIFY(filterGraph.contains("volume=0.50"));
+        QVERIFY(filterGraph.contains("afade=t=in:st=0:d=0.200"));
+        QVERIFY(filterGraph.contains("afade=t=out:st=0.450:d=0.300"));
         QVERIFY(args.contains(QStringLiteral("aac")));
 
         const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
