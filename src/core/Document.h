@@ -227,6 +227,8 @@ public:
                           const QVector<quint32> &groupIds, bool clipping);
     bool setItemsAlphaLock(const QVector<int> &layerIndices,
                            const QVector<quint32> &groupIds, bool locked);
+    bool setItemsMaskEnabled(const QVector<int> &layerIndices,
+                             const QVector<quint32> &groupIds, bool enabled);
     // Duplica camadas soltas e pastas completas em uma única operação.
     bool duplicateItems(const QVector<int> &layerIndices,
                         const QVector<quint32> &groupIds);
