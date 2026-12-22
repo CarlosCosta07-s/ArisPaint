@@ -174,6 +174,7 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("stabilizer"), settings.stabilizer},
         {QStringLiteral("constantStabilizer"), settings.constantStabilizer},
         {QStringLiteral("fastStabilizer"), settings.fastStabilizer},
+        {QStringLiteral("disableStrokePrediction"), settings.disableStrokePrediction},
         {QStringLiteral("scatterCount"), settings.scatterCount},
         {QStringLiteral("texturePattern"), static_cast<int>(settings.texturePattern)},
         {QStringLiteral("textureIntensity"), settings.textureIntensity},
@@ -227,6 +228,8 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.stabilizer = map.value(QStringLiteral("stabilizer"), 0.2).toDouble();
     settings.constantStabilizer = map.value(QStringLiteral("constantStabilizer"), 0.0).toDouble();
     settings.fastStabilizer = map.value(QStringLiteral("fastStabilizer"), 0.0).toDouble();
+    settings.disableStrokePrediction =
+        map.value(QStringLiteral("disableStrokePrediction"), false).toBool();
     settings.scatterCount = map.value(QStringLiteral("scatterCount"), 1).toInt();
     const int texturePattern = map.value(QStringLiteral("texturePattern"), 0).toInt();
     settings.texturePattern = texturePattern >= 0 && texturePattern <= 4
