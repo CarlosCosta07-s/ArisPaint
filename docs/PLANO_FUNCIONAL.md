@@ -80,7 +80,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (papel de seda):** ativação persistente, cores e opacidades independentes para quadros anteriores e seguintes; a opacidade diminui gradualmente de acordo com a distância do quadro atual. Essas opções ficam no projeto e são restauradas ao reabrir.
 
-**Próximos refinamentos (animação):** visualização gráfica das ondas de áudio, edição de clipes por arraste e sincronização visual das faixas com os quadros.
+**Já existe (áudio):** faixas apresentadas em uma régua alinhada à duração do vídeo, com seleção visual, movimentação dos clipes por arraste, recorte pelas bordas e indicação de volume e transições. Os ajustes feitos na régua permanecem sincronizados com os campos numéricos e são salvos junto das configurações da animação.
+
+**Próximo refinamento (áudio):** visualização das formas de onda reais, extraídas dos arquivos de áudio; a régua atual representa os clipes e seus controles, não o sinal sonoro.
 
 ## 4. Camadas e composição
 
