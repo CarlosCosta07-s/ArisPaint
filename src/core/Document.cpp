@@ -1829,14 +1829,16 @@ void Document::removeLayer()
     const quint32 activeGroup = m_layers.at(m_active).groupId;
     if (activeGroup != 0) {
         int memberCount = 0;
-        for (int i = 0; i < m_layers.size(); ++i) {
-            if (m_layers.at(i).groupId != activeGroup)
-                continue;
-            ++memberCount;
+        for (const Layer &candidate : m_layers)
+            memberCount += candidate.groupId == activeGroup;
+        if (memberCount <= 2) {
             // A remoção do último irmão dissolveria a pasta e alteraria
             // a estrutura de qualquer membro que ainda esteja bloqueado.
-            if (memberCount <= 2 && i != m_active && isLayerLocked(i))
-                return;
+            for (int i = 0; i < m_layers.size(); ++i) {
+                if (i != m_active && m_layers.at(i).groupId == activeGroup
+                    && isLayerLocked(i))
+                    return;
+            }
         }
     }
 
