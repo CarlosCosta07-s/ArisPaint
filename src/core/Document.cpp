@@ -1825,6 +1825,21 @@ void Document::removeLayer()
 {
     if (m_layers.size() <= 1 || isLayerLocked(m_active))
         return;
+
+    const quint32 activeGroup = m_layers.at(m_active).groupId;
+    if (activeGroup != 0) {
+        int memberCount = 0;
+        for (int i = 0; i < m_layers.size(); ++i) {
+            if (m_layers.at(i).groupId != activeGroup)
+                continue;
+            ++memberCount;
+            // A remoção do último irmão dissolveria a pasta e alteraria
+            // a estrutura de qualquer membro que ainda esteja bloqueado.
+            if (memberCount <= 2 && i != m_active && isLayerLocked(i))
+                return;
+        }
+    }
+
     QVector<Layer> next = m_layers;
     const quint32 removedGroup = next.at(m_active).groupId;
     next.removeAt(m_active);
