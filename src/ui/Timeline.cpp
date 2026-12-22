@@ -114,8 +114,8 @@ public:
             return;
         const int anchor = m_scrollStartMs + m_visibleDurationMs / 2;
         m_zoomPercent = bounded;
-        m_visibleDurationMs = qBound(1000,
-            int(qint64(m_durationMs) * 100 / m_zoomPercent), m_durationMs);
+        m_visibleDurationMs = qMax(100,
+            qMin(m_durationMs, int(qint64(m_durationMs) * 100 / m_zoomPercent)));
         m_scrollStartMs = qBound(0, anchor - m_visibleDurationMs / 2, maxScrollStartMs());
         update();
         if (m_viewChanged)
@@ -400,8 +400,8 @@ protected:
             const int nextZoom = qBound(100, m_zoomPercent * factor / 100, 1000);
             if (nextZoom != m_zoomPercent) {
                 m_zoomPercent = nextZoom;
-                m_visibleDurationMs = qBound(1000,
-                    int(qint64(m_durationMs) * 100 / m_zoomPercent), m_durationMs);
+                m_visibleDurationMs = qMax(100,
+                    qMin(m_durationMs, int(qint64(m_durationMs) * 100 / m_zoomPercent)));
                 const int fraction = qBound(0, qRound(event->position().x()) - plotLeft(),
                                             plotWidth());
                 m_scrollStartMs = qBound(0,
