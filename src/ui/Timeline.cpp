@@ -1029,6 +1029,12 @@ void Timeline::editAudio()
     add->setObjectName(QStringLiteral("audioAddButton"));
     auto *remove = new QPushButton(tr("Remover"));
     remove->setObjectName(QStringLiteral("audioRemoveButton"));
+    auto *duplicate = new QPushButton(tr("Duplicar clipe"));
+    duplicate->setObjectName(QStringLiteral("audioDuplicateButton"));
+    duplicate->setToolTip(tr("Cria uma cópia do clipe selecionado com os mesmos ajustes."));
+    auto *reselect = new QPushButton(tr("Substituir arquivo…"));
+    reselect->setObjectName(QStringLiteral("audioReselectButton"));
+    reselect->setToolTip(tr("Troca o arquivo de origem e preserva os ajustes do clipe."));
     auto *moveUp = new QPushButton(tr("↑"));
     moveUp->setObjectName(QStringLiteral("audioMoveUpButton"));
     moveUp->setAccessibleName(tr("Mover faixa para cima"));
@@ -1037,6 +1043,8 @@ void Timeline::editAudio()
     moveDown->setAccessibleName(tr("Mover faixa para baixo"));
     form->addWidget(add);
     form->addWidget(remove);
+    form->addWidget(duplicate);
+    form->addWidget(reselect);
     form->addWidget(moveUp);
     form->addWidget(moveDown);
     box->addLayout(form);
@@ -1152,6 +1160,8 @@ void Timeline::editAudio()
         moveUp->setEnabled(has && list->currentRow() > 0);
         moveDown->setEnabled(has && list->currentRow() + 1 < settings.audio.size());
         add->setEnabled(settings.audio.size() < AnimationSettings::MaxAudioTracks);
+        duplicate->setEnabled(has && settings.audio.size() < AnimationSettings::MaxAudioTracks);
+        reselect->setEnabled(has);
         if (has) {
             const AudioTrack &track = settings.audio.at(list->currentRow());
             offset->setValue(track.offsetMs);
@@ -1228,6 +1238,32 @@ void Timeline::editAudio()
             updateTrackLabel(list->currentRow());
             clipTimeline->update();
         }
+    });
+    connect(duplicate, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= settings.audio.size()
+            || settings.audio.size() >= AnimationSettings::MaxAudioTracks)
+            return;
+        const AudioTrack copy = settings.audio.at(row);
+        settings.audio.insert(row + 1, copy);
+        refresh();
+        list->setCurrentRow(row + 1);
+    });
+    connect(reselect, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= settings.audio.size())
+            return;
+        const QString currentPath = settings.audio.at(row).path;
+        const QString path = QFileDialog::getOpenFileName(
+            &dialog, tr("Substituir arquivo de áudio"),
+            QFileInfo(currentPath).absolutePath(),
+            tr("Áudio (*.mp3 *.wav *.ogg *.flac *.m4a *.aac);;Todos os arquivos (*)"));
+        if (path.isEmpty())
+            return;
+        // Only the source changes; timing, trims, volume, mute and fades stay intact.
+        settings.audio[row].path = path;
+        updateTrackLabel(row);
+        clipTimeline->update();
     });
     auto moveTrack = [&](int delta) {
         const int row = list->currentRow();
