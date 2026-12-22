@@ -27,6 +27,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPainter>
+#include <memory>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QToolButton>
@@ -519,7 +520,7 @@ void Timeline::previewAnimation()
     const QVector<int> map = Animation::playbackMap(
         Animation::holds(*m_doc), m_doc->animation().pingPong);
     QApplication::restoreOverrideCursor();
-    const int fps = m_doc->animation().fps;
+    const int fps = qBound(1, m_doc->animation().fps, 30);
     const bool loop = m_doc->animation().loop;
 
     auto *dialog = new QDialog(this);
@@ -545,9 +546,12 @@ void Timeline::previewAnimation()
     box->addLayout(row);
 
     auto *timer = new QTimer(dialog);
-    timer->setInterval(1000 / qMax(1, fps));
+    timer->setObjectName(QStringLiteral("animationPreviewTimer"));
+    timer->setTimerType(Qt::PreciseTimer);
+    timer->setInterval(qMax(1, qRound(500.0 / fps)));
     auto show = [=](int tick) {
-        const int frame = map.value(tick);
+        const int safeTick = qBound(0, tick, map.size() - 1);
+        const int frame = map.value(safeTick);
         const QSize target = view->size() - QSize(4, 4);
         const QPixmap pixmap = QPixmap::fromImage(
             frames.value(frame).scaled(target.expandedTo(QSize(1, 1)), Qt::KeepAspectRatio,
@@ -558,21 +562,30 @@ void Timeline::previewAnimation()
         view->setPixmap(page);
         label->setText(tr("Quadro %1/%2").arg(frame + 1).arg(frames.size()));
         const QSignalBlocker block(slider);
-        slider->setValue(tick);
+        slider->setValue(safeTick);
     };
-    auto *tick = new int(0);
-    connect(dialog, &QObject::destroyed, dialog, [tick] { delete tick; });
+    auto tick = std::make_shared<int>(0);
+    auto baseTick = std::make_shared<int>(0);
+    auto clock = std::make_shared<QElapsedTimer>();
+    clock->start();
+
     connect(timer, &QTimer::timeout, dialog, [=] {
-        if (*tick + 1 >= map.size() && !loop) {
+        const qint64 elapsedTicks = (clock->elapsed() * fps) / 1000;
+        const qint64 targetPosition = qint64(*baseTick) + elapsedTicks;
+        if (!loop && targetPosition >= map.size()) {
+            *tick = map.size() - 1;
+            show(*tick);
             timer->stop();
             toggle->setText(tr("Reproduzir"));
             return;
         }
-        *tick = (*tick + 1) % map.size();
+        *tick = int(targetPosition % map.size());
         show(*tick);
     });
     connect(slider, &QSlider::valueChanged, dialog, [=](int value) {
         *tick = value;
+        *baseTick = value;
+        clock->restart();
         show(value);
     });
     connect(toggle, &QPushButton::clicked, dialog, [=] {
@@ -581,7 +594,10 @@ void Timeline::previewAnimation()
             toggle->setText(tr("Reproduzir"));
         } else {
             if (*tick + 1 >= map.size())
-                *tick = -1;
+                *tick = 0;
+            *baseTick = *tick;
+            clock->restart();
+            show(*tick);
             timer->start();
             toggle->setText(tr("Pausar"));
         }

@@ -6613,6 +6613,11 @@ private slots:
         auto *preview = w.findChild<QDialog *>(QStringLiteral("animationPreview"));
         QVERIFY(preview && preview->isVisible());
         QVERIFY(preview->findChild<QSlider *>(QStringLiteral("previewSlider")));
+        auto *previewTimer = preview->findChild<QTimer *>(
+            QStringLiteral("animationPreviewTimer"));
+        QVERIFY(previewTimer);
+        QCOMPARE(previewTimer->timerType(), Qt::PreciseTimer);
+        QCOMPARE(previewTimer->interval(), 17);
         preview->close();
 
         // Com repetição, a reprodução deve continuar ativa mesmo após
