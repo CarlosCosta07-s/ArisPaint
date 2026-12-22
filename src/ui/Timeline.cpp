@@ -302,8 +302,8 @@ private:
         const AudioTrack &track = m_tracks->at(row);
         const int start = qBound(0, track.offsetMs, m_durationMs);
         const int length = qMax(0, sourceEndMs(track) - track.trimStartMs);
-        const int end = int(qBound<qint64>(start,
-            qint64(track.offsetMs) + length, m_durationMs));
+        const int end = int(qBound<qint64>(qint64(start),
+            qint64(track.offsetMs) + qint64(length), qint64(m_durationMs)));
         if (end <= start)
             return {};
         const qreal x1 = xForMs(start);
