@@ -1158,7 +1158,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             return;
         if (item->data(ItemKindRole).toInt() == GroupItem) {
             m_selectedGroupId = item->data(ItemDataRole).toUInt();
+            const bool wasEditingMask = m_canvas->editingMask();
             refreshProperties();
+            if (wasEditingMask)
+                refresh();
             return;
         }
         m_selectedGroupId = 0;
@@ -2622,7 +2625,8 @@ void LayerPanel::refresh()
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
                            layer.adjustments, layer.adjustmentLayer, layer.effects,
-                           i == m_doc->activeIndex() && m_canvas->editingMask()),
+                           i == m_doc->activeIndex() && m_canvas->editingMask()
+                               && !m_doc->isLayerLocked(i)),
             (groupId != 0 ? QStringLiteral("↳ ") : QString())
                 + (layer.adjustmentLayer ? QStringLiteral("◇ ") : QString()) + layer.name, m_list);
         item->setSizeHint(QSize(0, 62));
@@ -2924,6 +2928,7 @@ void LayerPanel::refreshProperties()
             m_layerLocked->setEnabled(true);
             m_layerAdjustmentsButton->setEnabled(false);
             m_layerEffectsButton->setEnabled(false);
+            m_editMask->setChecked(false);
             if (auto *mergeButton = findChild<QToolButton *>(QStringLiteral("mergeLayerButton")))
                 mergeButton->setEnabled(false);
             m_maskEnabled->setEnabled(false);
