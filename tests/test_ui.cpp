@@ -7422,7 +7422,8 @@ private slots:
             QStringLiteral("layerBatchSelectionStatus"));
         QVERIFY(list);
         QVERIFY(summary);
-        QCOMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
+        // O painel mantém a camada ativa selecionada ao abrir.
+        QCOMPARE(summary->text(), QStringLiteral("Seleção em lote: 1 camada"));
 
         const quint32 groupId = w.document()->layer(1).groupId;
         int folderRow = -1;
