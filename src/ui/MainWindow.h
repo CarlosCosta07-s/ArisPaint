@@ -249,6 +249,10 @@ private:
     QCheckBox *m_tiltAffectsShape = nullptr;
     QSlider *m_tiltShapeMinimum = nullptr;
     QComboBox *m_pressureCurve = nullptr;
+    QPushButton *m_pressureSizeCurveButton = nullptr;
+    QPushButton *m_pressureOpacityCurveButton = nullptr;
+    QPushButton *m_pressureSizeCurveResetButton = nullptr;
+    QPushButton *m_pressureOpacityCurveResetButton = nullptr;
     QCheckBox *m_rotationFollowsDirection = nullptr;
     QCheckBox *m_rotationFollowsStylus = nullptr;
     QCheckBox *m_rotationFollowsTilt = nullptr;
