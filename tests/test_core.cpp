@@ -7254,6 +7254,12 @@ private slots:
         const int originalLayerCount = doc.layerCount();
         QVERIFY(!doc.removeItems({}, {groupId}));
         QVERIFY(!doc.moveLayersTo({1}, 0, true));
+        QVERIFY(!doc.moveLayerTo(1, 0, true));
+        doc.setActiveIndex(2);
+        doc.moveLayer(1);
+        doc.addLayer();
+        doc.addAdjustmentLayer();
+        doc.duplicateLayer();
         QVERIFY(!doc.ungroup(groupId));
         doc.mergeDown();
         doc.removeLayer();
