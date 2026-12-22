@@ -5128,6 +5128,34 @@ private slots:
         QCOMPARE(Animation::playbackMap({3}, true), (QVector<int>{0, 0, 0}));
     }
 
+    void animationOnionSkinAppearancePersistsInNativeProject()
+    {
+        Document doc;
+        doc.reset(QSize(20, 16), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+
+        AnimationSettings settings;
+        settings.enabled = true;
+        settings.onionBeforeColor = QColor(120, 35, 210);
+        settings.onionAfterColor = QColor(25, 160, 210);
+        settings.onionBeforeOpacity = 75;
+        settings.onionAfterOpacity = 14;
+        doc.setAnimation(settings);
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("onion-style.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QCOMPARE(loaded.animation().onionBeforeColor, QColor(120, 35, 210));
+        QCOMPARE(loaded.animation().onionAfterColor, QColor(25, 160, 210));
+        QCOMPARE(loaded.animation().onionBeforeOpacity, 75);
+        QCOMPARE(loaded.animation().onionAfterOpacity, 14);
+    }
+
     void animationPingPongModePersistsInNativeProject()
     {
         Document doc;

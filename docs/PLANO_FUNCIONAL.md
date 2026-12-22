@@ -78,7 +78,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, duração individual, papel de seda ajustável por quantidade de quadros, fundo fixo e FPS persistidos. A reprodução oferece repetição contínua, ida e volta sem duplicar os quadros das extremidades e execução única. A exportação produz GIF, AVI, MP4, WebM e sequência PNG; faixas de áudio podem ser configuradas para os vídeos compatíveis. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
 
-**Próximos refinamentos (animação):** controles independentes de cor e opacidade para cada direção do papel de seda, prévia com sincronização temporal mais precisa e edição de clipes/faixas em uma linha do tempo dedicada.
+**Já existe (papel de seda):** cores e opacidades independentes para quadros anteriores e seguintes; a opacidade diminui gradualmente de acordo com a distância do quadro atual. Essas opções ficam no projeto e são restauradas ao reabrir.
+
+**Próximos refinamentos (animação):** prévia com sincronização temporal mais precisa e edição de clipes/faixas em uma linha do tempo dedicada.
 
 ## 4. Camadas e composição
 

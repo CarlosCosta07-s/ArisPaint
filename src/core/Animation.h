@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QImage>
 #include <QString>
 #include <QVector>
@@ -32,6 +33,10 @@ struct AnimationSettings {
     bool pingPong = false;  // ida e volta; implica reprodução em loop
     int onionBefore = 1;    // quadros anteriores sobrepostos (0 a MaxOnion)
     int onionAfter = 1;     // quadros seguintes sobrepostos (0 a MaxOnion)
+    QColor onionBeforeColor = QColor(235, 60, 70);
+    QColor onionAfterColor = QColor(40, 170, 90);
+    int onionBeforeOpacity = 32; // opacidade inicial em %, diminui com a distância
+    int onionAfterOpacity = 22;
     QVector<AudioTrack> audio;
 
     bool operator==(const AnimationSettings &o) const
@@ -39,7 +44,9 @@ struct AnimationSettings {
         return enabled == o.enabled && fps == o.fps && background == o.background
             && loop == o.loop && pingPong == o.pingPong
             && onionBefore == o.onionBefore && onionAfter == o.onionAfter
-            && audio == o.audio;
+            && onionBeforeColor == o.onionBeforeColor && onionAfterColor == o.onionAfterColor
+            && onionBeforeOpacity == o.onionBeforeOpacity
+            && onionAfterOpacity == o.onionAfterOpacity && audio == o.audio;
     }
 };
 

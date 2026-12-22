@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 21; // 21: modo ida e volta da animação
+constexpr quint32 Version = 22; // 22: cores e opacidade do papel de seda
 
 bool fail(QString *error, const QString &message)
 {
@@ -178,8 +178,10 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
     out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
     {
         const AnimationSettings &a = doc.animation();
-        out << a.loop << a.pingPong << qint32(a.onionBefore) << qint32(a.onionAfter)
-            << qint32(a.audio.size());
+        out << a.loop << a.pingPong << qint32(a.onionBefore) << qint32(a.onionAfter);
+        out << a.onionBeforeColor << a.onionAfterColor
+            << qint32(a.onionBeforeOpacity) << qint32(a.onionAfterOpacity);
+        out << qint32(a.audio.size());
         for (const AudioTrack &t : a.audio)
             out << t.path << qint32(t.offsetMs) << qint32(t.volume);
         for (int i = 0; i < doc.layerCount(); ++i)
@@ -532,7 +534,15 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         in >> animation.loop;
         if (version >= 21)
             in >> animation.pingPong;
-        in >> before >> after >> tracks;
+        in >> before >> after;
+        if (version >= 22) {
+            qint32 beforeOpacity = 32, afterOpacity = 22;
+            in >> animation.onionBeforeColor >> animation.onionAfterColor
+               >> beforeOpacity >> afterOpacity;
+            animation.onionBeforeOpacity = beforeOpacity;
+            animation.onionAfterOpacity = afterOpacity;
+        }
+        in >> tracks;
         if (in.status() != QDataStream::Ok || tracks < 0
             || tracks > AnimationSettings::MaxAudioTracks) {
             return fail(error, invalid);

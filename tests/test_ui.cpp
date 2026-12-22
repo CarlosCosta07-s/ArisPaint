@@ -6579,9 +6579,20 @@ private slots:
 
         w.findChild<QSpinBox *>(QStringLiteral("onionBeforeSpin"))->setValue(3);
         w.findChild<QSpinBox *>(QStringLiteral("onionAfterSpin"))->setValue(0);
-        w.findChild<QCheckBox *>(QStringLiteral("loopCheck"))->setChecked(false);
+        auto *playbackMode = w.findChild<QComboBox *>(QStringLiteral("playbackModeCombo"));
+        QVERIFY(playbackMode);
+        playbackMode->setCurrentIndex(2); // uma vez
         QCOMPARE(doc->animation().onionBefore, 3);
         QCOMPARE(doc->animation().onionAfter, 0);
+        QVERIFY(!doc->animation().loop);
+        QVERIFY(!doc->animation().pingPong);
+
+        playbackMode->setCurrentIndex(1); // ida e volta
+        QVERIFY(doc->animation().loop);
+        QVERIFY(doc->animation().pingPong);
+        QCOMPARE(Animation::playbackMap({1, 1, 1}, doc->animation().pingPong),
+                 (QVector<int>{0, 1, 2, 1}));
+        playbackMode->setCurrentIndex(2); // volta para execução única antes do teste de parada
         QVERIFY(!doc->animation().loop);
 
         // Sem repetição a reprodução para sozinha no último quadro.
@@ -6599,7 +6610,7 @@ private slots:
 
         // Com repetição, a reprodução deve continuar ativa mesmo após
         // atravessar mais de um ciclo completo de quadros.
-        w.findChild<QCheckBox *>(QStringLiteral("loopCheck"))->setChecked(true);
+        playbackMode->setCurrentIndex(0);
         list->setCurrentRow(0);
         QTRY_COMPARE(list->currentRow(), 0);
         play->click();
@@ -6612,6 +6623,7 @@ private slots:
         doc->undoStack()->undo();
         doc->undoStack()->undo();
         QVERIFY(w.findChild<QToolButton *>(QStringLiteral("audioTracksButton")));
+        QVERIFY(w.findChild<QToolButton *>(QStringLiteral("onionAppearanceButton")));
     }
 
     void galleryStartsAnimationAndManuscriptDocuments()

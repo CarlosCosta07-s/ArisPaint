@@ -32,6 +32,7 @@ public:
     void exportAnimation();
     void previewAnimation();
     void editAudio();
+    void editOnionAppearance();
     int frameHold() const; // duração do quadro atual, em tempos
 
 private:
@@ -49,6 +50,7 @@ private:
     QSpinBox *m_hold;
     QSpinBox *m_onionBefore;
     QSpinBox *m_onionAfter;
+    QToolButton *m_onionAppearanceButton;
     QToolButton *m_audioButton;
     QLabel *m_info;
     QTimer m_play;

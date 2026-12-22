@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -19,6 +20,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIODevice>
 #include <QLabel>
@@ -113,6 +115,15 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
                          AnimationSettings::MaxOnion, tr("Quantos quadros anteriores aparecem."));
     m_onionAfter = spin(tr("Depois"), QStringLiteral("onionAfterSpin"), 0,
                         AnimationSettings::MaxOnion, tr("Quantos quadros seguintes aparecem."));
+    m_onionAppearanceButton = new QToolButton;
+    m_onionAppearanceButton->setObjectName(QStringLiteral("onionAppearanceButton"));
+    m_onionAppearanceButton->setText(tr("Aparência…"));
+    m_onionAppearanceButton->setToolTip(
+        tr("Configurar cores e opacidade dos quadros anteriores e seguintes."));
+    m_onionAppearanceButton->setMinimumHeight(30);
+    options->addWidget(m_onionAppearanceButton);
+    connect(m_onionAppearanceButton, &QToolButton::clicked,
+            this, &Timeline::editOnionAppearance);
     options->addSpacing(12);
     m_background = new QCheckBox(tr("Fundo fixo"));
     m_background->setObjectName(QStringLiteral("fixedBackgroundCheck"));
@@ -357,9 +368,11 @@ void Timeline::rebuild()
         const AnimationSettings &s = m_doc->animation();
         // Quanto mais longe o quadro, mais apagado ele aparece.
         for (int n = s.onionBefore; n >= 1; --n)
-            ghost(current - n, QColor(235, 60, 70), 0.32 / n);
+            ghost(current - n, s.onionBeforeColor,
+                  (s.onionBeforeOpacity / 100.0) / n);
         for (int n = s.onionAfter; n >= 1; --n)
-            ghost(current + n, QColor(40, 170, 90), 0.22 / n);
+            ghost(current + n, s.onionAfterColor,
+                  (s.onionAfterOpacity / 100.0) / n);
     }
     const int unit = Animation::unitOf(units, m_doc->activeIndex());
     m_canvas->setFrameView(Animation::shownLayers(*m_doc, unit, true), onion);
@@ -556,6 +569,80 @@ void Timeline::previewAnimation()
     dialog->show();
     show(0);
     timer->start();
+}
+
+void Timeline::editOnionAppearance()
+{
+    AnimationSettings settings = m_doc->animation();
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("onionAppearanceDialog"));
+    dialog.setWindowTitle(tr("Aparência do papel de seda"));
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto colorButton = [&](const QString &name, const QString &title, QColor *color) {
+        auto *button = new QPushButton(&dialog);
+        button->setObjectName(name);
+        button->setAccessibleName(title);
+        auto update = [button, color] {
+            const QColor foreground = color->lightness() > 145
+                ? QColor(20, 20, 24) : QColor(255, 255, 255);
+            button->setText(color->name(QColor::HexRgb));
+            button->setStyleSheet(
+                QStringLiteral("QPushButton { background-color: %1; color: %2; "
+                               "border: 1px solid palette(mid); padding: 5px 12px; }")
+                    .arg(color->name(QColor::HexRgb), foreground.name()));
+        };
+        update();
+        connect(button, &QPushButton::clicked, &dialog, [&, color, title, update] {
+            const QColor selected = QColorDialog::getColor(*color, &dialog, title);
+            if (selected.isValid()) {
+                *color = selected;
+                update();
+            }
+        });
+        return button;
+    };
+
+    form->addRow(tr("Cor dos quadros anteriores:"),
+                 colorButton(QStringLiteral("onionBeforeColorButton"),
+                             tr("Cor dos quadros anteriores"), &settings.onionBeforeColor));
+    form->addRow(tr("Cor dos quadros seguintes:"),
+                 colorButton(QStringLiteral("onionAfterColorButton"),
+                             tr("Cor dos quadros seguintes"), &settings.onionAfterColor));
+
+    auto opacity = [&](const QString &name, int value) {
+        auto *spin = new QSpinBox(&dialog);
+        spin->setObjectName(name);
+        spin->setRange(0, 100);
+        spin->setSuffix(QStringLiteral(" %"));
+        spin->setValue(value);
+        return spin;
+    };
+    auto *beforeOpacity = opacity(QStringLiteral("onionBeforeOpacitySpin"),
+                                  settings.onionBeforeOpacity);
+    auto *afterOpacity = opacity(QStringLiteral("onionAfterOpacitySpin"),
+                                 settings.onionAfterOpacity);
+    form->addRow(tr("Opacidade dos quadros anteriores:"), beforeOpacity);
+    form->addRow(tr("Opacidade dos quadros seguintes:"), afterOpacity);
+    layout->addLayout(form);
+
+    auto *hint = new QLabel(
+        tr("A opacidade diminui conforme o quadro fica mais distante do atual."));
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        settings.onionBeforeOpacity = beforeOpacity->value();
+        settings.onionAfterOpacity = afterOpacity->value();
+        m_doc->setAnimation(settings);
+    }
 }
 
 void Timeline::editAudio()
