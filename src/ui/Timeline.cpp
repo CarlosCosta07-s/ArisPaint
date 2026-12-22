@@ -198,14 +198,24 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_refresh.setSingleShot(true);
     m_refresh.setInterval(150);
     connect(&m_refresh, &QTimer::timeout, this, &Timeline::rebuild);
+    m_play.setParent(this);
+    m_play.setObjectName(QStringLiteral("animationPlaybackTimer"));
+    m_play.setTimerType(Qt::PreciseTimer);
     connect(&m_play, &QTimer::timeout, this, [this] {
         if (m_playback.isEmpty() || m_playMap.isEmpty())
             return;
-        if (m_position + 1 >= m_playMap.size() && !m_doc->animation().loop) {
+
+        const int fps = qBound(1, m_doc->animation().fps, 30);
+        const qint64 elapsedTicks = (m_playClock.elapsed() * fps) / 1000;
+        const qint64 targetPosition = qint64(m_playStartPosition) + elapsedTicks;
+        const int count = m_playMap.size();
+
+        if (!m_doc->animation().loop && targetPosition >= count) {
             setPlaying(false);
             return;
         }
-        m_position = (m_position + 1) % m_playMap.size();
+
+        m_position = int(targetPosition % count);
         const int frame = m_playMap.at(m_position);
         m_canvas->setPlaybackImage(m_playback.at(frame));
         const QSignalBlocker block(m_list);
@@ -430,6 +440,7 @@ void Timeline::setPlaying(bool on)
         return;
     if (!on) {
         m_play.stop();
+        m_playClock.invalidate();
         m_playback.clear();
         m_playButton->setText(tr("Reproduzir"));
         m_canvas->setPlaybackImage(QImage());
@@ -446,9 +457,13 @@ void Timeline::setPlaying(bool on)
         Animation::holds(*m_doc), m_doc->animation().pingPong);
     QApplication::restoreOverrideCursor();
     m_position = qMax(0, m_playMap.indexOf(qMax(0, currentFrame())));
+    m_playStartPosition = m_position;
+    m_playClock.start();
     m_canvas->setPlaybackImage(m_playback.value(m_playMap.value(m_position)));
     m_playButton->setText(tr("Parar"));
-    m_play.start(1000 / m_doc->animation().fps);
+    // O relógio monotônico posiciona os quadros; o temporizador apenas acorda
+    // com frequência suficiente para atualizar a tela sem acumular atraso.
+    m_play.start(qMax(1, qRound(500.0 / m_doc->animation().fps)));
 }
 
 int Timeline::frameHold() const

@@ -6600,7 +6600,13 @@ private slots:
         w.findChild<QSpinBox *>(QStringLiteral("fpsSpin"))->setValue(30);
         hold->setValue(1);
         auto *play = w.findChild<QToolButton *>(QStringLiteral("playButton"));
+        auto *playbackTimer = w.findChild<QTimer *>(
+            QStringLiteral("animationPlaybackTimer"));
+        QVERIFY(playbackTimer);
+        QCOMPARE(playbackTimer->timerType(), Qt::PreciseTimer);
         play->click();
+        QVERIFY(playbackTimer->isActive());
+        QCOMPARE(playbackTimer->interval(), 17);
         QTRY_COMPARE_WITH_TIMEOUT(play->text(), QStringLiteral("Reproduzir"), 3000);
 
         w.findChild<QToolButton *>(QStringLiteral("previewAnimationButton"))->click();

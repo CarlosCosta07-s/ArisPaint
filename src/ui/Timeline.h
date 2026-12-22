@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFrame>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QTimer>
@@ -55,9 +56,11 @@ private:
     QLabel *m_info;
     QTimer m_play;
     QTimer m_refresh;
+    QElapsedTimer m_playClock;
     QVector<QImage> m_playback;
     QVector<int> m_playMap; // tempo da reprodução -> quadro mostrado
     QHash<QByteArray, QImage> m_thumbnails;
     int m_position = 0;
+    int m_playStartPosition = 0;
     bool m_updating = false;
 };
