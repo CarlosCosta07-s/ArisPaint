@@ -123,6 +123,7 @@ struct LayerGroup {
     QString name;
     bool visible = true;
     qreal opacity = 1.0;
+    bool locked = false; // protege todos os membros da pasta
 };
 
 // Índice da camada que serve de máscara para "i", ou -1 se "i" não é recortada.
@@ -193,8 +194,9 @@ public:
     int activeIndex() const { return m_active; }
     bool soloMode() const { return m_soloMode; }
     void setSoloMode(bool enabled);
-    // Visível de fato: a própria camada e a pasta que a contém.
+    // Estados efetivos: consideram também a pasta que contém a camada.
     bool isLayerShown(int i) const;
+    bool isLayerLocked(int i) const;
     const Layer &activeLayer() const { return m_layers.at(m_active); }
     void setActiveIndex(int i);
     QUndoStack *undoStack() { return &m_undo; }
@@ -243,6 +245,7 @@ public:
     void renameGroup(quint32 id, const QString &name);
     void setGroupVisible(quint32 id, bool visible);
     void setGroupOpacity(quint32 id, qreal opacity);
+    void setGroupLocked(quint32 id, bool locked);
     // Cria uma camada com "image" na posição "topLeft" (usado ao colar).
     void addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name = QString(),
                        const QByteArray &object = QByteArray());
