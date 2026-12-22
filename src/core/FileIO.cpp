@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 27; // 27: faixas de áudio com múltiplos clipes e controles compartilhados
+constexpr quint32 Version = 28; // 28: opção de encaixe magnético da linha do tempo
 
 bool fail(QString *error, const QString &message)
 {
@@ -188,7 +188,7 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
                 << qint32(t.fadeInMs) << qint32(t.fadeOutMs)
                 << qint32(t.trimStartMs) << qint32(t.trimEndMs) << t.muted
                 << t.trackId << qint32(t.trackVolume) << t.trackMuted;
-        out << qint32(a.masterVolume);
+        out << qint32(a.masterVolume) << a.snapClips;
         for (int i = 0; i < doc.layerCount(); ++i)
             out << qint32(doc.layer(i).frameHold);
     }
@@ -588,6 +588,8 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             in >> masterVolume;
             animation.masterVolume = masterVolume;
         }
+        if (version >= 28)
+            in >> animation.snapClips;
         for (Layer &layer : layers) {
             qint32 hold = 1;
             in >> hold;

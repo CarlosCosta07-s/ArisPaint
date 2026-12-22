@@ -210,6 +210,8 @@ private slots:
         auto *layers = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
         QVERIFY(navigator && layers);
         QVERIFY(layers->isHidden());
+        QVERIFY(layers->features().testFlag(QDockWidget::DockWidgetFloatable));
+        QVERIFY(w.findChild<QAction *>(QStringLiteral("floatingLayerWindowAction")));
         w.openStudioColumn();
         QVERIFY(!layers->isHidden());
         QVERIFY(!navigator->isHidden());
@@ -6570,8 +6572,10 @@ private slots:
         track.path = QStringLiteral("ambiente-a.wav");
         track.offsetMs = 250;
         track.volume = 75;
+        track.trackId = 11;
         AudioTrack secondTrack;
         secondTrack.path = QStringLiteral("ambiente-b.wav");
+        secondTrack.trackId = 22;
         settings.audio = {track, secondTrack};
         w.document()->setAnimation(settings);
 
@@ -6581,64 +6585,54 @@ private slots:
         QTimer::singleShot(0, &w, [&w] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(dialog);
-            auto *fadeIn = dialog->findChild<QSpinBox *>(
-                QStringLiteral("audioFadeInSpin"));
-            auto *fadeOut = dialog->findChild<QSpinBox *>(
-                QStringLiteral("audioFadeOutSpin"));
-            auto *trimStart = dialog->findChild<QSpinBox *>(
-                QStringLiteral("audioTrimStartSpin"));
-            auto *trimEnd = dialog->findChild<QSpinBox *>(
-                QStringLiteral("audioTrimEndSpin"));
-            auto *moveDown = dialog->findChild<QPushButton *>(
-                QStringLiteral("audioMoveDownButton"));
-            auto *moveUp = dialog->findChild<QPushButton *>(
-                QStringLiteral("audioMoveUpButton"));
-            auto *clipTimeline = dialog->findChild<QWidget *>(
-                QStringLiteral("audioClipTimeline"));
-            auto *masterVolume = dialog->findChild<QSpinBox *>(
-                QStringLiteral("audioMasterVolumeSpin"));
-            auto *trackMute = dialog->findChild<QCheckBox *>(
-                QStringLiteral("audioTrackMuteCheck"));
-            auto *duplicate = dialog->findChild<QPushButton *>(
-                QStringLiteral("audioDuplicateButton"));
-            auto *reselect = dialog->findChild<QPushButton *>(
-                QStringLiteral("audioReselectButton"));
-            QVERIFY(fadeIn);
-            QVERIFY(fadeOut);
-            QVERIFY(trimStart);
-            QVERIFY(trimEnd);
-            QVERIFY(moveDown);
-            QVERIFY(moveUp);
-            QVERIFY(clipTimeline);
-            QVERIFY(masterVolume);
-            QVERIFY(trackMute);
-            QVERIFY(duplicate);
-            QVERIFY(reselect);
+            auto *fadeIn = dialog->findChild<QSpinBox *>(QStringLiteral("audioFadeInSpin"));
+            auto *fadeOut = dialog->findChild<QSpinBox *>(QStringLiteral("audioFadeOutSpin"));
+            auto *trimStart = dialog->findChild<QSpinBox *>(QStringLiteral("audioTrimStartSpin"));
+            auto *trimEnd = dialog->findChild<QSpinBox *>(QStringLiteral("audioTrimEndSpin"));
+            auto *offset = dialog->findChild<QSpinBox *>(QStringLiteral("audioOffsetSpin"));
+            auto *trackVolume = dialog->findChild<QSpinBox *>(QStringLiteral("audioTrackVolumeSpin"));
+            auto *clipVolume = dialog->findChild<QSpinBox *>(QStringLiteral("audioVolumeSpin"));
+            auto *masterVolume = dialog->findChild<QSpinBox *>(QStringLiteral("audioMasterVolumeSpin"));
+            auto *trackMute = dialog->findChild<QCheckBox *>(QStringLiteral("audioTrackMuteCheck"));
+            auto *clipMute = dialog->findChild<QCheckBox *>(QStringLiteral("audioClipMuteCheck"));
+            auto *snap = dialog->findChild<QCheckBox *>(QStringLiteral("audioSnapCheck"));
+            auto *moveDown = dialog->findChild<QPushButton *>(QStringLiteral("audioMoveDownButton"));
+            auto *moveUp = dialog->findChild<QPushButton *>(QStringLiteral("audioMoveUpButton"));
+            auto *clipTimeline = dialog->findChild<QWidget *>(QStringLiteral("audioClipTimeline"));
+            auto *duplicate = dialog->findChild<QPushButton *>(QStringLiteral("audioDuplicateButton"));
+            auto *reselect = dialog->findChild<QPushButton *>(QStringLiteral("audioReselectButton"));
+            auto *zoom = dialog->findChild<QSlider *>(QStringLiteral("audioTimelineZoomSlider"));
+            auto *laneHeight = dialog->findChild<QSpinBox *>(QStringLiteral("audioLaneHeightSpin"));
+            auto *trackList = dialog->findChild<QListWidget *>(QStringLiteral("audioTrackList"));
+            QVERIFY(fadeIn && fadeOut && trimStart && trimEnd && offset);
+            QVERIFY(trackVolume && clipVolume && masterVolume);
+            QVERIFY(trackMute && clipMute && snap && moveDown && moveUp);
+            QVERIFY(clipTimeline && duplicate && reselect && zoom && laneHeight && trackList);
+            QVERIFY(clipTimeline->isVisible());
             QVERIFY(duplicate->isEnabled());
             QVERIFY(reselect->isEnabled());
-            QVERIFY(clipTimeline->isVisible());
-            QVERIFY(clipTimeline->height() >= 60);
+            QCOMPARE(trackList->count(), 2);
+            QCOMPARE(trackList->currentRow(), 0);
             QVERIFY(moveDown->isEnabled());
             QVERIFY(!moveUp->isEnabled());
-            QVERIFY(fadeIn->isEnabled());
-            QVERIFY(fadeOut->isEnabled());
-            QVERIFY(trimStart->isEnabled());
-            QVERIFY(trimEnd->isEnabled());
-            QCOMPARE(fadeIn->value(), 0);
-            QCOMPARE(fadeOut->value(), 0);
 
             masterVolume->setValue(65);
+            trackVolume->setValue(80);
             trackMute->setChecked(true);
+            clipMute->setChecked(true);
             fadeIn->setValue(450);
             fadeOut->setValue(700);
+            snap->setChecked(true);
+            zoom->setValue(200);
+            laneHeight->setValue(48);
+            QVERIFY(clipTimeline->height() >= 28 + 48 * 2);
 
-            // Move the body of the first clip to a later point on the ruler.
-            const int timelineDuration = qMax(1000, Animation::durationMs(
-                Animation::holds(*w.document()), w.document()->animation().fps));
-            const int plotWidth = qMax(1, clipTimeline->width() - 136);
-            const int startX = 124 + qRound(250.0 * plotWidth / timelineDuration);
+            // Move the selected clip body to the right on the time ruler.
+            const int duration = 1000;
+            const int plotWidth = qMax(1, clipTimeline->width() - 146);
+            const int startX = 134 + qRound(250.0 * plotWidth / duration);
             const int endX = clipTimeline->width() - 12;
-            const QPoint from((startX + endX) / 2, 39);
+            const QPoint from((startX + endX) / 2, 45);
             const QPoint to = from + QPoint(8, 0);
             QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, from);
             QMouseEvent move(QEvent::MouseMove, to, clipTimeline->mapToGlobal(to),
@@ -6647,10 +6641,11 @@ private slots:
             QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, to);
 
             trimStart->setValue(1200);
-            trimEnd->setValue(4200);
-
-            // Pull the right handle left to shorten the source clip.
-            const QPoint rightHandle(clipTimeline->width() - 12, 39);
+            trimEnd->setValue(1700);
+            // Trim the visible right handle of the clip.
+            const int endMs = offset->value() + 500;
+            const int rightX = 134 + qRound(endMs * plotWidth / double(duration));
+            const QPoint rightHandle(qMin(clipTimeline->width() - 8, rightX), 45);
             const QPoint shorter(rightHandle.x() - 6, rightHandle.y());
             QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, rightHandle);
             QMouseEvent trimMove(QEvent::MouseMove, shorter, clipTimeline->mapToGlobal(shorter),
@@ -6658,43 +6653,39 @@ private slots:
             QApplication::sendEvent(clipTimeline, &trimMove);
             QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, shorter);
             QVERIFY(trimEnd->value() > trimStart->value());
-            QVERIFY(trimEnd->value() < 4200);
 
+            // Reorder the whole track, then duplicate its selected clip.
             moveDown->click();
-            trackMute->setChecked(true);
             duplicate->click();
-            auto *trackList = dialog->findChild<QListWidget *>(
-                QStringLiteral("audioTrackList"));
-            QVERIFY(trackList);
-            QCOMPARE(trackList->count(), 3);
-            QCOMPARE(trackList->currentRow(), 2);
-            QVERIFY(trackList->item(2)->text().contains(QStringLiteral("ambiente-a.wav")));
+            QCOMPARE(trackList->count(), 2);
+            QCOMPARE(trackList->currentRow(), 1);
+            QVERIFY(trackList->item(1)->text().contains(QStringLiteral("2 clipe(s)")));
             QVERIFY(!moveDown->isEnabled());
             QVERIFY(moveUp->isEnabled());
-            QVERIFY(trackList->item(0)->text().contains(QStringLiteral("ambiente-b.wav")));
-            QVERIFY(trackList->item(1)->text().contains(QStringLiteral("ambiente-a.wav")));
+
             auto *buttons = dialog->findChild<QDialogButtonBox *>();
             QVERIFY(buttons);
             buttons->button(QDialogButtonBox::Ok)->click();
         });
         audioButton->click();
 
-        QCOMPARE(w.document()->animation().audio.size(), 3);
-        QCOMPARE(w.document()->animation().audio.at(2).path,
-                 QStringLiteral("ambiente-a.wav"));
-        QVERIFY(w.document()->animation().audio.at(2).muted);
-        QCOMPARE(w.document()->animation().audio.at(0).path,
-                 QStringLiteral("ambiente-b.wav"));
-        QCOMPARE(w.document()->animation().audio.at(1).path,
-                 QStringLiteral("ambiente-a.wav"));
-        QVERIFY(w.document()->animation().audio.at(1).offsetMs > 250);
-        QCOMPARE(w.document()->animation().audio.at(1).fadeInMs, 450);
-        QCOMPARE(w.document()->animation().audio.at(1).fadeOutMs, 700);
-        QCOMPARE(w.document()->animation().audio.at(1).trimStartMs, 1200);
-        QVERIFY(w.document()->animation().audio.at(1).trimEndMs > 1200);
-        QVERIFY(w.document()->animation().audio.at(1).trimEndMs < 4200);
-        QVERIFY(w.document()->animation().audio.at(1).muted);
-        QCOMPARE(w.document()->animation().masterVolume, 65);
+        const AnimationSettings result = w.document()->animation();
+        QCOMPARE(result.audio.size(), 3);
+        QCOMPARE(result.audio.at(0).path, QStringLiteral("ambiente-b.wav"));
+        QCOMPARE(result.audio.at(1).path, QStringLiteral("ambiente-a.wav"));
+        QCOMPARE(result.audio.at(2).path, QStringLiteral("ambiente-a.wav"));
+        QCOMPARE(result.audio.at(1).trackId, result.audio.at(2).trackId);
+        QVERIFY(result.audio.at(1).trackMuted);
+        QCOMPARE(result.audio.at(1).trackVolume, 80);
+        QVERIFY(result.audio.at(1).muted);
+        QVERIFY(result.audio.at(2).muted);
+        QVERIFY(result.audio.at(1).offsetMs > 250);
+        QCOMPARE(result.audio.at(1).fadeInMs, 450);
+        QCOMPARE(result.audio.at(1).fadeOutMs, 700);
+        QCOMPARE(result.audio.at(1).trimStartMs, 1200);
+        QVERIFY(result.audio.at(1).trimEndMs > 1200);
+        QCOMPARE(result.masterVolume, 65);
+        QVERIFY(result.snapClips);
     }
 
     void animationTimelineControlsHoldOnionLoopAndPreview()

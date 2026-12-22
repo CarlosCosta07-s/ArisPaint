@@ -82,11 +82,13 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (áudio):** faixas apresentadas em uma régua alinhada à duração do vídeo, com seleção visual, movimentação dos clipes por arraste, recorte pelas bordas e indicação de volume e transições. Os ajustes feitos na régua permanecem sincronizados com os campos numéricos e são salvos junto das configurações da animação.
 
-**Já existe (áudio):** cada faixa pode ser silenciada individualmente, ajustar seu volume e recortar ou mover o clipe pela régua. O volume geral da animação é aplicado na exportação junto ao volume individual e aos fades. A preferência de mute e o volume geral são persistidos no projeto `.aris` versão 26, mantendo a leitura de versões anteriores.
+**Já existe (áudio):** cada faixa contém clipes independentes. O mute e o volume da faixa afetam todos os seus clipes; cada clipe mantém seu próprio volume, mute, posição, recorte e fades. O volume geral da animação também é aplicado na exportação. A configuração das faixas e clipes é persistida no `.aris` versão 27, e o encaixe magnético no `.aris` versão 28, preservando a leitura dos projetos anteriores.
 
 **Já existe (áudio):** clipes podem ser duplicados e o arquivo de origem pode ser substituído sem perder posição, recortes, volume, mute ou fades. Cada clipe continua em uma faixa independente no modelo atual.
 
-**Próximos refinamentos (áudio):** visualização das formas de onda reais, extraídas dos arquivos de áudio; múltiplos clipes independentes na mesma faixa; encaixe magnético no cursor de reprodução e nas extremidades de outros clipes.
+**Já existe (áudio):** a régua inclui zoom por controle e Ctrl + roda do mouse, rolagem horizontal, altura ajustável das faixas e encaixe magnético ao cursor e às extremidades de outros clipes da mesma faixa. Formas de onda reais são extraídas de maneira assíncrona pelo FFmpeg quando disponível; sem FFmpeg, a régua preserva a edição sem inventar uma forma de onda.
+
+**Próximos refinamentos (áudio):** reprodução sonora durante a prévia da animação e detecção da duração real dos arquivos para ajustar automaticamente o comprimento dos clipes.
 
 ## 4. Camadas e composição
 

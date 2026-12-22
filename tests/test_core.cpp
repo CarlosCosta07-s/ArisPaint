@@ -5084,6 +5084,7 @@ private slots:
         settings.fps = 12;
         settings.loop = false;
         settings.masterVolume = 65;
+        settings.snapClips = false;
         settings.onionBefore = 3;
         settings.onionAfter = 0;
         AudioTrack track;
@@ -5142,6 +5143,7 @@ private slots:
         QCOMPARE(loaded.animation().audio.at(1).trackVolume, 80);
         QVERIFY(loaded.animation().audio.at(1).trackMuted);
         QCOMPARE(loaded.animation().masterVolume, 65);
+        QVERIFY(!loaded.animation().snapClips);
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
 
         Document normalized;

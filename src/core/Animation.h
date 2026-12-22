@@ -52,6 +52,7 @@ struct AnimationSettings {
     int onionAfterOpacity = 22;
     bool onionEnabled = true;
     int masterVolume = 100; // volume geral da animação, em porcentagem
+    bool snapClips = true; // encaixe magnético dos clipes na linha do tempo
     QVector<AudioTrack> audio;
 
     bool operator==(const AnimationSettings &o) const
@@ -63,6 +64,7 @@ struct AnimationSettings {
             && onionBeforeOpacity == o.onionBeforeOpacity
             && onionAfterOpacity == o.onionAfterOpacity
             && onionEnabled == o.onionEnabled && masterVolume == o.masterVolume
+            && snapClips == o.snapClips
             && audio == o.audio;
     }
 };
