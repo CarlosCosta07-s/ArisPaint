@@ -7273,6 +7273,26 @@ private slots:
         QVERIFY(doc.isLayerLocked(2));
     }
 
+    void removingFolderSiblingCannotDetachLockedMember()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta protegida")));
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.setLayerLocked(1, true);
+        doc.setActiveIndex(2);
+
+        const int originalLayerCount = doc.layerCount();
+        doc.removeLayer();
+
+        QCOMPARE(doc.layerCount(), originalLayerCount);
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QVERIFY(doc.isLayerLocked(1));
+    }
+
     void groupedLayerBlockMovesTogetherAndUndoRestoresOrder()
     {
         Document doc;
