@@ -1331,6 +1331,17 @@ bool Document::isLayerShown(int i) const
     return !folder || folder->visible;
 }
 
+bool Document::isLayerLocked(int i) const
+{
+    if (i < 0 || i >= m_layers.size())
+        return false;
+    const Layer &candidate = m_layers.at(i);
+    if (candidate.locked)
+        return true;
+    const LayerGroup *folder = group(candidate.groupId);
+    return folder && folder->locked;
+}
+
 bool Document::createGroup(const QVector<int> &layerIndices, const QString &name)
 {
     const QString cleanName = name.trimmed();
@@ -1344,7 +1355,8 @@ bool Document::createGroup(const QVector<int> &layerIndices, const QString &name
         || indices.last() - indices.first() + 1 != indices.size())
         return false;
     for (int index : indices) {
-        if (index < 0 || index >= m_layers.size() || m_layers.at(index).groupId != 0)
+        if (index < 0 || index >= m_layers.size() || m_layers.at(index).groupId != 0
+            || isLayerLocked(index))
             return false;
     }
 
@@ -1372,8 +1384,12 @@ bool Document::createGroup(const QVector<int> &layerIndices, const QString &name
 bool Document::ungroup(quint32 id)
 {
     const LayerGroup *existing = group(id);
-    if (!existing)
+    if (!existing || existing->locked)
         return false;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        if (m_layers.at(i).groupId == id && m_layers.at(i).locked)
+            return false;
+    }
     const bool groupVisible = existing->visible;
     const qreal groupOpacity = existing->opacity;
     QVector<Layer> next = m_layers;
@@ -1779,7 +1795,7 @@ bool Document::removeItems(const QVector<int> &layerIndices,
 
 void Document::removeLayer()
 {
-    if (m_layers.size() <= 1)
+    if (m_layers.size() <= 1 || isLayerLocked(m_active))
         return;
     QVector<Layer> next = m_layers;
     const quint32 removedGroup = next.at(m_active).groupId;
@@ -1815,7 +1831,7 @@ void Document::removeLayer()
 
 void Document::moveLayer(int delta)
 {
-    if (delta == 0 || m_layers.isEmpty())
+    if (delta == 0 || m_layers.isEmpty() || isLayerLocked(m_active))
         return;
 
     const int direction = delta > 0 ? 1 : -1;
@@ -1867,7 +1883,8 @@ void Document::moveLayer(int delta)
 bool Document::moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove)
 {
     if (sourceIndex < 0 || sourceIndex >= m_layers.size()
-        || targetIndex < 0 || targetIndex >= m_layers.size())
+        || targetIndex < 0 || targetIndex >= m_layers.size()
+        || isLayerLocked(sourceIndex))
         return false;
 
     int first = sourceIndex;
@@ -1972,6 +1989,10 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
 
     if (movingMask.at(targetIndex))
         return false;
+    for (int i = 0; i < movingMask.size(); ++i) {
+        if (movingMask.at(i) && isLayerLocked(i))
+            return false;
+    }
 
     int targetFirst = targetIndex;
     int targetLast = targetIndex;
@@ -2052,6 +2073,10 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
 
 void Document::mergeVisible()
 {
+    for (int i = 0; i < m_layers.size(); ++i) {
+        if (isLayerLocked(i))
+            return;
+    }
     QVector<Layer> next;
     Layer merged = m_layers.at(0);
     merged.name = tr("Mesclada");
@@ -2083,7 +2108,8 @@ void Document::mergeVisible()
 
 void Document::mergeDown()
 {
-    if (m_active == 0 || m_layers.at(m_active).adjustmentLayer
+    if (m_active == 0 || isLayerLocked(m_active) || isLayerLocked(m_active - 1)
+        || m_layers.at(m_active).adjustmentLayer
         || m_layers.at(m_active - 1).adjustmentLayer
         || m_layers.at(m_active).groupId != m_layers.at(m_active - 1).groupId)
         return;
