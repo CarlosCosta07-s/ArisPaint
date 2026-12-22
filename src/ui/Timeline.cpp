@@ -145,12 +145,8 @@ public:
             // QAudioOutput usa ganho normalizado; a prévia limita o ganho a 100%.
             entry.output->setVolume(float(qBound<qreal>(0.0, gain, 1.0)));
 
-            if (entry.player->mediaStatus() == QMediaPlayer::EndOfMedia) {
-                entry.finished = true;
-                entry.started = false;
-                continue;
-            }
-
+            // O estado EndOfMedia é reiniciado ao reposicionar o player em um loop
+            // ou em uma busca manual. A flag "finished" controla o fim do clipe.
             const bool alreadyPlaying =
                 entry.player->playbackState() == QMediaPlayer::PlayingState;
             if (!entry.started || !alreadyPlaying) {
