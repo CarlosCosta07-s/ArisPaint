@@ -1993,7 +1993,8 @@ void Canvas::drawOverlays(QPainter &p) const
     }
     // A previsão mostra um curto prolongamento do vetor de movimento. Ela é
     // apenas uma indicação de baixa latência: nunca entra no buffer nem no histórico.
-    if (m_action == Action::Painting && m_strokePredictionEnabled && m_predictionVisible) {
+    if (m_action == Action::Painting && strokePredictionEnabledForCurrentBrush()
+        && m_predictionVisible) {
         p.save();
         p.setRenderHint(QPainter::Antialiasing, true);
         QPen predictionPen(QColor(95, 195, 245, 205), 1.5, Qt::DashLine);
@@ -2646,7 +2647,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_predictionEnd = predictStrokePoint(
             previousSmoothed, m_smoothed, elapsedMs, 32.0,
             24.0 / qMax(qreal(0.25), m_zoom));
-        m_predictionVisible = m_strokePredictionEnabled && !m_ruler.active()
+        m_predictionVisible = strokePredictionEnabledForCurrentBrush() && !m_ruler.active()
             && QLineF(m_predictionStart, m_predictionEnd).length() > 0.75;
         const QRect newPredictionBounds = m_predictionVisible
             ? viewTransform().mapRect(
