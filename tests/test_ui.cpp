@@ -7945,6 +7945,104 @@ private slots:
         QVERIFY(!w.document()->layer(3).clipping);
     }
 
+    void layerPanelMovesSelectedItemsToTopAndBaseKeepingSelection()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta de ordem")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *toTop = w.findChild<QToolButton *>(
+            QStringLiteral("moveSelectedItemsToTopButton"));
+        auto *toBottom = w.findChild<QToolButton *>(
+            QStringLiteral("moveSelectedItemsToBottomButton"));
+        QVERIFY(list);
+        QVERIFY(toTop);
+        QVERIFY(toBottom);
+
+        const auto findRows = [list, groupId](int looseIndex, int *folderRow, int *looseRow) {
+            *folderRow = -1;
+            *looseRow = -1;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                    *folderRow = row;
+                if (kind == 0 && index == looseIndex)
+                    *looseRow = row;
+            }
+            return *folderRow >= 0 && *looseRow >= 0;
+        };
+        const auto selectRows = [list, &findRows](int looseIndex) {
+            list->clearSelection();
+            int folderRow = -1;
+            int looseRow = -1;
+            if (!findRows(looseIndex, &folderRow, &looseRow))
+                return false;
+            list->item(folderRow)->setSelected(true);
+            list->item(looseRow)->setSelected(true);
+            return true;
+        };
+        const auto hasSelection = [list, groupId](int looseIndex) {
+            bool folderSelected = false;
+            bool looseSelected = false;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (!item->isSelected())
+                    continue;
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                folderSelected = folderSelected
+                    || (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId);
+                looseSelected = looseSelected || (kind == 0 && index == looseIndex);
+            }
+            return folderSelected && looseSelected;
+        };
+
+        QVERIFY(selectRows(3));
+        const int originalHistory = w.document()->undoStack()->count();
+        toTop->click();
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 1);
+        QCOMPARE(w.document()->layer(1).name, QStringLiteral("Camada 4"));
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).groupId, groupId);
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 3"));
+        QVERIFY(hasSelection(4));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+
+        QVERIFY(selectRows(4));
+        const int beforeBottom = w.document()->undoStack()->count();
+        toBottom->click();
+        QCOMPARE(w.document()->undoStack()->count(), beforeBottom + 1);
+        QCOMPARE(w.document()->layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 4"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 3"));
+        QVERIFY(hasSelection(3));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
+        w.document()->undoStack()->redo();
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 4"));
+        QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 3"));
+    }
+
     void layerPanelDuplicatesSelectedFoldersAndLayersInOneUndoStep()
     {
         MainWindow w;

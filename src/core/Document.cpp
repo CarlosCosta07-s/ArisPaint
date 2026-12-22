@@ -2230,6 +2230,69 @@ bool Document::moveLayersTo(const QVector<int> &sourceIndices,
     return true;
 }
 
+bool Document::moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
+                               QVector<int> *oldToNew)
+{
+    if (oldToNew)
+        oldToNew->clear();
+    if (sourceIndices.isEmpty() || m_layers.size() <= 1)
+        return false;
+
+    QVector<bool> movingMask(m_layers.size(), false);
+    for (int index : sourceIndices) {
+        if (index <= 0 || index >= m_layers.size())
+            return false;
+
+        const quint32 groupId = m_layers.at(index).groupId;
+        if (groupId == 0) {
+            movingMask[index] = true;
+            continue;
+        }
+
+        int first = index;
+        int last = index;
+        while (first > 0 && m_layers.at(first - 1).groupId == groupId)
+            --first;
+        while (last + 1 < m_layers.size()
+               && m_layers.at(last + 1).groupId == groupId) {
+            ++last;
+        }
+        for (int member = first; member <= last; ++member)
+            movingMask[member] = true;
+    }
+
+    int targetIndex = -1;
+    if (toTop) {
+        for (int i = m_layers.size() - 1; i > 0; --i) {
+            if (!movingMask.at(i)) {
+                targetIndex = i;
+                break;
+            }
+        }
+    } else {
+        for (int i = 1; i < m_layers.size(); ++i) {
+            if (!movingMask.at(i)) {
+                targetIndex = i;
+                break;
+            }
+        }
+    }
+
+    if (targetIndex < 1)
+        return false;
+
+    QVector<int> expandedSelection;
+    expandedSelection.reserve(m_layers.size() - 1);
+    for (int i = 1; i < movingMask.size(); ++i) {
+        if (movingMask.at(i))
+            expandedSelection.append(i);
+    }
+    if (expandedSelection.isEmpty())
+        return false;
+
+    return moveLayersTo(expandedSelection, targetIndex, toTop, oldToNew);
+}
+
 void Document::mergeVisible()
 {
     for (int i = 0; i < m_layers.size(); ++i) {

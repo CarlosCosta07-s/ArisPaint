@@ -519,6 +519,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batch->setSpacing(4);
     auto *batchProperties = new QHBoxLayout;
     batchProperties->setSpacing(4);
+    auto *batchOrder = new QHBoxLayout;
+    batchOrder->setSpacing(4);
     QBoxLayout *target = buttons;
     auto addButton = [&](Icons::Id icon, const QString &tip,
                          const QString &objectName, auto action) {
@@ -619,6 +621,29 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batchMasks->setAccessibleName(tr("Alternar ativação das máscaras"));
     batchMasks->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchMasks->setFixedWidth(34);
+
+    target = batchOrder;
+    auto *moveToTop = addButton(
+        Icons::Id::Up, tr("Mover camadas e pastas selecionadas para o topo"),
+        QStringLiteral("moveSelectedItemsToTopButton"),
+        [this] { moveSelectedItemsToEdge(true); });
+    moveToTop->setIcon(QIcon());
+    moveToTop->setText(QStringLiteral("⇈"));
+    moveToTop->setAccessibleName(tr("Mover seleção para o topo"));
+    moveToTop->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    moveToTop->setFixedWidth(36);
+    auto *moveToBottom = addButton(
+        Icons::Id::Down, tr("Mover camadas e pastas selecionadas para a base"),
+        QStringLiteral("moveSelectedItemsToBottomButton"),
+        [this] { moveSelectedItemsToEdge(false); });
+    moveToBottom->setIcon(QIcon());
+    moveToBottom->setText(QStringLiteral("⇊"));
+    moveToBottom->setAccessibleName(tr("Mover seleção para a base"));
+    moveToBottom->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    moveToBottom->setFixedWidth(36);
+    batchOrder->addStretch();
+
+    target = batchProperties;
     batchProperties->addStretch();
     target = batch;
     addButton(Icons::Id::DeleteAll, tr("Excluir camadas e pastas selecionadas"),
@@ -698,6 +723,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         });
     }
     layout->addLayout(batchProperties);
+    layout->addLayout(batchOrder);
     layout->addLayout(batch);
 
     auto *maskActions = new QHBoxLayout;
@@ -1751,6 +1777,87 @@ void LayerPanel::toggleSelectedMasks()
             QCursor::pos(),
             tr("As máscaras selecionadas já estão nesse estado."),
             m_list);
+    }
+}
+
+void LayerPanel::moveSelectedItemsToEdge(bool toTop)
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> sourceIndices;
+    QSet<int> selectedLayerIndices;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0)
+            selectedGroups.insert(id);
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index <= 0 || index >= m_doc->layerCount())
+            continue;
+        selectedLayerIndices.insert(index);
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            sourceIndices.append(index);
+    }
+
+    for (quint32 id : selectedGroups) {
+        int highestIndex = -1;
+        for (int i = 1; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                highestIndex = i;
+        }
+        if (highestIndex >= 1)
+            sourceIndices.append(highestIndex);
+    }
+
+    if (sourceIndices.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas para reordenar."),
+            m_list);
+        return;
+    }
+
+    const quint32 previousSelectedGroup = m_selectedGroupId;
+    m_selectedGroupId = selectedGroups.size() == 1
+        ? *selectedGroups.cbegin() : 0;
+    QVector<int> oldToNew;
+    if (!m_doc->moveItemsToEdge(sourceIndices, toTop, &oldToNew)) {
+        m_selectedGroupId = previousSelectedGroup;
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Não foi possível mover a seleção. Verifique se os itens estão desbloqueados."),
+            m_list);
+        return;
+    }
+
+    // A atualização da lista é síncrona; restaure as linhas selecionadas pelo
+    // mapeamento de índices e os cabeçalhos pelo ID estável da pasta.
+    for (int row = 0; row < m_list->count(); ++row) {
+        QListWidgetItem *item = m_list->item(row);
+        const int kind = item->data(ItemKindRole).toInt();
+        if (kind == GroupItem) {
+            if (selectedGroups.contains(item->data(ItemDataRole).toUInt()))
+                item->setSelected(true);
+            continue;
+        }
+        if (kind != LayerItem)
+            continue;
+        const int newIndex = item->data(ItemDataRole).toInt();
+        for (int oldIndex : selectedLayerIndices) {
+            if (oldIndex >= 0 && oldIndex < oldToNew.size()
+                && oldToNew.at(oldIndex) == newIndex) {
+                item->setSelected(true);
+                break;
+            }
+        }
     }
 }
 

@@ -37,6 +37,7 @@ private:
     void editLayerEffects();
     void createGroupFromSelection();
     void moveSelectedLayer(int delta);
+    void moveSelectedItemsToEdge(bool toTop);
     void setSelectedVisibility(bool visible);
     void setSelectedOpacity();
     void toggleSelectedLayerFlag(bool clipping);

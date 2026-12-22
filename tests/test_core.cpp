@@ -7447,6 +7447,76 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), afterMoveUndoCount);
     }
 
+    void selectedLayersAndFoldersMoveToStackEdgesInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+        const QString backgroundName = doc.layer(0).name;
+        const QString thirdName = doc.layer(3).name;
+        const QString fourthName = doc.layer(4).name;
+        doc.setActiveIndex(2);
+
+        const int originalUndoCount = doc.undoStack()->count();
+        QVector<int> oldToNew;
+        QVERIFY(doc.moveItemsToEdge({1, 3}, true, &oldToNew));
+        QCOMPARE(doc.undoStack()->count(), originalUndoCount + 1);
+        QCOMPARE(doc.layer(0).name, backgroundName);
+        QCOMPARE(doc.layer(1).name, fourthName);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.layer(4).name, thirdName);
+        QCOMPARE(oldToNew, QVector<int>({0, 2, 3, 4, 1}));
+        QCOMPARE(doc.activeIndex(), 3);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(0).name, backgroundName);
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, thirdName);
+        QCOMPARE(doc.layer(4).name, fourthName);
+        QCOMPARE(doc.activeIndex(), 2);
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).name, fourthName);
+        QCOMPARE(doc.layer(4).name, thirdName);
+        doc.undoStack()->undo();
+
+        const int beforeBottomMove = doc.undoStack()->count();
+        QVERIFY(doc.moveItemsToEdge({1, 4}, false, &oldToNew));
+        QCOMPARE(doc.undoStack()->count(), beforeBottomMove + 1);
+        QCOMPARE(doc.layer(0).name, backgroundName);
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, fourthName);
+        QCOMPARE(doc.layer(4).name, thirdName);
+        QCOMPARE(oldToNew, QVector<int>({0, 1, 2, 4, 3}));
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).groupId, groupId);
+        QCOMPARE(doc.layer(2).groupId, groupId);
+        QCOMPARE(doc.layer(3).name, thirdName);
+        QCOMPARE(doc.layer(4).name, fourthName);
+
+        const int beforeNoOps = doc.undoStack()->count();
+        QVERIFY(!doc.moveItemsToEdge({0}, true));
+        QVERIFY(!doc.moveItemsToEdge({-1}, false));
+        QVERIFY(!doc.moveItemsToEdge({3, 4}, true)); // já estão no topo
+        QVERIFY(!doc.moveItemsToEdge({1}, false)); // pasta já está na base
+        QCOMPARE(doc.undoStack()->count(), beforeNoOps);
+
+        doc.setGroupLocked(groupId, true);
+        const int whileLocked = doc.undoStack()->count();
+        QVERIFY(!doc.moveItemsToEdge({1}, true));
+        QCOMPARE(doc.undoStack()->count(), whileLocked);
+        QCOMPARE(doc.layer(0).name, backgroundName);
+    }
+
     void deletingSelectedLayersAndFoldersUsesOneUndoStep()
     {
         Document doc;
