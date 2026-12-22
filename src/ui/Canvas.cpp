@@ -2203,7 +2203,11 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
         }
         return;
     }
-    // Não pinta em camada oculta: o usuário não veria o resultado.
+    // Não altera conteúdo oculto ou bloqueado; seleções e amostragem continuam disponíveis.
+    if (m_doc->isLayerLocked(m_doc->activeIndex())) {
+        emit message(tr("A camada ou a pasta está bloqueada para edição."));
+        return;
+    }
     if (!m_doc->isLayerShown(m_doc->activeIndex())) {
         emit message(tr("A camada está oculta."));
         return;
