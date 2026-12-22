@@ -18,12 +18,14 @@ struct AudioTrack {
     int fadeOutMs = 0;  // transição de saída, em milissegundos
     int trimStartMs = 0; // início do trecho no arquivo de origem
     int trimEndMs = 0;   // fim absoluto no arquivo de origem; zero = até o final
+    bool muted = false; // silencia este clipe sem removê-lo do projeto
 
     bool operator==(const AudioTrack &o) const
     {
         return path == o.path && offsetMs == o.offsetMs && volume == o.volume
             && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs
-            && trimStartMs == o.trimStartMs && trimEndMs == o.trimEndMs;
+            && trimStartMs == o.trimStartMs && trimEndMs == o.trimEndMs
+            && muted == o.muted;
     }
 };
 
@@ -44,6 +46,7 @@ struct AnimationSettings {
     int onionBeforeOpacity = 32; // opacidade inicial em %, diminui com a distância
     int onionAfterOpacity = 22;
     bool onionEnabled = true;
+    int masterVolume = 100; // volume geral da animação, em porcentagem
     QVector<AudioTrack> audio;
 
     bool operator==(const AnimationSettings &o) const
@@ -54,7 +57,8 @@ struct AnimationSettings {
             && onionBeforeColor == o.onionBeforeColor && onionAfterColor == o.onionAfterColor
             && onionBeforeOpacity == o.onionBeforeOpacity
             && onionAfterOpacity == o.onionAfterOpacity
-            && onionEnabled == o.onionEnabled && audio == o.audio;
+            && onionEnabled == o.onionEnabled && masterVolume == o.masterVolume
+            && audio == o.audio;
     }
 };
 
