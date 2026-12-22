@@ -3977,6 +3977,54 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), afterRedo);
     }
 
+    void bulkClippingAndAlphaLockRespectSelectedFolders()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta de pintura")));
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.addAdjustmentLayer();
+        const int adjustmentIndex = doc.activeIndex();
+        QVERIFY(doc.layer(adjustmentIndex).adjustmentLayer);
+
+        const int undoCount = doc.undoStack()->count();
+        QVERIFY(doc.setItemsClipping({0, 3, adjustmentIndex}, {groupId}, true));
+        QCOMPARE(doc.undoStack()->count(), undoCount + 1);
+        QVERIFY(!doc.layer(0).clipping);
+        QVERIFY(doc.layer(1).clipping);
+        QVERIFY(doc.layer(2).clipping);
+        QVERIFY(doc.layer(3).clipping);
+        QVERIFY(!doc.layer(adjustmentIndex).clipping);
+
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).clipping);
+        QVERIFY(!doc.layer(2).clipping);
+        QVERIFY(!doc.layer(3).clipping);
+
+        const int beforeAlphaLock = doc.undoStack()->count();
+        QVERIFY(doc.setItemsAlphaLock({0, 3, adjustmentIndex}, {groupId}, true));
+        QCOMPARE(doc.undoStack()->count(), beforeAlphaLock + 1);
+        QVERIFY(doc.layer(0).alphaLock);
+        QVERIFY(doc.layer(1).alphaLock);
+        QVERIFY(doc.layer(2).alphaLock);
+        QVERIFY(doc.layer(3).alphaLock);
+        QVERIFY(!doc.layer(adjustmentIndex).alphaLock);
+
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(0).alphaLock);
+        QVERIFY(!doc.layer(1).alphaLock);
+        QVERIFY(!doc.layer(2).alphaLock);
+        QVERIFY(!doc.layer(3).alphaLock);
+
+        const int afterUndo = doc.undoStack()->count();
+        QVERIFY(!doc.setItemsClipping({-1, 99}, {0, 123456}, true));
+        QVERIFY(!doc.setItemsAlphaLock({-1, 99}, {0, 123456}, true));
+        QCOMPARE(doc.undoStack()->count(), afterUndo);
+    }
+
     void bulkDuplicatePreservesFolderStructureInOneUndoStep()
     {
         Document doc;
