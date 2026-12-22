@@ -889,6 +889,18 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_doc->invertLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
     });
+    maskActions->addStretch();
+    for (auto [button, text] : {std::pair{m_addMaskButton, tr("Adicionar máscara")},
+                                std::pair{m_removeMaskButton, tr("Remover")},
+                                std::pair{m_invertMaskButton, tr("Inverter")}}) {
+        auto *tool = qobject_cast<QToolButton *>(button);
+        tool->setText(text);
+        tool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        tool->setMinimumSize(0, 30);
+    }
+
+    auto *applyMaskActions = new QHBoxLayout;
+    target = applyMaskActions;
     m_applyMaskButton = addButton(Icons::Id::Merge,
               tr("Aplicar máscara aos pixels e remover a máscara editável"),
               QStringLiteral("applyLayerMaskButton"), [this] {
@@ -899,16 +911,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
                 tr("Esta máscara não pode ser aplicada enquanto a camada usa efeitos, ajustes ou objetos editáveis."),
                 m_list);
     });
-    maskActions->addStretch();
-    for (auto [button, text] : {std::pair{m_addMaskButton, tr("Adicionar máscara")},
-                                std::pair{m_removeMaskButton, tr("Remover")},
-                                std::pair{m_invertMaskButton, tr("Inverter")},
-                                std::pair{m_applyMaskButton, tr("Aplicar")}}) {
-        auto *tool = qobject_cast<QToolButton *>(button);
-        tool->setText(text);
-        tool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        tool->setMinimumSize(0, 30);
-    }
+    m_applyMaskButton->setText(tr("Aplicar máscara"));
+    m_applyMaskButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_applyMaskButton->setMinimumSize(0, 30);
+    applyMaskActions->addStretch();
 
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
     m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
@@ -936,6 +942,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     switches->addWidget(m_layerLocked, 2, 0, 1, 2);
     layout->addLayout(switches);
     layout->addLayout(maskActions);
+    layout->addLayout(applyMaskActions);
 
     auto *adjustmentsRow = new QHBoxLayout;
     target = adjustmentsRow;
