@@ -3572,6 +3572,10 @@ bool Canvas::beginTransform()
 {
     if (m_editingMask)
         return false;
+    if (m_doc->isLayerLocked(m_doc->activeIndex())) {
+        emit message(tr("A camada ou a pasta está bloqueada para edição."));
+        return false;
+    }
     if (m_doc->activeLayer().adjustmentLayer) {
         emit message(tr("Uma camada de ajuste não contém pixels para transformar. Selecione uma camada raster."));
         return false;
