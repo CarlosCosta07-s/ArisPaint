@@ -630,6 +630,59 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batchMasks->setAccessibleName(tr("Alternar ativação das máscaras"));
     batchMasks->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchMasks->setFixedWidth(34);
+    auto *batchLabelColor = addButton(
+        Icons::Id::Check, tr("Definir ou remover a etiqueta de cor dos itens selecionados"),
+        QStringLiteral("setSelectedLabelColorButton"), [] {});
+    batchLabelColor->setIcon(QIcon());
+    batchLabelColor->setText(QStringLiteral("●"));
+    batchLabelColor->setAccessibleName(tr("Cor da etiqueta dos itens selecionados"));
+    batchLabelColor->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchLabelColor->setFixedWidth(34);
+    auto *labelColorMenu = new QMenu(batchLabelColor);
+    labelColorMenu->setObjectName(QStringLiteral("layerBatchLabelColorMenu"));
+    QAction *clearLabel = labelColorMenu->addAction(tr("Sem etiqueta"));
+    clearLabel->setObjectName(QStringLiteral("layerBatchLabelColor_none"));
+    connect(clearLabel, &QAction::triggered, this, [this] {
+        setSelectedLabelColor(QColor());
+    });
+    labelColorMenu->addSeparator();
+    const QVector<QPair<QString, QString>> batchLabelPalette{
+        {tr("Vermelho"), QStringLiteral("#e66b72")},
+        {tr("Laranja"), QStringLiteral("#e99a55")},
+        {tr("Amarelo"), QStringLiteral("#d9bd58")},
+        {tr("Verde"), QStringLiteral("#69b987")},
+        {tr("Ciano"), QStringLiteral("#55b9c4")},
+        {tr("Azul"), QStringLiteral("#6795df")},
+        {tr("Roxo"), QStringLiteral("#a184d1")},
+        {tr("Rosa"), QStringLiteral("#d17fae")}
+    };
+    const QStringList batchLabelIds{
+        QStringLiteral("vermelho"), QStringLiteral("laranja"),
+        QStringLiteral("amarelo"), QStringLiteral("verde"),
+        QStringLiteral("ciano"), QStringLiteral("azul"),
+        QStringLiteral("roxo"), QStringLiteral("rosa")
+    };
+    for (int i = 0; i < batchLabelPalette.size(); ++i) {
+        const QColor color(batchLabelPalette.at(i).second);
+        QPixmap swatch(18, 18);
+        swatch.fill(Qt::transparent);
+        QPainter painter(&swatch);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(QPen(color.darker(145), 1));
+        painter.setBrush(color);
+        painter.drawRoundedRect(QRectF(2, 2, 14, 14), 4, 4);
+        painter.end();
+        QAction *action = labelColorMenu->addAction(QIcon(swatch),
+                                                     batchLabelPalette.at(i).first);
+        action->setObjectName(QStringLiteral("layerBatchLabelColor_")
+                              + batchLabelIds.at(i));
+        action->setData(color);
+        connect(action, &QAction::triggered, this, [this, color] {
+            setSelectedLabelColor(color);
+        });
+    }
+    batchLabelColor->setMenu(labelColorMenu);
+    batchLabelColor->setPopupMode(QToolButton::InstantPopup);
 
     target = batchOrder;
     auto *moveToTop = addButton(
@@ -1853,6 +1906,49 @@ void LayerPanel::toggleSelectedLock()
         QToolTip::showText(
             QCursor::pos(),
             tr("Nenhum item selecionado precisou ser alterado."),
+            m_list);
+    }
+    restoreSelectedItems(selectionLayers, selectionGroups);
+}
+
+void LayerPanel::setSelectedLabelColor(const QColor &color)
+{
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
+
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+    for (quint32 id : selectionGroups) {
+        if (id != 0 && m_doc->group(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (int index : selectionLayers) {
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        // O cabeçalho já representa todos os membros da pasta.
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas primeiro."),
+            m_list);
+        return;
+    }
+
+    m_canvas->finishInteraction();
+    if (!m_doc->setItemsLabelColor(layerIndices, groupIds, color)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Os itens selecionados já possuem essa etiqueta."),
             m_list);
     }
     restoreSelectedItems(selectionLayers, selectionGroups);

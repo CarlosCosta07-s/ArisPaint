@@ -3851,6 +3851,47 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), afterRedo + 1);
     }
 
+    void batchLayerLabelColorsApplyToFoldersAndLayersInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta colorida")));
+        const quint32 groupId = doc.layer(1).groupId;
+        const QImage before = doc.composite();
+        const QColor blue("#6795df");
+
+        const int beforeApply = doc.undoStack()->index();
+        QVERIFY(doc.setItemsLabelColor({3, 1}, {groupId}, blue));
+        QCOMPARE(doc.undoStack()->index(), beforeApply + 1);
+        QCOMPARE(doc.layer(1).labelColor, blue);
+        QCOMPARE(doc.layer(2).labelColor, blue);
+        QCOMPARE(doc.layer(3).labelColor, blue);
+        QCOMPARE(doc.composite(), before);
+
+        // Um segundo pedido idêntico não cria uma entrada redundante no histórico.
+        const int afterApply = doc.undoStack()->index();
+        QVERIFY(!doc.setItemsLabelColor({1, 2, 3}, {groupId}, blue));
+        QCOMPARE(doc.undoStack()->index(), afterApply);
+
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).labelColor.isValid());
+        QVERIFY(!doc.layer(2).labelColor.isValid());
+        QVERIFY(!doc.layer(3).labelColor.isValid());
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).labelColor, blue);
+        QCOMPARE(doc.layer(2).labelColor, blue);
+        QCOMPARE(doc.layer(3).labelColor, blue);
+
+        // Limpar a etiqueta da pasta não altera a camada solta.
+        QVERIFY(doc.setItemsLabelColor({}, {groupId}, QColor()));
+        QVERIFY(!doc.layer(1).labelColor.isValid());
+        QVERIFY(!doc.layer(2).labelColor.isValid());
+        QCOMPARE(doc.layer(3).labelColor, blue);
+    }
+
     void layerGroupsAreUndoableAndControlVisibility()
     {
         Document doc;

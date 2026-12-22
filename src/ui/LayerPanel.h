@@ -46,6 +46,7 @@ private:
     void setSelectedOpacity();
     void toggleSelectedLayerFlag(bool clipping);
     void toggleSelectedLock();
+    void setSelectedLabelColor(const QColor &color);
     void toggleSelectedMasks();
     void duplicateSelectedItems();
     void removeSelectedItems();

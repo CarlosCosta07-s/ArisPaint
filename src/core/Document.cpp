@@ -1681,6 +1681,43 @@ bool Document::setItemsLocked(const QVector<int> &layerIndices,
     return true;
 }
 
+bool Document::setItemsLabelColor(const QVector<int> &layerIndices,
+                                  const QVector<quint32> &groupIds,
+                                  const QColor &color)
+{
+    const QColor normalized = color.isValid() ? color : QColor();
+    QSet<int> targets;
+    for (int index : layerIndices) {
+        if (index >= 0 && index < m_layers.size())
+            targets.insert(index);
+    }
+    for (quint32 id : groupIds) {
+        if (id == 0 || !group(id))
+            continue;
+        for (int i = 0; i < m_layers.size(); ++i) {
+            if (m_layers.at(i).groupId == id)
+                targets.insert(i);
+        }
+    }
+
+    QVector<Layer> next = m_layers;
+    bool changed = false;
+    for (int index : targets) {
+        if (next.at(index).labelColor == normalized)
+            continue;
+        next[index].labelColor = normalized;
+        changed = true;
+    }
+    if (!changed)
+        return false;
+
+    changeLayers(next, m_active,
+                 normalized.isValid()
+                     ? tr("Definir cor dos itens selecionados")
+                     : tr("Remover cor dos itens selecionados"));
+    return true;
+}
+
 bool Document::setItemsMaskEnabled(const QVector<int> &layerIndices,
                                     const QVector<quint32> &groupIds, bool enabled)
 {

@@ -7305,6 +7305,87 @@ private slots:
         QVERIFY(found);
     }
 
+    void layerPanelAppliesLabelColorsToSelectedFoldersAndLayers()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta azul")));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *menu = w.findChild<QMenu *>(QStringLiteral("layerBatchLabelColorMenu"));
+        QVERIFY(list);
+        QVERIFY(menu);
+        QAction *blue = menu->findChild<QAction *>(
+            QStringLiteral("layerBatchLabelColor_azul"));
+        QAction *clear = menu->findChild<QAction *>(
+            QStringLiteral("layerBatchLabelColor_none"));
+        QVERIFY(blue);
+        QVERIFY(clear);
+
+        const quint32 groupId = w.document()->layer(1).groupId;
+        const auto selectFolderAndLooseLayer = [list, groupId] {
+            list->clearSelection();
+            int folderRow = -1;
+            int looseRow = -1;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                    folderRow = row;
+                if (kind == 0 && index == 3)
+                    looseRow = row;
+            }
+            if (folderRow >= 0)
+                list->item(folderRow)->setSelected(true);
+            if (looseRow >= 0)
+                list->item(looseRow)->setSelected(true);
+            return folderRow >= 0 && looseRow >= 0;
+        };
+        const auto hasBothSelected = [list, groupId] {
+            bool folderSelected = false;
+            bool looseSelected = false;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (!item->isSelected())
+                    continue;
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                folderSelected = folderSelected
+                    || (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId);
+                looseSelected = looseSelected || (kind == 0 && index == 3);
+            }
+            return folderSelected && looseSelected;
+        };
+
+        QVERIFY(selectFolderAndLooseLayer());
+        const int beforeApply = w.document()->undoStack()->index();
+        blue->trigger();
+        QCOMPARE(w.document()->undoStack()->index(), beforeApply + 1);
+        QCOMPARE(w.document()->layer(1).labelColor, QColor("#6795df"));
+        QCOMPARE(w.document()->layer(2).labelColor, QColor("#6795df"));
+        QCOMPARE(w.document()->layer(3).labelColor, QColor("#6795df"));
+        QVERIFY(hasBothSelected());
+
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).labelColor.isValid());
+        QVERIFY(!w.document()->layer(2).labelColor.isValid());
+        QVERIFY(!w.document()->layer(3).labelColor.isValid());
+        w.document()->undoStack()->redo();
+
+        QVERIFY(selectFolderAndLooseLayer());
+        clear->trigger();
+        QVERIFY(!w.document()->layer(1).labelColor.isValid());
+        QVERIFY(!w.document()->layer(2).labelColor.isValid());
+        QVERIFY(!w.document()->layer(3).labelColor.isValid());
+    }
+
     void layerPanelSearchFiltersLayersAndFolders()
     {
         MainWindow w;
