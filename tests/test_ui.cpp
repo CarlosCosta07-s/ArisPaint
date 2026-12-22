@@ -7368,12 +7368,12 @@ private slots:
         w.document()->renameLayer(2, QStringLiteral("Color"));
         w.document()->renameLayer(3, QStringLiteral("Sketch"));
         w.document()->setLayerAlphaLock(1, true);
-        w.document()->setLayerLocked(1, true);
         w.document()->setLayerLabelColor(1, QColor("#6795df"));
         w.document()->setLayerClipping(2, true);
         QVERIFY(w.document()->addLayerMask(2));
         w.document()->setLayerVisible(3, false);
         QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Artwork")));
+        w.document()->setLayerLocked(1, true);
 
         const int undoCount = w.document()->undoStack()->count();
         w.show();
