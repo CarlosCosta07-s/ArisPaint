@@ -212,7 +212,7 @@ QImage applyLayerEffects(const QImage &source, const LayerEffects &effects)
     return result;
 }
 
-void applyLayerMask(QImage &image, const QImage &mask)
+void applyMaskPixels(QImage &image, const QImage &mask)
 {
     if (image.isNull() || mask.isNull() || image.size() != mask.size())
         return;
@@ -684,7 +684,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             }
             full = applyLayerAdjustments(full, sourceLayer.adjustments);
             if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled)
-                applyLayerMask(full, sourceLayer.mask);
+                applyMaskPixels(full, sourceLayer.mask);
             image = applyLayerEffects(full, sourceLayer.effects).copy(area);
         } else {
             const bool fullArea = area == QRect(QPoint(0, 0), sourceLayer.image.size());
@@ -695,7 +695,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
                 const QImage mask = fullArea ? sourceLayer.mask
                                              : sourceLayer.mask.copy(area);
-                applyLayerMask(image, mask);
+                applyMaskPixels(image, mask);
             }
         }
         return image;
@@ -2886,6 +2886,28 @@ bool Document::invertLayerMask(int i)
     QVector<Layer> next = m_layers;
     next[i].mask = inverted;
     changeLayers(next, m_active, tr("Inverter máscara de camada"));
+    return true;
+}
+
+bool Document::applyLayerMask(int i)
+{
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i))
+        return false;
+
+    const Layer &source = m_layers.at(i);
+    // Aplicar a máscara sobre objetos, ajustes ou efeitos ativos mudaria a
+    // semântica desses sistemas. Nesses casos, a máscara deve permanecer editável.
+    if (source.mask.isNull() || !source.maskEnabled || source.adjustmentLayer
+        || !source.object.isEmpty() || source.adjustments.enabled
+        || source.effects.hasEffects() || source.image.isNull()
+        || source.image.size() != m_size || source.mask.size() != m_size)
+        return false;
+
+    QVector<Layer> next = m_layers;
+    applyMaskPixels(next[i].image, next[i].mask);
+    next[i].mask = QImage();
+    next[i].maskEnabled = true;
+    changeLayers(next, m_active, tr("Aplicar máscara de camada"));
     return true;
 }
 
