@@ -63,6 +63,8 @@ QString cleanItemName(QString text, int kind)
     if (kind == GroupItem && (text.startsWith(QStringLiteral("▾"))
                               || text.startsWith(QStringLiteral("▸"))))
         text = text.mid(1).trimmed();
+    if (kind == GroupItem && text.startsWith(QStringLiteral("🔒")))
+        text = text.mid(1).trimmed();
     return text;
 }
 
@@ -831,7 +833,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(m_layerLocked, &QCheckBox::toggled, this, [this](bool on) {
         if (!m_refreshing) {
             m_canvas->finishInteraction();
-            m_doc->setLayerLocked(m_doc->activeIndex(), on);
+            if (m_selectedGroupId != 0)
+                m_doc->setGroupLocked(m_selectedGroupId, on);
+            else
+                m_doc->setLayerLocked(m_doc->activeIndex(), on);
         }
     });
     connect(m_maskEnabled, &QCheckBox::toggled, this, [this](bool on) {
@@ -1742,7 +1747,7 @@ void LayerPanel::refresh()
         case 4: return clippingBase(m_doc->layers(), index) >= 0;
         case 5: return candidate.alphaLock;
         case 6: return candidate.labelColor.isValid();
-        case 7: return candidate.locked;
+        case 7: return m_doc->isLayerLocked(index);
         case 8: return candidate.adjustments.enabled;
         case 9: return candidate.adjustmentLayer;
         default: return true;
@@ -1784,6 +1789,7 @@ void LayerPanel::refresh()
                 auto *header = new QListWidgetItem(
                     folderThumbnail(),
                     (collapsed ? QStringLiteral("▸ ") : QStringLiteral("▾ "))
+                        + (group->locked ? QStringLiteral("🔒 ") : QString())
                         + group->name, m_list);
                 header->setData(ItemKindRole, GroupItem);
                 header->setData(ItemDataRole, groupId);
@@ -1796,6 +1802,9 @@ void LayerPanel::refresh()
                     headerFlags &= ~Qt::ItemIsDragEnabled;
                     header->setToolTip(tr("Limpe os filtros para reordenar as pastas."));
                 }
+                if (group->locked)
+                    header->setToolTip(header->toolTip()
+                        + tr("\nPasta bloqueada: edição, exclusão e movimentação dos membros estão protegidas."));
                 header->setFlags(headerFlags);
                 header->setCheckState(group->visible ? Qt::Checked : Qt::Unchecked);
                 header->setSizeHint(QSize(0, 48));
@@ -1826,7 +1835,7 @@ void LayerPanel::refresh()
             QStringList info;
             info << QStringLiteral("%1%").arg(qRound(layer.opacity * 100.0))
                  << blendModeName(layer.blend);
-            if (layer.locked)
+            if (m_doc->isLayerLocked(i))
                 info << QStringLiteral("🔒");
             if (layer.alphaLock)
                 info << QStringLiteral("α");
@@ -1859,8 +1868,8 @@ void LayerPanel::refresh()
             hint += tr("\nMáscara de recorte ativa.");
         if (!layer.mask.isNull())
             hint += tr("\nMáscara raster presente: branco revela e preto oculta.");
-        if (layer.locked)
-            hint += tr("\nEdição bloqueada: pixels e máscara não podem ser alterados.");
+        if (m_doc->isLayerLocked(i))
+            hint += tr("\nEdição bloqueada: pixels, máscaras e filtros não podem ser alterados.");
         if (layer.adjustments.enabled)
             hint += tr("\nAjustes não destrutivos de cor ativos.");
         if (layer.adjustmentLayer)
@@ -2052,7 +2061,11 @@ void LayerPanel::refreshProperties()
             m_blend->setEnabled(false);
             m_clipping->setEnabled(false);
             m_alphaLock->setEnabled(false);
-            m_layerLocked->setEnabled(false);
+            m_layerLocked->setText(tr("Bloquear edição da pasta"));
+            m_layerLocked->setToolTip(
+                tr("Protege todos os membros da pasta contra edição, exclusão e movimentação."));
+            m_layerLocked->setChecked(group->locked);
+            m_layerLocked->setEnabled(true);
             m_layerAdjustmentsButton->setEnabled(false);
             m_layerEffectsButton->setEnabled(false);
             if (auto *mergeButton = findChild<QToolButton *>(QStringLiteral("mergeLayerButton")))
@@ -2071,6 +2084,8 @@ void LayerPanel::refreshProperties()
     }
     const Layer &activeLayer = m_doc->activeLayer();
     const bool adjustmentLayer = activeLayer.adjustmentLayer;
+    const LayerGroup *parentGroup = m_doc->group(activeLayer.groupId);
+    const bool inheritedLock = parentGroup && parentGroup->locked;
     m_opacity->setValue(qRound(activeLayer.opacity * 100));
     m_blend->setEnabled(!adjustmentLayer);
     {
@@ -2083,14 +2098,23 @@ void LayerPanel::refreshProperties()
     m_clipping->setEnabled(m_doc->activeIndex() > 0);
     m_alphaLock->setChecked(activeLayer.alphaLock);
     m_alphaLock->setEnabled(!adjustmentLayer);
-    m_layerLocked->setEnabled(!adjustmentLayer);
-    m_layerLocked->setChecked(activeLayer.locked);
+    m_layerLocked->setText(tr("Bloquear edição da camada"));
+    m_layerLocked->setToolTip(inheritedLock
+        ? tr("Esta camada está protegida pelo bloqueio da pasta. Desbloqueie a pasta para editar.")
+        : tr("Impede alterar pixels, máscaras e aplicar filtros destrutivos."));
+    m_layerLocked->setEnabled(!adjustmentLayer && !inheritedLock);
+    m_layerLocked->setChecked(m_doc->isLayerLocked(m_doc->activeIndex()));
     if (auto *mergeButton = findChild<QToolButton *>(QStringLiteral("mergeLayerButton"))) {
         const int index = m_doc->activeIndex();
         mergeButton->setEnabled(index > 0 && !activeLayer.adjustmentLayer
             && !m_doc->layer(index - 1).adjustmentLayer
-            && activeLayer.groupId == m_doc->layer(index - 1).groupId);
+            && activeLayer.groupId == m_doc->layer(index - 1).groupId
+            && !m_doc->isLayerLocked(index)
+            && !m_doc->isLayerLocked(index - 1));
     }
+    if (auto *deleteButton = findChild<QToolButton *>(QStringLiteral("deleteLayerButton")))
+        deleteButton->setEnabled(m_doc->layerCount() > 1
+                                 && !m_doc->isLayerLocked(m_doc->activeIndex()));
     m_layerAdjustmentsButton->setEnabled(true);
     m_layerEffectsButton->setEnabled(!adjustmentLayer);
     const Layer &active = m_doc->activeLayer();
