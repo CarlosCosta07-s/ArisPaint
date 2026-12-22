@@ -5095,7 +5095,16 @@ private slots:
         track.trimStartMs = 1200;
         track.trimEndMs = 4200;
         track.muted = true;
+        track.trackId = 77;
+        track.trackVolume = 80;
+        track.trackMuted = true;
         settings.audio.append(track);
+        AudioTrack secondClip = track;
+        secondClip.path = QStringLiteral("/tmp/efeito.wav");
+        secondClip.offsetMs = 1800;
+        secondClip.volume = 60;
+        secondClip.muted = false;
+        settings.audio.append(secondClip);
         doc.setAnimation(settings);
         doc.setLayerFrameHold(1, 3);
         doc.setLayerFrameHold(2, 99); // limitado a MaxHold
@@ -5119,13 +5128,19 @@ private slots:
         QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
         QVERIFY(loaded.animation() == doc.animation());
         QVERIFY(!loaded.animation().loop);
-        QCOMPARE(loaded.animation().audio.size(), 1);
+        QCOMPARE(loaded.animation().audio.size(), 2);
         QCOMPARE(loaded.animation().audio.at(0).volume, 150);
         QCOMPARE(loaded.animation().audio.at(0).fadeInMs, 350);
         QCOMPARE(loaded.animation().audio.at(0).fadeOutMs, 600);
         QCOMPARE(loaded.animation().audio.at(0).trimStartMs, 1200);
         QCOMPARE(loaded.animation().audio.at(0).trimEndMs, 4200);
         QVERIFY(loaded.animation().audio.at(0).muted);
+        QCOMPARE(loaded.animation().audio.at(0).trackId, quint32(77));
+        QCOMPARE(loaded.animation().audio.at(1).trackId, quint32(77));
+        QCOMPARE(loaded.animation().audio.at(0).trackVolume, 80);
+        QVERIFY(loaded.animation().audio.at(0).trackMuted);
+        QCOMPARE(loaded.animation().audio.at(1).trackVolume, 80);
+        QVERIFY(loaded.animation().audio.at(1).trackMuted);
         QCOMPARE(loaded.animation().masterVolume, 65);
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
 
@@ -5304,6 +5319,12 @@ private slots:
             AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 10000,
             QStringLiteral("muted.mp4"), 100);
         QVERIFY(mutedArgs.join(' ').contains("volume=0.00"));
+        track.muted = false;
+        track.trackMuted = true;
+        const QStringList trackMutedArgs = AnimationExport::ffmpegArguments(
+            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 10000,
+            QStringLiteral("track-muted.mp4"), 100);
+        QVERIFY(trackMutedArgs.join(' ').contains("volume=0.00"));
 
         const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
         if (ffmpeg.isEmpty() || !ProcessRecorder::supportsH264Export())

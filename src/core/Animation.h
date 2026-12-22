@@ -19,13 +19,17 @@ struct AudioTrack {
     int trimStartMs = 0; // início do trecho no arquivo de origem
     int trimEndMs = 0;   // fim absoluto no arquivo de origem; zero = até o final
     bool muted = false; // silencia este clipe sem removê-lo do projeto
+    quint32 trackId = 0; // clipes com o mesmo ID pertencem à mesma faixa
+    int trackVolume = 100; // volume comum da faixa, de 0 a 200 %
+    bool trackMuted = false; // silencia todos os clipes da faixa
 
     bool operator==(const AudioTrack &o) const
     {
         return path == o.path && offsetMs == o.offsetMs && volume == o.volume
             && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs
             && trimStartMs == o.trimStartMs && trimEndMs == o.trimEndMs
-            && muted == o.muted;
+            && muted == o.muted && trackId == o.trackId
+            && trackVolume == o.trackVolume && trackMuted == o.trackMuted;
     }
 };
 
@@ -33,6 +37,7 @@ struct AnimationSettings {
     static constexpr int MaxOnion = 3;
     static constexpr int MaxHold = 24;
     static constexpr int MaxAudioTracks = 8;
+    static constexpr int MaxAudioClips = 64;
 
     bool enabled = false;
     int fps = 8;

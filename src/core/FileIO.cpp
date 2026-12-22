@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 26; // 26: mute por clipe e volume geral da animação
+constexpr quint32 Version = 27; // 27: faixas de áudio com múltiplos clipes e controles compartilhados
 
 bool fail(QString *error, const QString &message)
 {
@@ -186,7 +186,8 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
         for (const AudioTrack &t : a.audio)
             out << t.path << qint32(t.offsetMs) << qint32(t.volume)
                 << qint32(t.fadeInMs) << qint32(t.fadeOutMs)
-                << qint32(t.trimStartMs) << qint32(t.trimEndMs) << t.muted;
+                << qint32(t.trimStartMs) << qint32(t.trimEndMs) << t.muted
+                << t.trackId << qint32(t.trackVolume) << t.trackMuted;
         out << qint32(a.masterVolume);
         for (int i = 0; i < doc.layerCount(); ++i)
             out << qint32(doc.layer(i).frameHold);
@@ -567,6 +568,13 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
                 in >> trimStart >> trimEnd;
             if (version >= 26)
                 in >> t.muted;
+            if (version >= 27) {
+                qint32 trackVolume = 100;
+                in >> t.trackId >> trackVolume >> t.trackMuted;
+                t.trackVolume = trackVolume;
+            } else {
+                t.trackId = quint32(i + 1);
+            }
             t.offsetMs = offset;
             t.volume = volume;
             t.fadeInMs = fadeIn;

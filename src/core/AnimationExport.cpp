@@ -96,8 +96,8 @@ QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
                            .arg(QString::number(fadeStartMs / 1000.0, 'f', 3),
                                 QString::number(fadeOutMs / 1000.0, 'f', 3));
         }
-        const int effectiveVolume = track.muted ? 0
-            : (track.volume * qBound(0, masterVolume, 200)) / 100;
+        const int effectiveVolume = (track.muted || track.trackMuted) ? 0
+            : (track.volume * track.trackVolume * qBound(0, masterVolume, 200)) / 10000;
         filters << QStringLiteral("volume=%1")
                        .arg(QString::number(effectiveVolume / 100.0, 'f', 2));
         filters << QStringLiteral("adelay=%1:all=1").arg(track.offsetMs);

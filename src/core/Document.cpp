@@ -1199,8 +1199,12 @@ static AnimationSettings normalizedAnimation(AnimationSettings a)
     a.onionBeforeOpacity = qBound(0, a.onionBeforeOpacity, 100);
     a.onionAfterOpacity = qBound(0, a.onionAfterOpacity, 100);
     a.masterVolume = qBound(0, a.masterVolume, 200);
-    if (a.audio.size() > AnimationSettings::MaxAudioTracks)
-        a.audio.resize(AnimationSettings::MaxAudioTracks);
+    if (a.audio.size() > AnimationSettings::MaxAudioClips)
+        a.audio.resize(AnimationSettings::MaxAudioClips);
+
+    QVector<quint32> trackIds;
+    QHash<quint32, QPair<int, bool>> trackSettings;
+    quint32 nextTrackId = 1;
     for (AudioTrack &t : a.audio) {
         t.offsetMs = qBound(0, t.offsetMs, 3600000);
         t.volume = qBound(0, t.volume, 200);
@@ -1208,8 +1212,31 @@ static AnimationSettings normalizedAnimation(AnimationSettings a)
         t.fadeOutMs = qBound(0, t.fadeOutMs, 3600000);
         t.trimStartMs = qBound(0, t.trimStartMs, 3600000);
         t.trimEndMs = qBound(0, t.trimEndMs, 3600000);
+        t.trackVolume = qBound(0, t.trackVolume, 200);
         if (t.trimEndMs > 0 && t.trimEndMs <= t.trimStartMs)
             t.trimEndMs = 0;
+
+        if (t.trackId == 0) {
+            while (trackIds.contains(nextTrackId))
+                ++nextTrackId;
+            t.trackId = nextTrackId++;
+        }
+        if (!trackIds.contains(t.trackId)) {
+            trackIds.append(t.trackId);
+            trackSettings.insert(t.trackId, qMakePair(t.trackVolume, t.trackMuted));
+        } else {
+            const auto shared = trackSettings.value(t.trackId);
+            t.trackVolume = shared.first;
+            t.trackMuted = shared.second;
+        }
+    }
+
+    // Keep the first eight logical tracks, not merely the first eight clips.
+    if (trackIds.size() > AnimationSettings::MaxAudioTracks) {
+        const QVector<quint32> allowed = trackIds.mid(0, AnimationSettings::MaxAudioTracks);
+        for (int i = a.audio.size() - 1; i >= 0; --i)
+            if (!allowed.contains(a.audio.at(i).trackId))
+                a.audio.removeAt(i);
     }
     return a;
 }
