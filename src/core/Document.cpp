@@ -1546,6 +1546,76 @@ bool Document::setItemsOpacity(const QVector<int> &layerIndices,
     return true;
 }
 
+bool Document::setItemsClipping(const QVector<int> &layerIndices,
+                                  const QVector<quint32> &groupIds, bool clipping)
+{
+    QSet<int> targets;
+    for (int index : layerIndices) {
+        if (index >= 0 && index < m_layers.size())
+            targets.insert(index);
+    }
+    for (quint32 id : groupIds) {
+        if (id == 0 || !group(id))
+            continue;
+        for (int i = 0; i < m_layers.size(); ++i) {
+            if (m_layers.at(i).groupId == id)
+                targets.insert(i);
+        }
+    }
+
+    QVector<Layer> next = m_layers;
+    bool changed = false;
+    for (int index : targets) {
+        // A camada de fundo não pode ser recortada; ajustes não armazenam pixels.
+        if (index == 0 || next.at(index).adjustmentLayer
+            || next.at(index).clipping == clipping)
+            continue;
+        next[index].clipping = clipping;
+        changed = true;
+    }
+    if (!changed)
+        return false;
+
+    changeLayers(next, m_active,
+                 clipping ? tr("Ativar recorte nos itens selecionados")
+                          : tr("Desativar recorte nos itens selecionados"));
+    return true;
+}
+
+bool Document::setItemsAlphaLock(const QVector<int> &layerIndices,
+                                 const QVector<quint32> &groupIds, bool locked)
+{
+    QSet<int> targets;
+    for (int index : layerIndices) {
+        if (index >= 0 && index < m_layers.size())
+            targets.insert(index);
+    }
+    for (quint32 id : groupIds) {
+        if (id == 0 || !group(id))
+            continue;
+        for (int i = 0; i < m_layers.size(); ++i) {
+            if (m_layers.at(i).groupId == id)
+                targets.insert(i);
+        }
+    }
+
+    QVector<Layer> next = m_layers;
+    bool changed = false;
+    for (int index : targets) {
+        if (next.at(index).adjustmentLayer || next.at(index).alphaLock == locked)
+            continue;
+        next[index].alphaLock = locked;
+        changed = true;
+    }
+    if (!changed)
+        return false;
+
+    changeLayers(next, m_active,
+                 locked ? tr("Bloquear transparência dos itens selecionados")
+                        : tr("Desbloquear transparência dos itens selecionados"));
+    return true;
+}
+
 void Document::setGroupOpacity(quint32 id, qreal opacity)
 {
     if (!std::isfinite(opacity))
