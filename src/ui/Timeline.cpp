@@ -2053,6 +2053,7 @@ void Timeline::editAudio()
         const QSignalBlocker blocker(trimEnd);
         trimEnd->setValue(clip.trimEndMs);
         clipTimeline->update();
+        updateDurationInfo();
     });
     connect(trimEnd, qOverload<int>(&QSpinBox::valueChanged), &dialog, [&](int value) {
         if (filling || selectedClipIndex < 0 || selectedClipIndex >= settings.audio.size())
@@ -2062,6 +2063,7 @@ void Timeline::editAudio()
         const QSignalBlocker blocker(trimEnd);
         trimEnd->setValue(clip.trimEndMs);
         clipTimeline->update();
+        updateDurationInfo();
     });
     connect(fadeIn, qOverload<int>(&QSpinBox::valueChanged), &dialog, [&](int value) {
         if (!filling && selectedClipIndex >= 0 && selectedClipIndex < settings.audio.size()) {
