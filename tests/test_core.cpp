@@ -5118,6 +5118,42 @@ private slots:
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
     }
 
+    void animationPlaybackMapSupportsPingPongWithoutDuplicatingEdges()
+    {
+        QCOMPARE(Animation::playbackMap({1, 1, 1}, false), (QVector<int>{0, 1, 2}));
+        QCOMPARE(Animation::playbackMap({1, 1, 1}, true), (QVector<int>{0, 1, 2, 1}));
+        QCOMPARE(Animation::playbackMap({2, 1, 3}, true),
+                 (QVector<int>{0, 0, 1, 2, 2, 2, 1}));
+        QCOMPARE(Animation::playbackMap({2, 2}, true), (QVector<int>{0, 0, 1, 1}));
+        QCOMPARE(Animation::playbackMap({3}, true), (QVector<int>{0, 0, 0}));
+    }
+
+    void animationPingPongModePersistsInNativeProject()
+    {
+        Document doc;
+        doc.reset(QSize(20, 16), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+
+        AnimationSettings settings;
+        settings.enabled = true;
+        settings.pingPong = true;
+        settings.loop = false; // Ida e volta é sempre uma reprodução cíclica.
+        doc.setAnimation(settings);
+        QVERIFY(doc.animation().pingPong);
+        QVERIFY(doc.animation().loop);
+
+        QTemporaryDir dir;
+        QString error;
+        const QString project = dir.filePath(QStringLiteral("ping-pong.aris"));
+        QVERIFY2(FileIO::saveProject(doc, project, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, project, &error), qPrintable(error));
+        QVERIFY(loaded.animation().pingPong);
+        QVERIFY(loaded.animation().loop);
+    }
+
     void pngSequenceExportPreparesEveryFrameBeforeReplacingOutputs()
     {
         QTemporaryDir dir;

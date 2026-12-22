@@ -8,6 +8,7 @@
 class Canvas;
 class Document;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QSpinBox;
@@ -44,7 +45,7 @@ private:
     QSpinBox *m_fps;
     QCheckBox *m_onion;
     QCheckBox *m_background;
-    QCheckBox *m_loop;
+    QComboBox *m_playbackMode;
     QSpinBox *m_hold;
     QSpinBox *m_onionBefore;
     QSpinBox *m_onionAfter;

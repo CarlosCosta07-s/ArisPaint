@@ -29,6 +29,7 @@ struct AnimationSettings {
     int fps = 8;
     bool background = true; // a primeira camada/pasta aparece em todos os quadros
     bool loop = true;       // a reprodução recomeça sozinha
+    bool pingPong = false;  // ida e volta; implica reprodução em loop
     int onionBefore = 1;    // quadros anteriores sobrepostos (0 a MaxOnion)
     int onionAfter = 1;     // quadros seguintes sobrepostos (0 a MaxOnion)
     QVector<AudioTrack> audio;
@@ -36,7 +37,8 @@ struct AnimationSettings {
     bool operator==(const AnimationSettings &o) const
     {
         return enabled == o.enabled && fps == o.fps && background == o.background
-            && loop == o.loop && onionBefore == o.onionBefore && onionAfter == o.onionAfter
+            && loop == o.loop && pingPong == o.pingPong
+            && onionBefore == o.onionBefore && onionAfter == o.onionAfter
             && audio == o.audio;
     }
 };
@@ -64,6 +66,8 @@ QVector<int> holds(const Document &doc);
 QVector<QImage> expand(const QVector<QImage> &frames, const QVector<int> &holds);
 // Para cada tempo da reprodução, o índice do quadro mostrado.
 QVector<int> tickMap(const QVector<int> &holds);
+// Mapa de reprodução; no modo ida e volta, não duplica os quadros das pontas.
+QVector<int> playbackMap(const QVector<int> &holds, bool pingPong);
 // Duração total da animação, em milissegundos.
 int durationMs(const QVector<int> &holds, int fps);
 

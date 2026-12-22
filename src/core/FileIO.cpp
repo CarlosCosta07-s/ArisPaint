@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 20; // 20: bloqueio de edição herdado pelas pastas
+constexpr quint32 Version = 21; // 21: modo ida e volta da animação
 
 bool fail(QString *error, const QString &message)
 {
@@ -178,7 +178,7 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
     out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
     {
         const AnimationSettings &a = doc.animation();
-        out << a.loop << qint32(a.onionBefore) << qint32(a.onionAfter)
+        out << a.loop << a.pingPong << qint32(a.onionBefore) << qint32(a.onionAfter)
             << qint32(a.audio.size());
         for (const AudioTrack &t : a.audio)
             out << t.path << qint32(t.offsetMs) << qint32(t.volume);
@@ -529,7 +529,10 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
     }
     if (version >= 19) {
         qint32 before = 1, after = 1, tracks = 0;
-        in >> animation.loop >> before >> after >> tracks;
+        in >> animation.loop;
+        if (version >= 21)
+            in >> animation.pingPong;
+        in >> before >> after >> tracks;
         if (in.status() != QDataStream::Ok || tracks < 0
             || tracks > AnimationSettings::MaxAudioTracks) {
             return fail(error, invalid);

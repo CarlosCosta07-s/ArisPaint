@@ -76,9 +76,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Planejado:** deformação livre.
 
-**Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, papel de seda, fundo fixo, velocidade salva no projeto, reprodução e exportação em GIF, AVI e sequência PNG. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
+**Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, duração individual, papel de seda ajustável por quantidade de quadros, fundo fixo e FPS persistidos. A reprodução oferece repetição contínua, ida e volta sem duplicar os quadros das extremidades e execução única. A exportação produz GIF, AVI, MP4, WebM e sequência PNG; faixas de áudio podem ser configuradas para os vídeos compatíveis. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
 
-**Planejado (animação):** duração por quadro, áudio e mais quadros que o limite de camadas.
+**Próximos refinamentos (animação):** controles independentes de cor e opacidade para cada direção do papel de seda, prévia com sincronização temporal mais precisa e edição de clipes/faixas em uma linha do tempo dedicada.
 
 ## 4. Camadas e composição
 
@@ -142,7 +142,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Planejado (speedpaint):** personalização avançada dos comandos e opções de organização da linha do tempo.
 
-**Planejado (animação quadro a quadro):** duração individual por quadro, duplicação e agrupamento avançados de quadros, sobreposição configurável de quadros anteriores/posteriores e áudio de referência.
+**Planejado (animação quadro a quadro):** personalização visual completa do papel de seda, navegação temporal mais precisa, edição de clipes e faixas de áudio na linha do tempo e melhorias de desempenho para documentos com muitos quadros.
 
 ## 10. Arquivos, cor e publicação
 

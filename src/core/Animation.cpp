@@ -107,6 +107,21 @@ QVector<int> tickMap(const QVector<int> &holds)
     return map;
 }
 
+QVector<int> playbackMap(const QVector<int> &holds, bool pingPong)
+{
+    QVector<int> result = tickMap(holds);
+    if (!pingPong || holds.size() < 3)
+        return result;
+
+    // Volta somente pelos quadros intermediários. As pontas não são
+    // duplicadas quando a reprodução reinicia o ciclo.
+    for (int frame = holds.size() - 2; frame >= 1; --frame) {
+        for (int n = 0; n < qMax(1, holds.at(frame)); ++n)
+            result.append(frame);
+    }
+    return result;
+}
+
 QVector<QImage> expand(const QVector<QImage> &frames, const QVector<int> &holds)
 {
     QVector<QImage> result;

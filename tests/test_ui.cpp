@@ -7435,7 +7435,7 @@ private slots:
         QCOMPARE(summary->text(), QStringLiteral("Seleção em lote: 2 camadas"));
 
         list->clearSelection();
-        QCOMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
+        QTRY_COMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
     }
 
     void layerPanelAppliesBlendModesToSelectedFoldersAndLayers()

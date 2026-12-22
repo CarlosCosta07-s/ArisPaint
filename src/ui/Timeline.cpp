@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -72,11 +73,15 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_fps->setObjectName(QStringLiteral("fpsSpin"));
     m_fps->setRange(1, 30);
     bar->addWidget(m_fps);
-    m_loop = new QCheckBox(tr("Repetir"));
-    m_loop->setObjectName(QStringLiteral("loopCheck"));
-    m_loop->setToolTip(tr("A reprodução recomeça quando chega ao último quadro."));
-    m_loop->setChecked(true);
-    bar->addWidget(m_loop);
+    bar->addWidget(new QLabel(tr("Reprodução")));
+    m_playbackMode = new QComboBox;
+    m_playbackMode->setObjectName(QStringLiteral("playbackModeCombo"));
+    m_playbackMode->addItem(tr("Repetir"), 0);
+    m_playbackMode->addItem(tr("Ida e volta"), 1);
+    m_playbackMode->addItem(tr("Uma vez"), 2);
+    m_playbackMode->setToolTip(
+        tr("Escolhe entre repetir a sequência, percorrê-la nos dois sentidos ou pará-la no final."));
+    bar->addWidget(m_playbackMode);
     connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
                    tr("GIF, vídeo MP4/WebM/AVI ou sequência de imagens")),
             &QToolButton::clicked, this, &Timeline::exportAnimation);
@@ -150,9 +155,11 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
         m_doc->setAnimation(s);
     });
     connect(m_onion, &QCheckBox::toggled, this, [this] { rebuild(); });
-    connect(m_loop, &QCheckBox::toggled, this, [this](bool on) {
+    connect(m_playbackMode, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int mode) {
         AnimationSettings s = m_doc->animation();
-        s.loop = on;
+        s.loop = mode != 2;
+        s.pingPong = mode == 1;
         m_doc->setAnimation(s);
     });
     connect(m_onionBefore, &QSpinBox::valueChanged, this, [this](int n) {
@@ -235,11 +242,12 @@ void Timeline::sync()
         return;
     }
     {
-        const QSignalBlocker a(m_fps), b(m_background), c(m_loop), d(m_onionBefore),
-            e(m_onionAfter), f(m_hold);
+        const QSignalBlocker a(m_fps), b(m_background), c(m_playbackMode),
+            d(m_onionBefore), e(m_onionAfter), f(m_hold);
         m_fps->setValue(settings.fps);
         m_background->setChecked(settings.background);
-        m_loop->setChecked(settings.loop);
+        m_playbackMode->setCurrentIndex(
+            settings.pingPong ? 1 : (settings.loop ? 0 : 2));
         m_onionBefore->setValue(settings.onionBefore);
         m_onionAfter->setValue(settings.onionAfter);
         m_hold->setValue(frameHold());
@@ -415,7 +423,8 @@ void Timeline::setPlaying(bool on)
         return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     m_playback = Animation::frames(*m_doc);
-    m_playMap = Animation::tickMap(Animation::holds(*m_doc));
+    m_playMap = Animation::playbackMap(
+        Animation::holds(*m_doc), m_doc->animation().pingPong);
     QApplication::restoreOverrideCursor();
     m_position = qMax(0, m_playMap.indexOf(qMax(0, currentFrame())));
     m_canvas->setPlaybackImage(m_playback.value(m_playMap.value(m_position)));
@@ -473,7 +482,8 @@ void Timeline::previewAnimation()
         return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const QVector<QImage> frames = Animation::frames(*m_doc);
-    const QVector<int> map = Animation::tickMap(Animation::holds(*m_doc));
+    const QVector<int> map = Animation::playbackMap(
+        Animation::holds(*m_doc), m_doc->animation().pingPong);
     QApplication::restoreOverrideCursor();
     const int fps = m_doc->animation().fps;
     const bool loop = m_doc->animation().loop;

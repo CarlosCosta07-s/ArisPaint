@@ -1188,6 +1188,8 @@ void Document::adopt(const Document &other)
 static AnimationSettings normalizedAnimation(AnimationSettings a)
 {
     a.fps = qBound(1, a.fps, 30);
+    if (a.pingPong)
+        a.loop = true;
     a.onionBefore = qBound(0, a.onionBefore, AnimationSettings::MaxOnion);
     a.onionAfter = qBound(0, a.onionAfter, AnimationSettings::MaxOnion);
     if (a.audio.size() > AnimationSettings::MaxAudioTracks)
