@@ -7982,7 +7982,7 @@ private slots:
     {
         MainWindow w;
         w.document()->reset(QSize(20, 12), Qt::white);
-        w.document()->addLayer();
+        // reset() já cria "Fundo" e "Camada 1".
         w.document()->addLayer();
         w.document()->addLayer();
         w.document()->addLayer();
@@ -8080,7 +8080,8 @@ private slots:
     {
         MainWindow w;
         w.document()->reset(QSize(20, 12), Qt::white);
-        for (int i = 0; i < 6; ++i)
+        // A camada de desenho inicial faz parte das seis camadas úteis do teste.
+        for (int i = 0; i < 5; ++i)
             w.document()->addLayer();
         QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta inferior")));
         const quint32 lowerGroup = w.document()->layer(1).groupId;

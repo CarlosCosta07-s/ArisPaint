@@ -7451,7 +7451,7 @@ private slots:
     {
         Document doc;
         doc.reset(QSize(8, 8), Qt::white);
-        doc.addLayer();
+        // reset() já cria o fundo e a camada de desenho "Camada 1".
         doc.addLayer();
         doc.addLayer();
         doc.addLayer();
@@ -7521,7 +7521,8 @@ private slots:
     {
         Document doc;
         doc.reset(QSize(8, 8), Qt::white);
-        for (int i = 0; i < 6; ++i)
+        // Inclui a camada de desenho criada por reset(): são cinco adições.
+        for (int i = 0; i < 5; ++i)
             doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta inferior")));
         const quint32 lowerGroup = doc.layer(1).groupId;
