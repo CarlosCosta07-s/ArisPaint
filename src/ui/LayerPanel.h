@@ -7,6 +7,7 @@
 #include <QWidget>
 #include <QtGlobal>
 
+class QAction;
 class Canvas;
 class Document;
 class QButtonGroup;
@@ -68,6 +69,8 @@ private:
     QCheckBox *m_maskEnabled = nullptr;
     QCheckBox *m_editMask = nullptr;
     QToolButton *m_addMaskButton = nullptr;
+    QAction *m_revealSelectionMaskAction = nullptr;
+    QAction *m_hideSelectionMaskAction = nullptr;
     QToolButton *m_removeMaskButton = nullptr;
     QToolButton *m_invertMaskButton = nullptr;
     QToolButton *m_applyMaskButton = nullptr;
