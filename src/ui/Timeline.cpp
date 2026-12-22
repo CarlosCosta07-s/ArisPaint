@@ -31,6 +31,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QProcess>
+#include <QPointer>
 #include <QScrollBar>
 #include <QWheelEvent>
 #include <QScrollArea>
@@ -261,6 +262,8 @@ public:
         refreshLayout();
     }
 
+    using DurationCallback = std::function<void(const QString &, int)>;
+
     void setCallbacks(SelectionCallback selected, ChangeCallback changed,
                       ViewCallback viewChanged, PlayheadCallback playheadChanged)
     {
@@ -268,6 +271,16 @@ public:
         m_changed = std::move(changed);
         m_viewChanged = std::move(viewChanged);
         m_playheadChanged = std::move(playheadChanged);
+    }
+
+    void setDurationCallback(DurationCallback callback)
+    {
+        m_durationChanged = std::move(callback);
+    }
+
+    int detectedDurationMs(const QString &path) const
+    {
+        return m_sourceDurations.value(path, 0);
     }
 
     void setSelection(quint32 trackId, int clipIndex)
@@ -646,8 +659,12 @@ private:
 
     int sourceEndMs(const AudioTrack &clip) const
     {
+        const int detectedDuration = m_sourceDurations.value(clip.path, 0);
         if (clip.trimEndMs > clip.trimStartMs)
-            return clip.trimEndMs;
+            return detectedDuration > 0
+                ? qMin(clip.trimEndMs, detectedDuration) : clip.trimEndMs;
+        if (detectedDuration > 0)
+            return qMax(clip.trimStartMs + 1, qMin(detectedDuration, 3600000));
         return qMin(3600000, clip.trimStartMs + qMax(1, m_durationMs - clip.offsetMs));
     }
 
@@ -735,13 +752,74 @@ private:
 
     void requestWaveform(const QString &path)
     {
-        if (path.isEmpty() || m_waveformRequested.contains(path))
+        if (path.isEmpty())
+            return;
+        requestDuration(path);
+        if (m_waveformRequested.contains(path))
             return;
         m_waveformRequested.insert(path);
         if (ProcessRecorder::ffmpegExecutable().isEmpty())
             return;
         m_waveformQueue.append(path);
         startNextWaveform();
+    }
+
+    void requestDuration(const QString &path)
+    {
+        if (m_durationAttempts.contains(path))
+            return;
+        m_durationAttempts.insert(path);
+
+        const QFileInfo source(path);
+        if (!source.exists() || !source.isFile()) {
+            m_sourceDurations.insert(path, -1);
+            if (m_durationChanged)
+                m_durationChanged(path, -1);
+            return;
+        }
+
+        auto *player = new QMediaPlayer(this);
+        m_durationProbes.insert(path, player);
+        connect(player, &QMediaPlayer::durationChanged, this,
+                [this, player, path](qint64 duration) {
+            if (duration <= 0 || !m_durationProbes.contains(path)
+                || m_durationProbes.value(path) != player)
+                return;
+            finishDurationProbe(player, path,
+                                int(qBound<qint64>(1, duration, 3600000)));
+        });
+        connect(player, &QMediaPlayer::mediaStatusChanged, this,
+                [this, player, path](QMediaPlayer::MediaStatus status) {
+            if (!m_durationProbes.contains(path)
+                || m_durationProbes.value(path) != player)
+                return;
+            if (status == QMediaPlayer::LoadedMedia && player->duration() > 0) {
+                finishDurationProbe(player, path,
+                    int(qBound<qint64>(1, player->duration(), 3600000)));
+            } else if (status == QMediaPlayer::InvalidMedia) {
+                finishDurationProbe(player, path, -1);
+            }
+        });
+        connect(player, &QMediaPlayer::errorOccurred, this,
+                [this, player, path](QMediaPlayer::Error, const QString &) {
+            if (m_durationProbes.contains(path)
+                && m_durationProbes.value(path) == player)
+                finishDurationProbe(player, path, -1);
+        });
+        player->setSource(QUrl::fromLocalFile(source.absoluteFilePath()));
+    }
+
+    void finishDurationProbe(QMediaPlayer *player, const QString &path, int durationMs)
+    {
+        if (!m_durationProbes.contains(path)
+            || m_durationProbes.value(path) != player)
+            return;
+        m_durationProbes.remove(path);
+        m_sourceDurations.insert(path, durationMs > 0 ? durationMs : -1);
+        player->deleteLater();
+        update();
+        if (m_durationChanged)
+            m_durationChanged(path, durationMs);
     }
 
     void startNextWaveform()
@@ -810,8 +888,12 @@ private:
     ChangeCallback m_changed;
     ViewCallback m_viewChanged;
     PlayheadCallback m_playheadChanged;
+    DurationCallback m_durationChanged;
     QHash<QString, QImage> m_waveforms;
     QSet<QString> m_waveformRequested;
+    QSet<QString> m_durationAttempts;
+    QHash<QString, int> m_sourceDurations;
+    QHash<QString, QPointer<QMediaPlayer>> m_durationProbes;
     QStringList m_waveformQueue;
     QProcess *m_waveformProcess = nullptr;
 };
@@ -1602,6 +1684,12 @@ void Timeline::editAudio()
     timelineScroll->setRange(0, 0);
     box->addWidget(timelineScroll);
 
+    auto *durationInfo = new QLabel(
+        tr("Selecione um clipe para consultar a duração do arquivo."));
+    durationInfo->setObjectName(QStringLiteral("audioClipDurationLabel"));
+    durationInfo->setWordWrap(true);
+    box->addWidget(durationInfo);
+
     auto *trackVolumeForm = new QHBoxLayout;
     trackVolumeForm->addWidget(new QLabel(tr("Volume da faixa")));
     auto *trackVolume = new QSpinBox;
@@ -1720,6 +1808,29 @@ void Timeline::editAudio()
         if (row >= 0 && row < trackList->count())
             trackList->item(row)->setText(trackLabel(row, id));
     };
+    auto updateDurationInfo = [&] {
+        if (selectedClipIndex < 0 || selectedClipIndex >= settings.audio.size()) {
+            durationInfo->setText(tr("Selecione um clipe para consultar a duração do arquivo."));
+            return;
+        }
+        const AudioTrack &clip = settings.audio.at(selectedClipIndex);
+        const int duration = clipTimeline->detectedDurationMs(clip.path);
+        if (duration > 0) {
+            const int usableStart = qBound(0, clip.trimStartMs, duration);
+            const int sourceEnd = clip.trimEndMs > usableStart
+                ? qMin(clip.trimEndMs, duration) : duration;
+            const int selectedLength = qMax(0, sourceEnd - usableStart);
+            durationInfo->setText(
+                tr("Duração do arquivo: %1 s · trecho usado: %2 s")
+                    .arg(duration / 1000.0, 0, 'f', 2)
+                    .arg(selectedLength / 1000.0, 0, 'f', 2));
+        } else if (duration < 0) {
+            durationInfo->setText(
+                tr("Não foi possível detectar a duração. Verifique se o arquivo existe e se o formato é compatível."));
+        } else {
+            durationInfo->setText(tr("Detectando a duração do arquivo…"));
+        }
+    };
     auto syncEditors = [&] {
         const QVector<int> indices = clipsForTrack(selectedTrackId);
         const bool hasTrack = !indices.isEmpty();
@@ -1779,6 +1890,7 @@ void Timeline::editAudio()
             fadeOut->setValue(0);
         }
         filling = false;
+        updateDurationInfo();
     };
 
     auto updateViewControls = [&] {
@@ -1830,6 +1942,11 @@ void Timeline::editAudio()
     };
 
     clipTimeline->setSnapEnabled(settings.snapClips);
+    clipTimeline->setDurationCallback([&](const QString &path, int) {
+        if (selectedClipIndex >= 0 && selectedClipIndex < settings.audio.size()
+            && settings.audio.at(selectedClipIndex).path == path)
+            updateDurationInfo();
+    });
     clipTimeline->setCallbacks(
         [&](quint32 id, int clipIndex) {
             selectedTrackId = id;
@@ -2037,6 +2154,7 @@ void Timeline::editAudio()
         settings.audio[selectedClipIndex].path = path;
         clipTimeline->refreshLayout();
         updateTrackLabel(selectedTrackId);
+        updateDurationInfo();
     });
     connect(remove, &QPushButton::clicked, &dialog, [&] {
         if (!selectedTrackId)

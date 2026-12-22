@@ -90,7 +90,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (prévia de áudio):** a janela de prévia reproduz os clipes sincronizados ao relógio da animação, incluindo posição inicial, recorte da origem, mute de faixa/clipe, volumes e fades. O áudio pode ser desativado sem interromper a prévia visual; a reprodução usa Qt Multimedia e limita o ganho de monitoramento ao intervalo aceito pelo dispositivo de áudio. A exportação continua usando o ganho integral configurado.
 
-**Próximo refinamento (áudio):** detecção da duração real dos arquivos para ajustar automaticamente o comprimento dos clipes.
+**Já existe (duração dos clipes):** o painel consulta a duração real dos arquivos com Qt Multimedia, sem depender do FFmpeg. A linha do tempo ajusta automaticamente a extensão visual de cada clipe ao fim do arquivo quando não há um corte final manual; a seleção também informa a duração total e o trecho efetivamente utilizado. A leitura é assíncrona, reutiliza o resultado por arquivo durante a edição e apresenta um estado explícito quando o arquivo está ausente ou o formato não pode ser lido.
+
+**Próximo refinamento (áudio):** detecção e tratamento de metadados incompletos em arquivos de áudio variáveis ou com duração desconhecida.
 
 ## 4. Camadas e composição
 
