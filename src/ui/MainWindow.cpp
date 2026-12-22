@@ -2279,7 +2279,7 @@ void MainWindow::editObjectLayer(int layer)
             tr("A camada atual não é um texto nem um balão editável."), 4000);
         return;
     }
-    if (m_doc->layer(layer).locked) {
+    if (m_doc->isLayerLocked(layer)) {
         statusBar()->showMessage(tr("A camada está bloqueada."), 3000);
         return;
     }
@@ -3300,7 +3300,8 @@ void MainWindow::editStrokes()
     const int layer = m_doc->activeIndex();
     const Layer &active = m_doc->activeLayer();
     const LayerObject::Object object = LayerObject::unpack(active.object, active.image);
-    if (object.kind != LayerObject::Kind::Vector || object.strokes.isEmpty() || active.locked) {
+    if (object.kind != LayerObject::Kind::Vector || object.strokes.isEmpty()
+        || m_doc->isLayerLocked(m_doc->activeIndex())) {
         QMessageBox::information(
             this, tr("Editar traços"),
             tr("Escolha uma camada vetorial desbloqueada que já tenha traços."));
