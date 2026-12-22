@@ -5269,6 +5269,116 @@ void MainWindow::buildPanels()
             });
     form->addRow(tr("Resposta da pressão"), m_pressureCurve);
 
+    auto openPressureCurveDialog = [this](bool forSize) {
+        const BrushSettings current = m_canvas->settings();
+        QVector<QPointF> initialPoints = forSize
+            ? current.pressureSizeCurve : current.pressureOpacityCurve;
+        if (initialPoints.isEmpty()) {
+            for (int sample = 0; sample <= 8; ++sample) {
+                const qreal input = sample / 8.0;
+                initialPoints.append(QPointF(
+                    input * 255.0,
+                    brushPressureResponse(input, current.pressureCurve) * 255.0));
+            }
+        }
+
+        QDialog dialog(this);
+        dialog.setWindowTitle(forSize
+            ? tr("Curva de pressão do tamanho")
+            : tr("Curva de pressão da opacidade"));
+        dialog.setMinimumSize(390, 420);
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *editor = new CurveEditor(&dialog);
+        editor->setObjectName(forSize
+            ? QStringLiteral("brushPressureSizeCurveEditor")
+            : QStringLiteral("brushPressureOpacityCurveEditor"));
+        editor->setPoints(initialPoints);
+        layout->addWidget(editor, 1);
+
+        auto *hint = new QLabel(
+            tr("Clique para adicionar pontos. Arraste para ajustar; "
+               "clique com o botão direito para remover. A entrada representa a pressão "
+               "da caneta e a saída representa a resposta do parâmetro."));
+        hint->setWordWrap(true);
+        layout->addWidget(hint);
+        auto *buttons = new QDialogButtonBox(
+            QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+
+        const QVector<QPointF> curve = normalizeBrushPressureCurve(editor->points());
+        BrushSettings updated = m_canvas->settings();
+        if (forSize)
+            updated.pressureSizeCurve = curve;
+        else
+            updated.pressureOpacityCurve = curve;
+        m_canvas->settings() = updated;
+        const bool custom = !curve.isEmpty();
+        if (forSize) {
+            m_pressureSizeCurveButton->setText(custom
+                ? tr("Editar curva… (personalizada)") : tr("Editar curva… (padrão)"));
+            m_pressureSizeCurveResetButton->setEnabled(custom);
+        } else {
+            m_pressureOpacityCurveButton->setText(custom
+                ? tr("Editar curva… (personalizada)") : tr("Editar curva… (padrão)"));
+            m_pressureOpacityCurveResetButton->setEnabled(custom);
+        }
+        refreshBrushPreview();
+    };
+
+    auto resetPressureCurve = [this](bool forSize) {
+        if (forSize) {
+            m_canvas->settings().pressureSizeCurve.clear();
+            m_pressureSizeCurveButton->setText(tr("Editar curva… (padrão)"));
+            m_pressureSizeCurveResetButton->setEnabled(false);
+        } else {
+            m_canvas->settings().pressureOpacityCurve.clear();
+            m_pressureOpacityCurveButton->setText(tr("Editar curva… (padrão)"));
+            m_pressureOpacityCurveResetButton->setEnabled(false);
+        }
+        refreshBrushPreview();
+    };
+
+    auto *sizeCurveRow = new QWidget;
+    auto *sizeCurveLayout = new QHBoxLayout(sizeCurveRow);
+    sizeCurveLayout->setContentsMargins(0, 0, 0, 0);
+    m_pressureSizeCurveButton = new QPushButton(tr("Editar curva… (padrão)"));
+    m_pressureSizeCurveButton->setObjectName(
+        QStringLiteral("brushPressureSizeCurveButton"));
+    m_pressureSizeCurveResetButton = new QPushButton(tr("Padrão"));
+    m_pressureSizeCurveResetButton->setObjectName(
+        QStringLiteral("brushPressureSizeCurveResetButton"));
+    m_pressureSizeCurveResetButton->setEnabled(!initial.pressureSizeCurve.isEmpty());
+    sizeCurveLayout->addWidget(m_pressureSizeCurveButton, 1);
+    sizeCurveLayout->addWidget(m_pressureSizeCurveResetButton);
+    connect(m_pressureSizeCurveButton, &QPushButton::clicked, this,
+            [openPressureCurveDialog] { openPressureCurveDialog(true); });
+    connect(m_pressureSizeCurveResetButton, &QPushButton::clicked, this,
+            [resetPressureCurve] { resetPressureCurve(true); });
+    form->addRow(tr("Curva de tamanho"), sizeCurveRow);
+
+    auto *opacityCurveRow = new QWidget;
+    auto *opacityCurveLayout = new QHBoxLayout(opacityCurveRow);
+    opacityCurveLayout->setContentsMargins(0, 0, 0, 0);
+    m_pressureOpacityCurveButton = new QPushButton(tr("Editar curva… (padrão)"));
+    m_pressureOpacityCurveButton->setObjectName(
+        QStringLiteral("brushPressureOpacityCurveButton"));
+    m_pressureOpacityCurveResetButton = new QPushButton(tr("Padrão"));
+    m_pressureOpacityCurveResetButton->setObjectName(
+        QStringLiteral("brushPressureOpacityCurveResetButton"));
+    m_pressureOpacityCurveResetButton->setEnabled(!initial.pressureOpacityCurve.isEmpty());
+    opacityCurveLayout->addWidget(m_pressureOpacityCurveButton, 1);
+    opacityCurveLayout->addWidget(m_pressureOpacityCurveResetButton);
+    connect(m_pressureOpacityCurveButton, &QPushButton::clicked, this,
+            [openPressureCurveDialog] { openPressureCurveDialog(false); });
+    connect(m_pressureOpacityCurveResetButton, &QPushButton::clicked, this,
+            [resetPressureCurve] { resetPressureCurve(false); });
+    form->addRow(tr("Curva de opacidade"), opacityCurveRow);
+
     m_pressureSizeMinimum = slider(
         tr("Tamanho mínimo sob pressão"), 0, 100,
         qRound(initial.pressureSizeMinimum),
@@ -5996,6 +6106,8 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     safe.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
         && pressureCurve <= int(PressureCurve::S)
         ? requested.pressureCurve : PressureCurve::Linear;
+    safe.pressureSizeCurve = normalizeBrushPressureCurve(requested.pressureSizeCurve);
+    safe.pressureOpacityCurve = normalizeBrushPressureCurve(requested.pressureOpacityCurve);
     if (!requested.customTip.isNull()
         && requested.customTip.width() <= 256 && requested.customTip.height() <= 256
         && static_cast<qint64>(requested.customTip.width()) * requested.customTip.height() <= 65536) {
@@ -6031,6 +6143,14 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_constantStabilizer->setValue(qRound(safe.constantStabilizer));
     m_fastStabilizer->setValue(qRound(safe.fastStabilizer));
     m_disableStrokePrediction->setChecked(safe.disableStrokePrediction);
+    const bool hasPressureSizeCurve = !safe.pressureSizeCurve.isEmpty();
+    const bool hasPressureOpacityCurve = !safe.pressureOpacityCurve.isEmpty();
+    m_pressureSizeCurveButton->setText(hasPressureSizeCurve
+        ? tr("Editar curva… (personalizada)") : tr("Editar curva… (padrão)"));
+    m_pressureOpacityCurveButton->setText(hasPressureOpacityCurve
+        ? tr("Editar curva… (personalizada)") : tr("Editar curva… (padrão)"));
+    m_pressureSizeCurveResetButton->setEnabled(hasPressureSizeCurve);
+    m_pressureOpacityCurveResetButton->setEnabled(hasPressureOpacityCurve);
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
