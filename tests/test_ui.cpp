@@ -6621,6 +6621,35 @@ private slots:
             trackVolume->setValue(80);
             trackMute->setChecked(true);
             clipMute->setChecked(true);
+            // Os pontos de fade também podem ser ajustados diretamente no clipe.
+            fadeIn->setValue(100);
+            fadeOut->setValue(100);
+            QApplication::processEvents();
+            const int basePlotWidth = qMax(1, clipTimeline->width() - 146);
+            const int clipLeft = 134 + qRound(250.0 * basePlotWidth / 1000.0);
+            const int clipRight = 134 + basePlotWidth;
+            const int fadeOffset = qRound(100.0 * basePlotWidth / 1000.0);
+            const int fadeDeltaMs = qRound(20.0 * 1000 / basePlotWidth);
+            const QPoint fadeInHandle(clipLeft + fadeOffset, 45);
+            const QPoint longerFadeIn = fadeInHandle + QPoint(20, 0);
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeInHandle);
+            QMouseEvent fadeInMove(QEvent::MouseMove, longerFadeIn,
+                                   clipTimeline->mapToGlobal(longerFadeIn),
+                                   Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &fadeInMove);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, longerFadeIn);
+            QCOMPARE(fadeIn->value(), 100 + fadeDeltaMs);
+
+            const QPoint fadeOutHandle(clipRight - fadeOffset, 45);
+            const QPoint longerFadeOut = fadeOutHandle - QPoint(20, 0);
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeOutHandle);
+            QMouseEvent fadeOutMove(QEvent::MouseMove, longerFadeOut,
+                                    clipTimeline->mapToGlobal(longerFadeOut),
+                                    Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &fadeOutMove);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, longerFadeOut);
+            QCOMPARE(fadeOut->value(), 100 + fadeDeltaMs);
+
             fadeIn->setValue(450);
             fadeOut->setValue(700);
             snap->setChecked(true);
