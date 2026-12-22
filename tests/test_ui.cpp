@@ -7386,6 +7386,58 @@ private slots:
         QVERIFY(!w.document()->layer(3).labelColor.isValid());
     }
 
+    void layerPanelSummarizesBatchSelectionWithoutCountingFolderMembersTwice()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta do resumo")));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *summary = w.findChild<QLabel *>(
+            QStringLiteral("layerBatchSelectionStatus"));
+        QVERIFY(list);
+        QVERIFY(summary);
+        QCOMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
+
+        const quint32 groupId = w.document()->layer(1).groupId;
+        int folderRow = -1;
+        int memberRow = -1;
+        int looseLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int index = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                folderRow = row;
+            if (kind == 0 && index == 1)
+                memberRow = row;
+            if (kind == 0 && index == 3)
+                looseLayerRow = row;
+        }
+        QVERIFY(folderRow >= 0);
+        QVERIFY(memberRow >= 0);
+        QVERIFY(looseLayerRow >= 0);
+
+        list->item(folderRow)->setSelected(true);
+        list->item(memberRow)->setSelected(true);
+        list->item(looseLayerRow)->setSelected(true);
+        QCOMPARE(summary->text(),
+                 QStringLiteral("Seleção em lote: 1 pasta · 1 camada"));
+
+        // Sem o cabeçalho, os dois membros selecionados contam como camadas.
+        list->item(folderRow)->setSelected(false);
+        QCOMPARE(summary->text(), QStringLiteral("Seleção em lote: 2 camadas"));
+
+        list->clearSelection();
+        QCOMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
+    }
+
     void layerPanelAppliesBlendModesToSelectedFoldersAndLayers()
     {
         MainWindow w;

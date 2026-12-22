@@ -858,6 +858,16 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             applyBackground(kind);
         });
     }
+    m_batchSelectionStatus = new QLabel(this);
+    m_batchSelectionStatus->setObjectName(QStringLiteral("layerBatchSelectionStatus"));
+    m_batchSelectionStatus->setAccessibleName(tr("Resumo da seleção em lote"));
+    m_batchSelectionStatus->setMinimumHeight(22);
+    m_batchSelectionStatus->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_batchSelectionStatus->setToolTip(
+        tr("Uma pasta selecionada representa todos os seus membros nas operações em lote."));
+    connect(m_list, &QListWidget::itemSelectionChanged,
+            this, &LayerPanel::refreshBatchSelectionStatus);
+    layout->addWidget(m_batchSelectionStatus);
     layout->addLayout(batchProperties);
     layout->addLayout(batchOrder);
     layout->addLayout(batch);
@@ -2579,6 +2589,7 @@ void LayerPanel::refresh()
         m_soloButton->setChecked(m_doc->soloMode());
     }
     m_refreshing = false;
+    refreshBatchSelectionStatus();
 }
 
 // A camada de baixo funciona como papel quando é uma cor lisa ou está vazia.
@@ -2708,6 +2719,56 @@ void LayerPanel::refreshSelectionRow()
         if (auto *button = findChild<QToolButton *>(QString::fromLatin1(name)))
             button->setEnabled(has || QLatin1String(name) == QLatin1String("layerSelectionInvert"));
     }
+}
+
+void LayerPanel::refreshBatchSelectionStatus()
+{
+    if (!m_batchSelectionStatus || !m_list)
+        return;
+
+    QSet<quint32> selectedGroups;
+    QSet<int> selectedLayers;
+    for (const QListWidgetItem *item : m_list->selectedItems()) {
+        const int kind = item->data(ItemKindRole).toInt();
+        if (kind == GroupItem) {
+            const quint32 id = item->data(ItemDataRole).toUInt();
+            if (id != 0 && m_doc->group(id))
+                selectedGroups.insert(id);
+        } else if (kind == LayerItem) {
+            const int index = item->data(ItemDataRole).toInt();
+            if (index >= 0 && index < m_doc->layerCount())
+                selectedLayers.insert(index);
+        }
+    }
+
+    // Um cabeçalho já inclui os membros da pasta. Não os conte novamente
+    // quando a seleção também contém linhas individuais desses membros.
+    QSet<int> standaloneLayers;
+    for (int index : selectedLayers) {
+        const quint32 parentId = m_doc->layer(index).groupId;
+        if (parentId == 0 || !selectedGroups.contains(parentId))
+            standaloneLayers.insert(index);
+    }
+
+    QStringList parts;
+    if (!selectedGroups.isEmpty()) {
+        const int count = selectedGroups.size();
+        parts.append(count == 1 ? tr("1 pasta") : tr("%1 pastas").arg(count));
+    }
+    if (!standaloneLayers.isEmpty()) {
+        const int count = standaloneLayers.size();
+        parts.append(count == 1 ? tr("1 camada") : tr("%1 camadas").arg(count));
+    }
+
+    m_batchSelectionStatus->setText(
+        parts.isEmpty() ? tr("Nenhum item selecionado")
+                        : tr("Seleção em lote: %1").arg(parts.join(QStringLiteral(" · "))));
+    m_batchSelectionStatus->setAccessibleDescription(
+        parts.isEmpty()
+            ? tr("Nenhuma camada ou pasta selecionada para operações em lote.")
+            : tr("Pastas selecionadas: %1. Camadas avulsas selecionadas: %2. "
+                 "Uma pasta inclui todos os seus membros nas operações em lote.")
+                  .arg(selectedGroups.size()).arg(standaloneLayers.size()));
 }
 
 void LayerPanel::showMaskControls(bool isLayer, bool hasMask)

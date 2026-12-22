@@ -34,6 +34,7 @@ private:
     void applyBackground(int kind);
     void refreshBackground();
     void refreshSelectionRow();
+    void refreshBatchSelectionStatus();
     void editLayerAdjustments();
     void editLayerEffects();
     void createGroupFromSelection();
@@ -75,6 +76,7 @@ private:
     QButtonGroup *m_backgroundGroup = nullptr;
     QToolButton *m_selectionPreview = nullptr;
     QLabel *m_selectionStatus = nullptr;
+    QLabel *m_batchSelectionStatus = nullptr;
     mutable qint64 m_paperKey = 0;
     mutable bool m_paperResult = false;
     mutable QColor m_paperColor;
