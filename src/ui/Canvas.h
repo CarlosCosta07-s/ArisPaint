@@ -72,6 +72,9 @@ public:
     bool editingMask() const { return m_editingMask; }
 
     bool hasSelection() const { return m_hasSelection; }
+    // Exporta a cobertura da seleção como máscara opaca em tons de cinza.
+    // A opção invertida troca revelar e ocultar.
+    QImage selectionMaskImage(bool inverted = false) const;
     // Animação: camadas do quadro atual e o "papel de seda" dos vizinhos.
     void setFrameView(const QVector<bool> &shown, const QImage &onion);
     void setPlaybackImage(const QImage &image); // nula = volta a editar
