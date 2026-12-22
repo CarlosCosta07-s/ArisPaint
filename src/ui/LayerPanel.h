@@ -39,6 +39,7 @@ private:
     void moveSelectedLayer(int delta);
     void setSelectedVisibility(bool visible);
     void setSelectedOpacity();
+    void toggleSelectedLayerFlag(bool clipping);
     void duplicateSelectedItems();
     void removeSelectedItems();
     quint32 selectedGroupId() const;
