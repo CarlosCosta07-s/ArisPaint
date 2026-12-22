@@ -2238,6 +2238,8 @@ bool Document::moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
     if (sourceIndices.isEmpty() || m_layers.size() <= 1)
         return false;
 
+    // Selecionar qualquer membro inclui a pasta inteira. O fundo (índice zero)
+    // é estrutural e nunca participa de uma movimentação da pilha.
     QVector<bool> movingMask(m_layers.size(), false);
     for (int index : sourceIndices) {
         if (index <= 0 || index >= m_layers.size())
@@ -2261,36 +2263,73 @@ bool Document::moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
             movingMask[member] = true;
     }
 
-    int targetIndex = -1;
+    QVector<Layer> moving;
+    QVector<Layer> remaining;
+    QVector<int> movingOffset(m_layers.size(), -1);
+    QVector<int> remainingOffset(m_layers.size(), -1);
+    moving.reserve(m_layers.size() - 1);
+    remaining.reserve(m_layers.size() - 1);
+
+    for (int i = 1; i < m_layers.size(); ++i) {
+        if (movingMask.at(i)) {
+            if (isLayerLocked(i))
+                return false;
+            movingOffset[i] = moving.size();
+            moving.append(m_layers.at(i));
+        } else {
+            remainingOffset[i] = remaining.size();
+            remaining.append(m_layers.at(i));
+        }
+    }
+
+    if (moving.isEmpty() || remaining.isEmpty())
+        return false;
+
+    QVector<Layer> next;
+    next.reserve(m_layers.size());
+    next.append(m_layers.at(0));
     if (toTop) {
-        for (int i = m_layers.size() - 1; i > 0; --i) {
-            if (!movingMask.at(i)) {
-                targetIndex = i;
-                break;
-            }
-        }
+        for (const Layer &layer : remaining)
+            next.append(layer);
+        for (const Layer &layer : moving)
+            next.append(layer);
     } else {
-        for (int i = 1; i < m_layers.size(); ++i) {
-            if (!movingMask.at(i)) {
-                targetIndex = i;
-                break;
-            }
+        for (const Layer &layer : moving)
+            next.append(layer);
+        for (const Layer &layer : remaining)
+            next.append(layer);
+    }
+
+    QVector<int> indexMap;
+    if (oldToNew)
+        indexMap.resize(m_layers.size());
+    bool changed = false;
+    int newActive = m_active;
+    for (int oldIndex = 0; oldIndex < m_layers.size(); ++oldIndex) {
+        int newIndex = 0;
+        if (oldIndex > 0 && movingMask.at(oldIndex)) {
+            newIndex = 1 + (toTop ? remaining.size() : 0)
+                + movingOffset.at(oldIndex);
+        } else if (oldIndex > 0) {
+            newIndex = 1 + (toTop ? 0 : moving.size())
+                + remainingOffset.at(oldIndex);
         }
+        changed = changed || newIndex != oldIndex;
+        if (oldToNew)
+            indexMap[oldIndex] = newIndex;
+        if (oldIndex == m_active)
+            newActive = newIndex;
     }
 
-    if (targetIndex < 1)
+    if (!changed)
         return false;
+    if (oldToNew)
+        *oldToNew = indexMap;
 
-    QVector<int> expandedSelection;
-    expandedSelection.reserve(m_layers.size() - 1);
-    for (int i = 1; i < movingMask.size(); ++i) {
-        if (movingMask.at(i))
-            expandedSelection.append(i);
-    }
-    if (expandedSelection.isEmpty())
-        return false;
-
-    return moveLayersTo(expandedSelection, targetIndex, toTop, oldToNew);
+    changeLayers(next, newActive,
+                 toTop ? tr("Mover itens selecionados para o topo")
+                       : tr("Mover itens selecionados para a base"));
+    return true;
 }
 
 void Document::mergeVisible()

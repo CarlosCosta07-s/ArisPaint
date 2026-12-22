@@ -4004,9 +4004,9 @@ private slots:
         QVERIFY(!doc.layer(2).clipping);
         QVERIFY(!doc.layer(3).clipping);
 
-        const int beforeAlphaLock = doc.undoStack()->count();
+        const int beforeAlphaLock = doc.undoStack()->index();
         QVERIFY(doc.setItemsAlphaLock({0, 3, adjustmentIndex}, {groupId}, true));
-        QCOMPARE(doc.undoStack()->count(), beforeAlphaLock + 1);
+        QCOMPARE(doc.undoStack()->index(), beforeAlphaLock + 1);
         QVERIFY(doc.layer(0).alphaLock);
         QVERIFY(doc.layer(1).alphaLock);
         QVERIFY(doc.layer(2).alphaLock);
@@ -4052,9 +4052,9 @@ private slots:
         QVERIFY(!doc.layer(2).maskEnabled);
         QVERIFY(doc.layer(3).maskEnabled);
 
-        const int beforeEnable = doc.undoStack()->count();
+        const int beforeEnable = doc.undoStack()->index();
         QVERIFY(doc.setItemsMaskEnabled({3}, {groupId}, true));
-        QCOMPARE(doc.undoStack()->count(), beforeEnable + 1);
+        QCOMPARE(doc.undoStack()->index(), beforeEnable + 1);
         QVERIFY(doc.layer(1).maskEnabled);
         QVERIFY(doc.layer(2).maskEnabled);
         QVERIFY(doc.layer(3).maskEnabled);
@@ -7487,9 +7487,9 @@ private slots:
         QCOMPARE(doc.layer(4).name, thirdName);
         doc.undoStack()->undo();
 
-        const int beforeBottomMove = doc.undoStack()->count();
+        const int beforeBottomMove = doc.undoStack()->index();
         QVERIFY(doc.moveItemsToEdge({1, 4}, false, &oldToNew));
-        QCOMPARE(doc.undoStack()->count(), beforeBottomMove + 1);
+        QCOMPARE(doc.undoStack()->index(), beforeBottomMove + 1);
         QCOMPARE(doc.layer(0).name, backgroundName);
         QCOMPARE(doc.layer(1).groupId, groupId);
         QCOMPARE(doc.layer(2).groupId, groupId);

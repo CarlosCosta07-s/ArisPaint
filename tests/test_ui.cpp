@@ -8025,9 +8025,9 @@ private slots:
         QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 4"));
 
         QVERIFY(selectRows(4));
-        const int beforeBottom = w.document()->undoStack()->count();
+        const int beforeBottom = w.document()->undoStack()->index();
         toBottom->click();
-        QCOMPARE(w.document()->undoStack()->count(), beforeBottom + 1);
+        QCOMPARE(w.document()->undoStack()->index(), beforeBottom + 1);
         QCOMPARE(w.document()->layer(0).name, QStringLiteral("Fundo"));
         QCOMPARE(w.document()->layer(1).groupId, groupId);
         QCOMPARE(w.document()->layer(2).groupId, groupId);
