@@ -7979,6 +7979,101 @@ private slots:
         QVERIFY(!w.document()->layer(3).clipping);
     }
 
+    void layerPanelTogglesEditingLockForSelectedItemsInOneUndoStep()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta protegida")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *lock = w.findChild<QToolButton *>(QStringLiteral("setSelectedLockButton"));
+        QVERIFY(list);
+        QVERIFY(lock);
+
+        const auto selectFolderAndLooseLayer = [list, groupId] {
+            list->clearSelection();
+            int folderRow = -1;
+            int looseRow = -1;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                    folderRow = row;
+                if (kind == 0 && index == 3)
+                    looseRow = row;
+            }
+            if (folderRow >= 0)
+                list->item(folderRow)->setSelected(true);
+            if (looseRow >= 0)
+                list->item(looseRow)->setSelected(true);
+            return folderRow >= 0 && looseRow >= 0;
+        };
+        const auto selectionWasRestored = [list, groupId] {
+            bool folderSelected = false;
+            bool looseSelected = false;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (!item->isSelected())
+                    continue;
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                folderSelected = folderSelected
+                    || (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId);
+                looseSelected = looseSelected || (kind == 0 && index == 3);
+            }
+            return folderSelected && looseSelected;
+        };
+
+        QVERIFY(selectFolderAndLooseLayer());
+        const int beforeLock = w.document()->undoStack()->index();
+        lock->click();
+        QCOMPARE(w.document()->undoStack()->index(), beforeLock + 1);
+        QVERIFY(w.document()->group(groupId)->locked);
+        QVERIFY(!w.document()->layer(1).locked);
+        QVERIFY(!w.document()->layer(2).locked);
+        QVERIFY(w.document()->layer(3).locked);
+        QVERIFY(selectionWasRestored());
+
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->group(groupId)->locked);
+        QVERIFY(!w.document()->layer(3).locked);
+        w.document()->undoStack()->redo();
+
+        QVERIFY(selectFolderAndLooseLayer());
+        const int beforeUnlock = w.document()->undoStack()->index();
+        lock->click();
+        QCOMPARE(w.document()->undoStack()->index(), beforeUnlock + 1);
+        QVERIFY(!w.document()->group(groupId)->locked);
+        QVERIFY(!w.document()->layer(3).locked);
+
+        // Selecionar apenas um filho não remove o bloqueio herdado da pasta.
+        w.document()->setGroupLocked(groupId, true);
+        list->clearSelection();
+        bool childSelected = false;
+        for (int row = 0; row < list->count(); ++row) {
+            QListWidgetItem *item = list->item(row);
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 1) {
+                item->setSelected(true);
+                childSelected = true;
+                break;
+            }
+        }
+        QVERIFY(childSelected);
+        const int beforeInheritedLockAttempt = w.document()->undoStack()->index();
+        lock->click();
+        QCOMPARE(w.document()->undoStack()->index(), beforeInheritedLockAttempt);
+        QVERIFY(w.document()->group(groupId)->locked);
+        QVERIFY(!w.document()->layer(1).locked);
+    }
+
     void layerPanelMovesSelectedItemsToTopAndBaseKeepingSelection()
     {
         MainWindow w;

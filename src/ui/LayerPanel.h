@@ -45,6 +45,7 @@ private:
     void setSelectedVisibility(bool visible);
     void setSelectedOpacity();
     void toggleSelectedLayerFlag(bool clipping);
+    void toggleSelectedLock();
     void toggleSelectedMasks();
     void duplicateSelectedItems();
     void removeSelectedItems();

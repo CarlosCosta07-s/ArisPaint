@@ -1616,6 +1616,71 @@ bool Document::setItemsAlphaLock(const QVector<int> &layerIndices,
     return true;
 }
 
+bool Document::setItemsLocked(const QVector<int> &layerIndices,
+                              const QVector<quint32> &groupIds, bool locked)
+{
+    QVector<Layer> nextLayers = m_layers;
+    QVector<LayerGroup> nextGroups = m_groups;
+    QSet<quint32> selectedGroups;
+    QSet<int> seenLayers;
+    bool changed = false;
+
+    // Cabeçalhos de pasta representam a pasta inteira, mesmo quando seu estado
+    // já corresponde ao valor solicitado. Isso evita alterar bloqueios individuais
+    // dos membros ao mesmo tempo que o bloqueio herdado é ativado ou removido.
+    for (quint32 id : groupIds) {
+        if (id == 0 || selectedGroups.contains(id))
+            continue;
+        auto it = std::find_if(nextGroups.begin(), nextGroups.end(),
+                               [id](const LayerGroup &candidate) {
+                                   return candidate.id == id;
+                               });
+        if (it == nextGroups.end())
+            continue;
+        selectedGroups.insert(id);
+        if (it->locked == locked)
+            continue;
+        it->locked = locked;
+        changed = true;
+    }
+
+    for (int index : layerIndices) {
+        if (index < 0 || index >= nextLayers.size() || seenLayers.contains(index))
+            continue;
+        seenLayers.insert(index);
+
+        const Layer &candidate = nextLayers.at(index);
+        if (candidate.adjustmentLayer)
+            continue;
+
+        const quint32 parentId = candidate.groupId;
+        if (parentId != 0) {
+            // Um cabeçalho selecionado controla o bloqueio da pasta; não modifica
+            // os bloqueios individuais de seus membros.
+            if (selectedGroups.contains(parentId))
+                continue;
+            const LayerGroup *parent = group(parentId);
+            // O bloqueio herdado não pode ser removido pela seleção de um filho.
+            if (parent && parent->locked)
+                continue;
+        }
+
+        if (nextLayers.at(index).locked == locked)
+            continue;
+        nextLayers[index].locked = locked;
+        changed = true;
+    }
+
+    if (!changed)
+        return false;
+
+    changeLayers(nextLayers, m_active,
+                 locked ? tr("Bloquear edição dos itens selecionados")
+                        : tr("Desbloquear edição dos itens selecionados"),
+                 -1, &nextGroups);
+    return true;
+}
+
 bool Document::setItemsMaskEnabled(const QVector<int> &layerIndices,
                                     const QVector<quint32> &groupIds, bool enabled)
 {

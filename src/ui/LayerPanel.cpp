@@ -612,6 +612,15 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batchAlphaLock->setAccessibleName(tr("Alternar bloqueio de transparência"));
     batchAlphaLock->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchAlphaLock->setFixedWidth(34);
+    auto *batchContentLock = addButton(
+        Icons::Id::Check, tr("Alternar bloqueio de edição das camadas e pastas selecionadas"),
+        QStringLiteral("setSelectedLockButton"),
+        [this] { toggleSelectedLock(); });
+    batchContentLock->setIcon(QIcon());
+    batchContentLock->setText(QStringLiteral("🔒"));
+    batchContentLock->setAccessibleName(tr("Alternar bloqueio de edição"));
+    batchContentLock->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchContentLock->setFixedWidth(34);
     auto *batchMasks = addButton(
         Icons::Id::Layers, tr("Alternar as máscaras existentes das camadas e pastas selecionadas"),
         QStringLiteral("setSelectedMaskEnabledButton"),
@@ -1772,6 +1781,78 @@ void LayerPanel::toggleSelectedLayerFlag(bool clipping)
         QToolTip::showText(
             QCursor::pos(),
             tr("Nenhuma camada selecionada precisou ser alterada."),
+            m_list);
+    }
+    restoreSelectedItems(selectionLayers, selectionGroups);
+}
+
+void LayerPanel::toggleSelectedLock()
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && m_doc->group(id) && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        // A seleção do cabeçalho já representa todos os membros da pasta.
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    bool hasEligibleItem = false;
+    bool allLocked = true;
+    for (quint32 id : groupIds) {
+        const LayerGroup *group = m_doc->group(id);
+        if (!group)
+            continue;
+        hasEligibleItem = true;
+        allLocked = allLocked && group->locked;
+    }
+
+    for (int index : layerIndices) {
+        const Layer &layer = m_doc->layer(index);
+        if (layer.adjustmentLayer)
+            continue;
+        const LayerGroup *parent = m_doc->group(layer.groupId);
+        // Um filho bloqueado pela pasta não pode ser desbloqueado isoladamente.
+        if (parent && parent->locked)
+            continue;
+        hasEligibleItem = true;
+        allLocked = allLocked && layer.locked;
+    }
+
+    if (!hasEligibleItem) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione camadas ou pastas que possam receber bloqueio de edição."),
+            m_list);
+        return;
+    }
+
+    const bool locked = !allLocked;
+    if (!m_doc->setItemsLocked(layerIndices, groupIds, locked)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Nenhum item selecionado precisou ser alterado."),
             m_list);
     }
     restoreSelectedItems(selectionLayers, selectionGroups);

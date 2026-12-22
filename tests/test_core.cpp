@@ -7365,6 +7365,58 @@ private slots:
         QVERIFY(doc.isLayerLocked(2));
     }
 
+    void batchEditingLocksFoldersAndLayersInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
+        const quint32 groupId = doc.layer(1).groupId;
+
+        const int beforeBatch = doc.undoStack()->index();
+        QVERIFY(doc.setItemsLocked({1, 2, 3}, {groupId}, true));
+        QCOMPARE(doc.undoStack()->index(), beforeBatch + 1);
+        QVERIFY(doc.group(groupId)->locked);
+        QVERIFY(!doc.layer(1).locked);
+        QVERIFY(!doc.layer(2).locked);
+        QVERIFY(doc.layer(3).locked);
+        QVERIFY(doc.isLayerLocked(1));
+        QVERIFY(doc.isLayerLocked(2));
+        QVERIFY(doc.isLayerLocked(3));
+
+        // Repetir a operação com a pasta selecionada não altera os bloqueios
+        // individuais dos filhos, mesmo que a pasta já esteja bloqueada.
+        QVERIFY(!doc.setItemsLocked({1, 2}, {groupId}, true));
+        QVERIFY(!doc.layer(1).locked);
+        QVERIFY(!doc.layer(2).locked);
+
+        doc.undoStack()->undo();
+        QVERIFY(!doc.group(groupId)->locked);
+        QVERIFY(!doc.layer(1).locked);
+        QVERIFY(!doc.layer(3).locked);
+        doc.undoStack()->redo();
+        QVERIFY(doc.group(groupId)->locked);
+        QVERIFY(doc.layer(3).locked);
+
+        // O filho de uma pasta bloqueada não pode remover o bloqueio herdado.
+        const int beforeBlockedChild = doc.undoStack()->index();
+        QVERIFY(!doc.setItemsLocked({1, 2}, {}, false));
+        QCOMPARE(doc.undoStack()->index(), beforeBlockedChild);
+        QVERIFY(doc.group(groupId)->locked);
+        QVERIFY(!doc.layer(1).locked);
+
+        // Desbloquear a pasta preserva o bloqueio individual de seus membros.
+        QVERIFY(doc.setItemsLocked({}, {groupId}, false));
+        QVERIFY(!doc.group(groupId)->locked);
+        QVERIFY(doc.setItemsLocked({1}, {}, true));
+        QVERIFY(doc.setItemsLocked({}, {groupId}, true));
+        QVERIFY(doc.setItemsLocked({}, {groupId}, false));
+        QVERIFY(!doc.group(groupId)->locked);
+        QVERIFY(doc.layer(1).locked);
+        QVERIFY(!doc.layer(2).locked);
+    }
+
     void removingFolderSiblingCannotDetachLockedMember()
     {
         Document doc;
