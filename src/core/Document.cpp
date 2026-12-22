@@ -1438,6 +1438,19 @@ void Document::setGroupVisible(quint32 id, bool visible)
                  visible ? tr("Mostrar pasta") : tr("Ocultar pasta"), -1, &groups);
 }
 
+void Document::setGroupLocked(quint32 id, bool locked)
+{
+    QVector<LayerGroup> groups = m_groups;
+    auto it = std::find_if(groups.begin(), groups.end(),
+                           [id](const LayerGroup &candidate) { return candidate.id == id; });
+    if (it == groups.end() || it->locked == locked)
+        return;
+    it->locked = locked;
+    changeLayers(m_layers, m_active,
+                 locked ? tr("Bloquear edição da pasta") : tr("Desbloquear edição da pasta"),
+                 -1, &groups);
+}
+
 bool Document::setItemsVisible(const QVector<int> &layerIndices,
                                const QVector<quint32> &groupIds, bool visible)
 {
@@ -1678,6 +1691,9 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
 
 void Document::addLayer()
 {
+    const LayerGroup *activeGroup = group(activeLayer().groupId);
+    if (activeGroup && activeGroup->locked)
+        return;
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
     if (m_layers.size() >= MaxLayers
         || !fitsMemoryBudget(m_size, nextCount, countLayerMasks(m_layers)))
@@ -1693,6 +1709,9 @@ void Document::addLayer()
 
 void Document::addAdjustmentLayer()
 {
+    const LayerGroup *activeGroup = group(activeLayer().groupId);
+    if (activeGroup && activeGroup->locked)
+        return;
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
     if (m_layers.size() >= MaxLayers
         || !fitsMemoryBudget(m_size, nextCount, countLayerMasks(m_layers)))
@@ -1709,6 +1728,9 @@ void Document::addAdjustmentLayer()
 
 void Document::duplicateLayer()
 {
+    const LayerGroup *activeGroup = group(activeLayer().groupId);
+    if (activeGroup && activeGroup->locked)
+        return;
     const qsizetype nextCount = static_cast<qsizetype>(m_layers.size()) + 1;
     if (m_layers.size() >= MaxLayers
         || !fitsMemoryBudget(m_size, nextCount,
@@ -1728,8 +1750,12 @@ bool Document::removeItems(const QVector<int> &layerIndices,
 {
     QSet<quint32> selectedGroups;
     for (quint32 id : groupIds) {
-        if (id != 0 && group(id))
-            selectedGroups.insert(id);
+        const LayerGroup *selected = group(id);
+        if (!selected)
+            continue;
+        if (selected->locked)
+            return false;
+        selectedGroups.insert(id);
     }
 
     QSet<int> selectedLayers;
@@ -1750,6 +1776,8 @@ bool Document::removeItems(const QVector<int> &layerIndices,
         const Layer &layer = m_layers.at(i);
         const bool remove = selectedLayers.contains(i)
             || (layer.groupId != 0 && selectedGroups.contains(layer.groupId));
+        if (remove && isLayerLocked(i))
+            return false;
         removeMask[i] = remove;
         if (remove)
             ++removedCount;
@@ -1845,6 +1873,12 @@ void Document::moveLayer(int delta)
             ++last;
     }
 
+    // Um membro bloqueado protege a pasta inteira contra reordenação.
+    for (int i = first; i <= last; ++i) {
+        if (isLayerLocked(i))
+            return;
+    }
+
     // O bloco (camada solta ou pasta) troca de lugar com o bloco vizinho.
     if (direction > 0) {
         if (last + 1 >= m_layers.size())
@@ -1900,6 +1934,10 @@ bool Document::moveLayerTo(int sourceIndex, int targetIndex, bool placeAbove)
 
     if (targetIndex >= first && targetIndex <= last)
         return false;
+    for (int i = first; i <= last; ++i) {
+        if (isLayerLocked(i))
+            return false;
+    }
 
     int targetFirst = targetIndex;
     int targetLast = targetIndex;
@@ -2232,7 +2270,7 @@ void Document::setLayerFrameHold(int i, int hold)
 
 void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
 {
-    if (i < 0 || i >= m_layers.size())
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i))
         return;
     LayerAdjustments normalized = adjustments;
     normalized.brightness = qBound(-100, normalized.brightness, 100);
@@ -2266,7 +2304,8 @@ void Document::setLayerAdjustments(int i, const LayerAdjustments &adjustments)
 
 void Document::setLayerEffects(int i, const LayerEffects &effects)
 {
-    if (i < 0 || i >= m_layers.size() || m_layers.at(i).adjustmentLayer)
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i)
+        || m_layers.at(i).adjustmentLayer)
         return;
     LayerEffects normalized = effects;
     const LayerEffects defaults;
@@ -2296,7 +2335,8 @@ void Document::setLayerEffects(int i, const LayerEffects &effects)
 
 bool Document::addLayerMask(int i)
 {
-    if (i < 0 || i >= m_layers.size() || !m_layers.at(i).mask.isNull()
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i)
+        || !m_layers.at(i).mask.isNull()
         || !fitsMemoryBudget(m_size, m_layers.size(), countLayerMasks(m_layers) + 1))
         return false;
     QVector<Layer> next = m_layers;
@@ -2309,7 +2349,8 @@ bool Document::addLayerMask(int i)
 
 bool Document::removeLayerMask(int i)
 {
-    if (i < 0 || i >= m_layers.size() || m_layers.at(i).mask.isNull())
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i)
+        || m_layers.at(i).mask.isNull())
         return false;
     QVector<Layer> next = m_layers;
     next[i].mask = QImage();
@@ -2331,7 +2372,8 @@ void Document::setLayerMaskEnabled(int i, bool enabled)
 
 bool Document::invertLayerMask(int i)
 {
-    if (i < 0 || i >= m_layers.size() || m_layers.at(i).mask.isNull())
+    if (i < 0 || i >= m_layers.size() || isLayerLocked(i)
+        || m_layers.at(i).mask.isNull())
         return false;
     QImage inverted = m_layers.at(i).mask.copy();
     for (int y = 0; y < inverted.height(); ++y) {
@@ -2351,7 +2393,7 @@ void Document::updateObjectLayer(int index, const QImage &image, const QString &
                                  const QByteArray &object)
 {
     if (index < 0 || index >= m_layers.size() || image.size() != m_size
-        || m_layers.at(index).locked || m_layers.at(index).adjustmentLayer)
+        || isLayerLocked(index) || m_layers.at(index).adjustmentLayer)
         return;
     QVector<Layer> next = m_layers;
     next[index].image = image;
@@ -2363,7 +2405,9 @@ void Document::updateObjectLayer(int index, const QImage &image, const QString &
 void Document::addImageLayer(const QImage &image, const QPoint &topLeft, const QString &name,
                              const QByteArray &object)
 {
-    if (m_layers.size() >= MaxLayers || image.isNull()
+    const LayerGroup *activeGroup = group(activeLayer().groupId);
+    if ((activeGroup && activeGroup->locked)
+        || m_layers.size() >= MaxLayers || image.isNull()
         || !fitsMemoryBudget(m_size, m_layers.size() + 1, countLayerMasks(m_layers)))
         return;
     Layer layer{name.isEmpty() ? tr("Colado") : name, blankImage(m_size), true, 1.0,
@@ -2433,7 +2477,7 @@ void Document::setLayerBlend(int i, QPainter::CompositionMode blend)
 void Document::updateVectorLayer(int layer, const QRect &area, const QImage &pixels,
                                  const QByteArray &object, const QString &text)
 {
-    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+    if (layer < 0 || layer >= m_layers.size() || isLayerLocked(layer)
         || m_layers.at(layer).adjustmentLayer || area.isEmpty() || !rect().contains(area)
         || pixels.size() != area.size())
         return;
@@ -2442,7 +2486,7 @@ void Document::updateVectorLayer(int layer, const QRect &area, const QImage &pix
 
 void Document::replacePixels(int layer, const QRect &area, const QImage &pixels, const QString &text)
 {
-    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+    if (layer < 0 || layer >= m_layers.size() || isLayerLocked(layer)
         || m_layers.at(layer).adjustmentLayer || area.isEmpty())
         return;
     Q_ASSERT(rect().contains(area) && pixels.size() == area.size());
@@ -2452,7 +2496,7 @@ void Document::replacePixels(int layer, const QRect &area, const QImage &pixels,
 void Document::replaceMaskPixels(int layer, const QRect &area, const QImage &pixels,
                                  const QString &text)
 {
-    if (layer < 0 || layer >= m_layers.size() || m_layers.at(layer).locked
+    if (layer < 0 || layer >= m_layers.size() || isLayerLocked(layer)
         || m_layers.at(layer).mask.isNull() || area.isEmpty()
         || !rect().contains(area) || pixels.size() != area.size())
         return;
