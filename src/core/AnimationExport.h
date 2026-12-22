@@ -14,9 +14,10 @@ bool needsFfmpeg(Format format);
 // Argumentos do FFmpeg para juntar a sequência de imagens e as faixas de áudio.
 QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
                             const QVector<AudioTrack> &audio, int durationMs,
-                            const QString &output);
+                            const QString &output, int masterVolume = 100);
 // Grava os quadros (já com as durações aplicadas) no formato pedido.
 bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &audio,
-          Format format, const QString &path, QString *error = nullptr);
+          Format format, const QString &path, QString *error = nullptr,
+          int masterVolume = 100);
 
 }
