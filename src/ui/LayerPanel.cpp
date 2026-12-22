@@ -1033,8 +1033,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     });
 
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (m_refreshing || row < 0)
+        if (m_refreshing)
             return;
+        if (row < 0) {
+            refreshBatchSelectionStatus();
+            return;
+        }
         QListWidgetItem *item = m_list->item(row);
         if (!item)
             return;
