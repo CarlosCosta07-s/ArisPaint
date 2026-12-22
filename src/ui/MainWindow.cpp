@@ -5717,6 +5717,27 @@ void MainWindow::buildPanels()
         action->setText(tr(panelNames[i]));
         panelsMenu->addAction(action);
     }
+    QAction *floatingLayersAction = new QAction(tr("Destacar painel de camadas"), this);
+    floatingLayersAction->setObjectName(QStringLiteral("floatingLayerWindowAction"));
+    floatingLayersAction->setCheckable(true);
+    QDockWidget *layersDock = m_panelDocks[int(Panel::Layers)];
+    if (layersDock) {
+        floatingLayersAction->setChecked(layersDock->isFloating());
+        connect(floatingLayersAction, &QAction::toggled, this,
+                [layersDock](bool floating) {
+            layersDock->show();
+            if (layersDock->isFloating() != floating)
+                layersDock->setFloating(floating);
+            if (floating)
+                layersDock->raise();
+        });
+        connect(layersDock, &QDockWidget::topLevelChanged, this,
+                [floatingLayersAction](bool floating) {
+            floatingLayersAction->setChecked(floating);
+        });
+    }
+    panelsMenu->addAction(floatingLayersAction);
+
     QAction *historyAction = m_historyDock->toggleViewAction();
     historyAction->setObjectName(QStringLiteral("historyDockAction"));
     historyAction->setText(tr("Histórico"));
