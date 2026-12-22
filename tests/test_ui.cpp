@@ -8224,12 +8224,32 @@ private slots:
             QStringLiteral("referenceLibraryCategoryEditor"));
         auto *load = libraryDialog->findChild<QPushButton *>(
             QStringLiteral("referenceLibraryLoadButton"));
+        auto *rename = libraryDialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryRenameButton"));
         auto *remove = libraryDialog->findChild<QPushButton *>(
             QStringLiteral("referenceLibraryDeleteButton"));
         QVERIFY(libraryList && search && categoryFilter && categoryEditor);
-        QVERIFY(load && remove);
+        QVERIFY(load && rename && remove);
         QCOMPARE(libraryList->count(), 1);
         QVERIFY(!libraryList->item(0)->icon().isNull());
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *input = qobject_cast<QInputDialog *>(widget);
+                if (input && input->windowTitle()
+                    == QStringLiteral("Renomear referência")) {
+                    input->setTextValue(QStringLiteral("Personagem - Turnaround"));
+                    input->accept();
+                    return;
+                }
+            }
+        });
+        rename->click();
+        QVERIFY(libraryList->item(0)->text().contains(
+            QStringLiteral("Personagem - Turnaround")));
+        search->setText(QStringLiteral("Turnaround"));
+        QCOMPARE(libraryList->count(), 1);
+        search->clear();
 
         search->setText(QStringLiteral("nao-existe"));
         QCOMPARE(libraryList->count(), 1);

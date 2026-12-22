@@ -75,6 +75,7 @@ private:
     void showLibraryManager();
     void refreshLibraryManager();
     void updateLibraryCategory();
+    void renameSelectedLibraryReference();
     void loadSelectedLibraryReference();
     void deleteSelectedLibraryReference();
     QVector<LibraryEntry> readLibraryIndex(QString *error = nullptr) const;
@@ -108,6 +109,7 @@ private:
     QComboBox *m_libraryCategoryEditor = nullptr;
     QListWidget *m_libraryList = nullptr;
     QPushButton *m_libraryLoadButton = nullptr;
+    QPushButton *m_libraryRenameButton = nullptr;
     QPushButton *m_libraryDeleteButton = nullptr;
     QString m_libraryDirectory;
     QVector<ReferenceEntry> m_references;

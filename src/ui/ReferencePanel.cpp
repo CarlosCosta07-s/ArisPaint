@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
@@ -914,6 +915,9 @@ void ReferencePanel::showLibraryManager()
         m_libraryLoadButton = makeButton(
             tr("Adicionar ao painel"), QStringLiteral("referenceLibraryLoadButton"),
             tr("Adicionar a imagem selecionada às referências abertas"));
+        m_libraryRenameButton = makeButton(
+            tr("Renomear"), QStringLiteral("referenceLibraryRenameButton"),
+            tr("Alterar o nome da referência selecionada"));
         m_libraryDeleteButton = makeButton(
             tr("Excluir"), QStringLiteral("referenceLibraryDeleteButton"),
             tr("Excluir definitivamente a imagem salva da biblioteca"));
@@ -921,6 +925,7 @@ void ReferencePanel::showLibraryManager()
             tr("Fechar"), QStringLiteral("referenceLibraryCloseButton"),
             tr("Fechar a biblioteca"));
         actions->addWidget(m_libraryLoadButton);
+        actions->addWidget(m_libraryRenameButton);
         actions->addWidget(m_libraryDeleteButton);
         actions->addStretch(1);
         actions->addWidget(closeButton);
@@ -939,6 +944,7 @@ void ReferencePanel::showLibraryManager()
                 && m_libraryList->currentItem()
                 && !m_libraryList->currentItem()->data(Qt::UserRole).toString().isEmpty();
             m_libraryLoadButton->setEnabled(hasSelection);
+            m_libraryRenameButton->setEnabled(hasSelection);
             m_libraryDeleteButton->setEnabled(hasSelection);
             if (!hasSelection)
                 return;
@@ -953,6 +959,8 @@ void ReferencePanel::showLibraryManager()
                 this, [this] { updateLibraryCategory(); });
         connect(m_libraryLoadButton, &QPushButton::clicked,
                 this, &ReferencePanel::loadSelectedLibraryReference);
+        connect(m_libraryRenameButton, &QPushButton::clicked,
+                this, &ReferencePanel::renameSelectedLibraryReference);
         connect(m_libraryDeleteButton, &QPushButton::clicked,
                 this, &ReferencePanel::deleteSelectedLibraryReference);
     }
@@ -982,6 +990,7 @@ void ReferencePanel::refreshLibraryManager()
         item->setFlags(Qt::NoItemFlags);
         m_libraryList->addItem(item);
         m_libraryLoadButton->setEnabled(false);
+        m_libraryRenameButton->setEnabled(false);
         m_libraryDeleteButton->setEnabled(false);
         m_libraryDialog->setWindowTitle(tr("Biblioteca de referências"));
         return;
@@ -1053,6 +1062,7 @@ void ReferencePanel::refreshLibraryManager()
     const bool hasSelection = m_libraryList->currentItem()
         && !m_libraryList->currentItem()->data(Qt::UserRole).toString().isEmpty();
     m_libraryLoadButton->setEnabled(hasSelection);
+    m_libraryRenameButton->setEnabled(hasSelection);
     m_libraryDeleteButton->setEnabled(hasSelection);
     m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1)")
         .arg(entries.size()));
@@ -1083,6 +1093,54 @@ void ReferencePanel::updateLibraryCategory()
         return;
     }
     m_hint->setText(tr("Categoria da referência atualizada."));
+    refreshLibraryManager();
+}
+
+void ReferencePanel::renameSelectedLibraryReference()
+{
+    if (!m_libraryList || !m_libraryList->currentItem())
+        return;
+
+    const QString id = m_libraryList->currentItem()->data(Qt::UserRole).toString();
+    if (id.isEmpty())
+        return;
+
+    const QString previousName = m_libraryList->currentItem()->text().section(
+        QLatin1Char('\n'), 0, 0);
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        m_libraryDialog, tr("Renomear referência"),
+        tr("Nome da imagem:"), QLineEdit::Normal, previousName, &accepted).trimmed();
+    if (!accepted)
+        return;
+    if (name.isEmpty() || name.size() > 120) {
+        m_hint->setText(tr("O nome deve conter entre 1 e 120 caracteres."));
+        return;
+    }
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+    auto it = std::find_if(entries.begin(), entries.end(),
+        [&id](const LibraryEntry &entry) { return entry.id == id; });
+    if (it == entries.end()) {
+        m_hint->setText(tr("A referência selecionada não está mais na biblioteca."));
+        refreshLibraryManager();
+        return;
+    }
+    if (it->name == name)
+        return;
+
+    it->name = name;
+    if (!writeLibraryIndex(entries, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+
+    m_hint->setText(tr("Referência renomeada."));
     refreshLibraryManager();
 }
 
