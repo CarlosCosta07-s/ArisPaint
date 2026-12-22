@@ -1567,7 +1567,7 @@ bool Document::setItemsClipping(const QVector<int> &layerIndices,
     bool changed = false;
     for (int index : targets) {
         // A camada de fundo não pode ser recortada; ajustes não armazenam pixels.
-        if (index == 0 || next.at(index).adjustmentLayer
+        if ((clipping && index == 0) || next.at(index).adjustmentLayer
             || next.at(index).clipping == clipping)
             continue;
         next[index].clipping = clipping;
