@@ -88,7 +88,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (áudio):** a régua inclui zoom por controle e Ctrl + roda do mouse, rolagem horizontal, altura ajustável das faixas e encaixe magnético ao cursor e às extremidades de outros clipes da mesma faixa. Formas de onda reais são extraídas de maneira assíncrona pelo FFmpeg quando disponível; sem FFmpeg, a régua preserva a edição sem inventar uma forma de onda.
 
-**Próximos refinamentos (áudio):** reprodução sonora durante a prévia da animação e detecção da duração real dos arquivos para ajustar automaticamente o comprimento dos clipes.
+**Já existe (prévia de áudio):** a janela de prévia reproduz os clipes sincronizados ao relógio da animação, incluindo posição inicial, recorte da origem, mute de faixa/clipe, volumes e fades. O áudio pode ser desativado sem interromper a prévia visual; a reprodução usa Qt Multimedia e limita o ganho de monitoramento ao intervalo aceito pelo dispositivo de áudio. A exportação continua usando o ganho integral configurado.
+
+**Próximo refinamento (áudio):** detecção da duração real dos arquivos para ajustar automaticamente o comprimento dos clipes.
 
 ## 4. Camadas e composição
 

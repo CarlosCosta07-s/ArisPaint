@@ -6740,10 +6740,24 @@ private slots:
         QCOMPARE(playbackTimer->interval(), 17);
         QTRY_COMPARE_WITH_TIMEOUT(play->text(), QStringLiteral("Reproduzir"), 3000);
 
+        AnimationSettings previewSettings = doc->animation();
+        AudioTrack previewClip;
+        previewClip.path = QStringLiteral("missing-preview-audio.wav");
+        previewClip.trackId = 77;
+        previewSettings.audio.append(previewClip);
+        doc->setAnimation(previewSettings);
+
         w.findChild<QToolButton *>(QStringLiteral("previewAnimationButton"))->click();
         auto *preview = w.findChild<QDialog *>(QStringLiteral("animationPreview"));
         QVERIFY(preview && preview->isVisible());
         QVERIFY(preview->findChild<QSlider *>(QStringLiteral("previewSlider")));
+        auto *previewAudio = preview->findChild<QCheckBox *>(
+            QStringLiteral("previewAudioCheck"));
+        QVERIFY(previewAudio && previewAudio->isEnabled());
+        QVERIFY(previewAudio->isChecked());
+        previewAudio->setChecked(false);
+        QVERIFY(!previewAudio->isChecked());
+        previewAudio->setChecked(true);
         auto *previewTimer = preview->findChild<QTimer *>(
             QStringLiteral("animationPreviewTimer"));
         QVERIFY(previewTimer);

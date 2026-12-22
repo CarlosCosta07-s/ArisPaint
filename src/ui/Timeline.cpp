@@ -8,6 +8,9 @@
 #include "ui/Canvas.h"
 
 #include <QApplication>
+#include <QAudioOutput>
+#include <QMediaPlayer>
+#include <QUrl>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -46,6 +49,196 @@
 
 
 namespace {
+
+class PreviewAudioController final : public QObject {
+public:
+    PreviewAudioController(const QVector<AudioTrack> &clips, int masterVolume,
+                           QObject *parent = nullptr)
+        : QObject(parent), m_masterVolume(qBound(0, masterVolume, 200))
+    {
+        m_entries.reserve(clips.size());
+        for (const AudioTrack &clip : clips) {
+            Entry entry;
+            entry.clip = clip;
+            m_entries.append(entry);
+        }
+    }
+
+    bool hasClips() const { return !m_entries.isEmpty(); }
+
+    void setEnabled(bool enabled)
+    {
+        if (m_enabled == enabled)
+            return;
+        m_enabled = enabled;
+        if (!m_enabled)
+            pauseAll();
+        else if (m_playing)
+            sync(m_lastTimelineMs, true);
+    }
+
+    void sync(int timelineMs, bool playing)
+    {
+        timelineMs = qMax(0, timelineMs);
+        const bool rewound = m_lastTimelineMs >= 0
+            && timelineMs < m_lastTimelineMs - 50;
+        if (rewound) {
+            for (Entry &entry : m_entries) {
+                entry.finished = false;
+                entry.started = false;
+                if (entry.player)
+                    entry.player->pause();
+            }
+        }
+
+        m_lastTimelineMs = timelineMs;
+        m_playing = playing;
+        if (!m_enabled || !playing) {
+            pauseAll();
+            return;
+        }
+
+        for (int i = 0; i < m_entries.size(); ++i) {
+            Entry &entry = m_entries[i];
+            const AudioTrack &clip = entry.clip;
+            if (clip.path.isEmpty() || clip.muted || clip.trackMuted
+                || clip.volume <= 0 || clip.trackVolume <= 0 || m_masterVolume <= 0) {
+                pauseEntry(entry);
+                continue;
+            }
+
+            const int elapsedMs = timelineMs - clip.offsetMs;
+            if (elapsedMs < -PreloadLeadMs)
+                continue;
+
+            ensurePlayer(i);
+            if (!entry.player || entry.failed)
+                continue;
+            if (elapsedMs < 0) {
+                pauseEntry(entry);
+                continue;
+            }
+            if (!entry.ready || entry.finished)
+                continue;
+
+            const qint64 mediaDuration = entry.player->duration();
+            qint64 sourceEnd = clip.trimEndMs > clip.trimStartMs
+                ? clip.trimEndMs : mediaDuration;
+            if (mediaDuration > 0 && sourceEnd > 0)
+                sourceEnd = qMin(sourceEnd, mediaDuration);
+            const qint64 sourcePosition = qint64(clip.trimStartMs) + elapsedMs;
+            if (sourceEnd > 0 && sourcePosition >= sourceEnd) {
+                pauseEntry(entry);
+                entry.finished = true;
+                continue;
+            }
+
+            qreal gain = qreal(clip.volume) * clip.trackVolume * m_masterVolume
+                / 1000000.0;
+            if (clip.fadeInMs > 0)
+                gain *= qBound<qreal>(0.0, elapsedMs / qreal(clip.fadeInMs), 1.0);
+            if (clip.fadeOutMs > 0 && sourceEnd > 0) {
+                const qint64 remainingMs = sourceEnd - sourcePosition;
+                gain *= qBound<qreal>(0.0, remainingMs / qreal(clip.fadeOutMs), 1.0);
+            }
+            // QAudioOutput usa ganho normalizado; a prévia limita o ganho a 100%.
+            entry.output->setVolume(float(qBound<qreal>(0.0, gain, 1.0)));
+
+            if (entry.player->mediaStatus() == QMediaPlayer::EndOfMedia) {
+                entry.finished = true;
+                entry.started = false;
+                continue;
+            }
+
+            const bool alreadyPlaying =
+                entry.player->playbackState() == QMediaPlayer::PlayingState;
+            if (!entry.started || !alreadyPlaying) {
+                if (entry.player->isSeekable())
+                    entry.player->setPosition(sourcePosition);
+                entry.player->play();
+                entry.started = true;
+            } else if (entry.player->isSeekable()
+                       && qAbs(entry.player->position() - sourcePosition) > 350) {
+                entry.player->setPosition(sourcePosition);
+            }
+        }
+    }
+
+private:
+    struct Entry {
+        AudioTrack clip;
+        QMediaPlayer *player = nullptr;
+        QAudioOutput *output = nullptr;
+        bool ready = false;
+        bool started = false;
+        bool failed = false;
+        bool finished = false;
+    };
+
+    static constexpr int PreloadLeadMs = 1800;
+
+    void ensurePlayer(int index)
+    {
+        Entry &entry = m_entries[index];
+        if (entry.player || entry.failed)
+            return;
+        const QFileInfo source(entry.clip.path);
+        if (!source.exists() || !source.isFile()) {
+            entry.failed = true;
+            return;
+        }
+
+        auto *player = new QMediaPlayer(this);
+        auto *output = new QAudioOutput(this);
+        output->setVolume(0.0f);
+        player->setAudioOutput(output);
+        entry.player = player;
+        entry.output = output;
+
+        connect(player, &QMediaPlayer::mediaStatusChanged, this,
+                [this, index](QMediaPlayer::MediaStatus status) {
+            Entry &loaded = m_entries[index];
+            if (status == QMediaPlayer::LoadedMedia && !loaded.ready) {
+                loaded.ready = true;
+                if (m_enabled && m_playing)
+                    sync(m_lastTimelineMs, true);
+            } else if (status == QMediaPlayer::InvalidMedia) {
+                loaded.failed = true;
+                pauseEntry(loaded);
+            } else if (status == QMediaPlayer::EndOfMedia) {
+                loaded.finished = true;
+                loaded.started = false;
+            }
+        });
+        connect(player, &QMediaPlayer::errorOccurred, this,
+                [this, index](QMediaPlayer::Error, const QString &) {
+            Entry &failed = m_entries[index];
+            failed.failed = true;
+            pauseEntry(failed);
+        });
+        player->setSource(QUrl::fromLocalFile(source.absoluteFilePath()));
+    }
+
+    void pauseEntry(Entry &entry)
+    {
+        if (entry.player
+            && entry.player->playbackState() == QMediaPlayer::PlayingState)
+            entry.player->pause();
+        entry.started = false;
+    }
+
+    void pauseAll()
+    {
+        for (Entry &entry : m_entries)
+            pauseEntry(entry);
+    }
+
+    QVector<Entry> m_entries;
+    int m_masterVolume = 100;
+    int m_lastTimelineMs = -1;
+    bool m_enabled = true;
+    bool m_playing = false;
+};
 
 class AudioClipTimeline final : public QWidget {
 public:
@@ -1112,10 +1305,13 @@ void Timeline::previewAnimation()
     const QVector<int> map = Animation::playbackMap(
         Animation::holds(*m_doc), m_doc->animation().pingPong);
     QApplication::restoreOverrideCursor();
-    const int fps = qBound(1, m_doc->animation().fps, 30);
-    const bool loop = m_doc->animation().loop;
+    const AnimationSettings audioSettings = m_doc->animation();
+    const int fps = qBound(1, audioSettings.fps, 30);
+    const bool loop = audioSettings.loop;
 
     auto *dialog = new QDialog(this);
+    auto *audio = new PreviewAudioController(audioSettings.audio,
+                                              audioSettings.masterVolume, dialog);
     dialog->setObjectName(QStringLiteral("animationPreview"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(tr("Prévia da animação"));
@@ -1131,8 +1327,14 @@ void Timeline::previewAnimation()
     auto *slider = new QSlider(Qt::Horizontal);
     slider->setObjectName(QStringLiteral("previewSlider"));
     slider->setRange(0, int(map.size()) - 1);
+    auto *audioCheck = new QCheckBox(tr("Áudio"), dialog);
+    audioCheck->setObjectName(QStringLiteral("previewAudioCheck"));
+    audioCheck->setChecked(audio->hasClips());
+    audioCheck->setEnabled(audio->hasClips());
+    audioCheck->setToolTip(tr("Reproduz as faixas configuradas e acompanha a posição da prévia."));
     auto *label = new QLabel;
     row->addWidget(toggle);
+    row->addWidget(audioCheck);
     row->addWidget(slider, 1);
     row->addWidget(label);
     box->addLayout(row);
@@ -1161,6 +1363,11 @@ void Timeline::previewAnimation()
     auto clock = std::make_shared<QElapsedTimer>();
     clock->start();
 
+    connect(audioCheck, &QCheckBox::toggled, dialog, [=](bool enabled) {
+        audio->setEnabled(enabled);
+        audio->sync((*tick * 1000) / fps, timer->isActive());
+    });
+
     connect(timer, &QTimer::timeout, dialog, [=] {
         const qint64 elapsedTicks = (clock->elapsed() * fps) / 1000;
         const qint64 targetPosition = qint64(*baseTick) + elapsedTicks;
@@ -1168,21 +1375,25 @@ void Timeline::previewAnimation()
             *tick = map.size() - 1;
             show(*tick);
             timer->stop();
+            audio->sync((*tick * 1000) / fps, false);
             toggle->setText(tr("Reproduzir"));
             return;
         }
         *tick = int(targetPosition % map.size());
         show(*tick);
+        audio->sync((*tick * 1000) / fps, true);
     });
     connect(slider, &QSlider::valueChanged, dialog, [=](int value) {
         *tick = value;
         *baseTick = value;
         clock->restart();
         show(value);
+        audio->sync((value * 1000) / fps, timer->isActive());
     });
     connect(toggle, &QPushButton::clicked, dialog, [=] {
         if (timer->isActive()) {
             timer->stop();
+            audio->sync((*tick * 1000) / fps, false);
             toggle->setText(tr("Reproduzir"));
         } else {
             if (*tick + 1 >= map.size())
@@ -1190,6 +1401,7 @@ void Timeline::previewAnimation()
             *baseTick = *tick;
             clock->restart();
             show(*tick);
+            audio->sync((*tick * 1000) / fps, true);
             timer->start();
             toggle->setText(tr("Pausar"));
         }
@@ -1197,6 +1409,7 @@ void Timeline::previewAnimation()
     dialog->resize(720, 520);
     dialog->show();
     show(0);
+    audio->sync(0, true);
     timer->start();
 }
 

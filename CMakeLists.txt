@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Widgets Network Multimedia)
 
 add_library(arispaint_lib STATIC
     src/core/AutoSave.cpp
@@ -70,7 +70,7 @@ add_library(arispaint_lib STATIC
     src/ui/UiKit.cpp
 )
 target_include_directories(arispaint_lib PUBLIC src)
-target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets Qt6::Network)
+target_link_libraries(arispaint_lib PUBLIC Qt6::Widgets Qt6::Network Qt6::Multimedia)
 target_compile_definitions(arispaint_lib PUBLIC ARISPAINT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(arispaint_lib PUBLIC /utf-8 /W3)

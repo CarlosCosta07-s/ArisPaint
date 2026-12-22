@@ -112,10 +112,10 @@ Escolha o pacote correspondente ao seu sistema:
 
 ### Instalação no Linux
 
-O pacote Linux é destinado a sistemas x86_64 compatíveis com Ubuntu 24.04. Ele requer as bibliotecas de execução Qt 6 e OpenGL. No Ubuntu 24.04, instale as dependências com:
+O pacote Linux é destinado a sistemas x86_64 compatíveis com Ubuntu 24.04. Ele requer as bibliotecas de execução Qt 6, Qt Multimedia e OpenGL. No Ubuntu 24.04, instale as dependências com:
 
 ```bash
-sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 qt6-qpa-plugins libgl1 libxcb-cursor0
+sudo apt install libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 libqt6multimedia6 qt6-qpa-plugins libgl1 libxcb-cursor0
 ```
 
 Depois, extraia o pacote e execute `./ArisPaint`.

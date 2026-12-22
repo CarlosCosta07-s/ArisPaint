@@ -23,6 +23,7 @@ jobs:
         with:
           version: '6.8.*'
           arch: win64_msvc2022_64
+          modules: qtmultimedia
       - name: Instalar Qt (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -31,7 +32,7 @@ jobs:
           sudo apt-get update
           # FFmpeg é instalado somente no runner para executar os testes de MP4/MOV.
           # Ele não é copiado para os pacotes de distribuição do ArisPaint.
-          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev ffmpeg libavcodec-extra60
+          sudo apt-get install -y qt6-base-dev qt6-multimedia-dev libgl1-mesa-dev ffmpeg libavcodec-extra60
           if ! ffmpeg -hide_banner -encoders 2>&1 | grep -q 'libx264'; then
             echo "O FFmpeg do runner não oferece o codificador libx264."
             exit 1
