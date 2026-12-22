@@ -7429,6 +7429,7 @@ private slots:
         int folderRow = -1;
         int memberRow = -1;
         int looseLayerRow = -1;
+        int activeLayerRow = -1;
         for (int row = 0; row < list->count(); ++row) {
             const QListWidgetItem *item = list->item(row);
             const int kind = item->data(Qt::UserRole).toInt();
@@ -7439,11 +7440,16 @@ private slots:
                 memberRow = row;
             if (kind == 0 && index == 3)
                 looseLayerRow = row;
+            if (kind == 0 && index == w.document()->activeIndex())
+                activeLayerRow = row;
         }
         QVERIFY(folderRow >= 0);
         QVERIFY(memberRow >= 0);
         QVERIFY(looseLayerRow >= 0);
+        QVERIFY(activeLayerRow >= 0);
 
+        // A camada ativa começa selecionada; remova-a para isolar o cenário do teste.
+        list->item(activeLayerRow)->setSelected(false);
         list->item(folderRow)->setSelected(true);
         list->item(memberRow)->setSelected(true);
         list->item(looseLayerRow)->setSelected(true);
