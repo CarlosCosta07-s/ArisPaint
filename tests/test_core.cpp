@@ -4042,7 +4042,7 @@ private slots:
         const int undoCount = doc.undoStack()->count();
         QVERIFY(doc.setItemsMaskEnabled({0, 3}, {groupId}, false));
         QCOMPARE(doc.undoStack()->count(), undoCount + 1);
-        QVERIFY(doc.layer(1).maskEnabled == false);
+        QVERIFY(!doc.layer(1).maskEnabled);
         QVERIFY(!doc.layer(2).maskEnabled);
         QVERIFY(!doc.layer(3).maskEnabled);
         QVERIFY(doc.layer(0).mask.isNull());
