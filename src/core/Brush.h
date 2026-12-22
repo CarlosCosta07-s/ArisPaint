@@ -67,6 +67,7 @@ struct BrushSettings {
     qreal stabilizer = 0.2; // suavização básica legada, entre 0 e 0.95
     qreal constantStabilizer = 0.0; // correção adicional uniforme, de 0 a 100
     qreal fastStabilizer = 0.0; // correção adicional proporcional à velocidade, de 0 a 100
+    bool disableStrokePrediction = false; // desativa a indicação visual preditiva apenas neste pincel
     int scatterCount = 1;      // total de carimbos por ponto-base
     BrushTexturePattern texturePattern = BrushTexturePattern::None;
     qreal textureIntensity = 0.0; // 0 = sem modulação; 100 = intensidade máxima
