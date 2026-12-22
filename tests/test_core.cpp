@@ -7216,6 +7216,57 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void lockedFoldersProtectChildPixelsMasksAndStructure()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.addLayerMask(1));
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Protegida")));
+        const quint32 groupId = doc.layer(1).groupId;
+
+        QImage red(8, 8, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        doc.replacePixels(1, doc.rect(), red, QStringLiteral("Preparar camada"));
+        const QImage pixelsBefore = doc.layer(1).image;
+        const QImage maskBefore = doc.layer(1).mask;
+
+        doc.setGroupLocked(groupId, true);
+        QVERIFY(doc.groups().first().locked);
+        QVERIFY(doc.isLayerLocked(1));
+        QVERIFY(doc.isLayerLocked(2));
+
+        QImage blue(8, 8, QImage::Format_ARGB32_Premultiplied);
+        blue.fill(Qt::blue);
+        doc.replacePixels(1, doc.rect(), blue, QStringLiteral("Não deve pintar"));
+        QCOMPARE(doc.layer(1).image, pixelsBefore);
+
+        QImage changedMask = maskBefore.copy();
+        changedMask.fill(Qt::black);
+        doc.replaceMaskPixels(1, doc.rect(), changedMask,
+                              QStringLiteral("Não deve pintar máscara"));
+        QCOMPARE(doc.layer(1).mask, maskBefore);
+        QVERIFY(!doc.addLayerMask(2));
+        QVERIFY(!doc.removeLayerMask(1));
+        QVERIFY(!doc.invertLayerMask(1));
+
+        const int originalLayerCount = doc.layerCount();
+        QVERIFY(!doc.removeItems({}, {groupId}));
+        QVERIFY(!doc.moveLayersTo({1}, 0, true));
+        QVERIFY(!doc.ungroup(groupId));
+        doc.mergeDown();
+        doc.removeLayer();
+        QCOMPARE(doc.layerCount(), originalLayerCount);
+
+        doc.undoStack()->undo();
+        QVERIFY(!doc.groups().first().locked);
+        QVERIFY(!doc.isLayerLocked(1));
+        doc.undoStack()->redo();
+        QVERIFY(doc.groups().first().locked);
+        QVERIFY(doc.isLayerLocked(2));
+    }
+
     void groupedLayerBlockMovesTogetherAndUndoRestoresOrder()
     {
         Document doc;
@@ -7327,8 +7378,10 @@ private slots:
         doc.reset(QSize(12, 8), Qt::white);
         doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Rascunhos")));
-        doc.setGroupVisible(doc.layer(1).groupId, false);
-        doc.setGroupOpacity(doc.layer(1).groupId, 0.35);
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.setGroupVisible(groupId, false);
+        doc.setGroupOpacity(groupId, 0.35);
+        doc.setGroupLocked(groupId, true);
 
         QString error;
         QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
@@ -7338,6 +7391,8 @@ private slots:
         QCOMPARE(loaded.groups().first().name, QStringLiteral("Rascunhos"));
         QVERIFY(!loaded.groups().first().visible);
         QCOMPARE(qRound(loaded.groups().first().opacity * 100), 35);
+        QVERIFY(loaded.groups().first().locked);
+        QVERIFY(loaded.isLayerLocked(1));
         QCOMPARE(loaded.layer(1).groupId, loaded.layer(2).groupId);
         QCOMPARE(loaded.composite(), doc.composite());
 
