@@ -8322,16 +8322,20 @@ private slots:
             QStringLiteral("referenceLibraryButton"));
         QVERIFY(libraryButton);
         libraryButton->click();
-        auto *libraryMenu = reopened.findChild<QMenu *>(
-            QStringLiteral("referenceLibraryMenu"));
-        QVERIFY(libraryMenu);
-        QTRY_VERIFY(libraryMenu->isVisible());
-        QMenu *entryMenu = libraryMenu->actions().first()->menu();
-        QVERIFY(entryMenu);
-        QAction *load = entryMenu->findChild<QAction *>(
-            QStringLiteral("referenceLibraryLoadAction"));
-        QVERIFY(load);
-        load->trigger();
+
+        auto *libraryDialog = reopened.findChild<QDialog *>(
+            QStringLiteral("referenceLibraryDialog"));
+        QVERIFY(libraryDialog);
+        QTRY_VERIFY(libraryDialog->isVisible());
+        auto *libraryList = libraryDialog->findChild<QListWidget *>(
+            QStringLiteral("referenceLibraryList"));
+        auto *load = libraryDialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryLoadButton"));
+        QVERIFY(libraryList && load);
+        QCOMPARE(libraryList->count(), 1);
+        QVERIFY(libraryList->item(0)->icon().isNull());
+        QVERIFY(load->isEnabled());
+        load->click();
 
         QCOMPARE(reopened.referenceCount(), 0);
         auto *hint = reopened.findChild<QLabel *>(
