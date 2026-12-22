@@ -2835,15 +2835,43 @@ void Document::setLayerEffects(int i, const LayerEffects &effects)
 
 bool Document::addLayerMask(int i)
 {
+    return addLayerMask(i, QImage());
+}
+
+bool Document::addLayerMask(int i, const QImage &initialMask)
+{
     if (i < 0 || i >= m_layers.size() || isLayerLocked(i)
         || !m_layers.at(i).mask.isNull()
+        || (!initialMask.isNull() && initialMask.size() != m_size)
         || !fitsMemoryBudget(m_size, m_layers.size(), countLayerMasks(m_layers) + 1))
         return false;
+
+    QImage mask = blankImage(m_size);
+    if (mask.isNull())
+        return false;
+
+    if (initialMask.isNull()) {
+        mask.fill(Qt::white);
+    } else {
+        const QImage source = initialMask.convertToFormat(QImage::Format_ARGB32);
+        if (source.isNull())
+            return false;
+        for (int y = 0; y < mask.height(); ++y) {
+            QRgb *destination = reinterpret_cast<QRgb *>(mask.scanLine(y));
+            const QRgb *input = reinterpret_cast<const QRgb *>(source.constScanLine(y));
+            for (int x = 0; x < mask.width(); ++x) {
+                const int coverage = qGray(input[x]) * qAlpha(input[x]) / 255;
+                destination[x] = qRgba(coverage, coverage, coverage, 255);
+            }
+        }
+    }
+
     QVector<Layer> next = m_layers;
-    next[i].mask = blankImage(m_size);
-    next[i].mask.fill(Qt::white);
+    next[i].mask = mask;
     next[i].maskEnabled = true;
-    changeLayers(next, m_active, tr("Adicionar máscara de camada"));
+    changeLayers(next, m_active,
+                 initialMask.isNull() ? tr("Adicionar máscara de camada")
+                                      : tr("Criar máscara a partir da seleção"));
     return true;
 }
 
