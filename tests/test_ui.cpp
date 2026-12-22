@@ -9819,6 +9819,55 @@ private slots:
         QVERIFY(!hide->isEnabled());
     }
 
+    void layerThumbnailClicksSwitchBetweenPixelsAndMaskEditing()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(80, 60), Qt::white);
+        QVERIFY(w.document()->addLayerMask(1));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *editMask = w.findChild<QCheckBox *>(QStringLiteral("editLayerMaskCheck"));
+        QVERIFY(list);
+        QVERIFY(editMask);
+
+        const auto layerOneRow = [list]() {
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (item->data(Qt::UserRole).toInt() == 0
+                    && item->data(Qt::UserRole + 1).toInt() == 1)
+                    return row;
+            }
+            return -1;
+        };
+
+        int row = layerOneRow();
+        QVERIFY(row >= 0);
+        QRect itemRect = list->visualItemRect(list->item(row));
+        QVERIFY(itemRect.isValid());
+
+        // A miniatura estreita à direita escolhe a máscara.
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          itemRect.topLeft() + QPoint(64, itemRect.height() / 2));
+        QTRY_VERIFY(w.canvas()->editingMask());
+        QVERIFY(editMask->isChecked());
+        QCOMPARE(w.document()->activeIndex(), 1);
+
+        row = layerOneRow();
+        QVERIFY(row >= 0);
+        itemRect = list->visualItemRect(list->item(row));
+
+        // A miniatura principal retorna a edição aos pixels da camada.
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          itemRect.topLeft() + QPoint(28, itemRect.height() / 2));
+        QTRY_VERIFY(!w.canvas()->editingMask());
+        QVERIFY(!editMask->isChecked());
+        QCOMPARE(w.document()->activeIndex(), 1);
+    }
+
     void layerMaskCanBeAppliedFromLayerPanel()
     {
         MainWindow w;
