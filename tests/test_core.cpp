@@ -2943,6 +2943,65 @@ private slots:
         QCOMPARE(doc.composite().pixelColor(0, 0), QColor(Qt::red));
     }
 
+    void applyingLayerMaskBakesIntoRasterPixelsAndSupportsUndoRedo()
+    {
+        Document doc;
+        doc.reset(QSize(5, 4), Qt::white);
+        QImage art(5, 4, QImage::Format_ARGB32_Premultiplied);
+        art.fill(QColor(180, 60, 25, 255));
+        art.setPixelColor(0, 0, QColor(180, 60, 25, 128));
+        doc.replacePixels(1, doc.rect(), art, QStringLiteral("Pintura base"));
+        QVERIFY(doc.addLayerMask(1));
+
+        QImage mask = doc.layer(1).mask.copy();
+        mask.fill(Qt::white);
+        mask.setPixelColor(1, 1, Qt::black);
+        mask.setPixelColor(2, 2, QColor(128, 128, 128));
+        doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Máscara gradual"));
+
+        const QImage beforeComposite = doc.composite();
+        const QImage beforePixels = doc.layer(1).image;
+        const QImage beforeMask = doc.layer(1).mask;
+
+        QVERIFY(doc.applyLayerMask(1));
+        QVERIFY(doc.layer(1).mask.isNull());
+        QCOMPARE(doc.composite(), beforeComposite);
+        QVERIFY(doc.layer(1).image != beforePixels);
+        QCOMPARE(qAlpha(doc.layer(1).image.pixel(1, 1)), 0);
+        QCOMPARE(qAlpha(doc.layer(1).image.pixel(0, 0)), 64);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).image, beforePixels);
+        QCOMPARE(doc.layer(1).mask, beforeMask);
+        QCOMPARE(doc.composite(), beforeComposite);
+
+        doc.undoStack()->redo();
+        QVERIFY(doc.layer(1).mask.isNull());
+        QCOMPARE(doc.composite(), beforeComposite);
+    }
+
+    void applyingLayerMaskRejectsInactiveOrNonRasterTargets()
+    {
+        Document doc;
+        doc.reset(QSize(5, 4), Qt::white);
+        QVERIFY(doc.addLayerMask(1));
+        doc.setLayerMaskEnabled(1, false);
+        QVERIFY(!doc.applyLayerMask(1));
+        QVERIFY(!doc.layer(1).mask.isNull());
+
+        doc.setLayerMaskEnabled(1, true);
+        doc.addAdjustmentLayer();
+        const int adjustment = doc.activeIndex();
+        QVERIFY(doc.layer(adjustment).adjustmentLayer);
+        QVERIFY(doc.addLayerMask(adjustment));
+        QVERIFY(!doc.applyLayerMask(adjustment));
+        QVERIFY(!doc.layer(adjustment).mask.isNull());
+
+        doc.setLayerLocked(1, true);
+        QVERIFY(!doc.applyLayerMask(1));
+        QVERIFY(!doc.layer(1).mask.isNull());
+    }
+
     void mergingLayerMasksBakesThemIntoPixels()
     {
         Document doc;
