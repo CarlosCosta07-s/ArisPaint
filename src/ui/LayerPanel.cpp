@@ -74,7 +74,7 @@ QString cleanItemName(QString text, int kind)
 // recortadas ganham uma barra azul à esquerda.
 QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
                      const QColor &labelColor, const LayerAdjustments &adjustments,
-                     bool adjustmentLayer, const LayerEffects &effects)
+                     bool adjustmentLayer, const LayerEffects &effects, bool editingMask)
 {
     QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
@@ -128,6 +128,11 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
                                           Qt::SmoothTransformation));
         p.setPen(QColor(80, 86, 96));
         p.drawRect(maskRect.adjusted(0, 0, -1, -1));
+        if (editingMask) {
+            p.setPen(QPen(QColor("#4da3ff"), 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(maskRect.adjusted(-2, -2, 1, 2), 3, 3);
+        }
     }
     if (labelColor.isValid()) {
         const QRect marker(71, 6, 4, 36);
@@ -522,8 +527,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
                     || item->data(ItemDataRole).toInt() != layerIndex)
                     continue;
                 m_list->clearSelection();
-                m_list->setCurrentItem(item);
                 item->setSelected(true);
+                m_list->setCurrentItem(item);
                 break;
             }
             if (editMask && !m_editMask->isEnabled())
@@ -1135,8 +1140,10 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         }
     });
     connect(m_editMask, &QCheckBox::toggled, this, [this](bool on) {
-        if (!m_refreshing)
+        if (!m_refreshing) {
             m_canvas->setEditingMask(on);
+            refresh();
+        }
     });
 
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -2614,7 +2621,8 @@ void LayerPanel::refresh()
         const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
-                           layer.adjustments, layer.adjustmentLayer, layer.effects),
+                           layer.adjustments, layer.adjustmentLayer, layer.effects,
+                           i == m_doc->activeIndex() && m_canvas->editingMask()),
             (groupId != 0 ? QStringLiteral("↳ ") : QString())
                 + (layer.adjustmentLayer ? QStringLiteral("◇ ") : QString()) + layer.name, m_list);
         item->setSizeHint(QSize(0, 62));
@@ -2659,7 +2667,7 @@ void LayerPanel::refresh()
         if (clipped)
             hint += tr("\nMáscara de recorte ativa.");
         if (!layer.mask.isNull())
-            hint += tr("\nMáscara raster presente: branco revela e preto oculta.");
+            hint += tr("\nMáscara raster presente: branco revela e preto oculta. Clique na miniatura da máscara para editá-la; clique na arte para voltar aos pixels.");
         if (m_doc->isLayerLocked(i))
             hint += tr("\nEdição bloqueada: pixels, máscaras e filtros não podem ser alterados.");
         if (layer.adjustments.enabled)
