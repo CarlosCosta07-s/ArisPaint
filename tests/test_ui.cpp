@@ -6599,6 +6599,10 @@ private slots:
                 QStringLiteral("audioMasterVolumeSpin"));
             auto *trackMute = dialog->findChild<QCheckBox *>(
                 QStringLiteral("audioTrackMuteCheck"));
+            auto *duplicate = dialog->findChild<QPushButton *>(
+                QStringLiteral("audioDuplicateButton"));
+            auto *reselect = dialog->findChild<QPushButton *>(
+                QStringLiteral("audioReselectButton"));
             QVERIFY(fadeIn);
             QVERIFY(fadeOut);
             QVERIFY(trimStart);
@@ -6608,6 +6612,10 @@ private slots:
             QVERIFY(clipTimeline);
             QVERIFY(masterVolume);
             QVERIFY(trackMute);
+            QVERIFY(duplicate);
+            QVERIFY(reselect);
+            QVERIFY(duplicate->isEnabled());
+            QVERIFY(reselect->isEnabled());
             QVERIFY(clipTimeline->isVisible());
             QVERIFY(clipTimeline->height() >= 60);
             QVERIFY(moveDown->isEnabled());
@@ -6654,10 +6662,13 @@ private slots:
 
             moveDown->click();
             trackMute->setChecked(true);
+            duplicate->click();
             auto *trackList = dialog->findChild<QListWidget *>(
                 QStringLiteral("audioTrackList"));
             QVERIFY(trackList);
-            QCOMPARE(trackList->currentRow(), 1);
+            QCOMPARE(trackList->count(), 3);
+            QCOMPARE(trackList->currentRow(), 2);
+            QVERIFY(trackList->item(2)->text().contains(QStringLiteral("ambiente-a.wav")));
             QVERIFY(!moveDown->isEnabled());
             QVERIFY(moveUp->isEnabled());
             QVERIFY(trackList->item(0)->text().contains(QStringLiteral("ambiente-b.wav")));
@@ -6668,7 +6679,10 @@ private slots:
         });
         audioButton->click();
 
-        QCOMPARE(w.document()->animation().audio.size(), 2);
+        QCOMPARE(w.document()->animation().audio.size(), 3);
+        QCOMPARE(w.document()->animation().audio.at(2).path,
+                 QStringLiteral("ambiente-a.wav"));
+        QVERIFY(w.document()->animation().audio.at(2).muted);
         QCOMPARE(w.document()->animation().audio.at(0).path,
                  QStringLiteral("ambiente-b.wav"));
         QCOMPARE(w.document()->animation().audio.at(1).path,
