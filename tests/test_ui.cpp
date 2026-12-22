@@ -1515,6 +1515,50 @@ private slots:
         QCOMPARE(w.canvas()->brushSettings().fastStabilizer, qreal(0));
     }
 
+    void brushPredictionCanBeDisabledForIndividualPresets()
+    {
+        MainWindow window;
+        auto *global = window.findChild<QCheckBox *>(
+            QStringLiteral("strokePredictionCheckBox"));
+        auto *perBrush = window.findChild<QCheckBox *>(
+            QStringLiteral("brushDisableStrokePredictionCheck"));
+        auto *presets = window.findChild<QComboBox *>(
+            QStringLiteral("brushPresetCombo"));
+        QVERIFY(global);
+        QVERIFY(perBrush);
+        QVERIFY(presets);
+
+        const bool previousGlobalSetting = global->isChecked();
+        global->setChecked(true);
+        QVERIFY(window.canvas()->strokePredictionEnabledForCurrentBrush());
+        QVERIFY(!window.canvas()->brushSettings().disableStrokePrediction);
+
+        perBrush->setChecked(true);
+        QVERIFY(window.canvas()->brushSettings().disableStrokePrediction);
+        QVERIFY(!window.canvas()->strokePredictionEnabledForCurrentBrush());
+
+        const int hardPreset = presets->findText(QStringLiteral("Pincel duro"));
+        QVERIFY(hardPreset >= 0);
+        presets->setCurrentIndex(hardPreset);
+        QVERIFY(!perBrush->isChecked());
+        QVERIFY(window.canvas()->strokePredictionEnabledForCurrentBrush());
+
+        perBrush->setChecked(true);
+        QVERIFY(!window.canvas()->strokePredictionEnabledForCurrentBrush());
+        global->setChecked(false);
+        QVERIFY(!window.canvas()->strokePredictionEnabledForCurrentBrush());
+        global->setChecked(true);
+        QVERIFY(!window.canvas()->strokePredictionEnabledForCurrentBrush());
+
+        const int basicPreset = presets->findText(QStringLiteral("Pincel básico"));
+        QVERIFY(basicPreset >= 0);
+        presets->setCurrentIndex(basicPreset);
+        QVERIFY(!perBrush->isChecked());
+        QVERIFY(window.canvas()->strokePredictionEnabledForCurrentBrush());
+
+        global->setChecked(previousGlobalSetting);
+    }
+
     void selectionCanExpandAndContractFromEditMenu()
     {
         MainWindow w;
