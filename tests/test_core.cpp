@@ -1011,6 +1011,28 @@ private slots:
         QVERIFY(!store.presets().last().settings.rotationFollowsTilt);
     }
 
+    void brushPresetPersistsPerBrushPredictionOverride()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath(QStringLiteral("brush-prediction.ini")),
+                           QSettings::IniFormat);
+        BrushPresetStore store(settings);
+
+        BrushSettings brush;
+        brush.disableStrokePrediction = true;
+        QVERIFY(store.save(QStringLiteral("Pincel sem previsão"), brush));
+
+        bool found = false;
+        for (const BrushPreset &preset : store.presets()) {
+            if (preset.name != QStringLiteral("Pincel sem previsão"))
+                continue;
+            found = true;
+            QVERIFY(preset.settings.disableStrokePrediction);
+        }
+        QVERIFY(found);
+    }
+
     void brushPresetPersistsColorVariationSettings()
     {
         QTemporaryDir dir;
