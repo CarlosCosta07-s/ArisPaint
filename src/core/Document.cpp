@@ -2852,6 +2852,10 @@ bool Document::addLayerMask(int i, const QImage &initialMask)
 
     if (initialMask.isNull()) {
         mask.fill(Qt::white);
+    } else if (initialMask.format() == QImage::Format_ARGB32_Premultiplied) {
+        // A seleção já fornece uma máscara opaca em cinza neste formato.
+        // Compartilhar o buffer evita uma segunda alocação do tamanho do documento.
+        mask = initialMask;
     } else {
         const QImage source = initialMask.convertToFormat(QImage::Format_ARGB32);
         if (source.isNull())
