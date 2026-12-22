@@ -64,7 +64,7 @@ QString cleanItemName(QString text, int kind)
                               || text.startsWith(QStringLiteral("▸"))))
         text = text.mid(1).trimmed();
     if (kind == GroupItem && text.startsWith(QStringLiteral("🔒")))
-        text = text.mid(1).trimmed();
+        text = text.mid(QStringLiteral("🔒").size()).trimmed();
     return text;
 }
 
