@@ -2660,7 +2660,7 @@ void Document::mergeDown()
         QImage image = layer.image.copy();
         image = applyLayerAdjustments(image, layer.adjustments);
         if (!layer.mask.isNull() && layer.maskEnabled)
-            applyLayerMask(image, layer.mask);
+            applyMaskPixels(image, layer.mask);
         image = applyLayerEffects(image, layer.effects);
         return image;
     };
