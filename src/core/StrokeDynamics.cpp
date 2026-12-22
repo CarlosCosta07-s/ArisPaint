@@ -362,7 +362,7 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             qreal attack = std::fabs(
                 std::fmod(sampleTiltAngle - directionDegrees + 540.0, 360.0) - 180.0);
             densityInputs[int(BrushInput::AttackAngle)] = attack > 90.0
-                ? 180.0 - attack;
+                ? 180.0 - attack : attack;
             qreal sizeInputs[BrushInputCount];
             std::copy(densityInputs, densityInputs + BrushInputCount, sizeInputs);
             if (m_settings.pressureSize && !m_settings.pressureSizeCurve.isEmpty()) {
