@@ -7642,6 +7642,50 @@ private slots:
         QVERIFY(w.document()->undoStack()->count() > lockedHistory);
     }
 
+    void layerFolderLockCanBeToggledFromTheSelectedFolder()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta protegida")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *lock = w.findChild<QCheckBox *>(QStringLiteral("layerContentLockCheck"));
+        QVERIFY(list);
+        QVERIFY(lock);
+
+        QListWidgetItem *folder = nullptr;
+        for (int row = 0; row < list->count(); ++row) {
+            if (list->item(row)->text().contains(QStringLiteral("Pasta protegida"))) {
+                folder = list->item(row);
+                break;
+            }
+        }
+        QVERIFY(folder);
+        list->setCurrentItem(folder);
+        QCOMPARE(lock->text(), QStringLiteral("Bloquear edição da pasta"));
+        QVERIFY(lock->isEnabled());
+        QVERIFY(!lock->isChecked());
+
+        lock->setChecked(true);
+        QVERIFY(w.document()->group(groupId)->locked);
+        QVERIFY(w.document()->isLayerLocked(1));
+        QVERIFY(w.document()->isLayerLocked(2));
+        QVERIFY(lock->isChecked());
+
+        list->setCurrentItem(folder);
+        lock->setChecked(false);
+        QVERIFY(!w.document()->group(groupId)->locked);
+        QVERIFY(!w.document()->isLayerLocked(1));
+        QVERIFY(!w.document()->isLayerLocked(2));
+    }
+
     void layerPanelDeletesSelectedFoldersAndLayersInOneUndoStep()
     {
         MainWindow w;
