@@ -2955,6 +2955,7 @@ private slots:
 
         QImage mask = doc.layer(1).mask.copy();
         mask.fill(Qt::white);
+        mask.setPixelColor(0, 0, QColor(128, 128, 128));
         mask.setPixelColor(1, 1, Qt::black);
         mask.setPixelColor(2, 2, QColor(128, 128, 128));
         doc.replaceMaskPixels(1, doc.rect(), mask, QStringLiteral("Máscara gradual"));
