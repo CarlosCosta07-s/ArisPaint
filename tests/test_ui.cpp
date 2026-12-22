@@ -9760,6 +9760,43 @@ private slots:
         QCOMPARE(pixel(w, 30, 25), QColor(Qt::red));
     }
 
+    void layerMaskCanBeAppliedFromLayerPanel()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(40, 30), Qt::white);
+        QImage red(40, 30, QImage::Format_ARGB32_Premultiplied);
+        red.fill(Qt::red);
+        w.document()->replacePixels(1, w.document()->rect(), red,
+                                    QStringLiteral("Camada vermelha"));
+        QVERIFY(w.document()->addLayerMask(1));
+
+        QImage mask = w.document()->layer(1).mask.copy();
+        mask.fill(Qt::white);
+        for (int y = 0; y < mask.height(); ++y) {
+            for (int x = 20; x < mask.width(); ++x)
+                mask.setPixelColor(x, y, Qt::black);
+        }
+        w.document()->replaceMaskPixels(1, w.document()->rect(), mask,
+                                        QStringLiteral("Metade oculta"));
+
+        auto *apply = w.findChild<QToolButton *>(QStringLiteral("applyLayerMaskButton"));
+        auto *remove = w.findChild<QToolButton *>(QStringLiteral("removeLayerMaskButton"));
+        QVERIFY(apply);
+        QVERIFY(remove);
+        QVERIFY(apply->isEnabled());
+        const QImage before = w.document()->composite();
+
+        apply->click();
+        QVERIFY(w.document()->layer(1).mask.isNull());
+        QCOMPARE(w.document()->composite(), before);
+        QVERIFY(!apply->isEnabled());
+
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).mask.isNull());
+        QCOMPARE(w.document()->composite(), before);
+        QVERIFY(apply->isEnabled());
+    }
+
     void colorBalanceFilterPreviewsAndAppliesWithUndo()
     {
         MainWindow w;
