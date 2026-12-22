@@ -5176,7 +5176,8 @@ private slots:
             clip.offsetMs = i * 250;
             clip.volume = 100 - i * 3;
             clip.trackVolume = 80;
-            clip.trackMuted = (i == 3);
+            // O mute pertence à faixa e é compartilhado por seus clipes.
+            clip.trackMuted = true;
             clip.muted = (i == 5);
             settings.audio.append(clip);
         }
@@ -5200,7 +5201,7 @@ private slots:
             QCOMPARE(clip.trackId, quint32(42));
             QCOMPARE(clip.offsetMs, i * 250);
             QCOMPARE(clip.trackVolume, 80);
-            QCOMPARE(clip.trackMuted, i == 3);
+            QVERIFY(clip.trackMuted);
             QCOMPARE(clip.muted, i == 5);
         }
     }
