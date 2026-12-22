@@ -1558,9 +1558,44 @@ void LayerPanel::moveSelectedLayer(int delta)
     m_doc->moveLayer(delta);
 }
 
+void LayerPanel::captureSelectedItems(QSet<int> &layerIndices,
+                                      QSet<quint32> &groupIds) const
+{
+    layerIndices.clear();
+    groupIds.clear();
+    for (const QListWidgetItem *item : m_list->selectedItems()) {
+        const int kind = item->data(ItemKindRole).toInt();
+        const int index = item->data(ItemDataRole).toInt();
+        if (kind == GroupItem) {
+            const quint32 id = item->data(ItemDataRole).toUInt();
+            if (id != 0)
+                groupIds.insert(id);
+        } else if (kind == LayerItem && index >= 0 && index < m_doc->layerCount()) {
+            layerIndices.insert(index);
+        }
+    }
+}
+
+void LayerPanel::restoreSelectedItems(const QSet<int> &layerIndices,
+                                      const QSet<quint32> &groupIds)
+{
+    for (int row = 0; row < m_list->count(); ++row) {
+        QListWidgetItem *item = m_list->item(row);
+        const int kind = item->data(ItemKindRole).toInt();
+        const int index = item->data(ItemDataRole).toInt();
+        if ((kind == GroupItem && groupIds.contains(item->data(ItemDataRole).toUInt()))
+            || (kind == LayerItem && layerIndices.contains(index))) {
+            item->setSelected(true);
+        }
+    }
+}
+
 void LayerPanel::setSelectedVisibility(bool visible)
 {
     const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
     QVector<int> layerIndices;
     QVector<quint32> groupIds;
     QSet<quint32> selectedGroups;
@@ -1595,12 +1630,16 @@ void LayerPanel::setSelectedVisibility(bool visible)
     }
 
     m_doc->setItemsVisible(layerIndices, groupIds, visible);
+    restoreSelectedItems(selectionLayers, selectionGroups);
 }
 
 
 void LayerPanel::setSelectedOpacity()
 {
     const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
     QVector<int> layerIndices;
     QVector<quint32> groupIds;
     QSet<quint32> selectedGroups;
@@ -1644,11 +1683,15 @@ void LayerPanel::setSelectedOpacity()
         return;
 
     m_doc->setItemsOpacity(layerIndices, groupIds, percentage / 100.0);
+    restoreSelectedItems(selectionLayers, selectionGroups);
 }
 
 void LayerPanel::toggleSelectedLayerFlag(bool clipping)
 {
     const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
     QVector<int> layerIndices;
     QVector<quint32> groupIds;
     QSet<quint32> selectedGroups;
@@ -1713,11 +1756,15 @@ void LayerPanel::toggleSelectedLayerFlag(bool clipping)
             tr("Nenhuma camada selecionada precisou ser alterada."),
             m_list);
     }
+    restoreSelectedItems(selectionLayers, selectionGroups);
 }
 
 void LayerPanel::toggleSelectedMasks()
 {
     const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
     QVector<int> layerIndices;
     QVector<quint32> groupIds;
     QSet<quint32> selectedGroups;
@@ -1778,6 +1825,7 @@ void LayerPanel::toggleSelectedMasks()
             tr("As máscaras selecionadas já estão nesse estado."),
             m_list);
     }
+    restoreSelectedItems(selectionLayers, selectionGroups);
 }
 
 void LayerPanel::moveSelectedItemsToEdge(bool toTop)

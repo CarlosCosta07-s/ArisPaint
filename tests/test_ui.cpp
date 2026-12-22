@@ -7832,6 +7832,21 @@ private slots:
         const int undoCount = w.document()->undoStack()->count();
         hide->click();
         QCOMPARE(w.document()->undoStack()->count(), undoCount + 1);
+        bool selectedStandalone = false;
+        bool selectedFolder = false;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (!item->isSelected())
+                continue;
+            selectedStandalone = selectedStandalone
+                || (item->data(Qt::UserRole).toInt() == 0
+                    && item->data(Qt::UserRole + 1).toInt() == 3);
+            selectedFolder = selectedFolder
+                || (item->data(Qt::UserRole).toInt() == 1
+                    && item->data(Qt::UserRole + 1).toUInt() == groupId);
+        }
+        QVERIFY(selectedStandalone);
+        QVERIFY(selectedFolder);
         QVERIFY(!w.document()->layer(3).visible);
         QVERIFY(!w.document()->group(groupId)->visible);
         QVERIFY(w.document()->layer(1).visible);
@@ -7894,6 +7909,21 @@ private slots:
                 list->item(looseRow)->setSelected(true);
             return folderRow >= 0 && looseRow >= 0;
         };
+        const auto folderAndLooseStaySelected = [list, groupId] {
+            bool folderSelected = false;
+            bool looseSelected = false;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (!item->isSelected())
+                    continue;
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                folderSelected = folderSelected
+                    || (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId);
+                looseSelected = looseSelected || (kind == 0 && index == 3);
+            }
+            return folderSelected && looseSelected;
+        };
 
         QVERIFY(selectFolderAndLooseLayer());
         const int originalHistory = w.document()->undoStack()->count();
@@ -7903,6 +7933,7 @@ private slots:
         QVERIFY(w.document()->layer(2).clipping);
         QVERIFY(w.document()->layer(3).clipping);
         QVERIFY(!w.document()->layer(adjustmentIndex).clipping);
+        QVERIFY(folderAndLooseStaySelected());
 
         // The same action toggles the whole selected set off when every target is on.
         QVERIFY(selectFolderAndLooseLayer());
@@ -7919,6 +7950,7 @@ private slots:
         QVERIFY(w.document()->layer(2).alphaLock);
         QVERIFY(w.document()->layer(3).alphaLock);
         QVERIFY(!w.document()->layer(adjustmentIndex).alphaLock);
+        QVERIFY(folderAndLooseStaySelected());
 
         QVERIFY(selectFolderAndLooseLayer());
         masks->click();
@@ -7926,6 +7958,7 @@ private slots:
         QVERIFY(!w.document()->layer(1).maskEnabled);
         QVERIFY(!w.document()->layer(3).maskEnabled);
         QVERIFY(w.document()->layer(2).mask.isNull());
+        QVERIFY(folderAndLooseStaySelected());
 
         w.document()->undoStack()->undo();
         QVERIFY(w.document()->layer(1).maskEnabled);
