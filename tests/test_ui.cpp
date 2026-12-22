@@ -36,6 +36,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDateTime>
+#include <QDataStream>
 #include <QTimeZone>
 #include <QTemporaryDir>
 #include <QJsonArray>
@@ -6686,6 +6687,71 @@ private slots:
         QVERIFY(result.audio.at(1).trimEndMs > 1200);
         QCOMPARE(result.masterVolume, 65);
         QVERIFY(result.snapClips);
+    }
+
+    void animationAudioTimelineDetectsSourceDuration()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString audioPath = directory.filePath(QStringLiteral("one-second.wav"));
+        QFile audioFile(audioPath);
+        QVERIFY(audioFile.open(QIODevice::WriteOnly));
+        const QByteArray samples(44100 * 2, char(0)); // 1 s, PCM 16-bit mono, 44.1 kHz.
+        QDataStream wave(&audioFile);
+        wave.setByteOrder(QDataStream::LittleEndian);
+        wave.writeRawData("RIFF", 4);
+        wave << quint32(36 + samples.size());
+        wave.writeRawData("WAVEfmt ", 8);
+        wave << quint32(16) << quint16(1) << quint16(1)
+             << quint32(44100) << quint32(88200) << quint16(2) << quint16(16);
+        wave.writeRawData("data", 4);
+        wave << quint32(samples.size());
+        wave.writeRawData(samples.constData(), samples.size());
+        QVERIFY(wave.status() == QDataStream::Ok);
+        audioFile.close();
+
+        MainWindow window;
+        window.document()->reset(QSize(80, 60), Qt::white);
+        window.document()->addLayer();
+        AnimationSettings settings = window.document()->animation();
+        AudioTrack clip;
+        clip.path = audioPath;
+        clip.trackId = 73;
+        settings.audio = {clip};
+        window.document()->setAnimation(settings);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+        auto *audioButton = window.findChild<QToolButton *>(
+            QStringLiteral("audioTracksButton"));
+        QVERIFY(audioButton);
+
+        bool detected = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *duration = dialog->findChild<QLabel *>(
+                QStringLiteral("audioClipDurationLabel"));
+            if (!duration)
+                return;
+            auto *watcher = new QTimer(dialog);
+            int attempts = 0;
+            connect(watcher, &QTimer::timeout, dialog, [&, dialog, duration, watcher] {
+                if (duration->text().contains(QStringLiteral("Duração do arquivo: 1.00 s"))) {
+                    detected = true;
+                    watcher->stop();
+                    dialog->accept();
+                } else if (++attempts >= 200) {
+                    watcher->stop();
+                    dialog->reject();
+                }
+            });
+            watcher->start(25);
+        });
+        audioButton->click();
+        QVERIFY(detected);
     }
 
     void animationTimelineControlsHoldOnionLoopAndPreview()
