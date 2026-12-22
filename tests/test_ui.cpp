@@ -9760,6 +9760,65 @@ private slots:
         QCOMPARE(pixel(w, 30, 25), QColor(Qt::red));
     }
 
+    void layerMaskMenuCreatesRevealAndHideMasksFromFeatheredSelection()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+
+        w.canvas()->setTool(Canvas::Tool::SelectRect);
+        drag(w.canvas(), {80, 40}, {120, 60});
+        QVERIFY(w.canvas()->hasSelection());
+        QVERIFY(w.canvas()->featherSelection(3));
+
+        auto *addMask = w.findChild<QToolButton *>(QStringLiteral("addLayerMaskButton"));
+        auto *reveal = w.findChild<QAction *>(
+            QStringLiteral("layerMaskRevealSelectionAction"));
+        auto *hide = w.findChild<QAction *>(
+            QStringLiteral("layerMaskHideSelectionAction"));
+        QVERIFY(addMask);
+        QVERIFY(reveal);
+        QVERIFY(hide);
+        QVERIFY(addMask->menu());
+        QVERIFY(reveal->isEnabled());
+        QVERIFY(hide->isEnabled());
+
+        reveal->trigger();
+        QVERIFY(!w.document()->layer(1).mask.isNull());
+        const QImage revealMask = w.document()->layer(1).mask;
+        bool hasPartialCoverage = false;
+        for (int y = 0; y < revealMask.height() && !hasPartialCoverage; ++y) {
+            for (int x = 0; x < revealMask.width(); ++x) {
+                const int value = qRed(revealMask.pixel(x, y));
+                if (value > 0 && value < 255) {
+                    hasPartialCoverage = true;
+                    break;
+                }
+            }
+        }
+        QVERIFY(hasPartialCoverage);
+
+        QVERIFY(w.document()->removeLayerMask(1));
+        hide->trigger();
+        QVERIFY(!w.document()->layer(1).mask.isNull());
+        const QImage hideMask = w.document()->layer(1).mask;
+        for (int y = 0; y < revealMask.height(); ++y) {
+            for (int x = 0; x < revealMask.width(); ++x) {
+                const int revealed = qRed(revealMask.pixel(x, y));
+                const int hidden = qRed(hideMask.pixel(x, y));
+                QVERIFY2(qAbs(revealed + hidden - 255) <= 1,
+                         qPrintable(QStringLiteral("Cobertura diferente em (%1, %2)")
+                                        .arg(x).arg(y)));
+            }
+        }
+
+        w.canvas()->clearSelection();
+        QVERIFY(!reveal->isEnabled());
+        QVERIFY(!hide->isEnabled());
+    }
+
     void layerMaskCanBeAppliedFromLayerPanel()
     {
         MainWindow w;
