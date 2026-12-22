@@ -9,6 +9,7 @@
 #include <QTransform>
 #include <QtMath>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -180,6 +181,8 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
         settings.customTip = QImage();
     }
     settings.customTexture = normalizeBrushTextureImage(source.customTexture);
+    settings.pressureSizeCurve = normalizeBrushPressureCurve(source.pressureSizeCurve);
+    settings.pressureOpacityCurve = normalizeBrushPressureCurve(source.pressureOpacityCurve);
 
     const int shape = static_cast<int>(source.tipShape);
     if (shape < static_cast<int>(BrushTipShape::Round)
@@ -195,6 +198,72 @@ BrushSettings normalizedBrushSettings(const BrushSettings &source)
 }
 
 } // namespace
+
+QVector<QPointF> normalizeBrushPressureCurve(const QVector<QPointF> &source)
+{
+    if (source.isEmpty())
+        return {};
+
+    QVector<QPointF> points;
+    points.reserve(qMin(16, source.size()));
+    for (const QPointF &point : source) {
+        if (!std::isfinite(point.x()) || !std::isfinite(point.y()))
+            continue;
+        points.append(QPointF(qBound(qreal(0.0), point.x(), qreal(255.0)),
+                              qBound(qreal(0.0), point.y(), qreal(255.0))));
+    }
+    std::sort(points.begin(), points.end(),
+              [](const QPointF &a, const QPointF &b) { return a.x() < b.x(); });
+
+    QVector<QPointF> unique;
+    unique.reserve(points.size() + 2);
+    for (const QPointF &point : points) {
+        if (!unique.isEmpty() && point.x() - unique.constLast().x() < 5.0)
+            unique.last().setY(point.y());
+        else
+            unique.append(point);
+    }
+    if (unique.size() < 2)
+        return {};
+    if (unique.first().x() > 0.0)
+        unique.prepend(QPointF(0.0, 0.0));
+    else
+        unique.first().setX(0.0);
+    if (unique.last().x() < 255.0)
+        unique.append(QPointF(255.0, 255.0));
+    else
+        unique.last().setX(255.0);
+    while (unique.size() > 16)
+        unique.removeAt(unique.size() - 2);
+    return unique;
+}
+
+qreal brushPressureResponse(qreal pressure, PressureCurve fallback,
+                            const QVector<QPointF> &customCurve)
+{
+    const qreal value = std::isfinite(pressure)
+        ? qBound(qreal(0.0), pressure, qreal(1.0)) : qreal(1.0);
+    if (customCurve.size() < 2)
+        return pressureResponse(value, fallback);
+
+    const qreal x = value * 255.0;
+    if (x <= customCurve.first().x())
+        return qBound(qreal(0.0), customCurve.first().y() / 255.0, qreal(1.0));
+    if (x >= customCurve.last().x())
+        return qBound(qreal(0.0), customCurve.last().y() / 255.0, qreal(1.0));
+
+    for (int i = 1; i < customCurve.size(); ++i) {
+        const QPointF &right = customCurve.at(i);
+        if (x > right.x())
+            continue;
+        const QPointF &left = customCurve.at(i - 1);
+        const qreal span = qMax(qreal(1e-6), right.x() - left.x());
+        const qreal t = qBound(qreal(0.0), (x - left.x()) / span, qreal(1.0));
+        const qreal y = left.y() + (right.y() - left.y()) * t;
+        return qBound(qreal(0.0), y / 255.0, qreal(1.0));
+    }
+    return value;
+}
 
 QColor blendWetColorsPerceptually(const QColor &first, const QColor &second,
                                   qreal amount)
@@ -729,7 +798,8 @@ QRect Stroke::addPoint(const QPointF &pos, qreal pressure,
                                                qreal tiltMagnitude) {
         const qreal sizeScale = m_settings.pressureSize
             ? qMax(m_settings.pressureSizeMinimum / 100.0,
-                   pressureResponse(value, m_settings.pressureCurve))
+                   brushPressureResponse(value, m_settings.pressureCurve,
+                                         m_settings.pressureSizeCurve))
             : qreal(1.0);
         const qreal diameter = qMax(qreal(1.0), m_settings.size * sizeScale);
         qreal footprintAlongPath = diameter;
@@ -961,8 +1031,10 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         ? minimumHardness + (baseHardness - minimumHardness) * response
         : baseHardness;
     const qreal minimumSizeScale = m_settings.pressureSizeMinimum / 100.0;
+    const qreal sizeResponse = brushPressureResponse(
+        pressure, m_settings.pressureCurve, m_settings.pressureSizeCurve);
     const qreal scale = m_settings.pressureSize
-        ? qMax(minimumSizeScale, response) : 1.0;
+        ? qMax(minimumSizeScale, sizeResponse) : 1.0;
     qreal randomSizeScale = 1.0;
     if (m_settings.sizeVariation > 0.0) {
         const qreal random = nextRandom() / qreal(4294967295.0);
@@ -995,9 +1067,11 @@ QRect Stroke::dab(const QPointF &pos, qreal pressure, qreal directionDegrees,
         : shapeTilt > 0.0
         ? baseStampRotation + tiltAngle + 90.0 : stampRotation;
     const qreal minimumOpacity = m_settings.pressureOpacityMinimum / 100.0;
+    const qreal opacityResponse = brushPressureResponse(
+        pressure, m_settings.pressureCurve, m_settings.pressureOpacityCurve);
     const qreal stampOpacity = m_override ? m_override->opacity
         : m_settings.pressureOpacity
-        ? qMax(minimumOpacity, response) : qreal(1.0);
+        ? qMax(minimumOpacity, opacityResponse) : qreal(1.0);
     const bool textureEnabled = !m_textureAlphaMask.isNull();
     QColor stampColor = m_color;
     const QImage *stampCustomTip = &m_customTip;
