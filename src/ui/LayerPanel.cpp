@@ -889,10 +889,21 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_doc->invertLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("A camada ativa não possui máscara."), m_list);
     });
+    m_applyMaskButton = addButton(Icons::Id::Merge,
+              tr("Aplicar máscara aos pixels e remover a máscara editável"),
+              QStringLiteral("applyLayerMaskButton"), [this] {
+        m_canvas->setEditingMask(false);
+        if (!m_doc->applyLayerMask(m_doc->activeIndex()))
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Esta máscara não pode ser aplicada enquanto a camada usa efeitos, ajustes ou objetos editáveis."),
+                m_list);
+    });
     maskActions->addStretch();
     for (auto [button, text] : {std::pair{m_addMaskButton, tr("Adicionar máscara")},
                                 std::pair{m_removeMaskButton, tr("Remover")},
-                                std::pair{m_invertMaskButton, tr("Inverter")}}) {
+                                std::pair{m_invertMaskButton, tr("Inverter")},
+                                std::pair{m_applyMaskButton, tr("Aplicar")}}) {
         auto *tool = qobject_cast<QToolButton *>(button);
         tool->setText(text);
         tool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -2780,6 +2791,7 @@ void LayerPanel::showMaskControls(bool isLayer, bool hasMask)
     m_addMaskButton->setVisible(isLayer && !hasMask);
     for (QWidget *widget : {static_cast<QWidget *>(m_removeMaskButton),
                             static_cast<QWidget *>(m_invertMaskButton),
+                            static_cast<QWidget *>(m_applyMaskButton),
                             static_cast<QWidget *>(m_maskEnabled),
                             static_cast<QWidget *>(m_editMask)})
         widget->setVisible(hasMask);
@@ -2810,6 +2822,7 @@ void LayerPanel::refreshProperties()
             m_addMaskButton->setEnabled(false);
             m_removeMaskButton->setEnabled(false);
             m_invertMaskButton->setEnabled(false);
+            m_applyMaskButton->setEnabled(false);
             m_canvas->setEditingMask(false);
             showMaskControls(false, false);
             m_refreshing = previousRefreshing;
@@ -2861,6 +2874,11 @@ void LayerPanel::refreshProperties()
     m_addMaskButton->setEnabled(!hasMask && !contentLocked);
     m_removeMaskButton->setEnabled(hasMask && !contentLocked);
     m_invertMaskButton->setEnabled(hasMask && !contentLocked);
+    const bool canApplyMask = hasMask && active.maskEnabled && !contentLocked
+        && !adjustmentLayer && active.object.isEmpty()
+        && !active.adjustments.enabled && !active.effects.hasEffects()
+        && active.image.size() == m_doc->size();
+    m_applyMaskButton->setEnabled(canApplyMask);
     showMaskControls(true, hasMask);
     if (contentLocked && m_canvas->editingMask())
         m_canvas->setEditingMask(false);
