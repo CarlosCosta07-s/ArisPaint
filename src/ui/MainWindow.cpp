@@ -5203,11 +5203,11 @@ void MainWindow::buildPanels()
     m_fastStabilizer->setToolTip(
         tr("Aumenta a correção conforme a velocidade da caneta aumenta."));
 
-    auto *strokePrediction = new QCheckBox(tr("Mostrar previsão do traçado"));
+    auto *strokePrediction = new QCheckBox(tr("Ativar previsão global do traçado"));
     strokePrediction->setObjectName(QStringLiteral("strokePredictionCheckBox"));
     strokePrediction->setToolTip(
-        tr("Exibe um prolongamento visual curto do movimento provável. "
-           "A previsão não é incorporada à pintura."));
+        tr("Controla a previsão visual para todos os pincéis. "
+           "Uma predefinição pode desativá-la individualmente; a previsão nunca é incorporada à pintura."));
     const bool predictionEnabled =
         m_settings.value(QStringLiteral("brush/strokePredictionEnabled"), true).toBool();
     strokePrediction->setChecked(predictionEnabled);
@@ -5217,6 +5217,18 @@ void MainWindow::buildPanels()
         m_settings.setValue(QStringLiteral("brush/strokePredictionEnabled"), enabled);
     });
     form->addRow(strokePrediction);
+
+    m_disableStrokePrediction = new QCheckBox(
+        tr("Desativar previsão neste pincel"));
+    m_disableStrokePrediction->setObjectName(
+        QStringLiteral("brushDisableStrokePredictionCheck"));
+    m_disableStrokePrediction->setToolTip(
+        tr("Substitui a preferência global apenas para esta predefinição de pincel."));
+    m_disableStrokePrediction->setChecked(initial.disableStrokePrediction);
+    connect(m_disableStrokePrediction, &QCheckBox::toggled, this, [this](bool disabled) {
+        m_canvas->setBrushStrokePredictionDisabled(disabled);
+    });
+    form->addRow(m_disableStrokePrediction);
 
     m_pressureSize = new QCheckBox(tr("Pressão altera o tamanho"));
     m_pressureSize->setObjectName(QStringLiteral("brushPressureSizeCheck"));
@@ -6018,6 +6030,7 @@ void MainWindow::applyBrushSettings(const BrushSettings &requested)
     m_stabilizer->setValue(qRound(safe.stabilizer * 100.0));
     m_constantStabilizer->setValue(qRound(safe.constantStabilizer));
     m_fastStabilizer->setValue(qRound(safe.fastStabilizer));
+    m_disableStrokePrediction->setChecked(safe.disableStrokePrediction);
     m_texturePattern->setCurrentIndex(
         m_texturePattern->findData(int(safe.texturePattern)));
     m_textureIntensity->setValue(qRound(safe.textureIntensity));
