@@ -228,6 +228,7 @@ private:
     QSlider *m_stabilizer = nullptr;
     QSlider *m_constantStabilizer = nullptr;
     QSlider *m_fastStabilizer = nullptr;
+    QCheckBox *m_disableStrokePrediction = nullptr;
     QComboBox *m_texturePattern = nullptr;
     QSlider *m_textureIntensity = nullptr;
     QSlider *m_textureScale = nullptr;
