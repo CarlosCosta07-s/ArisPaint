@@ -252,8 +252,9 @@ public:
     {
         setObjectName(QStringLiteral("audioClipTimeline"));
         setMouseTracking(true);
-        setToolTip(tr("Arraste clipes para movê-los e as bordas para recortar. "
-                      "Ctrl + roda do mouse ajusta o zoom. Formas de onda reais requerem FFmpeg."));
+        setToolTip(tr("Arraste clipes para movê-los, as bordas para recortar e os controles internos "
+                      "para ajustar os fades. Ctrl + roda do mouse ajusta o zoom. "
+                      "Formas de onda reais requerem FFmpeg."));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         refreshLayout();
     }
