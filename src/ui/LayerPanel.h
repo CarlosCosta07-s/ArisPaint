@@ -48,6 +48,7 @@ private:
     void toggleSelectedLayerFlag(bool clipping);
     void toggleSelectedLock();
     void setSelectedLabelColor(const QColor &color);
+    void setSelectedBlend(QPainter::CompositionMode blend);
     void toggleSelectedMasks();
     void duplicateSelectedItems();
     void removeSelectedItems();
