@@ -1489,6 +1489,7 @@ void Timeline::editAudio()
     quint32 selectedTrackId = trackIds().value(0, 0);
     int selectedClipIndex = selectedTrackId ? firstClipForTrack(selectedTrackId) : -1;
     bool filling = false;
+    bool scrubbingPlayhead = false;
 
     auto trackLabel = [&](int row, quint32 id) {
         const QVector<int> indices = clipsForTrack(id);
@@ -1604,6 +1605,8 @@ void Timeline::editAudio()
     };
 
     auto updatePlayheadFromDocument = [&] {
+        if (scrubbingPlayhead)
+            return;
         const QVector<int> currentHolds = Animation::holds(*m_doc);
         int ticks = 0;
         const int frame = qMax(0, currentFrame());
@@ -1650,8 +1653,11 @@ void Timeline::editAudio()
                 elapsed -= currentHolds.at(frame);
                 ++frame;
             }
-            if (!currentHolds.isEmpty())
+            if (!currentHolds.isEmpty()) {
+                scrubbingPlayhead = true;
                 selectFrame(frame);
+                scrubbingPlayhead = false;
+            }
         });
 
     connect(trackList, &QListWidget::currentRowChanged, &dialog, [&](int row) {
