@@ -7899,9 +7899,17 @@ private slots:
         QVERIFY(w.document()->layer(3).clipping);
         QVERIFY(!w.document()->layer(adjustmentIndex).clipping);
 
+        // The same action toggles the whole selected set off when every target is on.
+        QVERIFY(selectFolderAndLooseLayer());
+        clipping->click();
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 2);
+        QVERIFY(!w.document()->layer(1).clipping);
+        QVERIFY(!w.document()->layer(2).clipping);
+        QVERIFY(!w.document()->layer(3).clipping);
+
         QVERIFY(selectFolderAndLooseLayer());
         alphaLock->click();
-        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 2);
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 3);
         QVERIFY(w.document()->layer(1).alphaLock);
         QVERIFY(w.document()->layer(2).alphaLock);
         QVERIFY(w.document()->layer(3).alphaLock);
@@ -7909,7 +7917,13 @@ private slots:
 
         w.document()->undoStack()->undo();
         QVERIFY(!w.document()->layer(1).alphaLock);
+        QVERIFY(!w.document()->layer(2).alphaLock);
+        QVERIFY(!w.document()->layer(3).alphaLock);
+        QVERIFY(!w.document()->layer(1).clipping);
+        w.document()->undoStack()->undo();
         QVERIFY(w.document()->layer(1).clipping);
+        QVERIFY(w.document()->layer(2).clipping);
+        QVERIFY(w.document()->layer(3).clipping);
         w.document()->undoStack()->undo();
         QVERIFY(!w.document()->layer(1).clipping);
         QVERIFY(!w.document()->layer(2).clipping);
