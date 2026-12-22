@@ -28,6 +28,7 @@
 #include <QInputDialog>
 #include <QListWidget>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QTabWidget>
 #include <QPainter>
 #include <QPixmap>
@@ -50,6 +51,7 @@ constexpr int ItemKindRole = Qt::UserRole;
 constexpr int ItemDataRole = Qt::UserRole + 1;
 constexpr int ItemGroupRole = Qt::UserRole + 2;
 constexpr int LayerLabelColorRole = Qt::UserRole + 3;
+constexpr int ItemHasMaskRole = Qt::UserRole + 4;
 constexpr int LayerItem = 0;
 constexpr int GroupItem = 1;
 
@@ -158,6 +160,7 @@ QIcon folderThumbnail()
 class ReorderableLayerList final : public QListWidget {
 public:
     using DropHandler = std::function<void(const QList<int> &, int, bool)>;
+    using ThumbnailClickHandler = std::function<void(int, bool)>;
 
     explicit ReorderableLayerList(QWidget *parent = nullptr)
         : QListWidget(parent)
@@ -171,8 +174,41 @@ public:
     }
 
     void setDropHandler(DropHandler handler) { m_dropHandler = std::move(handler); }
+    void setThumbnailClickHandler(ThumbnailClickHandler handler)
+    {
+        m_thumbnailClickHandler = std::move(handler);
+    }
 
 protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier) {
+            const QPoint position = event->position().toPoint();
+            QListWidgetItem *candidate = itemAt(position);
+            if (candidate && candidate->data(ItemKindRole).toInt() == LayerItem
+                && candidate->data(ItemHasMaskRole).toBool()) {
+                const QRect itemRect = visualItemRect(candidate);
+                const int iconTop = (itemRect.height() - 48) / 2;
+                const QRect maskHit(itemRect.left() + 55, itemRect.top() + iconTop + 8,
+                                    19, 32);
+                const QRect pixelsHit(itemRect.left() + 4, itemRect.top() + iconTop + 2,
+                                      49, 44);
+                const int layerIndex = candidate->data(ItemDataRole).toInt();
+                if (maskHit.contains(position) && m_thumbnailClickHandler) {
+                    m_thumbnailClickHandler(layerIndex, true);
+                    event->accept();
+                    return;
+                }
+                if (pixelsHit.contains(position) && m_thumbnailClickHandler) {
+                    m_thumbnailClickHandler(layerIndex, false);
+                    event->accept();
+                    return;
+                }
+            }
+        }
+        QListWidget::mousePressEvent(event);
+    }
+
     void startDrag(Qt::DropActions supportedActions) override
     {
         const QList<QListWidgetItem *> selected = selectedItems();
@@ -233,6 +269,7 @@ protected:
 private:
     QList<int> m_dragRows;
     DropHandler m_dropHandler;
+    ThumbnailClickHandler m_thumbnailClickHandler;
 };
 }
 
@@ -474,6 +511,24 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     reorderableList->setDropHandler(
         [this](const QList<int> &sourceRows, int targetRow, bool dropAfter) {
             reorderItems(sourceRows, targetRow, dropAfter);
+        });
+    reorderableList->setThumbnailClickHandler(
+        [this](int layerIndex, bool editMask) {
+            if (layerIndex < 0 || layerIndex >= m_doc->layerCount())
+                return;
+            for (int row = 0; row < m_list->count(); ++row) {
+                QListWidgetItem *item = m_list->item(row);
+                if (item->data(ItemKindRole).toInt() != LayerItem
+                    || item->data(ItemDataRole).toInt() != layerIndex)
+                    continue;
+                m_list->clearSelection();
+                m_list->setCurrentItem(item);
+                item->setSelected(true);
+                break;
+            }
+            if (editMask && !m_editMask->isEnabled())
+                return;
+            m_editMask->setChecked(editMask);
         });
     connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
     connect(m_stateFilter, &QComboBox::currentIndexChanged, this,
@@ -2566,6 +2621,7 @@ void LayerPanel::refresh()
         item->setData(ItemKindRole, LayerItem);
         item->setData(ItemDataRole, i);
         item->setData(ItemGroupRole, groupId);
+        item->setData(ItemHasMaskRole, !layer.mask.isNull());
         item->setData(LayerLabelColorRole, layer.labelColor);
         {
             QStringList info;
