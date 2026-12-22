@@ -3892,6 +3892,44 @@ private slots:
         QCOMPARE(doc.layer(3).labelColor, blue);
     }
 
+    void batchLayerBlendModesApplyToFoldersAndLayersInOneUndoStep()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        doc.addLayer();
+        doc.addLayer();
+        doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta em lote")));
+        const quint32 groupId = doc.layer(1).groupId;
+        doc.addAdjustmentLayer();
+        const int adjustmentIndex = doc.activeIndex();
+        QVERIFY(doc.layer(adjustmentIndex).adjustmentLayer);
+
+        const auto normal = QPainter::CompositionMode_SourceOver;
+        const auto multiply = QPainter::CompositionMode_Multiply;
+        const int beforeApply = doc.undoStack()->index();
+        QVERIFY(doc.setItemsBlend({3, 1, adjustmentIndex}, {groupId}, multiply));
+        QCOMPARE(doc.undoStack()->index(), beforeApply + 1);
+        QCOMPARE(doc.layer(1).blend, multiply);
+        QCOMPARE(doc.layer(2).blend, multiply);
+        QCOMPARE(doc.layer(3).blend, multiply);
+        QCOMPARE(doc.layer(adjustmentIndex).blend, normal);
+
+        const int afterApply = doc.undoStack()->index();
+        QVERIFY(!doc.setItemsBlend({1, 2, 3}, {groupId}, multiply));
+        QCOMPARE(doc.undoStack()->index(), afterApply);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(1).blend, normal);
+        QCOMPARE(doc.layer(2).blend, normal);
+        QCOMPARE(doc.layer(3).blend, normal);
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(1).blend, multiply);
+        QCOMPARE(doc.layer(2).blend, multiply);
+        QCOMPARE(doc.layer(3).blend, multiply);
+        QCOMPARE(doc.layer(adjustmentIndex).blend, normal);
+    }
+
     void layerGroupsAreUndoableAndControlVisibility()
     {
         Document doc;

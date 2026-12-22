@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QPainter>
 #include <QList>
 #include <QSet>
 #include <QWidget>

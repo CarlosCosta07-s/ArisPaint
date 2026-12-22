@@ -239,6 +239,9 @@ public:
     // Aplica ou remove a etiqueta de cor das camadas e dos membros das pastas selecionadas.
     bool setItemsLabelColor(const QVector<int> &layerIndices,
                             const QVector<quint32> &groupIds, const QColor &color);
+    // Aplica um modo de mesclagem comum às camadas e aos membros das pastas selecionadas.
+    bool setItemsBlend(const QVector<int> &layerIndices,
+                       const QVector<quint32> &groupIds, QPainter::CompositionMode blend);
     bool setItemsMaskEnabled(const QVector<int> &layerIndices,
                              const QVector<quint32> &groupIds, bool enabled);
     // Duplica camadas soltas e pastas completas em uma única operação.

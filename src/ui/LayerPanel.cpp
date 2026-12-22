@@ -289,6 +289,35 @@ public:
     }
 };
 
+struct BlendGroup {
+    QString title;
+    QVector<QPair<QString, QPainter::CompositionMode>> modes;
+};
+
+QVector<BlendGroup> layerBlendGroups()
+{
+    using CM = QPainter::CompositionMode;
+    return {
+        {QObject::tr("Básico"), {{QObject::tr("Normal"), CM::CompositionMode_SourceOver}}},
+        {QObject::tr("Escurecer"),
+         {{QObject::tr("Escurecer"), CM::CompositionMode_Darken},
+          {QObject::tr("Multiplicar"), CM::CompositionMode_Multiply},
+          {QObject::tr("Queimar cor"), CM::CompositionMode_ColorBurn}}},
+        {QObject::tr("Clarear"),
+         {{QObject::tr("Clarear"), CM::CompositionMode_Lighten},
+          {QObject::tr("Tela"), CM::CompositionMode_Screen},
+          {QObject::tr("Clarear cor"), CM::CompositionMode_ColorDodge},
+          {QObject::tr("Adicionar"), CM::CompositionMode_Plus}}},
+        {QObject::tr("Contraste"),
+         {{QObject::tr("Sobrepor"), CM::CompositionMode_Overlay},
+          {QObject::tr("Luz suave"), CM::CompositionMode_SoftLight},
+          {QObject::tr("Luz direta"), CM::CompositionMode_HardLight}}},
+        {QObject::tr("Comparação"),
+         {{QObject::tr("Diferença"), CM::CompositionMode_Difference},
+          {QObject::tr("Exclusão"), CM::CompositionMode_Exclusion}}}
+    };
+}
+
 QString blendModeName(QPainter::CompositionMode mode)
 {
     switch (mode) {
@@ -684,6 +713,33 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batchLabelColor->setMenu(labelColorMenu);
     batchLabelColor->setPopupMode(QToolButton::InstantPopup);
 
+    auto *batchBlend = addButton(
+        Icons::Id::Check,
+        tr("Aplicar modo de mesclagem às camadas e aos membros das pastas selecionadas"),
+        QStringLiteral("setSelectedBlendButton"), [] {});
+    batchBlend->setIcon(QIcon());
+    batchBlend->setText(QStringLiteral("◩"));
+    batchBlend->setAccessibleName(tr("Modo de mesclagem dos itens selecionados"));
+    batchBlend->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchBlend->setFixedWidth(34);
+    auto *batchBlendMenu = new QMenu(batchBlend);
+    batchBlendMenu->setObjectName(QStringLiteral("layerBatchBlendMenu"));
+    for (const BlendGroup &category : layerBlendGroups()) {
+        QMenu *categoryMenu = batchBlendMenu->addMenu(category.title);
+        for (const auto &mode : category.modes) {
+            const QPainter::CompositionMode blend = mode.second;
+            QAction *action = categoryMenu->addAction(mode.first);
+            action->setObjectName(
+                QStringLiteral("layerBatchBlend_%1").arg(int(blend)));
+            action->setData(int(blend));
+            connect(action, &QAction::triggered, this, [this, blend] {
+                setSelectedBlend(blend);
+            });
+        }
+    }
+    batchBlend->setMenu(batchBlendMenu);
+    batchBlend->setPopupMode(QToolButton::InstantPopup);
+
     target = batchOrder;
     auto *moveToTop = addButton(
         Icons::Id::Up, tr("Mover camadas e pastas selecionadas para o topo"),
@@ -884,30 +940,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
 
     auto *form = new QFormLayout;
     m_blend = new QComboBox;
-    using CM = QPainter::CompositionMode;
-    struct BlendGroup {
-        QString title;
-        QVector<QPair<QString, CM>> modes;
-    };
-    const QVector<BlendGroup> groups{
-        {tr("Básico"), {{tr("Normal"), CM::CompositionMode_SourceOver}}},
-        {tr("Escurecer"),
-         {{tr("Escurecer"), CM::CompositionMode_Darken},
-          {tr("Multiplicar"), CM::CompositionMode_Multiply},
-          {tr("Queimar cor"), CM::CompositionMode_ColorBurn}}},
-        {tr("Clarear"),
-         {{tr("Clarear"), CM::CompositionMode_Lighten},
-          {tr("Tela"), CM::CompositionMode_Screen},
-          {tr("Clarear cor"), CM::CompositionMode_ColorDodge},
-          {tr("Adicionar"), CM::CompositionMode_Plus}}},
-        {tr("Contraste"),
-         {{tr("Sobrepor"), CM::CompositionMode_Overlay},
-          {tr("Luz suave"), CM::CompositionMode_SoftLight},
-          {tr("Luz direta"), CM::CompositionMode_HardLight}}},
-        {tr("Comparação"),
-         {{tr("Diferença"), CM::CompositionMode_Difference},
-          {tr("Exclusão"), CM::CompositionMode_Exclusion}}},
-    };
+    const QVector<BlendGroup> groups = layerBlendGroups();
     for (const auto &group : groups) {
         m_blend->addItem(group.title);
         if (auto *item = qobject_cast<QStandardItemModel *>(m_blend->model())
@@ -1906,6 +1939,49 @@ void LayerPanel::toggleSelectedLock()
         QToolTip::showText(
             QCursor::pos(),
             tr("Nenhum item selecionado precisou ser alterado."),
+            m_list);
+    }
+    restoreSelectedItems(selectionLayers, selectionGroups);
+}
+
+void LayerPanel::setSelectedBlend(QPainter::CompositionMode blend)
+{
+    QSet<int> selectionLayers;
+    QSet<quint32> selectionGroups;
+    captureSelectedItems(selectionLayers, selectionGroups);
+
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+    for (quint32 id : selectionGroups) {
+        if (id != 0 && m_doc->group(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (int index : selectionLayers) {
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        // O cabeçalho da pasta já inclui todos os seus membros.
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    if (layerIndices.isEmpty() && groupIds.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas primeiro."),
+            m_list);
+        return;
+    }
+
+    m_canvas->finishInteraction();
+    if (!m_doc->setItemsBlend(layerIndices, groupIds, blend)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Nenhuma camada compatível precisou ser alterada."),
             m_list);
     }
     restoreSelectedItems(selectionLayers, selectionGroups);
