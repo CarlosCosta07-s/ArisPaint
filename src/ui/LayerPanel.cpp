@@ -598,6 +598,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         [this] { toggleSelectedLayerFlag(true); });
     batchClipping->setIcon(QIcon());
     batchClipping->setText(QStringLiteral("✂"));
+    batchClipping->setAccessibleName(tr("Alternar recorte"));
     batchClipping->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchClipping->setFixedWidth(34);
     auto *batchAlphaLock = addButton(
@@ -606,6 +607,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         [this] { toggleSelectedLayerFlag(false); });
     batchAlphaLock->setIcon(QIcon());
     batchAlphaLock->setText(QStringLiteral("α"));
+    batchAlphaLock->setAccessibleName(tr("Alternar bloqueio de transparência"));
     batchAlphaLock->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchAlphaLock->setFixedWidth(34);
     auto *batchMasks = addButton(
@@ -614,6 +616,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         [this] { toggleSelectedMasks(); });
     batchMasks->setIcon(QIcon());
     batchMasks->setText(QStringLiteral("M"));
+    batchMasks->setAccessibleName(tr("Alternar ativação das máscaras"));
     batchMasks->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchMasks->setFixedWidth(34);
     batchProperties->addStretch();
