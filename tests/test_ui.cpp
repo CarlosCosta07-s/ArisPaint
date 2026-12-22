@@ -6593,12 +6593,17 @@ private slots:
                 QStringLiteral("audioMoveDownButton"));
             auto *moveUp = dialog->findChild<QPushButton *>(
                 QStringLiteral("audioMoveUpButton"));
+            auto *clipTimeline = dialog->findChild<QWidget *>(
+                QStringLiteral("audioClipTimeline"));
             QVERIFY(fadeIn);
             QVERIFY(fadeOut);
             QVERIFY(trimStart);
             QVERIFY(trimEnd);
             QVERIFY(moveDown);
             QVERIFY(moveUp);
+            QVERIFY(clipTimeline);
+            QVERIFY(clipTimeline->isVisible());
+            QVERIFY(clipTimeline->height() >= 60);
             QVERIFY(moveDown->isEnabled());
             QVERIFY(!moveUp->isEnabled());
             QVERIFY(fadeIn->isEnabled());
@@ -6607,10 +6612,38 @@ private slots:
             QVERIFY(trimEnd->isEnabled());
             QCOMPARE(fadeIn->value(), 0);
             QCOMPARE(fadeOut->value(), 0);
+
             fadeIn->setValue(450);
             fadeOut->setValue(700);
+
+            // Move the body of the first clip to a later point on the ruler.
+            const int timelineDuration = qMax(1000, Animation::durationMs(
+                Animation::holds(*w.document()), w.document()->animation().fps));
+            const int plotWidth = qMax(1, clipTimeline->width() - 136);
+            const int startX = 124 + qRound(250.0 * plotWidth / timelineDuration);
+            const int endX = clipTimeline->width() - 12;
+            const QPoint from((startX + endX) / 2, 39);
+            const QPoint to = from + QPoint(8, 0);
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, from);
+            QMouseEvent move(QEvent::MouseMove, to, clipTimeline->mapToGlobal(to),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &move);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, to);
+
             trimStart->setValue(1200);
             trimEnd->setValue(4200);
+
+            // Pull the right handle left to shorten the source clip.
+            const QPoint rightHandle(clipTimeline->width() - 12, 39);
+            const QPoint shorter(rightHandle.x() - 6, rightHandle.y());
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, rightHandle);
+            QMouseEvent trimMove(QEvent::MouseMove, shorter, clipTimeline->mapToGlobal(shorter),
+                                 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &trimMove);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, shorter);
+            QVERIFY(trimEnd->value() > trimStart->value());
+            QVERIFY(trimEnd->value() < 4200);
+
             moveDown->click();
             auto *trackList = dialog->findChild<QListWidget *>(
                 QStringLiteral("audioTrackList"));
@@ -6631,10 +6664,12 @@ private slots:
                  QStringLiteral("ambiente-b.wav"));
         QCOMPARE(w.document()->animation().audio.at(1).path,
                  QStringLiteral("ambiente-a.wav"));
+        QVERIFY(w.document()->animation().audio.at(1).offsetMs > 250);
         QCOMPARE(w.document()->animation().audio.at(1).fadeInMs, 450);
         QCOMPARE(w.document()->animation().audio.at(1).fadeOutMs, 700);
         QCOMPARE(w.document()->animation().audio.at(1).trimStartMs, 1200);
-        QCOMPARE(w.document()->animation().audio.at(1).trimEndMs, 4200);
+        QVERIFY(w.document()->animation().audio.at(1).trimEndMs > 1200);
+        QVERIFY(w.document()->animation().audio.at(1).trimEndMs < 4200);
     }
 
     void animationTimelineControlsHoldOnionLoopAndPreview()
