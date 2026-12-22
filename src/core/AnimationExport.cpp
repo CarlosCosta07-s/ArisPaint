@@ -63,7 +63,7 @@ bool needsFfmpeg(Format format)
 
 QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
                             const QVector<AudioTrack> &audio, int durationMs,
-                            const QString &output)
+                            const QString &output, int masterVolume)
 {
     QStringList args{QStringLiteral("-y"), QStringLiteral("-hide_banner"),
                      QStringLiteral("-loglevel"), QStringLiteral("error"),
@@ -96,8 +96,10 @@ QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
                            .arg(QString::number(fadeStartMs / 1000.0, 'f', 3),
                                 QString::number(fadeOutMs / 1000.0, 'f', 3));
         }
+        const int effectiveVolume = track.muted ? 0
+            : (track.volume * qBound(0, masterVolume, 200)) / 100;
         filters << QStringLiteral("volume=%1")
-                       .arg(QString::number(track.volume / 100.0, 'f', 2));
+                       .arg(QString::number(effectiveVolume / 100.0, 'f', 2));
         filters << QStringLiteral("adelay=%1:all=1").arg(track.offsetMs);
         graph << QStringLiteral("[%1:a]%2[a%1]")
                      .arg(input).arg(filters.join(QLatin1Char(',')));
@@ -132,7 +134,7 @@ QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
 }
 
 bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &audio,
-          Format format, const QString &path, QString *error)
+          Format format, const QString &path, QString *error, int masterVolume)
 {
     if (frames.isEmpty())
         return fail(error, tr("A animação não tem quadros."));
@@ -259,7 +261,7 @@ bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &aud
     QProcess process;
     process.setProgram(ffmpeg);
     process.setArguments(ffmpegArguments(format, dir.filePath(QStringLiteral("f%06d.png")), fps,
-                                         usable, duration, encodedPath));
+                                         usable, duration, encodedPath, masterVolume));
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.start();
     if (!process.waitForStarted(5000))
