@@ -1049,6 +1049,12 @@ private slots:
         brush.wetMix = 42.0;
         brush.constantStabilizer = 37.0;
         brush.fastStabilizer = 68.0;
+        brush.pressureSizeCurve = {
+            QPointF(0.0, 0.0), QPointF(128.0, 72.0), QPointF(255.0, 255.0)
+        };
+        brush.pressureOpacityCurve = {
+            QPointF(0.0, 0.0), QPointF(128.0, 150.0), QPointF(255.0, 255.0)
+        };
         QVERIFY(store.save(QStringLiteral("Pincel colorido"), brush,
                            QStringLiteral("Texturas")));
 
@@ -1065,6 +1071,10 @@ private slots:
             QCOMPARE(preset.settings.wetMix, qreal(42));
             QCOMPARE(preset.settings.constantStabilizer, qreal(37));
             QCOMPARE(preset.settings.fastStabilizer, qreal(68));
+            QCOMPARE(preset.settings.pressureSizeCurve.size(), 3);
+            QVERIFY(qAbs(preset.settings.pressureSizeCurve.at(1).y() - 72.0) < 0.001);
+            QCOMPARE(preset.settings.pressureOpacityCurve.size(), 3);
+            QVERIFY(qAbs(preset.settings.pressureOpacityCurve.at(1).y() - 150.0) < 0.001);
             QCOMPARE(preset.category, QStringLiteral("Texturas"));
         }
         QVERIFY(found);
@@ -1619,6 +1629,54 @@ private slots:
             QPointF(20, 30), QPointF(20, 30), 10.0, 20.0, 12.0), QPointF(20, 30));
         QCOMPARE(predictStrokePoint(
             QPointF(10, 20), QPointF(20, 30), 10.0, 20.0, 0.0), QPointF(20, 30));
+    }
+
+    void brushPressureCurvesNormalizeAndAffectSizeAndOpacity()
+    {
+        const QVector<QPointF> curve = normalizeBrushPressureCurve({
+            QPointF(0.0, 0.0), QPointF(128.0, 64.0), QPointF(255.0, 255.0)
+        });
+        QCOMPARE(curve.size(), 3);
+        QCOMPARE(curve.first(), QPointF(0.0, 0.0));
+        QCOMPARE(curve.last(), QPointF(255.0, 255.0));
+        QVERIFY(qAbs(brushPressureResponse(0.5, PressureCurve::Firm, curve)
+                     - 64.0 / 255.0) < 0.001);
+        QVERIFY(qAbs(brushPressureResponse(0.5, PressureCurve::Firm) - 0.25) < 0.001);
+        QVERIFY(normalizeBrushPressureCurve({}).isEmpty());
+
+        BrushSettings baseline;
+        baseline.size = 40.0;
+        baseline.hardness = 1.0;
+        baseline.pressureSize = true;
+        baseline.pressureOpacity = true;
+        baseline.pressureSizeMinimum = 0.0;
+        baseline.pressureOpacityMinimum = 0.0;
+        baseline.antialias = false;
+
+        BrushSettings custom = baseline;
+        custom.pressureSizeCurve = normalizeBrushPressureCurve({
+            QPointF(0.0, 0.0), QPointF(128.0, 40.0), QPointF(255.0, 255.0)
+        });
+        custom.pressureOpacityCurve = normalizeBrushPressureCurve({
+            QPointF(0.0, 0.0), QPointF(128.0, 48.0), QPointF(255.0, 255.0)
+        });
+
+        Stroke normalStroke(QSize(80, 60), baseline, Qt::black);
+        Stroke customStroke(QSize(80, 60), custom, Qt::black);
+        normalStroke.addPoint(QPointF(40.0, 30.0), 0.5);
+        customStroke.addPoint(QPointF(40.0, 30.0), 0.5);
+
+        auto opaquePixelsInRow = [](const QImage &image) {
+            int count = 0;
+            for (int x = 0; x < image.width(); ++x)
+                if (image.pixelColor(x, 30).alpha() > 0)
+                    ++count;
+            return count;
+        };
+        QVERIFY(opaquePixelsInRow(customStroke.buffer())
+                < opaquePixelsInRow(normalStroke.buffer()));
+        QVERIFY(customStroke.buffer().pixelColor(40, 30).alpha()
+                < normalStroke.buffer().pixelColor(40, 30).alpha());
     }
 
     void brushStabilizerCombinesLegacyConstantAndFastCorrections()
