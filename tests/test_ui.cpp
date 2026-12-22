@@ -57,6 +57,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QListWidget>
+#include <QItemSelectionModel>
 #include <QPushButton>
 #include <QSlider>
 #include <QScrollBar>
@@ -8106,6 +8107,7 @@ private slots:
                 QListWidgetItem *item = list->item(row);
                 if (item->data(Qt::UserRole).toInt() == 0
                     && item->data(Qt::UserRole + 1).toInt() == index) {
+                    list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
                     item->setSelected(true);
                     return true;
                 }
