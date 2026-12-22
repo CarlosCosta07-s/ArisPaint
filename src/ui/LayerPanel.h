@@ -70,6 +70,7 @@ private:
     QToolButton *m_addMaskButton = nullptr;
     QToolButton *m_removeMaskButton = nullptr;
     QToolButton *m_invertMaskButton = nullptr;
+    QToolButton *m_applyMaskButton = nullptr;
     QToolButton *m_soloButton = nullptr;
     QToolButton *m_layerAdjustmentsButton = nullptr;
     QToolButton *m_layerEffectsButton = nullptr;
