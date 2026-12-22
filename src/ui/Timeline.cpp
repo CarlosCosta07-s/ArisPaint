@@ -31,6 +31,7 @@
 #include <QSizePolicy>
 #include <QFontMetrics>
 #include <functional>
+#include <utility>
 #include <memory>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -83,9 +84,6 @@ protected:
         const QColor text = palette().color(QPalette::Text);
         painter.fillRect(rect(), base);
 
-        const int left = plotLeft();
-        const int right = width() - 8;
-        const int plot = plotWidth();
         const int step = m_durationMs > 60000 ? 10000
                        : m_durationMs > 20000 ? 5000
                        : m_durationMs > 8000 ? 2000 : 1000;
@@ -101,9 +99,6 @@ protected:
                              Qt::AlignLeft | Qt::AlignVCenter, label);
             painter.setPen(QPen(palette().color(QPalette::Mid), 1));
         }
-        Q_UNUSED(right);
-        Q_UNUSED(plot);
-
         const int count = m_tracks ? m_tracks->size() : 0;
         for (int row = 0; row < qMax(1, count); ++row) {
             const int y = RulerHeight + row * LaneHeight;
@@ -1094,8 +1089,17 @@ void Timeline::editAudio()
     auto syncEditors = [&](int row) {
         if (row < 0 || row >= settings.audio.size())
             return;
-        clipTimeline->setSelectedRow(row);
-        syncEditors(row);
+        filling = true;
+        const AudioTrack &track = settings.audio.at(row);
+        offset->setValue(track.offsetMs);
+        volume->setValue(track.volume);
+        fadeIn->setValue(qMin(track.fadeInMs, 60000));
+        fadeOut->setValue(qMin(track.fadeOutMs, 60000));
+        trimStart->setValue(track.trimStartMs);
+        trimEnd->setValue(track.trimEndMs);
+        moveUp->setEnabled(row > 0);
+        moveDown->setEnabled(row + 1 < settings.audio.size());
+        filling = false;
     };
     clipTimeline->setCallbacks(
         [&](int row) {
@@ -1142,17 +1146,8 @@ void Timeline::editAudio()
     connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
         if (filling || row < 0)
             return;
-        filling = true;
-        const AudioTrack &track = settings.audio.at(row);
-        offset->setValue(track.offsetMs);
-        volume->setValue(track.volume);
-        fadeIn->setValue(qMin(track.fadeInMs, 60000));
-        fadeOut->setValue(qMin(track.fadeOutMs, 60000));
-        trimStart->setValue(track.trimStartMs);
-        trimEnd->setValue(track.trimEndMs);
-        moveUp->setEnabled(row > 0);
-        moveDown->setEnabled(row + 1 < settings.audio.size());
-        filling = false;
+        clipTimeline->setSelectedRow(row);
+        syncEditors(row);
     });
     connect(offset, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0) {
@@ -1165,10 +1160,12 @@ void Timeline::editAudio()
     connect(volume, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
             settings.audio[list->currentRow()].volume = v;
+        clipTimeline->update();
     });
     connect(fadeIn, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
             settings.audio[list->currentRow()].fadeInMs = v;
+        clipTimeline->update();
     });
     connect(fadeOut, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
