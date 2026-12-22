@@ -259,6 +259,8 @@ public:
     void setLayerAdjustments(int i, const LayerAdjustments &adjustments);
     void setLayerEffects(int i, const LayerEffects &effects);
     bool addLayerMask(int i);
+    // Cria uma máscara inicial a partir de uma imagem de cobertura em tons de cinza.
+    bool addLayerMask(int i, const QImage &initialMask);
     bool removeLayerMask(int i);
     void setLayerMaskEnabled(int i, bool enabled);
     bool invertLayerMask(int i);
