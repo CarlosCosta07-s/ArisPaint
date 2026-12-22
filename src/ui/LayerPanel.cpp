@@ -2084,6 +2084,7 @@ void LayerPanel::refreshProperties()
     }
     const Layer &activeLayer = m_doc->activeLayer();
     const bool adjustmentLayer = activeLayer.adjustmentLayer;
+    const bool contentLocked = m_doc->isLayerLocked(m_doc->activeIndex());
     const LayerGroup *parentGroup = m_doc->group(activeLayer.groupId);
     const bool inheritedLock = parentGroup && parentGroup->locked;
     m_opacity->setValue(qRound(activeLayer.opacity * 100));
@@ -2115,18 +2116,20 @@ void LayerPanel::refreshProperties()
     if (auto *deleteButton = findChild<QToolButton *>(QStringLiteral("deleteLayerButton")))
         deleteButton->setEnabled(m_doc->layerCount() > 1
                                  && !m_doc->isLayerLocked(m_doc->activeIndex()));
-    m_layerAdjustmentsButton->setEnabled(true);
-    m_layerEffectsButton->setEnabled(!adjustmentLayer);
+    m_layerAdjustmentsButton->setEnabled(!contentLocked);
+    m_layerEffectsButton->setEnabled(!adjustmentLayer && !contentLocked);
     const Layer &active = m_doc->activeLayer();
     const bool hasMask = !active.mask.isNull();
     m_maskEnabled->setEnabled(hasMask);
     m_maskEnabled->setChecked(hasMask && active.maskEnabled);
-    m_editMask->setEnabled(hasMask);
-    m_addMaskButton->setEnabled(!hasMask);
-    m_removeMaskButton->setEnabled(hasMask);
-    m_invertMaskButton->setEnabled(hasMask);
+    m_editMask->setEnabled(hasMask && !contentLocked);
+    m_addMaskButton->setEnabled(!hasMask && !contentLocked);
+    m_removeMaskButton->setEnabled(hasMask && !contentLocked);
+    m_invertMaskButton->setEnabled(hasMask && !contentLocked);
     showMaskControls(true, hasMask);
-    m_editMask->setChecked(hasMask && m_canvas->editingMask());
-    m_canvas->setEditingMask(hasMask && m_editMask->isChecked());
+    if (contentLocked && m_canvas->editingMask())
+        m_canvas->setEditingMask(false);
+    m_editMask->setChecked(hasMask && !contentLocked && m_canvas->editingMask());
+    m_canvas->setEditingMask(hasMask && !contentLocked && m_editMask->isChecked());
     m_refreshing = previousRefreshing;
 }
