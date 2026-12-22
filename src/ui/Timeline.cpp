@@ -253,7 +253,7 @@ public:
         setObjectName(QStringLiteral("audioClipTimeline"));
         setMouseTracking(true);
         setToolTip(tr("Arraste clipes para movê-los, as bordas para recortar e os controles internos "
-                      "para ajustar os fades. Ctrl + roda do mouse ajusta o zoom. "
+                      "para criar ou ajustar os fades. Ctrl + roda do mouse ajusta o zoom. "
                       "Formas de onda reais requerem FFmpeg."));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         refreshLayout();
@@ -419,13 +419,19 @@ protected:
                 }
 
                 const int sourceLength = qMax(1, sourceEndMs(clip) - clip.trimStartMs);
+                const bool canCreateFade = bounds.width() >= FadeHandleMinClipWidth;
                 if (clip.fadeInMs > 0) {
                     const qreal fadeWidth = bounds.width()
                         * qMin(clip.fadeInMs, sourceLength) / qreal(sourceLength);
                     painter.fillRect(QRectF(bounds.left(), bounds.top(), fadeWidth, bounds.height()),
                                      QColor(255, 255, 255, 52));
-                    const qreal handleX = bounds.left() + fadeWidth;
-                    painter.setPen(QPen(QColor(255, 255, 255, 220), 2, Qt::DashLine));
+                }
+                if (clip.fadeInMs > 0 || canCreateFade) {
+                    const qreal handleX = fadeInHandleX(bounds, clip);
+                    const QColor handleColor(255, 255, 255,
+                                             clip.fadeInMs > 0 ? 220 : 135);
+                    painter.setPen(QPen(handleColor, 2,
+                                        clip.fadeInMs > 0 ? Qt::DashLine : Qt::DotLine));
                     painter.drawLine(QPointF(handleX, bounds.top() + 2),
                                      QPointF(handleX, bounds.bottom() - 2));
                 }
@@ -435,8 +441,13 @@ protected:
                     painter.fillRect(QRectF(bounds.right() - fadeWidth, bounds.top(),
                                             fadeWidth, bounds.height()),
                                      QColor(0, 0, 0, 48));
-                    const qreal handleX = bounds.right() - fadeWidth;
-                    painter.setPen(QPen(QColor(255, 255, 255, 220), 2, Qt::DashLine));
+                }
+                if (clip.fadeOutMs > 0 || canCreateFade) {
+                    const qreal handleX = fadeOutHandleX(bounds, clip);
+                    const QColor handleColor(255, 255, 255,
+                                             clip.fadeOutMs > 0 ? 220 : 135);
+                    painter.setPen(QPen(handleColor, 2,
+                                        clip.fadeOutMs > 0 ? Qt::DashLine : Qt::DotLine));
                     painter.drawLine(QPointF(handleX, bounds.top() + 2),
                                      QPointF(handleX, bounds.bottom() - 2));
                 }
@@ -516,16 +527,11 @@ protected:
         m_originalTimelineEnd = timelineEndMs(m_originalClip);
         const QRectF bounds = clipRect(hit);
         const AudioTrack &clip = m_clips->at(hit);
-        const int sourceLength = qMax(1, sourceEndMs(clip) - clip.trimStartMs);
-        const qreal fadeInX = bounds.left() + bounds.width()
-            * qMin(clip.fadeInMs, sourceLength) / qreal(sourceLength);
-        const qreal fadeOutX = bounds.right() - bounds.width()
-            * qMin(clip.fadeOutMs, sourceLength) / qreal(sourceLength);
-        if (clip.fadeInMs > 0
-            && qAbs(event->pos().x() - fadeInX) <= HandleHitWidth)
+        const qreal fadeInX = fadeInHandleX(bounds, clip);
+        const qreal fadeOutX = fadeOutHandleX(bounds, clip);
+        if (qAbs(event->pos().x() - fadeInX) <= HandleHitWidth)
             m_dragMode = DragMode::FadeIn;
-        else if (clip.fadeOutMs > 0
-                 && qAbs(event->pos().x() - fadeOutX) <= HandleHitWidth)
+        else if (qAbs(event->pos().x() - fadeOutX) <= HandleHitWidth)
             m_dragMode = DragMode::FadeOut;
         else if (qAbs(event->pos().x() - bounds.left()) <= HandleHitWidth)
             m_dragMode = DragMode::TrimStart;
@@ -557,13 +563,29 @@ protected:
             } else if (m_dragMode == DragMode::FadeIn) {
                 const int sourceLength = qMax(1,
                     sourceEndMs(m_originalClip) - m_originalClip.trimStartMs);
-                updated.fadeInMs = qBound(0, m_originalClip.fadeInMs + deltaMs,
-                                          sourceLength);
+                if (m_originalClip.fadeInMs == 0) {
+                    const QRectF bounds = clipRect(m_dragClipIndex);
+                    const qreal pixels = qBound<qreal>(0.0,
+                        event->pos().x() - bounds.left(), qMax<qreal>(0.0, bounds.width()));
+                    updated.fadeInMs = qBound(0, qRound(pixels * sourceLength
+                        / qMax<qreal>(1.0, bounds.width())), sourceLength);
+                } else {
+                    updated.fadeInMs = qBound(0, m_originalClip.fadeInMs + deltaMs,
+                                              sourceLength);
+                }
             } else if (m_dragMode == DragMode::FadeOut) {
                 const int sourceLength = qMax(1,
                     sourceEndMs(m_originalClip) - m_originalClip.trimStartMs);
-                updated.fadeOutMs = qBound(0, m_originalClip.fadeOutMs - deltaMs,
-                                           sourceLength);
+                if (m_originalClip.fadeOutMs == 0) {
+                    const QRectF bounds = clipRect(m_dragClipIndex);
+                    const qreal pixels = qBound<qreal>(0.0,
+                        bounds.right() - event->pos().x(), qMax<qreal>(0.0, bounds.width()));
+                    updated.fadeOutMs = qBound(0, qRound(pixels * sourceLength
+                        / qMax<qreal>(1.0, bounds.width())), sourceLength);
+                } else {
+                    updated.fadeOutMs = qBound(0, m_originalClip.fadeOutMs - deltaMs,
+                                               sourceLength);
+                }
             } else if (m_dragMode == DragMode::TrimStart) {
                 const int proposed = qBound(0, m_originalClip.offsetMs + deltaMs, 3600000);
                 int start = snapPoint(proposed, m_dragClipIndex, m_originalClip.trackId);
@@ -601,19 +623,13 @@ protected:
                     const QRectF bounds = clipRect(i);
                     if (bounds.contains(event->pos())) {
                         const AudioTrack &clip = m_clips->at(i);
-                        const int sourceLength = qMax(1,
-                            sourceEndMs(clip) - clip.trimStartMs);
-                        const qreal fadeInX = bounds.left() + bounds.width()
-                            * qMin(clip.fadeInMs, sourceLength) / qreal(sourceLength);
-                        const qreal fadeOutX = bounds.right() - bounds.width()
-                            * qMin(clip.fadeOutMs, sourceLength) / qreal(sourceLength);
+                        const qreal fadeInX = fadeInHandleX(bounds, clip);
+                        const qreal fadeOutX = fadeOutHandleX(bounds, clip);
                         const bool handle =
                             qAbs(event->pos().x() - bounds.left()) <= HandleHitWidth
                             || qAbs(event->pos().x() - bounds.right()) <= HandleHitWidth
-                            || (clip.fadeInMs > 0
-                                && qAbs(event->pos().x() - fadeInX) <= HandleHitWidth)
-                            || (clip.fadeOutMs > 0
-                                && qAbs(event->pos().x() - fadeOutX) <= HandleHitWidth);
+                            || qAbs(event->pos().x() - fadeInX) <= HandleHitWidth
+                            || qAbs(event->pos().x() - fadeOutX) <= HandleHitWidth;
                         setCursor(handle ? Qt::SizeHorCursor : Qt::OpenHandCursor);
                         return;
                     }
@@ -666,6 +682,8 @@ private:
     static constexpr int RulerHeight = 28;
     static constexpr int LabelWidth = 134;
     static constexpr int HandleHitWidth = 8;
+    static constexpr int FadeHandleMinClipWidth = 32;
+    static constexpr int FadeHandleInset = 12;
 
     int plotLeft() const { return LabelWidth; }
     int plotWidth() const { return qMax(1, width() - LabelWidth - 12); }
@@ -724,6 +742,30 @@ private:
         const qreal x2 = xForMs(timelineEndMs(clip));
         return QRectF(x1, RulerHeight + row * m_laneHeight + 5,
                       qMax(0.0, x2 - x1), m_laneHeight - 10);
+    }
+
+    qreal fadeInHandleX(const QRectF &bounds, const AudioTrack &clip) const
+    {
+        if (clip.fadeInMs <= 0) {
+            if (bounds.width() < FadeHandleMinClipWidth)
+                return bounds.left() - HandleHitWidth - 1;
+            return bounds.left() + qMin<qreal>(FadeHandleInset, bounds.width() * 0.3);
+        }
+        const int sourceLength = qMax(1, sourceEndMs(clip) - clip.trimStartMs);
+        return bounds.left() + bounds.width()
+            * qMin(clip.fadeInMs, sourceLength) / qreal(sourceLength);
+    }
+
+    qreal fadeOutHandleX(const QRectF &bounds, const AudioTrack &clip) const
+    {
+        if (clip.fadeOutMs <= 0) {
+            if (bounds.width() < FadeHandleMinClipWidth)
+                return bounds.right() + HandleHitWidth + 1;
+            return bounds.right() - qMin<qreal>(FadeHandleInset, bounds.width() * 0.3);
+        }
+        const int sourceLength = qMax(1, sourceEndMs(clip) - clip.trimStartMs);
+        return bounds.right() - bounds.width()
+            * qMin(clip.fadeOutMs, sourceLength) / qreal(sourceLength);
     }
 
     int snapPoint(int proposed, int clipIndex, quint32 trackId) const
