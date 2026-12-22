@@ -16,11 +16,14 @@ struct AudioTrack {
     int volume = 100;   // 0 a 200 %
     int fadeInMs = 0;   // transição de entrada, em milissegundos
     int fadeOutMs = 0;  // transição de saída, em milissegundos
+    int trimStartMs = 0; // início do trecho no arquivo de origem
+    int trimEndMs = 0;   // fim absoluto no arquivo de origem; zero = até o final
 
     bool operator==(const AudioTrack &o) const
     {
         return path == o.path && offsetMs == o.offsetMs && volume == o.volume
-            && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs;
+            && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs
+            && trimStartMs == o.trimStartMs && trimEndMs == o.trimEndMs;
     }
 };
 

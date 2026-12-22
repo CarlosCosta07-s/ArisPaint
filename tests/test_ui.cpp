@@ -6557,7 +6557,7 @@ private slots:
         QTRY_COMPARE(list->count(), 2);
     }
 
-    void animationAudioTrackDialogEditsFadeControls()
+    void animationAudioTrackDialogEditsClipsAndReordersTracks()
     {
         MainWindow w;
         w.document()->reset(QSize(80, 60), Qt::white);
@@ -6567,10 +6567,12 @@ private slots:
 
         AnimationSettings settings = w.document()->animation();
         AudioTrack track;
-        track.path = QStringLiteral("ambiente.wav");
+        track.path = QStringLiteral("ambiente-a.wav");
         track.offsetMs = 250;
         track.volume = 75;
-        settings.audio.append(track);
+        AudioTrack secondTrack;
+        secondTrack.path = QStringLiteral("ambiente-b.wav");
+        settings.audio = {track, secondTrack};
         w.document()->setAnimation(settings);
 
         auto *audioButton = w.findChild<QToolButton *>(
@@ -6583,23 +6585,56 @@ private slots:
                 QStringLiteral("audioFadeInSpin"));
             auto *fadeOut = dialog->findChild<QSpinBox *>(
                 QStringLiteral("audioFadeOutSpin"));
+            auto *trimStart = dialog->findChild<QSpinBox *>(
+                QStringLiteral("audioTrimStartSpin"));
+            auto *trimEnd = dialog->findChild<QSpinBox *>(
+                QStringLiteral("audioTrimEndSpin"));
+            auto *moveDown = dialog->findChild<QPushButton *>(
+                QStringLiteral("audioMoveDownButton"));
+            auto *moveUp = dialog->findChild<QPushButton *>(
+                QStringLiteral("audioMoveUpButton"));
             QVERIFY(fadeIn);
             QVERIFY(fadeOut);
+            QVERIFY(trimStart);
+            QVERIFY(trimEnd);
+            QVERIFY(moveDown);
+            QVERIFY(moveUp);
+            QVERIFY(moveDown->isEnabled());
+            QVERIFY(!moveUp->isEnabled());
             QVERIFY(fadeIn->isEnabled());
             QVERIFY(fadeOut->isEnabled());
+            QVERIFY(trimStart->isEnabled());
+            QVERIFY(trimEnd->isEnabled());
             QCOMPARE(fadeIn->value(), 0);
             QCOMPARE(fadeOut->value(), 0);
             fadeIn->setValue(450);
             fadeOut->setValue(700);
+            trimStart->setValue(1200);
+            trimEnd->setValue(4200);
+            moveDown->click();
+            auto *trackList = dialog->findChild<QListWidget *>(
+                QStringLiteral("audioTrackList"));
+            QVERIFY(trackList);
+            QCOMPARE(trackList->currentRow(), 1);
+            QVERIFY(!moveDown->isEnabled());
+            QVERIFY(moveUp->isEnabled());
+            QVERIFY(trackList->item(0)->text().contains(QStringLiteral("ambiente-b.wav")));
+            QVERIFY(trackList->item(1)->text().contains(QStringLiteral("ambiente-a.wav")));
             auto *buttons = dialog->findChild<QDialogButtonBox *>();
             QVERIFY(buttons);
             buttons->button(QDialogButtonBox::Ok)->click();
         });
         audioButton->click();
 
-        QCOMPARE(w.document()->animation().audio.size(), 1);
-        QCOMPARE(w.document()->animation().audio.at(0).fadeInMs, 450);
-        QCOMPARE(w.document()->animation().audio.at(0).fadeOutMs, 700);
+        QCOMPARE(w.document()->animation().audio.size(), 2);
+        QCOMPARE(w.document()->animation().audio.at(0).path,
+                 QStringLiteral("ambiente-b.wav"));
+        QCOMPARE(w.document()->animation().audio.at(1).path,
+                 QStringLiteral("ambiente-a.wav"));
+        QCOMPARE(w.document()->animation().audio.at(1).fadeInMs, 450);
+        QCOMPARE(w.document()->animation().audio.at(1).fadeOutMs, 700);
+        QCOMPARE(w.document()->animation().audio.at(1).trimStartMs, 1200);
+        QCOMPARE(w.document()->animation().audio.at(1).trimEndMs, 4200);
     }
 
     void animationTimelineControlsHoldOnionLoopAndPreview()

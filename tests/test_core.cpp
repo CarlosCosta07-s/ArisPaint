@@ -5091,6 +5091,8 @@ private slots:
         track.volume = 150;
         track.fadeInMs = 350;
         track.fadeOutMs = 600;
+        track.trimStartMs = 1200;
+        track.trimEndMs = 4200;
         settings.audio.append(track);
         doc.setAnimation(settings);
         doc.setLayerFrameHold(1, 3);
@@ -5119,7 +5121,19 @@ private slots:
         QCOMPARE(loaded.animation().audio.at(0).volume, 150);
         QCOMPARE(loaded.animation().audio.at(0).fadeInMs, 350);
         QCOMPARE(loaded.animation().audio.at(0).fadeOutMs, 600);
+        QCOMPARE(loaded.animation().audio.at(0).trimStartMs, 1200);
+        QCOMPARE(loaded.animation().audio.at(0).trimEndMs, 4200);
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
+
+        Document normalized;
+        AnimationSettings invalidTrim;
+        AudioTrack invalidTrack;
+        invalidTrack.trimStartMs = 3600001;
+        invalidTrack.trimEndMs = 500;
+        invalidTrim.audio.append(invalidTrack);
+        normalized.setAnimation(invalidTrim);
+        QCOMPARE(normalized.animation().audio.at(0).trimStartMs, 3600000);
+        QCOMPARE(normalized.animation().audio.at(0).trimEndMs, 0);
     }
 
     void animationPlaybackMapSupportsPingPongWithoutDuplicatingEdges()
@@ -5261,14 +5275,18 @@ private slots:
         track.volume = 50;
         track.fadeInMs = 200;
         track.fadeOutMs = 300;
+        track.trimStartMs = 1200;
+        track.trimEndMs = 4200;
         const QStringList args = AnimationExport::ffmpegArguments(
-            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 1000,
+            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 10000,
             QStringLiteral("o.mp4"));
         const QString filterGraph = args.join(' ');
+        QVERIFY(filterGraph.contains("atrim=start=1.200:end=4.200"));
+        QVERIFY(filterGraph.contains("asetpts=PTS-STARTPTS"));
         QVERIFY(filterGraph.contains("adelay=250"));
         QVERIFY(filterGraph.contains("volume=0.50"));
         QVERIFY(filterGraph.contains("afade=t=in:st=0:d=0.200"));
-        QVERIFY(filterGraph.contains("afade=t=out:st=0.450:d=0.300"));
+        QVERIFY(filterGraph.contains("afade=t=out:st=2.700:d=0.300"));
         QVERIFY(args.contains(QStringLiteral("aac")));
 
         const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
@@ -5289,6 +5307,8 @@ private slots:
             frames.append(image);
         }
         track.path = wav;
+        track.trimStartMs = 0;
+        track.trimEndMs = 0;
         QString error;
         const QString out = dir.filePath(QStringLiteral("o.mp4"));
         QVERIFY2(AnimationExport::save(frames, 6, {track}, AnimationExport::Format::Mp4, out, &error),

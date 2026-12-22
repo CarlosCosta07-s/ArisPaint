@@ -1205,6 +1205,10 @@ static AnimationSettings normalizedAnimation(AnimationSettings a)
         t.volume = qBound(0, t.volume, 200);
         t.fadeInMs = qBound(0, t.fadeInMs, 3600000);
         t.fadeOutMs = qBound(0, t.fadeOutMs, 3600000);
+        t.trimStartMs = qBound(0, t.trimStartMs, 3600000);
+        t.trimEndMs = qBound(0, t.trimEndMs, 3600000);
+        if (t.trimEndMs > 0 && t.trimEndMs <= t.trimStartMs)
+            t.trimEndMs = 0;
     }
     return a;
 }

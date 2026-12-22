@@ -75,15 +75,26 @@ QStringList ffmpegArguments(Format format, const QString &framePattern, int fps,
     for (const AudioTrack &track : audio) {
         args << QStringLiteral("-i") << track.path;
         QStringList filters;
-        if (track.fadeInMs > 0) {
+        QString trim = QStringLiteral("atrim=start=%1")
+                           .arg(QString::number(track.trimStartMs / 1000.0, 'f', 3));
+        if (track.trimEndMs > 0)
+            trim += QStringLiteral(":end=%1")
+                        .arg(QString::number(track.trimEndMs / 1000.0, 'f', 3));
+        filters << trim << QStringLiteral("asetpts=PTS-STARTPTS");
+        const int clipDurationMs = track.trimEndMs > track.trimStartMs
+            ? track.trimEndMs - track.trimStartMs
+            : qMax(0, durationMs - track.offsetMs);
+        const int fadeInMs = qMin(track.fadeInMs, clipDurationMs);
+        const int fadeOutMs = qMin(track.fadeOutMs, clipDurationMs);
+        if (fadeInMs > 0) {
             filters << QStringLiteral("afade=t=in:st=0:d=%1")
-                           .arg(QString::number(track.fadeInMs / 1000.0, 'f', 3));
+                           .arg(QString::number(fadeInMs / 1000.0, 'f', 3));
         }
-        if (track.fadeOutMs > 0) {
-            const int fadeStartMs = qMax(0, durationMs - track.offsetMs - track.fadeOutMs);
+        if (fadeOutMs > 0) {
+            const int fadeStartMs = qMax(0, clipDurationMs - fadeOutMs);
             filters << QStringLiteral("afade=t=out:st=%1:d=%2")
                            .arg(QString::number(fadeStartMs / 1000.0, 'f', 3),
-                                QString::number(track.fadeOutMs / 1000.0, 'f', 3));
+                                QString::number(fadeOutMs / 1000.0, 'f', 3));
         }
         filters << QStringLiteral("volume=%1")
                        .arg(QString::number(track.volume / 100.0, 'f', 2));
@@ -220,6 +231,8 @@ bool save(const QVector<QImage> &frames, int fps, const QVector<AudioTrack> &aud
     for (const AudioTrack &track : audio) {
         if (!QFileInfo::exists(track.path))
             return fail(error, tr("A faixa de áudio %1 não foi encontrada.").arg(track.path));
+        if (track.trimEndMs > 0 && track.trimEndMs <= track.trimStartMs)
+            return fail(error, tr("O fim do trecho de áudio deve ser posterior ao início."));
         usable.append(track);
     }
     QTemporaryDir dir;

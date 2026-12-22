@@ -689,8 +689,9 @@ void Timeline::editAudio()
     dialog.setObjectName(QStringLiteral("audioTracksDialog"));
     dialog.setWindowTitle(tr("Faixas de áudio"));
     auto *box = new QVBoxLayout(&dialog);
-    auto *hint = new QLabel(tr("As faixas entram nos vídeos MP4 e WebM (é preciso ter o FFmpeg instalado). "
-                               "O arquivo de áudio fica onde está; o projeto guarda só o caminho."));
+    auto *hint = new QLabel(tr("As faixas são mixadas nos vídeos MP4 e WebM (FFmpeg necessário). "
+                               "Cada faixa pode ser recortada, deslocada, ter volume e fades próprios. "
+                               "O arquivo original permanece no disco; o projeto guarda seu caminho."));
     hint->setWordWrap(true);
     box->addWidget(hint);
     auto *list = new QListWidget;
@@ -715,9 +716,37 @@ void Timeline::editAudio()
     add->setObjectName(QStringLiteral("audioAddButton"));
     auto *remove = new QPushButton(tr("Remover"));
     remove->setObjectName(QStringLiteral("audioRemoveButton"));
+    auto *moveUp = new QPushButton(tr("↑"));
+    moveUp->setObjectName(QStringLiteral("audioMoveUpButton"));
+    moveUp->setAccessibleName(tr("Mover faixa para cima"));
+    auto *moveDown = new QPushButton(tr("↓"));
+    moveDown->setObjectName(QStringLiteral("audioMoveDownButton"));
+    moveDown->setAccessibleName(tr("Mover faixa para baixo"));
     form->addWidget(add);
     form->addWidget(remove);
+    form->addWidget(moveUp);
+    form->addWidget(moveDown);
     box->addLayout(form);
+
+    auto *trimForm = new QHBoxLayout;
+    auto makeTrimSpin = [&](const QString &name, const QString &tip) {
+        auto *spin = new QSpinBox;
+        spin->setObjectName(name);
+        spin->setRange(0, 3600000);
+        spin->setSingleStep(100);
+        spin->setSuffix(tr(" ms"));
+        spin->setToolTip(tip);
+        trimForm->addWidget(spin);
+        return spin;
+    };
+    trimForm->addWidget(new QLabel(tr("Corte inicial")));
+    auto *trimStart = makeTrimSpin(QStringLiteral("audioTrimStartSpin"),
+                                   tr("Ponto inicial no arquivo de áudio."));
+    trimForm->addWidget(new QLabel(tr("Final do trecho")));
+    auto *trimEnd = makeTrimSpin(QStringLiteral("audioTrimEndSpin"),
+                                 tr("Ponto final no arquivo de áudio; zero usa o fim do arquivo."));
+    trimForm->addStretch();
+    box->addLayout(trimForm);
 
     auto *fadeForm = new QHBoxLayout;
     auto makeFadeSpin = [&](const QString &name, const QString &tip) {
@@ -745,12 +774,27 @@ void Timeline::editAudio()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     bool filling = false;
+    auto trackLabel = [&](int index) {
+        const AudioTrack &track = settings.audio.at(index);
+        const QString end = track.trimEndMs > 0
+            ? QString::number(track.trimEndMs) : tr("fim");
+        return tr("%1. %2 · Linha %3 ms · Origem %4–%5 ms")
+            .arg(index + 1)
+            .arg(QFileInfo(track.path).fileName())
+            .arg(track.offsetMs)
+            .arg(track.trimStartMs)
+            .arg(end);
+    };
+    auto updateTrackLabel = [&](int row) {
+        if (row >= 0 && row < list->count())
+            list->item(row)->setText(trackLabel(row));
+    };
     auto refresh = [&] {
         filling = true;
         const int row = list->currentRow();
         list->clear();
-        for (const AudioTrack &t : std::as_const(settings.audio))
-            list->addItem(QFileInfo(t.path).fileName());
+        for (int i = 0; i < settings.audio.size(); ++i)
+            list->addItem(trackLabel(i));
         const int nextRow = settings.audio.isEmpty()
             ? -1 : qBound(0, row, int(settings.audio.size()) - 1);
         list->setCurrentRow(nextRow);
@@ -759,7 +803,11 @@ void Timeline::editAudio()
         volume->setEnabled(has);
         fadeIn->setEnabled(has);
         fadeOut->setEnabled(has);
+        trimStart->setEnabled(has);
+        trimEnd->setEnabled(has);
         remove->setEnabled(has);
+        moveUp->setEnabled(has && list->currentRow() > 0);
+        moveDown->setEnabled(has && list->currentRow() + 1 < settings.audio.size());
         add->setEnabled(settings.audio.size() < AnimationSettings::MaxAudioTracks);
         if (has) {
             const AudioTrack &track = settings.audio.at(list->currentRow());
@@ -767,6 +815,8 @@ void Timeline::editAudio()
             volume->setValue(track.volume);
             fadeIn->setValue(qMin(track.fadeInMs, 60000));
             fadeOut->setValue(qMin(track.fadeOutMs, 60000));
+            trimStart->setValue(track.trimStartMs);
+            trimEnd->setValue(track.trimEndMs);
         }
         filling = false;
     };
@@ -779,11 +829,18 @@ void Timeline::editAudio()
         volume->setValue(track.volume);
         fadeIn->setValue(qMin(track.fadeInMs, 60000));
         fadeOut->setValue(qMin(track.fadeOutMs, 60000));
+        trimStart->setValue(track.trimStartMs);
+        trimEnd->setValue(track.trimEndMs);
+        moveUp->setEnabled(row > 0);
+        moveDown->setEnabled(row + 1 < settings.audio.size());
         filling = false;
     });
     connect(offset, &QSpinBox::valueChanged, &dialog, [&](int v) {
-        if (!filling && list->currentRow() >= 0)
-            settings.audio[list->currentRow()].offsetMs = v;
+        if (!filling && list->currentRow() >= 0) {
+            const int row = list->currentRow();
+            settings.audio[row].offsetMs = v;
+            updateTrackLabel(row);
+        }
     });
     connect(volume, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
@@ -797,6 +854,40 @@ void Timeline::editAudio()
         if (!filling && list->currentRow() >= 0)
             settings.audio[list->currentRow()].fadeOutMs = v;
     });
+    connect(trimStart, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0) {
+            AudioTrack &track = settings.audio[list->currentRow()];
+            track.trimStartMs = v;
+            if (track.trimEndMs > 0 && track.trimEndMs <= v) {
+                track.trimEndMs = 0;
+                const QSignalBlocker blocker(trimEnd);
+                trimEnd->setValue(0);
+            }
+            updateTrackLabel(list->currentRow());
+        }
+    });
+    connect(trimEnd, &QSpinBox::valueChanged, &dialog, [&](int v) {
+        if (!filling && list->currentRow() >= 0) {
+            AudioTrack &track = settings.audio[list->currentRow()];
+            track.trimEndMs = v > 0 && v <= track.trimStartMs ? 0 : v;
+            if (track.trimEndMs != v) {
+                const QSignalBlocker blocker(trimEnd);
+                trimEnd->setValue(track.trimEndMs);
+            }
+            updateTrackLabel(list->currentRow());
+        }
+    });
+    auto moveTrack = [&](int delta) {
+        const int row = list->currentRow();
+        const int target = row + delta;
+        if (row < 0 || target < 0 || target >= settings.audio.size())
+            return;
+        settings.audio.move(row, target);
+        refresh();
+        list->setCurrentRow(target);
+    };
+    connect(moveUp, &QPushButton::clicked, &dialog, [&] { moveTrack(-1); });
+    connect(moveDown, &QPushButton::clicked, &dialog, [&] { moveTrack(1); });
     connect(add, &QPushButton::clicked, &dialog, [&] {
         const QString path = QFileDialog::getOpenFileName(
             &dialog, tr("Adicionar faixa de áudio"), QString(),

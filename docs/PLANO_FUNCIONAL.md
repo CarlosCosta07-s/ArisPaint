@@ -76,11 +76,11 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Planejado:** deformação livre.
 
-**Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, duração individual, papel de seda ajustável por quantidade de quadros, fundo fixo e FPS persistidos. A reprodução oferece repetição contínua, ida e volta sem duplicar os quadros das extremidades e execução única. A reprodução e sua janela de prévia calculam a posição dos quadros por relógio monotônico e temporizador preciso, evitando o desvio acumulado da divisão inteira de milissegundos por FPS. A exportação produz GIF, AVI, MP4, WebM e sequência PNG; até oito faixas de áudio podem ter início, volume e transições de entrada e saída configurados para os vídeos compatíveis. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
+**Já existe (animação):** linha do tempo com um quadro por camada raster ou pasta, adicionar, duplicar, excluir e reordenar com desfazer, duração individual, papel de seda ajustável por quantidade de quadros, fundo fixo e FPS persistidos. A reprodução oferece repetição contínua, ida e volta sem duplicar os quadros das extremidades e execução única. A reprodução e sua janela de prévia calculam a posição dos quadros por relógio monotônico e temporizador preciso, evitando o desvio acumulado da divisão inteira de milissegundos por FPS. A exportação produz GIF, AVI, MP4, WebM e sequência PNG; até oito faixas de áudio podem ser reordenadas e ter início na linha do tempo, recorte da origem, volume e transições de entrada e saída configurados para os vídeos compatíveis. Camadas de ajuste independentes não contam como quadros e são incluídas somente quando afetam o conteúdo do quadro.
 
 **Já existe (papel de seda):** ativação persistente, cores e opacidades independentes para quadros anteriores e seguintes; a opacidade diminui gradualmente de acordo com a distância do quadro atual. Essas opções ficam no projeto e são restauradas ao reabrir.
 
-**Próximos refinamentos (animação):** prévia com sincronização temporal mais precisa e edição de clipes/faixas em uma linha do tempo dedicada.
+**Próximos refinamentos (animação):** visualização gráfica das ondas de áudio, edição de clipes por arraste e sincronização visual das faixas com os quadros.
 
 ## 4. Camadas e composição
 
