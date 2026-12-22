@@ -108,7 +108,8 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     options->addSpacing(12);
     m_onion = new QCheckBox(tr("Papel de seda"));
     m_onion->setObjectName(QStringLiteral("onionCheck"));
-    m_onion->setToolTip(tr("Mostra os quadros vizinhos: anteriores em vermelho, seguintes em verde."));
+    m_onion->setToolTip(
+        tr("Mostra os quadros vizinhos com cores e opacidades configuráveis."));
     m_onion->setChecked(true);
     options->addWidget(m_onion);
     m_onionBefore = spin(tr("Antes"), QStringLiteral("onionBeforeSpin"), 0,
@@ -165,7 +166,11 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
         s.background = on;
         m_doc->setAnimation(s);
     });
-    connect(m_onion, &QCheckBox::toggled, this, [this] { rebuild(); });
+    connect(m_onion, &QCheckBox::toggled, this, [this](bool enabled) {
+        AnimationSettings s = m_doc->animation();
+        s.onionEnabled = enabled;
+        m_doc->setAnimation(s);
+    });
     connect(m_playbackMode, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [this](int mode) {
         AnimationSettings s = m_doc->animation();
@@ -254,9 +259,10 @@ void Timeline::sync()
     }
     {
         const QSignalBlocker a(m_fps), b(m_background), c(m_playbackMode),
-            d(m_onionBefore), e(m_onionAfter), f(m_hold);
+            d(m_onion), e(m_onionBefore), f(m_onionAfter), g(m_hold);
         m_fps->setValue(settings.fps);
         m_background->setChecked(settings.background);
+        m_onion->setChecked(settings.onionEnabled);
         m_playbackMode->setCurrentIndex(
             settings.pingPong ? 1 : (settings.loop ? 0 : 2));
         m_onionBefore->setValue(settings.onionBefore);

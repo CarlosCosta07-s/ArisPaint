@@ -37,6 +37,7 @@ struct AnimationSettings {
     QColor onionAfterColor = QColor(40, 170, 90);
     int onionBeforeOpacity = 32; // opacidade inicial em %, diminui com a distância
     int onionAfterOpacity = 22;
+    bool onionEnabled = true;
     QVector<AudioTrack> audio;
 
     bool operator==(const AnimationSettings &o) const
@@ -46,7 +47,8 @@ struct AnimationSettings {
             && onionBefore == o.onionBefore && onionAfter == o.onionAfter
             && onionBeforeColor == o.onionBeforeColor && onionAfterColor == o.onionAfterColor
             && onionBeforeOpacity == o.onionBeforeOpacity
-            && onionAfterOpacity == o.onionAfterOpacity && audio == o.audio;
+            && onionAfterOpacity == o.onionAfterOpacity
+            && onionEnabled == o.onionEnabled && audio == o.audio;
     }
 };
 

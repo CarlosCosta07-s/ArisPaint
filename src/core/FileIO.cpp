@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 22; // 22: cores e opacidade do papel de seda
+constexpr quint32 Version = 23; // 23: visibilidade persistente do papel de seda
 
 bool fail(QString *error, const QString &message)
 {
@@ -180,7 +180,8 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
         const AnimationSettings &a = doc.animation();
         out << a.loop << a.pingPong << qint32(a.onionBefore) << qint32(a.onionAfter);
         out << a.onionBeforeColor << a.onionAfterColor
-            << qint32(a.onionBeforeOpacity) << qint32(a.onionAfterOpacity);
+            << qint32(a.onionBeforeOpacity) << qint32(a.onionAfterOpacity)
+            << a.onionEnabled;
         out << qint32(a.audio.size());
         for (const AudioTrack &t : a.audio)
             out << t.path << qint32(t.offsetMs) << qint32(t.volume);
@@ -542,6 +543,8 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             animation.onionBeforeOpacity = beforeOpacity;
             animation.onionAfterOpacity = afterOpacity;
         }
+        if (version >= 23)
+            in >> animation.onionEnabled;
         in >> tracks;
         if (in.status() != QDataStream::Ok || tracks < 0
             || tracks > AnimationSettings::MaxAudioTracks) {

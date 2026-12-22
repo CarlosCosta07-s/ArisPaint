@@ -5141,6 +5141,7 @@ private slots:
         settings.onionAfterColor = QColor(25, 160, 210);
         settings.onionBeforeOpacity = 75;
         settings.onionAfterOpacity = 14;
+        settings.onionEnabled = false;
         doc.setAnimation(settings);
 
         QTemporaryDir dir;
@@ -5154,6 +5155,7 @@ private slots:
         QCOMPARE(loaded.animation().onionAfterColor, QColor(25, 160, 210));
         QCOMPARE(loaded.animation().onionBeforeOpacity, 75);
         QCOMPARE(loaded.animation().onionAfterOpacity, 14);
+        QVERIFY(!loaded.animation().onionEnabled);
     }
 
     void animationPingPongModePersistsInNativeProject()
