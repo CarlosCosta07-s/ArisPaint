@@ -517,6 +517,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     buttons->setSpacing(2);
     auto *batch = new QHBoxLayout;
     batch->setSpacing(4);
+    auto *batchProperties = new QHBoxLayout;
+    batchProperties->setSpacing(4);
     QBoxLayout *target = buttons;
     auto addButton = [&](Icons::Id icon, const QString &tip,
                          const QString &objectName, auto action) {
@@ -589,6 +591,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     addButton(Icons::Id::Opacity, tr("Definir opacidade das camadas e pastas selecionadas"),
               QStringLiteral("setSelectedOpacityButton"),
               [this] { setSelectedOpacity(); });
+    target = batchProperties;
     auto *batchClipping = addButton(
         Icons::Id::Check, tr("Alternar recorte das camadas e pastas selecionadas"),
         QStringLiteral("setSelectedClippingButton"),
@@ -605,6 +608,16 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     batchAlphaLock->setText(QStringLiteral("α"));
     batchAlphaLock->setToolButtonStyle(Qt::ToolButtonTextOnly);
     batchAlphaLock->setFixedWidth(34);
+    auto *batchMasks = addButton(
+        Icons::Id::Layers, tr("Alternar as máscaras existentes das camadas e pastas selecionadas"),
+        QStringLiteral("setSelectedMaskEnabledButton"),
+        [this] { toggleSelectedMasks(); });
+    batchMasks->setIcon(QIcon());
+    batchMasks->setText(QStringLiteral("M"));
+    batchMasks->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchMasks->setFixedWidth(34);
+    batchProperties->addStretch();
+    target = batch;
     addButton(Icons::Id::DeleteAll, tr("Excluir camadas e pastas selecionadas"),
               QStringLiteral("deleteSelectedItemsButton"),
               [this] { removeSelectedItems(); });
@@ -681,6 +694,7 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             applyBackground(kind);
         });
     }
+    layout->addLayout(batchProperties);
     layout->addLayout(batch);
 
     auto *maskActions = new QHBoxLayout;
@@ -1668,6 +1682,71 @@ void LayerPanel::toggleSelectedLayerFlag(bool clipping)
         QToolTip::showText(
             QCursor::pos(),
             tr("Nenhuma camada selecionada precisou ser alterada."),
+            m_list);
+    }
+}
+
+void LayerPanel::toggleSelectedMasks()
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && m_doc->group(id) && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    QSet<int> targetIndices;
+    for (int index : layerIndices)
+        targetIndices.insert(index);
+    for (quint32 id : groupIds) {
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                targetIndices.insert(i);
+        }
+    }
+
+    bool hasMask = false;
+    bool allEnabled = true;
+    for (int index : targetIndices) {
+        const Layer &layer = m_doc->layer(index);
+        if (layer.mask.isNull())
+            continue;
+        hasMask = true;
+        allEnabled = allEnabled && layer.maskEnabled;
+    }
+
+    if (!hasMask) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("A seleção não contém máscaras para ativar ou desativar."),
+            m_list);
+        return;
+    }
+
+    const bool enabled = !allEnabled;
+    if (!m_doc->setItemsMaskEnabled(layerIndices, groupIds, enabled)) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("As máscaras selecionadas já estão nesse estado."),
             m_list);
     }
 }
