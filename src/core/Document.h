@@ -222,6 +222,11 @@ public:
     // Ajusta a opacidade de camadas e pastas selecionadas em uma operação.
     bool setItemsOpacity(const QVector<int> &layerIndices,
                          const QVector<quint32> &groupIds, qreal opacity);
+    // Aplica recorte e bloqueio alfa a todas as camadas selecionadas, incluindo pastas.
+    bool setItemsClipping(const QVector<int> &layerIndices,
+                          const QVector<quint32> &groupIds, bool clipping);
+    bool setItemsAlphaLock(const QVector<int> &layerIndices,
+                           const QVector<quint32> &groupIds, bool locked);
     // Duplica camadas soltas e pastas completas em uma única operação.
     bool duplicateItems(const QVector<int> &layerIndices,
                         const QVector<quint32> &groupIds);
