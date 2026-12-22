@@ -5083,6 +5083,7 @@ private slots:
         settings.enabled = true;
         settings.fps = 12;
         settings.loop = false;
+        settings.masterVolume = 65;
         settings.onionBefore = 3;
         settings.onionAfter = 0;
         AudioTrack track;
@@ -5093,6 +5094,7 @@ private slots:
         track.fadeOutMs = 600;
         track.trimStartMs = 1200;
         track.trimEndMs = 4200;
+        track.muted = true;
         settings.audio.append(track);
         doc.setAnimation(settings);
         doc.setLayerFrameHold(1, 3);
@@ -5123,6 +5125,8 @@ private slots:
         QCOMPARE(loaded.animation().audio.at(0).fadeOutMs, 600);
         QCOMPARE(loaded.animation().audio.at(0).trimStartMs, 1200);
         QCOMPARE(loaded.animation().audio.at(0).trimEndMs, 4200);
+        QVERIFY(loaded.animation().audio.at(0).muted);
+        QCOMPARE(loaded.animation().masterVolume, 65);
         QCOMPARE(Animation::holds(loaded), Animation::holds(doc));
 
         Document normalized;
@@ -5134,6 +5138,9 @@ private slots:
         normalized.setAnimation(invalidTrim);
         QCOMPARE(normalized.animation().audio.at(0).trimStartMs, 3600000);
         QCOMPARE(normalized.animation().audio.at(0).trimEndMs, 0);
+        invalidTrim.masterVolume = 999;
+        normalized.setAnimation(invalidTrim);
+        QCOMPARE(normalized.animation().masterVolume, 200);
     }
 
     void animationPlaybackMapSupportsPingPongWithoutDuplicatingEdges()
@@ -5288,6 +5295,15 @@ private slots:
         QVERIFY(filterGraph.contains("afade=t=in:st=0:d=0.200"));
         QVERIFY(filterGraph.contains("afade=t=out:st=2.700:d=0.300"));
         QVERIFY(args.contains(QStringLiteral("aac")));
+        const QStringList quietArgs = AnimationExport::ffmpegArguments(
+            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 10000,
+            QStringLiteral("quiet.mp4"), 50);
+        QVERIFY(quietArgs.join(' ').contains("volume=0.25"));
+        track.muted = true;
+        const QStringList mutedArgs = AnimationExport::ffmpegArguments(
+            AnimationExport::Format::Mp4, QStringLiteral("f%06d.png"), 8, {track}, 10000,
+            QStringLiteral("muted.mp4"), 100);
+        QVERIFY(mutedArgs.join(' ').contains("volume=0.00"));
 
         const QString ffmpeg = ProcessRecorder::ffmpegExecutable();
         if (ffmpeg.isEmpty() || !ProcessRecorder::supportsH264Export())
