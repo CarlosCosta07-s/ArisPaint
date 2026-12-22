@@ -19,7 +19,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 19; // 19: animação com duração, papel de seda, áudio
+constexpr quint32 Version = 20; // 20: bloqueio de edição herdado pelas pastas
 
 bool fail(QString *error, const QString &message)
 {
@@ -173,7 +173,7 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
-        out << group.id << group.name << group.visible << double(group.opacity);
+        out << group.id << group.name << group.visible << double(group.opacity) << group.locked;
     out << doc.rulerColor() << doc.symmetryRulerColor();
     out << doc.animation().enabled << qint32(doc.animation().fps) << doc.animation().background;
     {
@@ -482,6 +482,8 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             double opacity = 1.0;
             if (version >= 4)
                 in >> opacity;
+            if (version >= 20)
+                in >> group.locked;
             if (in.status() != QDataStream::Ok || group.id == 0
                 || group.name.trimmed().isEmpty() || !std::isfinite(opacity)
                 || opacity < 0.0 || opacity > 1.0 || ids.contains(group.id))
