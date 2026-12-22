@@ -27,11 +27,308 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPainter>
+#include <QMouseEvent>
+#include <QSizePolicy>
+#include <QFontMetrics>
+#include <functional>
 #include <memory>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+
+namespace {
+
+class AudioClipTimeline final : public QWidget {
+public:
+    using TrackCallback = std::function<void(int)>;
+
+    AudioClipTimeline(QVector<AudioTrack> *tracks, int durationMs, QWidget *parent = nullptr)
+        : QWidget(parent), m_tracks(tracks), m_durationMs(qMax(1000, durationMs))
+    {
+        setObjectName(QStringLiteral("audioClipTimeline"));
+        setMouseTracking(true);
+        setToolTip(tr("Arraste o centro de um clipe para movê-lo ou suas bordas para recortá-lo."));
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        refreshLayout();
+    }
+
+    void setCallbacks(TrackCallback selected, TrackCallback changed)
+    {
+        m_selected = std::move(selected);
+        m_changed = std::move(changed);
+    }
+
+    void setSelectedRow(int row)
+    {
+        m_selectedRow = row;
+        update();
+    }
+
+    void refreshLayout()
+    {
+        const int rows = qMax(1, m_tracks ? m_tracks->size() : 0);
+        setFixedHeight(RulerHeight + rows * LaneHeight + 8);
+        updateGeometry();
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QColor base = palette().color(QPalette::Base);
+        const QColor text = palette().color(QPalette::Text);
+        painter.fillRect(rect(), base);
+
+        const int left = plotLeft();
+        const int right = width() - 8;
+        const int plot = plotWidth();
+        const int step = m_durationMs > 60000 ? 10000
+                       : m_durationMs > 20000 ? 5000
+                       : m_durationMs > 8000 ? 2000 : 1000;
+
+        painter.setPen(QPen(palette().color(QPalette::Mid), 1));
+        for (int tick = 0; tick <= m_durationMs; tick += step) {
+            const int x = xForMs(tick);
+            painter.drawLine(x, RulerHeight - 3, x, height() - 5);
+            const QString label = QStringLiteral("%1s")
+                .arg(QString::number(tick / 1000.0, 'f', tick % 1000 ? 1 : 0));
+            painter.setPen(text);
+            painter.drawText(QRect(x + 3, 2, 54, RulerHeight - 4),
+                             Qt::AlignLeft | Qt::AlignVCenter, label);
+            painter.setPen(QPen(palette().color(QPalette::Mid), 1));
+        }
+        Q_UNUSED(right);
+        Q_UNUSED(plot);
+
+        const int count = m_tracks ? m_tracks->size() : 0;
+        for (int row = 0; row < qMax(1, count); ++row) {
+            const int y = RulerHeight + row * LaneHeight;
+            const QRect lane(0, y, width(), LaneHeight);
+            painter.fillRect(lane, row % 2 == 0
+                ? palette().color(QPalette::AlternateBase) : base);
+            painter.setPen(palette().color(QPalette::Mid));
+            painter.drawLine(0, y + LaneHeight - 1, width(), y + LaneHeight - 1);
+
+            if (row >= count) {
+                painter.setPen(text);
+                painter.drawText(QRect(8, y, width() - 16, LaneHeight),
+                                 Qt::AlignVCenter | Qt::AlignLeft,
+                                 tr("Adicione uma faixa de áudio para começar."));
+                continue;
+            }
+
+            const AudioTrack &track = m_tracks->at(row);
+            painter.setPen(text);
+            const QString fileName = QFileInfo(track.path).fileName();
+            const QString rowLabel = QFontMetrics(painter.font()).elidedText(
+                tr("%1 · %2").arg(row + 1).arg(fileName),
+                Qt::ElideRight, LabelWidth - 12);
+            painter.drawText(QRect(8, y, LabelWidth - 16, LaneHeight),
+                             Qt::AlignVCenter | Qt::AlignLeft, rowLabel);
+
+            const QRectF clip = clipRect(row);
+            if (clip.isEmpty())
+                continue;
+
+            const QColor color = QColor::fromHsv((row * 47 + 190) % 360, 145, 205);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawRoundedRect(clip, 5, 5);
+
+            const int sourceLength = qMax(1, sourceEndMs(track) - track.trimStartMs);
+            if (track.fadeInMs > 0) {
+                const qreal fadeWidth = clip.width()
+                    * qMin(track.fadeInMs, sourceLength) / qreal(sourceLength);
+                painter.fillRect(QRectF(clip.left(), clip.top(), fadeWidth, clip.height()),
+                                 QColor(255, 255, 255, 54));
+            }
+            if (track.fadeOutMs > 0) {
+                const qreal fadeWidth = clip.width()
+                    * qMin(track.fadeOutMs, sourceLength) / qreal(sourceLength);
+                painter.fillRect(QRectF(clip.right() - fadeWidth, clip.top(),
+                                        fadeWidth, clip.height()),
+                                 QColor(0, 0, 0, 48));
+            }
+
+            if (clip.width() > 44) {
+                painter.setPen(QColor(255, 255, 255, 235));
+                painter.drawText(clip.adjusted(7, 0, -7, 0),
+                                 Qt::AlignVCenter | Qt::AlignLeft,
+                                 tr("%1%").arg(track.volume));
+            }
+            painter.setPen(QPen(color.lighter(155), 1));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(clip, 5, 5);
+
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color.lighter(175));
+            painter.drawRoundedRect(QRectF(clip.left() - 2, clip.top() + 3, 4,
+                                           clip.height() - 6), 2, 2);
+            painter.drawRoundedRect(QRectF(clip.right() - 2, clip.top() + 3, 4,
+                                           clip.height() - 6), 2, 2);
+
+            if (row == m_selectedRow) {
+                painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRoundedRect(clip.adjusted(-2, -2, 2, 2), 6, 6);
+            }
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton || !m_tracks) {
+            QWidget::mousePressEvent(event);
+            return;
+        }
+
+        const int row = (event->pos().y() - RulerHeight) / LaneHeight;
+        if (row < 0 || row >= m_tracks->size()) {
+            QWidget::mousePressEvent(event);
+            return;
+        }
+
+        m_selectedRow = row;
+        if (m_selected)
+            m_selected(row);
+
+        const QRectF clip = clipRect(row);
+        if (!clip.contains(event->pos())) {
+            update();
+            return;
+        }
+
+        m_dragRow = row;
+        m_dragOrigin = event->pos();
+        m_originalTrack = m_tracks->at(row);
+        m_originalSourceEnd = sourceEndMs(m_originalTrack);
+        const qreal leftDistance = qAbs(event->pos().x() - clip.left());
+        const qreal rightDistance = qAbs(event->pos().x() - clip.right());
+        if (leftDistance <= HandleHitWidth)
+            m_dragMode = DragMode::TrimStart;
+        else if (rightDistance <= HandleHitWidth)
+            m_dragMode = DragMode::TrimEnd;
+        else
+            m_dragMode = DragMode::Move;
+        setCursor(m_dragMode == DragMode::Move ? Qt::ClosedHandCursor
+                                                : Qt::SizeHorCursor);
+        update();
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (m_dragMode != DragMode::None && m_tracks
+            && m_dragRow >= 0 && m_dragRow < m_tracks->size()) {
+            const int deltaMs = qRound((event->pos().x() - m_dragOrigin.x())
+                                       * (m_durationMs / qreal(plotWidth())));
+            AudioTrack updated = m_originalTrack;
+            if (m_dragMode == DragMode::Move) {
+                updated.offsetMs = qBound(0, m_originalTrack.offsetMs + deltaMs, 3600000);
+            } else if (m_dragMode == DragMode::TrimStart) {
+                updated.offsetMs = qBound(0, m_originalTrack.offsetMs + deltaMs, 3600000);
+                const int appliedDelta = updated.offsetMs - m_originalTrack.offsetMs;
+                updated.trimStartMs = qBound(0, m_originalTrack.trimStartMs + appliedDelta,
+                                             3599999);
+                updated.trimEndMs = qBound(updated.trimStartMs + 1,
+                                           m_originalSourceEnd, 3600000);
+            } else {
+                updated.trimEndMs = qBound(updated.trimStartMs + 1,
+                                           m_originalSourceEnd + deltaMs, 3600000);
+            }
+            (*m_tracks)[m_dragRow] = updated;
+            if (m_changed)
+                m_changed(m_dragRow);
+            update();
+            event->accept();
+            return;
+        }
+
+        bool overHandle = false;
+        if (m_tracks) {
+            const int row = (event->pos().y() - RulerHeight) / LaneHeight;
+            if (row >= 0 && row < m_tracks->size()) {
+                const QRectF clip = clipRect(row);
+                if (clip.contains(event->pos())) {
+                    overHandle = qAbs(event->pos().x() - clip.left()) <= HandleHitWidth
+                              || qAbs(event->pos().x() - clip.right()) <= HandleHitWidth;
+                    setCursor(overHandle ? Qt::SizeHorCursor : Qt::OpenHandCursor);
+                    return;
+                }
+            }
+        }
+        unsetCursor();
+        QWidget::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            m_dragMode = DragMode::None;
+            m_dragRow = -1;
+            unsetCursor();
+            event->accept();
+            return;
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+private:
+    enum class DragMode { None, Move, TrimStart, TrimEnd };
+    static constexpr int RulerHeight = 24;
+    static constexpr int LaneHeight = 30;
+    static constexpr int LabelWidth = 124;
+    static constexpr int HandleHitWidth = 8;
+
+    int plotLeft() const { return LabelWidth; }
+    int plotWidth() const { return qMax(1, width() - LabelWidth - 12); }
+
+    int xForMs(int ms) const
+    {
+        return plotLeft() + qRound(qBound(0, ms, m_durationMs)
+                                   * (plotWidth() / qreal(m_durationMs)));
+    }
+
+    int sourceEndMs(const AudioTrack &track) const
+    {
+        if (track.trimEndMs > track.trimStartMs)
+            return track.trimEndMs;
+        return qMin(3600000, track.trimStartMs + qMax(1, m_durationMs - track.offsetMs));
+    }
+
+    QRectF clipRect(int row) const
+    {
+        if (!m_tracks || row < 0 || row >= m_tracks->size())
+            return {};
+        const AudioTrack &track = m_tracks->at(row);
+        const int start = qBound(0, track.offsetMs, m_durationMs);
+        const int length = qMax(0, sourceEndMs(track) - track.trimStartMs);
+        const int end = int(qBound<qint64>(start,
+            qint64(track.offsetMs) + length, m_durationMs));
+        if (end <= start)
+            return {};
+        const qreal x1 = xForMs(start);
+        const qreal x2 = xForMs(end);
+        return QRectF(x1, RulerHeight + row * LaneHeight + 5,
+                      qMax(0.0, x2 - x1), LaneHeight - 10);
+    }
+
+    QVector<AudioTrack> *m_tracks = nullptr;
+    int m_durationMs = 1000;
+    int m_selectedRow = -1;
+    int m_dragRow = -1;
+    QPoint m_dragOrigin;
+    AudioTrack m_originalTrack;
+    int m_originalSourceEnd = 0;
+    DragMode m_dragMode = DragMode::None;
+    TrackCallback m_selected;
+    TrackCallback m_changed;
+};
+
+} // namespace
 
 Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     : QFrame(parent), m_doc(doc), m_canvas(canvas)
@@ -697,6 +994,11 @@ void Timeline::editAudio()
     auto *list = new QListWidget;
     list->setObjectName(QStringLiteral("audioTrackList"));
     box->addWidget(list);
+    const int timelineDuration = Animation::durationMs(
+        Animation::holds(*m_doc), settings.fps);
+    auto *clipTimeline = new AudioClipTimeline(
+        &settings.audio, timelineDuration, &dialog);
+    box->addWidget(clipTimeline);
     auto *form = new QHBoxLayout;
     auto *offset = new QSpinBox;
     offset->setObjectName(QStringLiteral("audioOffsetSpin"));
@@ -789,6 +1091,21 @@ void Timeline::editAudio()
         if (row >= 0 && row < list->count())
             list->item(row)->setText(trackLabel(row));
     };
+    auto syncEditors = [&](int row) {
+        if (row < 0 || row >= settings.audio.size())
+            return;
+        clipTimeline->setSelectedRow(row);
+        syncEditors(row);
+    };
+    clipTimeline->setCallbacks(
+        [&](int row) {
+            list->setCurrentRow(row);
+            syncEditors(row);
+        },
+        [&](int row) {
+            updateTrackLabel(row);
+            syncEditors(row);
+        });
     auto refresh = [&] {
         filling = true;
         const int row = list->currentRow();
@@ -798,6 +1115,8 @@ void Timeline::editAudio()
         const int nextRow = settings.audio.isEmpty()
             ? -1 : qBound(0, row, int(settings.audio.size()) - 1);
         list->setCurrentRow(nextRow);
+        clipTimeline->setSelectedRow(nextRow);
+        clipTimeline->refreshLayout();
         const bool has = list->currentRow() >= 0;
         offset->setEnabled(has);
         volume->setEnabled(has);
@@ -840,6 +1159,7 @@ void Timeline::editAudio()
             const int row = list->currentRow();
             settings.audio[row].offsetMs = v;
             updateTrackLabel(row);
+            clipTimeline->update();
         }
     });
     connect(volume, &QSpinBox::valueChanged, &dialog, [&](int v) {
@@ -853,6 +1173,7 @@ void Timeline::editAudio()
     connect(fadeOut, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0)
             settings.audio[list->currentRow()].fadeOutMs = v;
+        clipTimeline->update();
     });
     connect(trimStart, &QSpinBox::valueChanged, &dialog, [&](int v) {
         if (!filling && list->currentRow() >= 0) {
@@ -864,6 +1185,7 @@ void Timeline::editAudio()
                 trimEnd->setValue(0);
             }
             updateTrackLabel(list->currentRow());
+            clipTimeline->update();
         }
     });
     connect(trimEnd, &QSpinBox::valueChanged, &dialog, [&](int v) {
@@ -875,6 +1197,7 @@ void Timeline::editAudio()
                 trimEnd->setValue(track.trimEndMs);
             }
             updateTrackLabel(list->currentRow());
+            clipTimeline->update();
         }
     });
     auto moveTrack = [&](int delta) {
