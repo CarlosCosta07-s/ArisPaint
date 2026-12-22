@@ -457,7 +457,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             refreshSelectionRow();
         });
         layout->addWidget(card);
-        connect(m_canvas, &Canvas::selectionChanged, this, [this](bool) { refreshSelectionRow(); });
+        connect(m_canvas, &Canvas::selectionChanged, this,
+                [this](bool) { refreshSelectionRow(); });
     }
 
     auto *top = new QHBoxLayout;
@@ -879,6 +880,39 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_doc->addLayerMask(m_doc->activeIndex()))
             QToolTip::showText(QCursor::pos(), tr("Não foi possível adicionar a máscara. Verifique se já existe ou se há memória disponível."), m_list);
     });
+    auto *maskCreationMenu = new QMenu(m_addMaskButton);
+    m_revealSelectionMaskAction = maskCreationMenu->addAction(tr("Revelar seleção"));
+    m_revealSelectionMaskAction->setObjectName(QStringLiteral("layerMaskRevealSelectionAction"));
+    m_revealSelectionMaskAction->setToolTip(
+        tr("Cria uma máscara branca dentro da seleção e preta fora dela."));
+    m_hideSelectionMaskAction = maskCreationMenu->addAction(tr("Ocultar seleção"));
+    m_hideSelectionMaskAction->setObjectName(QStringLiteral("layerMaskHideSelectionAction"));
+    m_hideSelectionMaskAction->setToolTip(
+        tr("Cria uma máscara preta dentro da seleção e branca fora dela."));
+    m_addMaskButton->setMenu(maskCreationMenu);
+    m_addMaskButton->setPopupMode(QToolButton::MenuButtonPopup);
+    connect(m_revealSelectionMaskAction, &QAction::triggered, this, [this] {
+        m_canvas->finishInteraction();
+        const QImage initialMask = m_canvas->selectionMaskImage(false);
+        if (initialMask.isNull()
+            || !m_doc->addLayerMask(m_doc->activeIndex(), initialMask))
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Não foi possível criar a máscara a partir da seleção."),
+                m_list);
+    });
+    connect(m_hideSelectionMaskAction, &QAction::triggered, this, [this] {
+        m_canvas->finishInteraction();
+        const QImage initialMask = m_canvas->selectionMaskImage(true);
+        if (initialMask.isNull()
+            || !m_doc->addLayerMask(m_doc->activeIndex(), initialMask))
+            QToolTip::showText(
+                QCursor::pos(),
+                tr("Não foi possível criar a máscara a partir da seleção."),
+                m_list);
+    });
+    m_revealSelectionMaskAction->setEnabled(m_canvas->hasSelection());
+    m_hideSelectionMaskAction->setEnabled(m_canvas->hasSelection());
     m_removeMaskButton = addButton(Icons::Id::Delete, tr("Remover máscara da camada ativa"),
               QStringLiteral("removeLayerMaskButton"), [this] {
         if (!m_doc->removeLayerMask(m_doc->activeIndex()))
@@ -2700,6 +2734,10 @@ void LayerPanel::refreshBackground()
 
 void LayerPanel::refreshSelectionRow()
 {
+    if (m_revealSelectionMaskAction)
+        m_revealSelectionMaskAction->setEnabled(m_canvas->hasSelection());
+    if (m_hideSelectionMaskAction)
+        m_hideSelectionMaskAction->setEnabled(m_canvas->hasSelection());
     if (!m_selectionPreview || !m_selectionStatus)
         return;
     const QSize box(88, 52);
