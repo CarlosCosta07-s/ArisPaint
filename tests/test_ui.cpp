@@ -6621,13 +6621,37 @@ private slots:
             trackVolume->setValue(80);
             trackMute->setChecked(true);
             clipMute->setChecked(true);
-            // Os pontos de fade também podem ser ajustados diretamente no clipe.
-            fadeIn->setValue(100);
-            fadeOut->setValue(100);
             QApplication::processEvents();
             const int basePlotWidth = qMax(1, clipTimeline->width() - 146);
             const int clipLeft = 134 + qRound(250.0 * basePlotWidth / 1000.0);
             const int clipRight = 134 + basePlotWidth;
+            const int fadeHandleInset = qRound(qMin(12.0,
+                (clipRight - clipLeft) * 0.3));
+
+            // Um fade zerado pode ser criado diretamente pelo controle interno do clipe.
+            const QPoint fadeInStart(clipLeft + fadeHandleInset, 45);
+            const QPoint fadeInCreated(clipLeft + 42, 45);
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeInStart);
+            QMouseEvent createFadeIn(QEvent::MouseMove, fadeInCreated,
+                                     clipTimeline->mapToGlobal(fadeInCreated),
+                                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &createFadeIn);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeInCreated);
+            QCOMPARE(fadeIn->value(), qRound(42.0 * 1000 / basePlotWidth));
+
+            const QPoint fadeOutStart(clipRight - fadeHandleInset, 45);
+            const QPoint fadeOutCreated(clipRight - 42, 45);
+            QTest::mousePress(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeOutStart);
+            QMouseEvent createFadeOut(QEvent::MouseMove, fadeOutCreated,
+                                      clipTimeline->mapToGlobal(fadeOutCreated),
+                                      Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(clipTimeline, &createFadeOut);
+            QTest::mouseRelease(clipTimeline, Qt::LeftButton, Qt::NoModifier, fadeOutCreated);
+            QCOMPARE(fadeOut->value(), qRound(42.0 * 1000 / basePlotWidth));
+
+            // Fades existentes continuam aceitando ajuste fino com o mesmo controle.
+            fadeIn->setValue(100);
+            fadeOut->setValue(100);
             const int fadeOffset = qRound(100.0 * basePlotWidth / 1000.0);
             const int fadeDeltaMs = qRound(20.0 * 1000 / basePlotWidth);
             const QPoint fadeInHandle(clipLeft + fadeOffset, 45);
