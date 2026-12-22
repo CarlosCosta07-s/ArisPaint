@@ -30,6 +30,7 @@
 #include <QMouseEvent>
 #include <QClipboard>
 #include <QComboBox>
+#include <QItemSelectionModel>
 #include "core/Animation.h"
 #include "core/Manga.h"
 #include <QCheckBox>
@@ -7446,7 +7447,8 @@ private slots:
         list->item(folderRow)->setSelected(false);
         QCOMPARE(summary->text(), QStringLiteral("Seleção em lote: 2 camadas"));
 
-        list->clearSelection();
+        list->selectionModel()->clear();
+        QTRY_VERIFY(list->selectedItems().isEmpty());
         QTRY_COMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
     }
 
