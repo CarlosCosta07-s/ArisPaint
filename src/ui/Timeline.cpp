@@ -786,7 +786,7 @@ private:
                 || m_durationProbes.value(path) != player)
                 return;
             finishDurationProbe(player, path,
-                                int(qBound<qint64>(1, duration, 3600000)));
+                                int(qBound<qint64>(qint64(1), duration, qint64(3600000))));
         });
         connect(player, &QMediaPlayer::mediaStatusChanged, this,
                 [this, player, path](QMediaPlayer::MediaStatus status) {
@@ -795,7 +795,7 @@ private:
                 return;
             if (status == QMediaPlayer::LoadedMedia && player->duration() > 0) {
                 finishDurationProbe(player, path,
-                    int(qBound<qint64>(1, player->duration(), 3600000)));
+                    int(qBound<qint64>(qint64(1), player->duration(), qint64(3600000))));
             } else if (status == QMediaPlayer::InvalidMedia) {
                 finishDurationProbe(player, path, -1);
             }
