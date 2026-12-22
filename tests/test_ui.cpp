@@ -57,7 +57,6 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QListWidget>
-#include <QItemSelectionModel>
 #include <QPushButton>
 #include <QSlider>
 #include <QScrollBar>
@@ -8196,13 +8195,15 @@ private slots:
         QVERIFY(up);
         QVERIFY(down);
 
-        const auto selectLayer = [list](int index) {
+        const auto selectLayer = [list, &w](int index) {
             list->clearSelection();
+            // Alterar a camada ativa reconstrói a lista de forma síncrona;
+            // só procure o QListWidgetItem depois dessa atualização.
+            w.document()->setActiveIndex(index);
             for (int row = 0; row < list->count(); ++row) {
                 QListWidgetItem *item = list->item(row);
                 if (item->data(Qt::UserRole).toInt() == 0
                     && item->data(Qt::UserRole + 1).toInt() == index) {
-                    list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
                     item->setSelected(true);
                     return true;
                 }
