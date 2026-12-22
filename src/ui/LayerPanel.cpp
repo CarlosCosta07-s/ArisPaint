@@ -641,6 +641,24 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     moveToBottom->setAccessibleName(tr("Mover seleção para a base"));
     moveToBottom->setToolButtonStyle(Qt::ToolButtonTextOnly);
     moveToBottom->setFixedWidth(36);
+    auto *moveOneUp = addButton(
+        Icons::Id::Up, tr("Mover a seleção uma posição para cima"),
+        QStringLiteral("moveSelectedItemsUpButton"),
+        [this] { moveSelectedItemsByStep(1); });
+    moveOneUp->setIcon(QIcon());
+    moveOneUp->setText(QStringLiteral("↑"));
+    moveOneUp->setAccessibleName(tr("Mover seleção uma posição para cima"));
+    moveOneUp->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    moveOneUp->setFixedWidth(32);
+    auto *moveOneDown = addButton(
+        Icons::Id::Down, tr("Mover a seleção uma posição para baixo"),
+        QStringLiteral("moveSelectedItemsDownButton"),
+        [this] { moveSelectedItemsByStep(-1); });
+    moveOneDown->setIcon(QIcon());
+    moveOneDown->setText(QStringLiteral("↓"));
+    moveOneDown->setAccessibleName(tr("Mover seleção uma posição para baixo"));
+    moveOneDown->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    moveOneDown->setFixedWidth(32);
     batchOrder->addStretch();
 
     target = batchProperties;
@@ -1888,6 +1906,83 @@ void LayerPanel::moveSelectedItemsToEdge(bool toTop)
 
     // A atualização da lista é síncrona; restaure as linhas selecionadas pelo
     // mapeamento de índices e os cabeçalhos pelo ID estável da pasta.
+    for (int row = 0; row < m_list->count(); ++row) {
+        QListWidgetItem *item = m_list->item(row);
+        const int kind = item->data(ItemKindRole).toInt();
+        if (kind == GroupItem) {
+            if (selectedGroups.contains(item->data(ItemDataRole).toUInt()))
+                item->setSelected(true);
+            continue;
+        }
+        if (kind != LayerItem)
+            continue;
+        const int newIndex = item->data(ItemDataRole).toInt();
+        for (int oldIndex : selectedLayerIndices) {
+            if (oldIndex >= 0 && oldIndex < oldToNew.size()
+                && oldToNew.at(oldIndex) == newIndex) {
+                item->setSelected(true);
+                break;
+            }
+        }
+    }
+}
+
+void LayerPanel::moveSelectedItemsByStep(int delta)
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> sourceIndices;
+    QSet<int> selectedLayerIndices;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0)
+            selectedGroups.insert(id);
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index <= 0 || index >= m_doc->layerCount())
+            continue;
+        selectedLayerIndices.insert(index);
+        sourceIndices.append(index);
+    }
+
+    for (quint32 id : selectedGroups) {
+        int highestIndex = -1;
+        for (int i = 1; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                highestIndex = i;
+        }
+        if (highestIndex >= 1)
+            sourceIndices.append(highestIndex);
+    }
+
+    if (sourceIndices.isEmpty()) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Selecione uma ou mais camadas ou pastas para reordenar."),
+            m_list);
+        return;
+    }
+
+    const quint32 previousSelectedGroup = m_selectedGroupId;
+    m_selectedGroupId = selectedGroups.size() == 1
+        ? *selectedGroups.cbegin() : 0;
+    QVector<int> oldToNew;
+    if (!m_doc->moveItemsByStep(sourceIndices, delta, &oldToNew)) {
+        m_selectedGroupId = previousSelectedGroup;
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("A seleção já está nesse limite ou contém itens bloqueados."),
+            m_list);
+        return;
+    }
+
     for (int row = 0; row < m_list->count(); ++row) {
         QListWidgetItem *item = m_list->item(row);
         const int kind = item->data(ItemKindRole).toInt();

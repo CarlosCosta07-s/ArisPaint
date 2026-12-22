@@ -2238,8 +2238,6 @@ bool Document::moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
     if (sourceIndices.isEmpty() || m_layers.size() <= 1)
         return false;
 
-    // Selecionar qualquer membro inclui a pasta inteira. O fundo (índice zero)
-    // é estrutural e nunca participa de uma movimentação da pilha.
     QVector<bool> movingMask(m_layers.size(), false);
     for (int index : sourceIndices) {
         if (index <= 0 || index >= m_layers.size())
@@ -2263,72 +2261,173 @@ bool Document::moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
             movingMask[member] = true;
     }
 
-    QVector<Layer> moving;
-    QVector<Layer> remaining;
-    QVector<int> movingOffset(m_layers.size(), -1);
-    QVector<int> remainingOffset(m_layers.size(), -1);
-    moving.reserve(m_layers.size() - 1);
-    remaining.reserve(m_layers.size() - 1);
-
-    for (int i = 1; i < m_layers.size(); ++i) {
-        if (movingMask.at(i)) {
-            if (isLayerLocked(i))
-                return false;
-            movingOffset[i] = moving.size();
-            moving.append(m_layers.at(i));
-        } else {
-            remainingOffset[i] = remaining.size();
-            remaining.append(m_layers.at(i));
+    // Reordena unidades inteiras: uma pasta nunca é dividida, mesmo quando
+    // a seleção combina membros dela com camadas soltas.
+    QVector<QVector<int>> movingUnits;
+    QVector<QVector<int>> remainingUnits;
+    for (int first = 1; first < m_layers.size();) {
+        int last = first;
+        const quint32 groupId = m_layers.at(first).groupId;
+        if (groupId != 0) {
+            while (last + 1 < m_layers.size()
+                   && m_layers.at(last + 1).groupId == groupId) {
+                ++last;
+            }
         }
+
+        QVector<int> unit;
+        unit.reserve(last - first + 1);
+        for (int index = first; index <= last; ++index) {
+            if (movingMask.at(index) && isLayerLocked(index))
+                return false;
+            unit.append(index);
+        }
+        if (movingMask.at(first))
+            movingUnits.append(unit);
+        else
+            remainingUnits.append(unit);
+        first = last + 1;
     }
 
-    if (moving.isEmpty() || remaining.isEmpty())
+    if (movingUnits.isEmpty() || remainingUnits.isEmpty())
         return false;
+
+    QVector<QVector<int>> orderedUnits;
+    orderedUnits.reserve(movingUnits.size() + remainingUnits.size());
+    if (toTop) {
+        orderedUnits = remainingUnits;
+        for (const QVector<int> &unit : movingUnits)
+            orderedUnits.append(unit);
+    } else {
+        orderedUnits = movingUnits;
+        for (const QVector<int> &unit : remainingUnits)
+            orderedUnits.append(unit);
+    }
 
     QVector<Layer> next;
     next.reserve(m_layers.size());
     next.append(m_layers.at(0));
-    if (toTop) {
-        for (const Layer &layer : remaining)
-            next.append(layer);
-        for (const Layer &layer : moving)
-            next.append(layer);
-    } else {
-        for (const Layer &layer : moving)
-            next.append(layer);
-        for (const Layer &layer : remaining)
-            next.append(layer);
-    }
-
-    QVector<int> indexMap;
-    if (oldToNew)
-        indexMap.resize(m_layers.size());
-    bool changed = false;
-    int newActive = m_active;
-    for (int oldIndex = 0; oldIndex < m_layers.size(); ++oldIndex) {
-        int newIndex = 0;
-        if (oldIndex > 0 && movingMask.at(oldIndex)) {
-            newIndex = 1 + (toTop ? remaining.size() : 0)
-                + movingOffset.at(oldIndex);
-        } else if (oldIndex > 0) {
-            newIndex = 1 + (toTop ? 0 : moving.size())
-                + remainingOffset.at(oldIndex);
+    QVector<int> indexMap(m_layers.size(), 0);
+    for (const QVector<int> &unit : orderedUnits) {
+        for (int oldIndex : unit) {
+            indexMap[oldIndex] = next.size();
+            next.append(m_layers.at(oldIndex));
         }
-        changed = changed || newIndex != oldIndex;
-        if (oldToNew)
-            indexMap[oldIndex] = newIndex;
-        if (oldIndex == m_active)
-            newActive = newIndex;
     }
 
+    bool changed = false;
+    for (int oldIndex = 1; oldIndex < indexMap.size(); ++oldIndex)
+        changed = changed || indexMap.at(oldIndex) != oldIndex;
     if (!changed)
         return false;
+
     if (oldToNew)
         *oldToNew = indexMap;
-
-    changeLayers(next, newActive,
+    changeLayers(next, indexMap.at(m_active),
                  toTop ? tr("Mover itens selecionados para o topo")
                        : tr("Mover itens selecionados para a base"));
+    return true;
+}
+
+bool Document::moveItemsByStep(const QVector<int> &sourceIndices, int delta,
+                               QVector<int> *oldToNew)
+{
+    if (oldToNew)
+        oldToNew->clear();
+    if ((delta != -1 && delta != 1) || sourceIndices.isEmpty()
+        || m_layers.size() <= 1) {
+        return false;
+    }
+
+    QVector<bool> movingMask(m_layers.size(), false);
+    for (int index : sourceIndices) {
+        if (index <= 0 || index >= m_layers.size())
+            return false;
+
+        const quint32 groupId = m_layers.at(index).groupId;
+        if (groupId == 0) {
+            movingMask[index] = true;
+            continue;
+        }
+
+        int first = index;
+        int last = index;
+        while (first > 0 && m_layers.at(first - 1).groupId == groupId)
+            --first;
+        while (last + 1 < m_layers.size()
+               && m_layers.at(last + 1).groupId == groupId) {
+            ++last;
+        }
+        for (int member = first; member <= last; ++member)
+            movingMask[member] = true;
+    }
+
+    QVector<QVector<int>> units;
+    QVector<bool> selectedUnits;
+    for (int first = 1; first < m_layers.size();) {
+        int last = first;
+        const quint32 groupId = m_layers.at(first).groupId;
+        if (groupId != 0) {
+            while (last + 1 < m_layers.size()
+                   && m_layers.at(last + 1).groupId == groupId) {
+                ++last;
+            }
+        }
+
+        QVector<int> unit;
+        unit.reserve(last - first + 1);
+        for (int index = first; index <= last; ++index) {
+            if (movingMask.at(index) && isLayerLocked(index))
+                return false;
+            unit.append(index);
+        }
+        units.append(unit);
+        selectedUnits.append(movingMask.at(first));
+        first = last + 1;
+    }
+
+    if (delta > 0) {
+        for (int i = units.size() - 2; i >= 0; --i) {
+            if (selectedUnits.at(i) && !selectedUnits.at(i + 1)) {
+                units.swapItemsAt(i, i + 1);
+                const bool previous = selectedUnits.at(i);
+                selectedUnits[i] = selectedUnits.at(i + 1);
+                selectedUnits[i + 1] = previous;
+            }
+        }
+    } else {
+        for (int i = 1; i < units.size(); ++i) {
+            if (selectedUnits.at(i) && !selectedUnits.at(i - 1)) {
+                units.swapItemsAt(i, i - 1);
+                const bool previous = selectedUnits.at(i);
+                selectedUnits[i] = selectedUnits.at(i - 1);
+                selectedUnits[i - 1] = previous;
+            }
+        }
+    }
+
+    QVector<Layer> next;
+    next.reserve(m_layers.size());
+    next.append(m_layers.at(0));
+    QVector<int> indexMap(m_layers.size(), 0);
+    for (const QVector<int> &unit : units) {
+        for (int oldIndex : unit) {
+            indexMap[oldIndex] = next.size();
+            next.append(m_layers.at(oldIndex));
+        }
+    }
+
+    bool changed = false;
+    for (int oldIndex = 1; oldIndex < indexMap.size(); ++oldIndex)
+        changed = changed || indexMap.at(oldIndex) != oldIndex;
+    if (!changed)
+        return false;
+
+    if (oldToNew)
+        *oldToNew = indexMap;
+    changeLayers(next, indexMap.at(m_active),
+                 delta > 0 ? tr("Mover seleção uma posição para cima")
+                           : tr("Mover seleção uma posição para baixo"));
     return true;
 }
 

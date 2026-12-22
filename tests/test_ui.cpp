@@ -8076,6 +8076,76 @@ private slots:
         QCOMPARE(w.document()->layer(4).name, QStringLiteral("Camada 3"));
     }
 
+    void layerPanelMovesSelectedLayerOneStepAcrossWholeFolder()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        for (int i = 0; i < 6; ++i)
+            w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta inferior")));
+        const quint32 lowerGroup = w.document()->layer(1).groupId;
+        QVERIFY(w.document()->createGroup({4, 5}, QStringLiteral("Pasta superior")));
+        const quint32 upperGroup = w.document()->layer(4).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *up = w.findChild<QToolButton *>(
+            QStringLiteral("moveSelectedItemsUpButton"));
+        auto *down = w.findChild<QToolButton *>(
+            QStringLiteral("moveSelectedItemsDownButton"));
+        QVERIFY(list);
+        QVERIFY(up);
+        QVERIFY(down);
+
+        const auto selectLayer = [list](int index) {
+            list->clearSelection();
+            for (int row = 0; row < list->count(); ++row) {
+                QListWidgetItem *item = list->item(row);
+                if (item->data(Qt::UserRole).toInt() == 0
+                    && item->data(Qt::UserRole + 1).toInt() == index) {
+                    item->setSelected(true);
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto selectedLayerIndex = [list] {
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                if (item->isSelected() && item->data(Qt::UserRole).toInt() == 0)
+                    return item->data(Qt::UserRole + 1).toInt();
+            }
+            return -1;
+        };
+
+        QVERIFY(selectLayer(3));
+        const int beforeUp = w.document()->undoStack()->index();
+        up->click();
+        QCOMPARE(w.document()->undoStack()->index(), beforeUp + 1);
+        QCOMPARE(w.document()->layer(3).groupId, upperGroup);
+        QCOMPARE(w.document()->layer(4).groupId, upperGroup);
+        QCOMPARE(w.document()->layer(5).name, QStringLiteral("Camada 3"));
+        QCOMPARE(selectedLayerIndex(), 5);
+
+        const int beforeDown = w.document()->undoStack()->index();
+        down->click();
+        QCOMPARE(w.document()->undoStack()->index(), beforeDown + 1);
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).groupId, upperGroup);
+        QCOMPARE(w.document()->layer(5).groupId, upperGroup);
+        QCOMPARE(selectedLayerIndex(), 3);
+
+        w.document()->undoStack()->undo();
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layer(3).name, QStringLiteral("Camada 3"));
+        QCOMPARE(w.document()->layer(4).groupId, upperGroup);
+        QCOMPARE(w.document()->layer(5).groupId, upperGroup);
+        QCOMPARE(w.document()->layer(1).groupId, lowerGroup);
+        QCOMPARE(w.document()->layer(2).groupId, lowerGroup);
+    }
+
     void layerPanelDuplicatesSelectedFoldersAndLayersInOneUndoStep()
     {
         MainWindow w;

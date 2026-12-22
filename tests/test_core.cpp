@@ -7517,6 +7517,67 @@ private slots:
         QCOMPARE(doc.layer(0).name, backgroundName);
     }
 
+    void movingSelectionOneStepTreatsFoldersAsAtomicBlocks()
+    {
+        Document doc;
+        doc.reset(QSize(8, 8), Qt::white);
+        for (int i = 0; i < 6; ++i)
+            doc.addLayer();
+        QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta inferior")));
+        const quint32 lowerGroup = doc.layer(1).groupId;
+        QVERIFY(doc.createGroup({4, 5}, QStringLiteral("Pasta superior")));
+        const quint32 upperGroup = doc.layer(4).groupId;
+        const QString layerThree = doc.layer(3).name;
+        const QString layerSix = doc.layer(6).name;
+        doc.setActiveIndex(3);
+
+        const int beforeUp = doc.undoStack()->index();
+        QVector<int> oldToNew;
+        QVERIFY(doc.moveItemsByStep({3}, 1, &oldToNew));
+        QCOMPARE(doc.undoStack()->index(), beforeUp + 1);
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).groupId, lowerGroup);
+        QCOMPARE(doc.layer(2).groupId, lowerGroup);
+        QCOMPARE(doc.layer(3).groupId, upperGroup);
+        QCOMPARE(doc.layer(4).groupId, upperGroup);
+        QCOMPARE(doc.layer(5).name, layerThree);
+        QCOMPARE(doc.layer(6).name, layerSix);
+        QCOMPARE(oldToNew.at(3), 5);
+        QCOMPARE(oldToNew.at(4), 3);
+        QCOMPARE(oldToNew.at(5), 4);
+        QCOMPARE(doc.activeIndex(), 5);
+
+        const int beforeDown = doc.undoStack()->index();
+        QVERIFY(doc.moveItemsByStep({5}, -1, &oldToNew));
+        QCOMPARE(doc.undoStack()->index(), beforeDown + 1);
+        QCOMPARE(doc.layer(0).name, QStringLiteral("Fundo"));
+        QCOMPARE(doc.layer(1).groupId, lowerGroup);
+        QCOMPARE(doc.layer(2).groupId, lowerGroup);
+        QCOMPARE(doc.layer(3).name, layerThree);
+        QCOMPARE(doc.layer(4).groupId, upperGroup);
+        QCOMPARE(doc.layer(5).groupId, upperGroup);
+        QCOMPARE(doc.activeIndex(), 3);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(3).groupId, upperGroup);
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(3).name, layerThree);
+        QCOMPARE(doc.layer(4).groupId, upperGroup);
+        QCOMPARE(doc.layer(5).groupId, upperGroup);
+
+        const int beforeNoOps = doc.undoStack()->index();
+        QVERIFY(!doc.moveItemsByStep({1}, -1));
+        QVERIFY(!doc.moveItemsByStep({6}, 1));
+        QVERIFY(!doc.moveItemsByStep({0}, 1));
+        QVERIFY(!doc.moveItemsByStep({3}, 0));
+        QCOMPARE(doc.undoStack()->index(), beforeNoOps);
+
+        doc.setGroupLocked(upperGroup, true);
+        const int whileLocked = doc.undoStack()->index();
+        QVERIFY(!doc.moveItemsByStep({4}, 1));
+        QCOMPARE(doc.undoStack()->index(), whileLocked);
+    }
+
     void deletingSelectedLayersAndFoldersUsesOneUndoStep()
     {
         Document doc;

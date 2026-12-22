@@ -214,6 +214,9 @@ public:
     // Move camadas soltas e pastas completas para o topo ou a base, mantendo o fundo fixo.
     bool moveItemsToEdge(const QVector<int> &sourceIndices, bool toTop,
                          QVector<int> *oldToNew = nullptr);
+    // Desloca os blocos selecionados em uma posição, sem separar pastas.
+    bool moveItemsByStep(const QVector<int> &sourceIndices, int delta,
+                         QVector<int> *oldToNew = nullptr);
     void mergeDown();
     // Junta todas as camadas visíveis em uma só; as ocultas continuam acima, fora de pastas.
     void mergeVisible();
