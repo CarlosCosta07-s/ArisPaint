@@ -682,6 +682,50 @@ int Canvas::selectionCoverageAt(int x, int y) const
     return m_selectionMask.constScanLine(localY)[localX];
 }
 
+QImage Canvas::selectionMaskImage(bool inverted) const
+{
+    if (!m_hasSelection || !m_doc)
+        return {};
+
+    QImage result(m_doc->size(), QImage::Format_ARGB32_Premultiplied);
+    if (result.isNull())
+        return {};
+    result.fill(Qt::black);
+
+    if (!m_selectionMask.isNull()) {
+        const QRect area = selectionCoverageRect().intersected(m_doc->rect());
+        for (int y = area.top(); y <= area.bottom(); ++y) {
+            QRgb *destination = reinterpret_cast<QRgb *>(result.scanLine(y));
+            const uchar *coverage = m_selectionMask.constScanLine(
+                y - m_selectionMaskOrigin.y());
+            for (int x = area.left(); x <= area.right(); ++x) {
+                int value = coverage[x - m_selectionMaskOrigin.x()];
+                if (inverted)
+                    value = 255 - value;
+                destination[x] = qRgba(value, value, value, 255);
+            }
+        }
+    } else {
+        QPainter painter(&result);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::white);
+        painter.drawPath(m_selectionPath);
+        painter.end();
+
+        if (inverted) {
+            for (int y = 0; y < result.height(); ++y) {
+                QRgb *line = reinterpret_cast<QRgb *>(result.scanLine(y));
+                for (int x = 0; x < result.width(); ++x) {
+                    const int value = 255 - qRed(line[x]);
+                    line[x] = qRgba(value, value, value, 255);
+                }
+            }
+        }
+    }
+    return result;
+}
+
 void Canvas::applySelectionCoverage(QImage &pixels, const QImage &original,
                                     const QRect &area) const
 {
