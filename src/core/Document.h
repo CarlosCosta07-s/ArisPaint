@@ -262,6 +262,8 @@ public:
     bool removeLayerMask(int i);
     void setLayerMaskEnabled(int i, bool enabled);
     bool invertLayerMask(int i);
+    // Incorpora a máscara aos pixels; só para camadas raster sem efeitos ativos.
+    bool applyLayerMask(int i);
     bool createGroup(const QVector<int> &layerIndices, const QString &name);
     bool ungroup(quint32 id);
     void renameGroup(quint32 id, const QString &name);
