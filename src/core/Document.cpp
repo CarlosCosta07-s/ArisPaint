@@ -1198,6 +1198,7 @@ static AnimationSettings normalizedAnimation(AnimationSettings a)
         a.onionAfterColor = QColor(40, 170, 90);
     a.onionBeforeOpacity = qBound(0, a.onionBeforeOpacity, 100);
     a.onionAfterOpacity = qBound(0, a.onionAfterOpacity, 100);
+    a.masterVolume = qBound(0, a.masterVolume, 200);
     if (a.audio.size() > AnimationSettings::MaxAudioTracks)
         a.audio.resize(AnimationSettings::MaxAudioTracks);
     for (AudioTrack &t : a.audio) {
