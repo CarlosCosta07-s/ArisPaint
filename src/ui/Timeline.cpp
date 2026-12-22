@@ -129,7 +129,8 @@ protected:
             if (clip.isEmpty())
                 continue;
 
-            const QColor color = QColor::fromHsv((row * 47 + 190) % 360, 145, 205);
+            const QColor color = track.muted ? QColor(105, 110, 122)
+                : QColor::fromHsv((row * 47 + 190) % 360, 145, 205);
             painter.setPen(Qt::NoPen);
             painter.setBrush(color);
             painter.drawRoundedRect(clip, 5, 5);
@@ -153,7 +154,7 @@ protected:
                 painter.setPen(QColor(255, 255, 255, 235));
                 painter.drawText(clip.adjusted(7, 0, -7, 0),
                                  Qt::AlignVCenter | Qt::AlignLeft,
-                                 tr("%1%").arg(track.volume));
+                                 track.muted ? tr("MUDO") : tr("%1%").arg(track.volume));
             }
             painter.setPen(QPen(color.lighter(155), 1));
             painter.setBrush(Qt::NoBrush);
@@ -794,8 +795,9 @@ void Timeline::exportAnimation()
     const QVector<QImage> frames =
         Animation::expand(Animation::frames(*m_doc), Animation::holds(*m_doc));
     QString error;
-    const bool ok = AnimationExport::save(frames, m_doc->animation().fps,
-                                          m_doc->animation().audio, format, path, &error);
+    const AnimationSettings settings = m_doc->animation();
+    const bool ok = AnimationExport::save(frames, settings.fps, settings.audio,
+                                          format, path, &error, settings.masterVolume);
     QApplication::restoreOverrideCursor();
     if (!ok)
         QMessageBox::warning(this, tr("Não foi possível exportar"), error);
@@ -989,6 +991,20 @@ void Timeline::editAudio()
     auto *list = new QListWidget;
     list->setObjectName(QStringLiteral("audioTrackList"));
     box->addWidget(list);
+    auto *mixForm = new QHBoxLayout;
+    mixForm->addWidget(new QLabel(tr("Volume geral")));
+    auto *masterVolume = new QSpinBox;
+    masterVolume->setObjectName(QStringLiteral("audioMasterVolumeSpin"));
+    masterVolume->setRange(0, 200);
+    masterVolume->setSuffix(QStringLiteral(" %"));
+    masterVolume->setValue(settings.masterVolume);
+    masterVolume->setToolTip(tr("Ajusta o volume de todas as faixas na exportação."));
+    mixForm->addWidget(masterVolume);
+    mixForm->addStretch();
+    auto *trackMute = new QCheckBox(tr("Silenciar faixa selecionada"));
+    trackMute->setObjectName(QStringLiteral("audioTrackMuteCheck"));
+    mixForm->addWidget(trackMute);
+    box->addLayout(mixForm);
     const int timelineDuration = Animation::durationMs(
         Animation::holds(*m_doc), settings.fps);
     auto *clipTimeline = new AudioClipTimeline(
@@ -1075,9 +1091,10 @@ void Timeline::editAudio()
         const AudioTrack &track = settings.audio.at(index);
         const QString end = track.trimEndMs > 0
             ? QString::number(track.trimEndMs) : tr("fim");
-        return tr("%1. %2 · Linha %3 ms · Origem %4–%5 ms")
+        return tr("%1. %2%3 · Linha %4 ms · Origem %5–%6 ms")
             .arg(index + 1)
             .arg(QFileInfo(track.path).fileName())
+            .arg(track.muted ? tr(" [mudo]") : QString())
             .arg(track.offsetMs)
             .arg(track.trimStartMs)
             .arg(end);
@@ -1097,6 +1114,8 @@ void Timeline::editAudio()
         fadeOut->setValue(qMin(track.fadeOutMs, 60000));
         trimStart->setValue(track.trimStartMs);
         trimEnd->setValue(track.trimEndMs);
+        trackMute->setChecked(track.muted);
+        trackMute->setEnabled(true);
         moveUp->setEnabled(row > 0);
         moveDown->setEnabled(row + 1 < settings.audio.size());
         filling = false;
@@ -1128,6 +1147,7 @@ void Timeline::editAudio()
         fadeOut->setEnabled(has);
         trimStart->setEnabled(has);
         trimEnd->setEnabled(has);
+        trackMute->setEnabled(has);
         remove->setEnabled(has);
         moveUp->setEnabled(has && list->currentRow() > 0);
         moveDown->setEnabled(has && list->currentRow() + 1 < settings.audio.size());
@@ -1140,9 +1160,21 @@ void Timeline::editAudio()
             fadeOut->setValue(qMin(track.fadeOutMs, 60000));
             trimStart->setValue(track.trimStartMs);
             trimEnd->setValue(track.trimEndMs);
+            trackMute->setChecked(track.muted);
         }
         filling = false;
     };
+    connect(masterVolume, qOverload<int>(&QSpinBox::valueChanged), &dialog, [&](int value) {
+        settings.masterVolume = value;
+    });
+    connect(trackMute, &QCheckBox::toggled, &dialog, [&](bool muted) {
+        const int row = list->currentRow();
+        if (filling || row < 0 || row >= settings.audio.size())
+            return;
+        settings.audio[row].muted = muted;
+        updateTrackLabel(row);
+        clipTimeline->update();
+    });
     connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
         if (filling || row < 0)
             return;
