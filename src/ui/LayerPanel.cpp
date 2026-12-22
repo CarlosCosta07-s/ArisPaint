@@ -589,6 +589,22 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     addButton(Icons::Id::Opacity, tr("Definir opacidade das camadas e pastas selecionadas"),
               QStringLiteral("setSelectedOpacityButton"),
               [this] { setSelectedOpacity(); });
+    auto *batchClipping = addButton(
+        Icons::Id::Check, tr("Alternar recorte das camadas e pastas selecionadas"),
+        QStringLiteral("setSelectedClippingButton"),
+        [this] { toggleSelectedLayerFlag(true); });
+    batchClipping->setIcon(QIcon());
+    batchClipping->setText(QStringLiteral("✂"));
+    batchClipping->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchClipping->setFixedWidth(34);
+    auto *batchAlphaLock = addButton(
+        Icons::Id::Opacity, tr("Alternar bloqueio de transparência dos itens selecionados"),
+        QStringLiteral("setSelectedAlphaLockButton"),
+        [this] { toggleSelectedLayerFlag(false); });
+    batchAlphaLock->setIcon(QIcon());
+    batchAlphaLock->setText(QStringLiteral("α"));
+    batchAlphaLock->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    batchAlphaLock->setFixedWidth(34);
     addButton(Icons::Id::DeleteAll, tr("Excluir camadas e pastas selecionadas"),
               QStringLiteral("deleteSelectedItemsButton"),
               [this] { removeSelectedItems(); });
@@ -1585,6 +1601,75 @@ void LayerPanel::setSelectedOpacity()
         return;
 
     m_doc->setItemsOpacity(layerIndices, groupIds, percentage / 100.0);
+}
+
+void LayerPanel::toggleSelectedLayerFlag(bool clipping)
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    QVector<int> layerIndices;
+    QVector<quint32> groupIds;
+    QSet<quint32> selectedGroups;
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != GroupItem)
+            continue;
+        const quint32 id = item->data(ItemDataRole).toUInt();
+        if (id != 0 && m_doc->group(id) && !selectedGroups.contains(id)) {
+            selectedGroups.insert(id);
+            groupIds.append(id);
+        }
+    }
+
+    for (const QListWidgetItem *item : selected) {
+        if (item->data(ItemKindRole).toInt() != LayerItem)
+            continue;
+        const int index = item->data(ItemDataRole).toInt();
+        if (index < 0 || index >= m_doc->layerCount())
+            continue;
+        const quint32 groupId = m_doc->layer(index).groupId;
+        if (groupId == 0 || !selectedGroups.contains(groupId))
+            layerIndices.append(index);
+    }
+
+    QSet<int> targetIndices;
+    for (int index : layerIndices)
+        targetIndices.insert(index);
+    for (quint32 id : groupIds) {
+        for (int i = 0; i < m_doc->layerCount(); ++i) {
+            if (m_doc->layer(i).groupId == id)
+                targetIndices.insert(i);
+        }
+    }
+
+    bool hasEligibleLayer = false;
+    bool allEnabled = true;
+    for (int index : targetIndices) {
+        const Layer &layer = m_doc->layer(index);
+        if (layer.adjustmentLayer || (clipping && index == 0))
+            continue;
+        hasEligibleLayer = true;
+        allEnabled = allEnabled && (clipping ? layer.clipping : layer.alphaLock);
+    }
+
+    if (!hasEligibleLayer) {
+        QToolTip::showText(
+            QCursor::pos(),
+            clipping ? tr("Selecione camadas que possam receber recorte.")
+                     : tr("Selecione camadas com pixels para bloquear a transparência."),
+            m_list);
+        return;
+    }
+
+    const bool enabled = !allEnabled;
+    const bool changed = clipping
+        ? m_doc->setItemsClipping(layerIndices, groupIds, enabled)
+        : m_doc->setItemsAlphaLock(layerIndices, groupIds, enabled);
+    if (!changed) {
+        QToolTip::showText(
+            QCursor::pos(),
+            tr("Nenhuma camada selecionada precisou ser alterada."),
+            m_list);
+    }
 }
 
 void LayerPanel::duplicateSelectedItems()
