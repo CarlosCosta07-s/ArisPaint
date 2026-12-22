@@ -7854,6 +7854,8 @@ private slots:
         w.document()->addLayer();
         QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta de pintura")));
         const quint32 groupId = w.document()->layer(1).groupId;
+        QVERIFY(w.document()->addLayerMask(1));
+        QVERIFY(w.document()->addLayerMask(3));
         w.document()->addAdjustmentLayer();
         const int adjustmentIndex = w.document()->activeIndex();
         QVERIFY(w.document()->layer(adjustmentIndex).adjustmentLayer);
@@ -7866,9 +7868,12 @@ private slots:
             QStringLiteral("setSelectedClippingButton"));
         auto *alphaLock = w.findChild<QToolButton *>(
             QStringLiteral("setSelectedAlphaLockButton"));
+        auto *masks = w.findChild<QToolButton *>(
+            QStringLiteral("setSelectedMaskEnabledButton"));
         QVERIFY(list);
         QVERIFY(clipping);
         QVERIFY(alphaLock);
+        QVERIFY(masks);
 
         const auto selectFolderAndLooseLayer = [list, groupId] {
             list->clearSelection();
@@ -7915,6 +7920,16 @@ private slots:
         QVERIFY(w.document()->layer(3).alphaLock);
         QVERIFY(!w.document()->layer(adjustmentIndex).alphaLock);
 
+        QVERIFY(selectFolderAndLooseLayer());
+        masks->click();
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 4);
+        QVERIFY(!w.document()->layer(1).maskEnabled);
+        QVERIFY(!w.document()->layer(3).maskEnabled);
+        QVERIFY(w.document()->layer(2).mask.isNull());
+
+        w.document()->undoStack()->undo();
+        QVERIFY(w.document()->layer(1).maskEnabled);
+        QVERIFY(w.document()->layer(3).maskEnabled);
         w.document()->undoStack()->undo();
         QVERIFY(!w.document()->layer(1).alphaLock);
         QVERIFY(!w.document()->layer(2).alphaLock);
