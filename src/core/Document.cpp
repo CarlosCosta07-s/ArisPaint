@@ -1616,6 +1616,40 @@ bool Document::setItemsAlphaLock(const QVector<int> &layerIndices,
     return true;
 }
 
+bool Document::setItemsMaskEnabled(const QVector<int> &layerIndices,
+                                       const QVector<quint32> &groupIds, bool enabled)
+{
+    QSet<int> targets;
+    for (int index : layerIndices) {
+        if (index >= 0 && index < m_layers.size())
+            targets.insert(index);
+    }
+    for (quint32 id : groupIds) {
+        if (id == 0 || !group(id))
+            continue;
+        for (int i = 0; i < m_layers.size(); ++i) {
+            if (m_layers.at(i).groupId == id)
+                targets.insert(i);
+        }
+    }
+
+    QVector<Layer> next = m_layers;
+    bool changed = false;
+    for (int index : targets) {
+        if (next.at(index).mask.isNull() || next.at(index).maskEnabled == enabled)
+            continue;
+        next[index].maskEnabled = enabled;
+        changed = true;
+    }
+    if (!changed)
+        return false;
+
+    changeLayers(next, m_active,
+                 enabled ? tr("Ativar máscaras dos itens selecionados")
+                         : tr("Desativar máscaras dos itens selecionados"));
+    return true;
+}
+
 void Document::setGroupOpacity(quint32 id, qreal opacity)
 {
     if (!std::isfinite(opacity))
