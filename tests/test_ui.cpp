@@ -7447,9 +7447,10 @@ private slots:
         list->item(folderRow)->setSelected(false);
         QCOMPARE(summary->text(), QStringLiteral("Seleção em lote: 2 camadas"));
 
+        // Limpar a seleção múltipla retorna à camada ativa, que continua selecionada.
         list->selectionModel()->clear();
-        QTRY_VERIFY(list->selectedItems().isEmpty());
-        QTRY_COMPARE(summary->text(), QStringLiteral("Nenhum item selecionado"));
+        QTRY_COMPARE(list->selectedItems().size(), 1);
+        QTRY_COMPARE(summary->text(), QStringLiteral("Seleção em lote: 1 camada"));
     }
 
     void layerPanelAppliesBlendModesToSelectedFoldersAndLayers()
