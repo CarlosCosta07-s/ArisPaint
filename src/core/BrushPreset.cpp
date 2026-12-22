@@ -134,7 +134,34 @@ BrushSettings normalizedSettings(const BrushSettings &source)
         result.customTip = QImage();
     }
     result.customTexture = normalizeBrushTextureImage(source.customTexture);
+    result.pressureSizeCurve = normalizeBrushPressureCurve(source.pressureSizeCurve);
+    result.pressureOpacityCurve = normalizeBrushPressureCurve(source.pressureOpacityCurve);
     return result;
+}
+
+QVariantList pressureCurveToVariantList(const QVector<QPointF> &curve)
+{
+    QVariantList points;
+    for (const QPointF &point : curve) {
+        points.append(QVariantMap{
+            {QStringLiteral("x"), point.x()},
+            {QStringLiteral("y"), point.y()}
+        });
+    }
+    return points;
+}
+
+QVector<QPointF> pressureCurveFromVariantList(const QVariantList &stored)
+{
+    QVector<QPointF> points;
+    for (const QVariant &entry : stored) {
+        const QVariantMap point = entry.toMap();
+        if (!point.contains(QStringLiteral("x")) || !point.contains(QStringLiteral("y")))
+            continue;
+        points.append(QPointF(point.value(QStringLiteral("x")).toDouble(),
+                              point.value(QStringLiteral("y")).toDouble()));
+    }
+    return normalizeBrushPressureCurve(points);
 }
 
 QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
@@ -192,6 +219,10 @@ QVariantMap toVariantMap(const QString &name, const BrushSettings &source,
         {QStringLiteral("tiltAffectsShape"), settings.tiltAffectsShape},
         {QStringLiteral("tiltShapeMinimum"), settings.tiltShapeMinimum},
         {QStringLiteral("pressureCurve"), static_cast<int>(settings.pressureCurve)},
+        {QStringLiteral("pressureSizeCurve"),
+         pressureCurveToVariantList(settings.pressureSizeCurve)},
+        {QStringLiteral("pressureOpacityCurve"),
+         pressureCurveToVariantList(settings.pressureOpacityCurve)},
         {QStringLiteral("rotationFollowsStylus"), settings.rotationFollowsStylus},
         {QStringLiteral("rotationFollowsTilt"), settings.rotationFollowsTilt},
         {QStringLiteral("rotationFollowsDirection"), settings.rotationFollowsDirection},
@@ -281,6 +312,10 @@ BrushPreset fromVariantMap(const QVariantMap &map)
     settings.pressureCurve = pressureCurve >= int(PressureCurve::Linear)
         && pressureCurve <= int(PressureCurve::S)
         ? static_cast<PressureCurve>(pressureCurve) : PressureCurve::Linear;
+    settings.pressureSizeCurve = pressureCurveFromVariantList(
+        map.value(QStringLiteral("pressureSizeCurve")).toList());
+    settings.pressureOpacityCurve = pressureCurveFromVariantList(
+        map.value(QStringLiteral("pressureOpacityCurve")).toList());
     settings.rotationFollowsStylus = map.value(QStringLiteral("rotationFollowsStylus"), false).toBool();
     settings.rotationFollowsTilt = map.value(QStringLiteral("rotationFollowsTilt"), false).toBool();
     settings.rotationFollowsDirection =
