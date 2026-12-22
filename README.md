@@ -52,7 +52,7 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 - Máscaras raster e de recorte.
 - Modos de mesclagem, bloqueios e efeitos não destrutivos.
 - Bloqueio de edição individual ou herdado pela pasta, sem impedir ajustes de visibilidade e opacidade.
-- Operações em lote para visibilidade, opacidade, recorte e bloqueio de transparência.
+- Operações em lote para visibilidade, opacidade, recorte, bloqueio de transparência e ativação das máscaras existentes.
 - Transformação, reorganização e histórico para desfazer e refazer alterações.
 
 ### Biblioteca de projetos
