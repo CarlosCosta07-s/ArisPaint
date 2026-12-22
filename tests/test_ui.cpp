@@ -7845,6 +7845,77 @@ private slots:
     }
 
 
+    void layerPanelTogglesClippingAndAlphaLockForSelectedFolders()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta de pintura")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        w.document()->addAdjustmentLayer();
+        const int adjustmentIndex = w.document()->activeIndex();
+        QVERIFY(w.document()->layer(adjustmentIndex).adjustmentLayer);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        auto *clipping = w.findChild<QToolButton *>(
+            QStringLiteral("setSelectedClippingButton"));
+        auto *alphaLock = w.findChild<QToolButton *>(
+            QStringLiteral("setSelectedAlphaLockButton"));
+        QVERIFY(list);
+        QVERIFY(clipping);
+        QVERIFY(alphaLock);
+
+        const auto selectFolderAndLooseLayer = [list, groupId] {
+            list->clearSelection();
+            int folderRow = -1;
+            int looseRow = -1;
+            for (int row = 0; row < list->count(); ++row) {
+                const QListWidgetItem *item = list->item(row);
+                const int kind = item->data(Qt::UserRole).toInt();
+                const int index = item->data(Qt::UserRole + 1).toInt();
+                if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                    folderRow = row;
+                if (kind == 0 && index == 3)
+                    looseRow = row;
+            }
+            if (folderRow >= 0)
+                list->item(folderRow)->setSelected(true);
+            if (looseRow >= 0)
+                list->item(looseRow)->setSelected(true);
+            return folderRow >= 0 && looseRow >= 0;
+        };
+
+        QVERIFY(selectFolderAndLooseLayer());
+        const int originalHistory = w.document()->undoStack()->count();
+        clipping->click();
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 1);
+        QVERIFY(w.document()->layer(1).clipping);
+        QVERIFY(w.document()->layer(2).clipping);
+        QVERIFY(w.document()->layer(3).clipping);
+        QVERIFY(!w.document()->layer(adjustmentIndex).clipping);
+
+        QVERIFY(selectFolderAndLooseLayer());
+        alphaLock->click();
+        QCOMPARE(w.document()->undoStack()->count(), originalHistory + 2);
+        QVERIFY(w.document()->layer(1).alphaLock);
+        QVERIFY(w.document()->layer(2).alphaLock);
+        QVERIFY(w.document()->layer(3).alphaLock);
+        QVERIFY(!w.document()->layer(adjustmentIndex).alphaLock);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).alphaLock);
+        QVERIFY(w.document()->layer(1).clipping);
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).clipping);
+        QVERIFY(!w.document()->layer(2).clipping);
+        QVERIFY(!w.document()->layer(3).clipping);
+    }
+
     void layerPanelDuplicatesSelectedFoldersAndLayersInOneUndoStep()
     {
         MainWindow w;
