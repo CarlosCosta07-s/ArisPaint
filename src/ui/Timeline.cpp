@@ -78,11 +78,11 @@ public:
             sync(m_lastTimelineMs, true);
     }
 
-    void sync(int timelineMs, bool playing)
+    void sync(int timelineMs, bool playing, bool forceSeek = false)
     {
         timelineMs = qMax(0, timelineMs);
-        const bool rewound = m_lastTimelineMs >= 0
-            && timelineMs < m_lastTimelineMs - 50;
+        const bool rewound = forceSeek || (m_lastTimelineMs >= 0
+            && timelineMs < m_lastTimelineMs);
         if (rewound) {
             for (Entry &entry : m_entries) {
                 entry.finished = false;
@@ -159,7 +159,7 @@ public:
                 entry.player->play();
                 entry.started = true;
             } else if (entry.player->isSeekable()
-                       && qAbs(entry.player->position() - sourcePosition) > 350) {
+                       && qAbs(entry.player->position() - sourcePosition) > 120) {
                 entry.player->setPosition(sourcePosition);
             }
         }
@@ -1447,7 +1447,7 @@ void Timeline::previewAnimation()
 
     connect(audioCheck, &QCheckBox::toggled, dialog, [=](bool enabled) {
         audio->setEnabled(enabled);
-        audio->sync((*tick * 1000) / fps, timer->isActive());
+        audio->sync((*tick * 1000) / fps, timer->isActive(), true);
     });
 
     connect(timer, &QTimer::timeout, dialog, [=] {
@@ -1470,7 +1470,7 @@ void Timeline::previewAnimation()
         *baseTick = value;
         clock->restart();
         show(value);
-        audio->sync((value * 1000) / fps, timer->isActive());
+        audio->sync((value * 1000) / fps, timer->isActive(), true);
     });
     connect(toggle, &QPushButton::clicked, dialog, [=] {
         if (timer->isActive()) {
@@ -1483,7 +1483,7 @@ void Timeline::previewAnimation()
             *baseTick = *tick;
             clock->restart();
             show(*tick);
-            audio->sync((*tick * 1000) / fps, true);
+            audio->sync((*tick * 1000) / fps, true, true);
             timer->start();
             toggle->setText(tr("Pausar"));
         }
