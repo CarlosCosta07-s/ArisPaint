@@ -1547,7 +1547,7 @@ bool Document::setItemsOpacity(const QVector<int> &layerIndices,
 }
 
 bool Document::setItemsClipping(const QVector<int> &layerIndices,
-                                  const QVector<quint32> &groupIds, bool clipping)
+                                const QVector<quint32> &groupIds, bool clipping)
 {
     QSet<int> targets;
     for (int index : layerIndices) {
@@ -1617,7 +1617,7 @@ bool Document::setItemsAlphaLock(const QVector<int> &layerIndices,
 }
 
 bool Document::setItemsMaskEnabled(const QVector<int> &layerIndices,
-                                       const QVector<quint32> &groupIds, bool enabled)
+                                    const QVector<quint32> &groupIds, bool enabled)
 {
     QSet<int> targets;
     for (int index : layerIndices) {
