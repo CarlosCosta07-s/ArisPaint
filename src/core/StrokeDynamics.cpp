@@ -195,8 +195,29 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
         inputs[int(BrushInput::Random)] = nextRandom() / qreal(4294967295.0);
         // O valor "custom" segue o alvo da própria curva com um filtro de lentidão.
         inputs[int(BrushInput::Custom)] = st.custom;
-        for (int i = 0; i < BrushParamCount; ++i)
-            vals[i] = dyn.params[i].eval(inputs);
+        qreal parameterInputs[BrushInputCount];
+        for (int i = 0; i < BrushParamCount; ++i) {
+            std::copy(inputs, inputs + BrushInputCount, parameterInputs);
+            const BrushParam parameter = static_cast<BrushParam>(i);
+            const bool sizeParameter = parameter == BrushParam::RadiusLog
+                || parameter == BrushParam::RadiusByRandom
+                || parameter == BrushParam::DabsPerBasicRadius
+                || parameter == BrushParam::DabsPerActualRadius;
+            const bool opacityParameter = parameter == BrushParam::Opaque
+                || parameter == BrushParam::OpaqueMultiply
+                || parameter == BrushParam::OpaqueLinearize
+                || parameter == BrushParam::SmudgeTransparency;
+            if (sizeParameter && m_settings.pressureSize
+                && !m_settings.pressureSizeCurve.isEmpty()) {
+                parameterInputs[int(BrushInput::Pressure)] = brushPressureResponse(
+                    dabPressure, m_settings.pressureCurve, m_settings.pressureSizeCurve);
+            } else if (opacityParameter && m_settings.pressureOpacity
+                       && !m_settings.pressureOpacityCurve.isEmpty()) {
+                parameterInputs[int(BrushInput::Pressure)] = brushPressureResponse(
+                    dabPressure, m_settings.pressureCurve, m_settings.pressureOpacityCurve);
+            }
+            vals[i] = dyn.params[i].eval(parameterInputs);
+        }
         {
             const qreal target = vals[int(BrushParam::CustomInput)];
             st.custom += (target - st.custom)
@@ -341,16 +362,22 @@ QRect Stroke::addPointDynamic(const QPointF &pos, qreal pressure, qreal tiltAngl
             qreal attack = std::fabs(
                 std::fmod(sampleTiltAngle - directionDegrees + 540.0, 360.0) - 180.0);
             densityInputs[int(BrushInput::AttackAngle)] = attack > 90.0
-                ? 180.0 - attack : attack;
+                ? 180.0 - attack;
+            qreal sizeInputs[BrushInputCount];
+            std::copy(densityInputs, densityInputs + BrushInputCount, sizeInputs);
+            if (m_settings.pressureSize && !m_settings.pressureSizeCurve.isEmpty()) {
+                sizeInputs[int(BrushInput::Pressure)] = brushPressureResponse(
+                    samplePressure, m_settings.pressureCurve, m_settings.pressureSizeCurve);
+            }
 
-            const qreal radiusLog = dyn[BrushParam::RadiusLog].eval(densityInputs);
+            const qreal radiusLog = dyn[BrushParam::RadiusLog].eval(sizeInputs);
             const qreal sampledRadius = std::clamp(
                 std::exp(radiusLog) * sizeScale, 0.5, 1500.0);
             const qreal basicDensity = nonnegativeSaturated(
-                dyn[BrushParam::DabsPerBasicRadius].eval(densityInputs), densityLimit)
+                dyn[BrushParam::DabsPerBasicRadius].eval(sizeInputs), densityLimit)
                 / std::max<qreal>(0.5, baseRadius);
             const qreal actualDensity = nonnegativeSaturated(
-                dyn[BrushParam::DabsPerActualRadius].eval(densityInputs), densityLimit)
+                dyn[BrushParam::DabsPerActualRadius].eval(sizeInputs), densityLimit)
                 / sampledRadius;
             const qreal perPixel = saturatedAddPositive(
                 basicDensity, actualDensity, densityLimit);
