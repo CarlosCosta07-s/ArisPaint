@@ -6595,6 +6595,10 @@ private slots:
                 QStringLiteral("audioMoveUpButton"));
             auto *clipTimeline = dialog->findChild<QWidget *>(
                 QStringLiteral("audioClipTimeline"));
+            auto *masterVolume = dialog->findChild<QSpinBox *>(
+                QStringLiteral("audioMasterVolumeSpin"));
+            auto *trackMute = dialog->findChild<QCheckBox *>(
+                QStringLiteral("audioTrackMuteCheck"));
             QVERIFY(fadeIn);
             QVERIFY(fadeOut);
             QVERIFY(trimStart);
@@ -6602,6 +6606,8 @@ private slots:
             QVERIFY(moveDown);
             QVERIFY(moveUp);
             QVERIFY(clipTimeline);
+            QVERIFY(masterVolume);
+            QVERIFY(trackMute);
             QVERIFY(clipTimeline->isVisible());
             QVERIFY(clipTimeline->height() >= 60);
             QVERIFY(moveDown->isEnabled());
@@ -6613,6 +6619,8 @@ private slots:
             QCOMPARE(fadeIn->value(), 0);
             QCOMPARE(fadeOut->value(), 0);
 
+            masterVolume->setValue(65);
+            trackMute->setChecked(true);
             fadeIn->setValue(450);
             fadeOut->setValue(700);
 
@@ -6645,6 +6653,7 @@ private slots:
             QVERIFY(trimEnd->value() < 4200);
 
             moveDown->click();
+            trackMute->setChecked(true);
             auto *trackList = dialog->findChild<QListWidget *>(
                 QStringLiteral("audioTrackList"));
             QVERIFY(trackList);
@@ -6670,6 +6679,8 @@ private slots:
         QCOMPARE(w.document()->animation().audio.at(1).trimStartMs, 1200);
         QVERIFY(w.document()->animation().audio.at(1).trimEndMs > 1200);
         QVERIFY(w.document()->animation().audio.at(1).trimEndMs < 4200);
+        QVERIFY(w.document()->animation().audio.at(1).muted);
+        QCOMPARE(w.document()->animation().masterVolume, 65);
     }
 
     void animationTimelineControlsHoldOnionLoopAndPreview()
