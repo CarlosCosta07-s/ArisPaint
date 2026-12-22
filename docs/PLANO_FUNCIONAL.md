@@ -82,7 +82,9 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (áudio):** faixas apresentadas em uma régua alinhada à duração do vídeo, com seleção visual, movimentação dos clipes por arraste, recorte pelas bordas e indicação de volume e transições. Os ajustes feitos na régua permanecem sincronizados com os campos numéricos e são salvos junto das configurações da animação.
 
-**Próximo refinamento (áudio):** visualização das formas de onda reais, extraídas dos arquivos de áudio; a régua atual representa os clipes e seus controles, não o sinal sonoro.
+**Já existe (áudio):** cada faixa pode ser silenciada individualmente, ajustar seu volume e recortar ou mover o clipe pela régua. O volume geral da animação é aplicado na exportação junto ao volume individual e aos fades. A preferência de mute e o volume geral são persistidos no projeto `.aris` versão 26, mantendo a leitura de versões anteriores.
+
+**Próximos refinamentos (áudio):** visualização das formas de onda reais, extraídas dos arquivos de áudio; múltiplos clipes independentes na mesma faixa; encaixe magnético no cursor de reprodução e nas extremidades de outros clipes.
 
 ## 4. Camadas e composição
 
