@@ -8607,6 +8607,19 @@ private slots:
         QCOMPARE(w.document()->layer(clippedIndex).clippingBaseId, chosenBaseId);
         QCOMPARE(clippingBase(w.document()->layers(), clippedIndex), 0);
         QCOMPARE(selector->currentData().toULongLong(), chosenBaseId);
+
+        QListWidgetItem *clippedItem = nullptr;
+        for (int row = 0; row < list->count(); ++row) {
+            QListWidgetItem *candidate = list->item(row);
+            if (candidate->data(Qt::UserRole + 1).toInt() == clippedIndex) {
+                clippedItem = candidate;
+                break;
+            }
+        }
+        QVERIFY(clippedItem);
+        const QString layerInfo = clippedItem->data(Qt::UserRole + 31).toString();
+        QVERIFY(layerInfo.contains(w.document()->layer(0).name));
+        QVERIFY(clippedItem->toolTip().contains(w.document()->layer(0).name));
     }
 
     void layerPanelTogglesEditingLockForSelectedItemsInOneUndoStep()
