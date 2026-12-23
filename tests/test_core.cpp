@@ -6355,6 +6355,46 @@ private slots:
         QCOMPARE(loaded.composite(), expected);
     }
 
+    void psdExportFlattensIndependentClippingBases()
+    {
+        Document doc;
+        doc.reset(QSize(12, 8), Qt::transparent);
+
+        QImage left(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        left.fill(Qt::transparent);
+        for (int y = 0; y < left.height(); ++y) {
+            for (int x = 0; x < 4; ++x)
+                left.setPixelColor(x, y, Qt::white);
+        }
+        doc.replacePixels(0, doc.rect(), left, QStringLiteral("Base esquerda"));
+
+        QImage right(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        right.fill(Qt::transparent);
+        for (int y = 0; y < right.height(); ++y) {
+            for (int x = 4; x < right.width(); ++x)
+                right.setPixelColor(x, y, Qt::green);
+        }
+        doc.addImageLayer(right, QPoint(0, 0), QStringLiteral("Base direita"));
+
+        QImage ink(doc.size(), QImage::Format_ARGB32_Premultiplied);
+        ink.fill(Qt::red);
+        doc.addImageLayer(ink, QPoint(0, 0), QStringLiteral("Tinta"));
+        QVERIFY(doc.setLayerClippingBase(2, doc.layer(0).id));
+        const QImage expected = doc.composite();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("independent-clipping.psd"));
+        QString error;
+        QVERIFY2(Psd::save(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(Psd::load(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 1);
+        QVERIFY(!loaded.layer(0).clipping);
+        QCOMPARE(loaded.composite(), expected);
+    }
+
     void layerEffectsRenderWithoutChangingSourceAndPersist()
     {
         Document doc;
