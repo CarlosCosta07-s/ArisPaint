@@ -8577,6 +8577,38 @@ private slots:
         QVERIFY(!w.document()->layer(3).clipping);
     }
 
+    void layerPanelCanChooseAnIndependentClippingBase()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(24, 16), Qt::white);
+        w.document()->addLayer();
+        w.document()->setLayerClipping(w.document()->activeIndex(), true);
+        const int clippedIndex = w.document()->activeIndex();
+        const quint64 originalBaseId = w.document()->layer(clippedIndex - 1).id;
+        QVERIFY(originalBaseId != 0);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+
+        auto *selector = w.findChild<QComboBox *>(
+            QStringLiteral("layerClippingBaseCombo"));
+        QVERIFY(selector);
+        QVERIFY(selector->isEnabled());
+        QCOMPARE(selector->count(), 2);
+
+        const quint64 chosenBaseId = w.document()->layer(0).id;
+        QVERIFY(chosenBaseId != 0);
+        const int baseRow = selector->findData(
+            QVariant::fromValue<qulonglong>(chosenBaseId));
+        QVERIFY(baseRow >= 0);
+        selector->setCurrentIndex(baseRow);
+
+        QCOMPARE(w.document()->layer(clippedIndex).clippingBaseId, chosenBaseId);
+        QCOMPARE(clippingBase(w.document()->layers(), clippedIndex), 0);
+        QCOMPARE(selector->currentData().toULongLong(), chosenBaseId);
+    }
+
     void layerPanelTogglesEditingLockForSelectedItemsInOneUndoStep()
     {
         MainWindow w;
