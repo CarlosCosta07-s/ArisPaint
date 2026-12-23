@@ -4686,10 +4686,16 @@ private slots:
         doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
         const quint32 groupId = doc.layer(1).groupId;
-        doc.setLayerClipping(2, true);
+        const quint64 baseId = doc.layer(1).id;
+        QVERIFY(doc.setLayerClippingBase(2, baseId));
+        QVERIFY(doc.layer(2).clipping);
+        QCOMPARE(doc.layer(2).clippingBaseId, baseId);
         doc.setLayerOpacity(1, 0.65);
+        QVERIFY(doc.layer(2).clipping);
         doc.setLayerVisible(2, false);
+        QVERIFY(doc.layer(2).clipping);
         doc.setGroupOpacity(groupId, 0.4);
+        QVERIFY(doc.layer(2).clipping);
 
         const int undoCount = doc.undoStack()->count();
         QVERIFY(doc.duplicateItems({0, 3}, {groupId}));
