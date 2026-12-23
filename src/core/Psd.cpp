@@ -522,7 +522,7 @@ bool save(const Document &doc, const QString &path, QString *error)
     }
 
     if (requiresFlattening) {
-        // PSD não representa os nós de ajuste nem os efeitos editáveis; achata para manter a aparência.
+        // PSD não representa bases de recorte independentes, ajustes nem efeitos editáveis; achata para manter a aparência.
         Layer flattened;
         flattened.name = Document::tr("Composição");
         flattened.image = doc.composite();
