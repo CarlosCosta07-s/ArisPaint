@@ -3141,6 +3141,30 @@ private slots:
         QCOMPARE(doc.layer(1).clippingBaseId, quint64(0));
     }
 
+    void mergeDownKeepsClippedContentHiddenWhenItsBaseIsHidden()
+    {
+        const QSize size(6, 3);
+        Layer base;
+        base.name = QStringLiteral("Base oculta");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::white);
+        base.visible = false;
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta recortada");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::blue);
+        ink.clipping = true;
+
+        Document doc;
+        doc.load(size, {base, ink});
+        const QImage before = doc.composite();
+        QCOMPARE(before.pixelColor(2, 1).alpha(), 0);
+        doc.mergeDown();
+        QCOMPARE(doc.composite(), before);
+        QCOMPARE(doc.composite().pixelColor(2, 1).alpha(), 0);
+    }
+
     void legacyClippingGetsStableBaseIdentityWhenLoaded()
     {
         const QSize size(6, 3);
@@ -4608,6 +4632,7 @@ private slots:
         doc.addLayer();
         QVERIFY(doc.createGroup({1, 2}, QStringLiteral("Pasta")));
         const quint32 groupId = doc.layer(1).groupId;
+        doc.setLayerClipping(2, true);
         doc.setLayerOpacity(1, 0.65);
         doc.setLayerVisible(2, false);
         doc.setGroupOpacity(groupId, 0.4);
@@ -4628,6 +4653,10 @@ private slots:
         QVERIFY(copiedGroupId != 0);
         QVERIFY(copiedGroupId != groupId);
         QCOMPARE(doc.layer(5).groupId, copiedGroupId);
+        QVERIFY(doc.layer(2).clipping);
+        QVERIFY(doc.layer(5).clipping);
+        QCOMPARE(doc.layer(5).clippingBaseId, doc.layer(4).id);
+        QVERIFY(doc.layer(4).id != doc.layer(1).id);
         QCOMPARE(doc.group(copiedGroupId)->name, QStringLiteral("Pasta (cópia)"));
         QCOMPARE(doc.group(copiedGroupId)->opacity, qreal(0.4));
         QCOMPARE(doc.layer(4).name, QStringLiteral("Camada 1 (cópia)"));
