@@ -662,7 +662,22 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                    const QVector<LayerGroup> &groups, const QRect &area,
                    int replaced, const QImage *replacement, int soloLayer)
 {
+    // Uma base pode servir a muitas camadas recortadas. Renderize-a uma vez
+    // por composição, mas não retenha imagens que só terão um consumidor.
+    QVector<int> clippingBaseUses(layers.size(), 0);
+    for (int i = 0; i < layers.size(); ++i) {
+        const int base = clippingBase(layers, i);
+        if (base >= 0)
+            ++clippingBaseUses[base];
+    }
+    QVector<QImage> clippingBasePixels(layers.size());
+    QVector<quint8> clippingBaseCached(layers.size(), 0);
+
     auto pixels = [&](int i) {
+        const bool reusedClippingBase = clippingBaseUses.at(i) > 1;
+        if (reusedClippingBase && clippingBaseCached.at(i))
+            return clippingBasePixels.at(i);
+
         const Layer &sourceLayer = layers.at(i);
         if (sourceLayer.adjustmentLayer)
             return Document::blankImage(area.size());
@@ -697,6 +712,10 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                                              : sourceLayer.mask.copy(area);
                 applyMaskPixels(image, mask);
             }
+        }
+        if (reusedClippingBase) {
+            clippingBasePixels[i] = image;
+            clippingBaseCached[i] = 1;
         }
         return image;
     };
