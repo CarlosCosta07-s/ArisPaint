@@ -2897,6 +2897,68 @@ private slots:
         QCOMPARE(doc.composite(), before);
     }
 
+    void severalClippedLayersReuseTheSameBaseWithoutChangingComposition()
+    {
+        const QSize size(10, 8);
+        Layer base;
+        base.name = QStringLiteral("Base");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::transparent);
+        base.image.setPixelColor(2, 2, QColor(35, 80, 210, 128));
+        base.image.setPixelColor(3, 2, QColor(35, 80, 210, 255));
+        base.opacity = 0.7;
+
+        Layer red;
+        red.name = QStringLiteral("Vermelho recortado");
+        red.image = Document::blankImage(size);
+        red.image.fill(QColor(220, 35, 45, 210));
+        red.opacity = 0.85;
+        red.clipping = true;
+
+        Layer green;
+        green.name = QStringLiteral("Verde recortado");
+        green.image = Document::blankImage(size);
+        green.image.fill(QColor(30, 190, 90, 175));
+        green.opacity = 0.55;
+        green.clipping = true;
+
+        Layer yellow;
+        yellow.name = QStringLiteral("Amarelo recortado");
+        yellow.image = Document::blankImage(size);
+        yellow.image.fill(QColor(245, 205, 35, 130));
+        yellow.opacity = 0.35;
+        yellow.clipping = true;
+
+        const QVector<Layer> layers{base, red, green, yellow};
+        Document doc;
+        doc.load(size, layers);
+
+        QImage expected = Document::blankImage(size);
+        {
+            QPainter painter(&expected);
+            painter.setOpacity(base.opacity);
+            painter.drawImage(0, 0, base.image);
+        }
+        for (const Layer &layer : {red, green, yellow}) {
+            QImage clipped = layer.image.copy();
+            {
+                QPainter mask(&clipped);
+                mask.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+                mask.drawImage(0, 0, base.image);
+            }
+            QPainter painter(&expected);
+            painter.setOpacity(layer.opacity * base.opacity);
+            painter.setCompositionMode(layer.blend);
+            painter.drawImage(0, 0, clipped);
+        }
+
+        const QImage actual = doc.composite();
+        QCOMPARE(actual, expected);
+        QCOMPARE(actual.pixelColor(2, 2), expected.pixelColor(2, 2));
+        QCOMPARE(actual.pixelColor(3, 2), expected.pixelColor(3, 2));
+        QCOMPARE(actual.pixelColor(8, 5).alpha(), 0);
+    }
+
     void layerMaskCanBeInitializedFromGrayscaleCoverageInOneUndoStep()
     {
         Document doc;
