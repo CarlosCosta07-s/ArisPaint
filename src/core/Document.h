@@ -116,6 +116,8 @@ struct Layer {
     bool adjustmentLayer = false; // afeta a composição abaixo, sem armazenar pixels de arte
     LayerEffects effects; // efeitos visuais não destrutivos, calculados na composição
     int frameHold = 1;    // animação: por quantos tempos o quadro permanece na tela
+    quint64 id = 0;       // identidade persistente da camada
+    quint64 clippingBaseId = 0; // identidade da base de recorte; zero usa a base padrão
 };
 
 struct LayerGroup {
@@ -253,6 +255,8 @@ public:
     void setLayerOpacity(int i, qreal opacity);
     void setLayerBlend(int i, QPainter::CompositionMode blend);
     void setLayerClipping(int i, bool clipping);
+    // Define uma base de recorte específica que deve estar abaixo da camada.
+    bool setLayerClippingBase(int i, quint64 baseLayerId);
     void setLayerAlphaLock(int i, bool lock);
     void setLayerLocked(int i, bool locked);
     void setLayerFrameHold(int i, int hold); // duração do quadro na animação
