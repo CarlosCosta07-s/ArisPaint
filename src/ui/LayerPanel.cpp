@@ -1011,7 +1011,12 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     applyMaskActions->addStretch();
 
     m_clipping = new QCheckBox(tr("Máscara de recorte"));
-    m_clipping->setToolTip(tr("Mostra esta camada só onde a de baixo tem desenho"));
+    m_clipping->setToolTip(tr("Mostra esta camada somente onde a base selecionada possui pixels"));
+    m_clippingBaseSelector = new QComboBox;
+    m_clippingBaseSelector->setObjectName(QStringLiteral("layerClippingBaseCombo"));
+    m_clippingBaseSelector->setMinimumContentsLength(18);
+    m_clippingBaseSelector->setToolTip(
+        tr("Escolha uma camada raster abaixo para fornecer a transparência do recorte."));
     m_alphaLock = new QCheckBox(tr("Bloquear transparência"));
     m_alphaLock->setToolTip(tr("Pinta apenas sobre o que já está desenhado"));
     m_layerLocked = new QCheckBox(tr("Bloquear edição"));
@@ -1034,6 +1039,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     switches->addWidget(m_maskEnabled, 1, 0);
     switches->addWidget(m_editMask, 1, 1);
     switches->addWidget(m_layerLocked, 2, 0, 1, 2);
+    switches->addWidget(new QLabel(tr("Base do recorte")), 3, 0);
+    switches->addWidget(m_clippingBaseSelector, 3, 1);
     layout->addLayout(switches);
     layout->addLayout(maskActions);
     layout->addLayout(applyMaskActions);
@@ -1117,6 +1124,15 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             m_canvas->finishInteraction();
             m_doc->setLayerClipping(m_doc->activeIndex(), on);
         }
+    });
+    connect(m_clippingBaseSelector, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+        if (m_refreshing || index < 0)
+            return;
+        const quint64 baseId = m_clippingBaseSelector->currentData().toULongLong();
+        m_canvas->finishInteraction();
+        if (!m_doc->setLayerClippingBase(m_doc->activeIndex(), baseId))
+            refreshProperties();
     });
     connect(m_alphaLock, &QCheckBox::toggled, this, [this](bool on) {
         if (!m_refreshing) {
@@ -2920,6 +2936,7 @@ void LayerPanel::refreshProperties()
             m_opacity->setValue(qRound(group->opacity * 100));
             m_blend->setEnabled(false);
             m_clipping->setEnabled(false);
+            m_clippingBaseSelector->setEnabled(false);
             m_alphaLock->setEnabled(false);
             m_layerLocked->setText(tr("Bloquear edição da pasta"));
             m_layerLocked->setToolTip(
@@ -2958,7 +2975,27 @@ void LayerPanel::refreshProperties()
         m_blend->setCurrentIndex(blendRow);
     }
     m_clipping->setChecked(activeLayer.clipping);
-    m_clipping->setEnabled(m_doc->activeIndex() > 0);
+    m_clipping->setEnabled(m_doc->activeIndex() > 0 && !adjustmentLayer);
+    {
+        const QSignalBlocker blocker(m_clippingBaseSelector);
+        m_clippingBaseSelector->clear();
+        for (int i = 0; i < m_doc->activeIndex(); ++i) {
+            const Layer &candidate = m_doc->layer(i);
+            if (candidate.adjustmentLayer || candidate.clipping)
+                continue;
+            m_clippingBaseSelector->addItem(
+                QStringLiteral("%1 · %2").arg(i + 1).arg(candidate.name),
+                QVariant::fromValue<qulonglong>(candidate.id));
+        }
+        const int selected = m_clippingBaseSelector->findData(
+            QVariant::fromValue<qulonglong>(activeLayer.clippingBaseId));
+        if (selected >= 0)
+            m_clippingBaseSelector->setCurrentIndex(selected);
+        else if (m_clippingBaseSelector->count() > 0)
+            m_clippingBaseSelector->setCurrentIndex(0);
+    }
+    m_clippingBaseSelector->setEnabled(activeLayer.clipping
+        && !adjustmentLayer && m_clippingBaseSelector->count() > 0);
     m_alphaLock->setChecked(activeLayer.alphaLock);
     m_alphaLock->setEnabled(!adjustmentLayer);
     m_layerLocked->setText(tr("Bloquear edição da camada"));
