@@ -94,6 +94,16 @@ void normalizeLayerIdentityAndClipping(QVector<Layer> &layers, quint64 &nextId)
         }
     }
 
+    QHash<quint64, int> layerIndices;
+    for (int i = 0; i < layers.size(); ++i) {
+        if (layers.at(i).id != 0)
+            layerIndices.insert(layers.at(i).id, i);
+    }
+
+    // Referências explícitas são O(1); vínculos antigos ou inválidos usam
+    // a base convencional mais próxima já vista. Não percorra a pilha de novo
+    // para cada camada recortada.
+    int lastUsableBase = -1;
     for (int i = 0; i < layers.size(); ++i) {
         Layer &layer = layers[i];
         if (layer.adjustmentLayer) {
@@ -103,30 +113,21 @@ void normalizeLayerIdentityAndClipping(QVector<Layer> &layers, quint64 &nextId)
         }
         if (!layer.clipping) {
             layer.clippingBaseId = 0;
+            lastUsableBase = i;
             continue;
         }
 
         int base = -1;
         if (layer.clippingBaseId != 0) {
-            for (int candidate = 0; candidate < i; ++candidate) {
-                const Layer &source = layers.at(candidate);
-                if (source.id == layer.clippingBaseId
-                    && !source.clipping && !source.adjustmentLayer) {
-                    base = candidate;
-                    break;
-                }
+            const int candidate = layerIndices.value(layer.clippingBaseId, -1);
+            if (candidate >= 0 && candidate < i
+                && !layers.at(candidate).clipping
+                && !layers.at(candidate).adjustmentLayer) {
+                base = candidate;
             }
         }
-
-        if (base < 0) {
-            for (int candidate = i - 1; candidate >= 0; --candidate) {
-                const Layer &source = layers.at(candidate);
-                if (!source.clipping && !source.adjustmentLayer) {
-                    base = candidate;
-                    break;
-                }
-            }
-        }
+        if (base < 0)
+            base = lastUsableBase;
 
         if (base < 0) {
             layer.clipping = false;
@@ -726,49 +727,20 @@ private:
     int m_active;
 };
 
-int clippingBase(const QVector<Layer> &layers, int i)
+QVector<int> clippingBases(const QVector<Layer> &layers)
 {
-    if (i <= 0 || i >= layers.size() || !layers[i].clipping
-        || layers[i].adjustmentLayer)
-        return -1;
-
-    const quint64 targetId = layers.at(i).clippingBaseId;
-    if (targetId != 0) {
-        for (int base = 0; base < i; ++base) {
-            const Layer &candidate = layers.at(base);
-            if (candidate.id == targetId)
-                return !candidate.clipping && !candidate.adjustmentLayer ? base : -1;
-        }
-        return -1;
-    }
-
-    int base = i - 1;
-    while (base > 0 && (layers[base].clipping || layers[base].adjustmentLayer))
-        --base;
-    return layers[base].adjustmentLayer ? -1 : base;
-}
-
-void composeLayers(QPainter &p, const QVector<Layer> &layers,
-                   const QVector<LayerGroup> &groups, const QRect &area,
-                   int replaced, const QImage *replacement, int soloLayer)
-{
-    // Uma base pode servir a muitas camadas recortadas. Renderize-a uma vez
-    // por composição, mas não retenha imagens que só terão um consumidor.
-    QVector<int> clippingBaseIndices(layers.size(), -1);
-    QVector<int> clippingBaseUses(layers.size(), 0);
+    QVector<int> bases(layers.size(), -1);
     QHash<quint64, int> layerIndicesById;
     for (int i = 0; i < layers.size(); ++i) {
         if (layers.at(i).id != 0)
             layerIndicesById.insert(layers.at(i).id, i);
     }
 
-    // Resolve cada vínculo persistente em uma passagem. Camadas antigas sem
-    // referência explícita continuam usando a base independente mais próxima.
     int lastUsableBase = -1;
     for (int i = 0; i < layers.size(); ++i) {
         const Layer &layer = layers.at(i);
         int base = -1;
-        if (layer.clipping) {
+        if (layer.clipping && !layer.adjustmentLayer) {
             if (layer.clippingBaseId != 0) {
                 const int candidate = layerIndicesById.value(layer.clippingBaseId, -1);
                 if (candidate >= 0 && candidate < i
@@ -780,11 +752,32 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
                 base = lastUsableBase;
             }
         }
-        clippingBaseIndices[i] = base;
-        if (base >= 0)
-            ++clippingBaseUses[base];
+        bases[i] = base;
         if (!layer.clipping && !layer.adjustmentLayer)
             lastUsableBase = i;
+    }
+    return bases;
+}
+
+int clippingBase(const QVector<Layer> &layers, int i)
+{
+    if (i < 0 || i >= layers.size() || !layers.at(i).clipping
+        || layers.at(i).adjustmentLayer)
+        return -1;
+    return clippingBases(layers).at(i);
+}
+
+void composeLayers(QPainter &p, const QVector<Layer> &layers,
+                   const QVector<LayerGroup> &groups, const QRect &area,
+                   int replaced, const QImage *replacement, int soloLayer)
+{
+    // Uma base pode servir a muitas camadas recortadas. Renderize-a uma vez
+    // por composição, mas não retenha imagens que só terão um consumidor.
+    const QVector<int> clippingBaseIndices = clippingBases(layers);
+    QVector<int> clippingBaseUses(layers.size(), 0);
+    for (int base : clippingBaseIndices) {
+        if (base >= 0)
+            ++clippingBaseUses[base];
     }
     QVector<QImage> clippingBasePixels(layers.size());
     QVector<quint8> clippingBaseCached(layers.size(), 0);
@@ -2881,8 +2874,9 @@ void Document::mergeDown()
     // Ao achatar, cada camada recebe sua própria base real, que pode não ser
     // a camada imediatamente inferior. A opacidade da base também faz parte
     // do fator de recorte, como na composição não destrutiva.
-    const int topBase = clippingBase(m_layers, m_active);
-    const int bottomBase = clippingBase(m_layers, m_active - 1);
+    const QVector<int> resolvedClippingBases = clippingBases(m_layers);
+    const int topBase = resolvedClippingBases.at(m_active);
+    const int bottomBase = resolvedClippingBases.at(m_active - 1);
     QImage topImage = top.clipping ? clippedPixels(top, topBase) : layerPixels(top);
     QImage bottomImage = bottom.clipping
         ? clippedPixels(bottom, bottomBase) : layerPixels(bottom);
