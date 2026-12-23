@@ -9,6 +9,7 @@
 #include <QDataStream>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QSaveFile>
@@ -19,7 +20,7 @@
 namespace {
 
 constexpr quint32 Magic = 0x41524953; // "ARIS"
-constexpr quint32 Version = 28; // 28: opção de encaixe magnético da linha do tempo
+constexpr quint32 Version = 29; // 29: identidades persistentes de camadas e bases de recorte
 
 bool fail(QString *error, const QString &message)
 {
@@ -169,7 +170,7 @@ bool writeProject(const Document &doc, QIODevice &device, bool withPages, QStrin
         out << qint32(l.adjustments.levelsBlack) << qint32(l.adjustments.levelsWhite)
             << qint32(l.adjustments.levelsGamma) << qint32(l.adjustments.posterize)
             << qint32(l.adjustments.gradientStrength) << l.adjustments.gradientFrom
-            << l.adjustments.gradientTo;
+            << l.adjustments.gradientTo << l.id << l.clippingBaseId;
     }
     out << qint32(doc.groups().size());
     for (const LayerGroup &group : doc.groups())
@@ -278,6 +279,7 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
     }
 
     QVector<Layer> layers;
+    QSet<quint64> layerIds;
     qsizetype maskCount = 0;
     for (int i = 0; i < count; ++i) {
         Layer l;
@@ -447,6 +449,12 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
             l.adjustments.posterize = posterize;
             l.adjustments.gradientStrength = strength;
         }
+        if (version >= 29) {
+            in >> l.id >> l.clippingBaseId;
+            if (in.status() != QDataStream::Ok || l.id == 0 || layerIds.contains(l.id))
+                return fail(error, invalid);
+            layerIds.insert(l.id);
+        }
         if (in.status() != QDataStream::Ok || !std::isfinite(opacity)
             || opacity < 0.0 || opacity > 1.0
             || blend < 0 || blend > QPainter::CompositionMode_Exclusion) {
@@ -464,6 +472,25 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
         l.opacity = qBound(0.0, opacity, 1.0);
         l.blend = static_cast<QPainter::CompositionMode>(blend);
         layers.append(l);
+    }
+
+    if (version >= 29) {
+        QHash<quint64, int> layerIndices;
+        for (int i = 0; i < layers.size(); ++i)
+            layerIndices.insert(layers.at(i).id, i);
+        for (int i = 0; i < layers.size(); ++i) {
+            const Layer &layer = layers.at(i);
+            if (!layer.clipping) {
+                if (layer.clippingBaseId != 0)
+                    return fail(error, invalid);
+                continue;
+            }
+            const int base = layerIndices.value(layer.clippingBaseId, -1);
+            if (base < 0 || base >= i || layers.at(base).clipping
+                || layers.at(base).adjustmentLayer) {
+                return fail(error, invalid);
+            }
+        }
     }
 
     if (bytesPerLayer > Document::MaxDocumentBytes
