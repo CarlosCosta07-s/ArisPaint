@@ -690,7 +690,9 @@ QImage Canvas::selectionMaskImage(bool inverted) const
     QImage result(m_doc->size(), QImage::Format_ARGB32_Premultiplied);
     if (result.isNull())
         return {};
-    result.fill(Qt::black);
+    // Fora da seleção, revelar deve manter tudo oculto e ocultar deve revelar.
+    // A inversão também precisa cobrir a área externa à caixa da cobertura suavizada.
+    result.fill(inverted ? Qt::white : Qt::black);
 
     if (!m_selectionMask.isNull()) {
         const QRect area = selectionCoverageRect().intersected(m_doc->rect());
