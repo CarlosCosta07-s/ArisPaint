@@ -500,6 +500,7 @@ bool save(const Document &doc, const QString &path, QString *error)
     const QSize size = doc.size();
     QVector<Record> records; // de baixo para cima
     bool requiresFlattening = false;
+    const QVector<int> resolvedClippingBases = clippingBases(doc.layers());
     for (int i = 0; i < doc.layerCount(); ++i) {
         const Layer &layer = doc.layer(i);
         requiresFlattening = requiresFlattening
@@ -509,7 +510,7 @@ bool save(const Document &doc, const QString &path, QString *error)
 
         // PSD representa apenas o recorte convencional da base não recortada
         // mais próxima. Uma base independente exige achatar para manter o visual.
-        const int actualBase = clippingBase(doc.layers(), i);
+        const int actualBase = resolvedClippingBases.at(i);
         int adjacentBase = i - 1;
         while (adjacentBase > 0
                && (doc.layer(adjacentBase).clipping
