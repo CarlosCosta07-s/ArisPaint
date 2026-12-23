@@ -8591,6 +8591,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.togglePanel(MainWindow::Panel::Layers);
 
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
         auto *selector = w.findChild<QComboBox *>(
             QStringLiteral("layerClippingBaseCombo"));
         QVERIFY(selector);
