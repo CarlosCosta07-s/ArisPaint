@@ -332,6 +332,7 @@ private:
     QColor m_rulerColor = QColor(150, 90, 230);
     QColor m_symmetryRulerColor = QColor(0, 150, 255);
     quint32 m_nextGroupId = 1;
+    quint64 m_nextLayerId = 1;
     int m_active = 0;
     bool m_soloMode = false; // visualização temporária; nunca altera visibilidade/histórico
     quint64 m_undoHistoryBudget = DefaultUndoHistoryBudget;
