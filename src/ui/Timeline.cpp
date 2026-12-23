@@ -47,9 +47,83 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <limits>
 
 
 namespace {
+
+// Leitura mínima de metadados RIFF/WAVE: a duração não depende de um codec
+// instalado, o que também permite mostrar o tamanho de WAV PCM não decodificável.
+int wavDurationMs(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+
+    QDataStream stream(&file);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    char riff[4] = {};
+    char wave[4] = {};
+    quint32 riffSize = 0;
+    if (stream.readRawData(riff, 4) != 4 || QByteArray(riff, 4) != "RIFF")
+        return 0;
+    stream >> riffSize;
+    if (stream.readRawData(wave, 4) != 4 || QByteArray(wave, 4) != "WAVE"
+        || riffSize < 4)
+        return 0;
+
+    const qint64 riffEnd = qint64(riffSize) + 8;
+    if (riffEnd > file.size())
+        return 0;
+
+    quint32 byteRate = 0;
+    quint64 dataBytes = 0;
+    while (file.pos() + 8 <= riffEnd) {
+        char chunkId[4] = {};
+        quint32 chunkSize = 0;
+        if (stream.readRawData(chunkId, 4) != 4)
+            return 0;
+        stream >> chunkSize;
+        if (stream.status() != QDataStream::Ok)
+            return 0;
+
+        const qint64 chunkStart = file.pos();
+        const qint64 chunkEnd = chunkStart + qint64(chunkSize);
+        if (chunkEnd < chunkStart || chunkEnd > riffEnd)
+            return 0;
+
+        if (QByteArray(chunkId, 4) == "fmt " && chunkSize >= 16) {
+            const QByteArray format = file.read(16);
+            if (format.size() != 16)
+                return 0;
+            QDataStream fmt(format);
+            fmt.setByteOrder(QDataStream::LittleEndian);
+            quint16 encoding = 0;
+            quint16 channels = 0;
+            quint32 sampleRate = 0;
+            fmt >> encoding >> channels >> sampleRate >> byteRate;
+            // Aceita WAV PCM e formatos WAVE que declarem byte rate válido.
+            if (encoding == 0 || channels == 0 || sampleRate == 0)
+                byteRate = 0;
+        } else if (QByteArray(chunkId, 4) == "data") {
+            if (dataBytes > std::numeric_limits<quint64>::max() - chunkSize)
+                return 0;
+            dataBytes += chunkSize;
+        }
+
+        const qint64 nextChunk = chunkEnd + (chunkSize & 1U);
+        if (nextChunk > riffEnd || !file.seek(nextChunk))
+            return 0;
+    }
+
+    if (byteRate == 0 || dataBytes == 0)
+        return 0;
+    const quint64 maximumBytes = quint64(byteRate) * 3600U;
+    if (dataBytes >= maximumBytes)
+        return 3600000;
+    const quint64 duration = (dataBytes * 1000U + byteRate / 2U) / byteRate;
+    return int(qBound<quint64>(1U, duration, 3600000U));
+}
 
 class PreviewAudioController final : public QObject {
 public:
@@ -257,6 +331,25 @@ public:
                       "Formas de onda reais requerem FFmpeg."));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         refreshLayout();
+    }
+
+    ~AudioClipTimeline() override
+    {
+        m_waveformQueue.clear();
+        QProcess *process = m_waveformProcess;
+        m_waveformProcess = nullptr;
+        if (!process)
+            return;
+
+        disconnect(process, nullptr, this, nullptr);
+        if (process->state() != QProcess::NotRunning) {
+            process->terminate();
+            if (!process->waitForFinished(250)) {
+                process->kill();
+                process->waitForFinished(1000);
+            }
+        }
+        delete process;
     }
 
     using DurationCallback = std::function<void(const QString &, int)>;
@@ -855,6 +948,14 @@ private:
             m_sourceDurations.insert(path, -1);
             if (m_durationChanged)
                 m_durationChanged(path, -1);
+            return;
+        }
+
+        const int waveDuration = wavDurationMs(path);
+        if (waveDuration > 0) {
+            m_sourceDurations.insert(path, waveDuration);
+            if (m_durationChanged)
+                m_durationChanged(path, waveDuration);
             return;
         }
 
