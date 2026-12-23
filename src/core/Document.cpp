@@ -1410,6 +1410,26 @@ bool Document::duplicateRange(int first, int last)
     if (m_layers.size() + count > MaxLayers
         || !fitsMemoryBudget(m_size, m_layers.size() + count, masks))
         return false;
+
+    QSet<quint64> usedLayerIds;
+    for (const Layer &existing : m_layers) {
+        if (existing.id != 0)
+            usedLayerIds.insert(existing.id);
+    }
+    quint64 nextLayerId = m_nextLayerId;
+    QHash<quint64, quint64> copiedLayerIds;
+    for (Layer &copy : copies) {
+        const quint64 sourceId = copy.id;
+        copy.id = allocateLayerId(usedLayerIds, nextLayerId);
+        if (copy.id == 0)
+            return false;
+        copiedLayerIds.insert(sourceId, copy.id);
+    }
+    for (Layer &copy : copies) {
+        if (copiedLayerIds.contains(copy.clippingBaseId))
+            copy.clippingBaseId = copiedLayerIds.value(copy.clippingBaseId);
+    }
+
     QVector<LayerGroup> groups = m_groups;
     if (const quint32 id = copies.first().groupId) {
         const LayerGroup *original = group(id);
@@ -1424,6 +1444,7 @@ bool Document::duplicateRange(int first, int last)
     QVector<Layer> next = m_layers;
     for (int i = 0; i < count; ++i)
         next.insert(last + 1 + i, copies.at(i));
+    m_nextLayerId = nextLayerId;
     changeLayers(next, last + count, tr("Duplicar quadro"), -1, &groups);
     return true;
 }
