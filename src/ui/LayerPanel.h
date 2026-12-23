@@ -64,6 +64,7 @@ private:
     QComboBox *m_blend;
     QSlider *m_opacity;
     QCheckBox *m_clipping;
+    QComboBox *m_clippingBaseSelector = nullptr;
     QCheckBox *m_alphaLock;
     QCheckBox *m_layerLocked = nullptr;
     QCheckBox *m_maskEnabled = nullptr;
