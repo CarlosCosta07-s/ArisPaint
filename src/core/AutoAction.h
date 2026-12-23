@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QString>
+#include <QtGlobal>
 #include <QVector>
 
 #include <functional>
@@ -13,7 +14,7 @@ class Document;
 namespace AutoAction {
 
 enum class Op { NewLayer, DuplicateLayer, RemoveLayer, MergeDown, Blend, Opacity, Clipping,
-                AlphaLock, Filter };
+                AlphaLock, Filter, ClippingBase };
 
 struct Step {
     Op op = Op::NewLayer;
@@ -23,6 +24,7 @@ struct Step {
     double c = 1.0;
     QColor from = Qt::black;
     QColor to = Qt::white;
+    quint64 clippingBaseId = 0;
 };
 
 struct Action {
