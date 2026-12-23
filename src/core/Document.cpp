@@ -2846,19 +2846,22 @@ bool Document::addLayerMask(int i, const QImage &initialMask)
         || !fitsMemoryBudget(m_size, m_layers.size(), countLayerMasks(m_layers) + 1))
         return false;
 
-    QImage mask = blankImage(m_size);
-    if (mask.isNull())
-        return false;
-
+    QImage mask;
     if (initialMask.isNull()) {
+        mask = blankImage(m_size);
+        if (mask.isNull())
+            return false;
         mask.fill(Qt::white);
     } else if (initialMask.format() == QImage::Format_ARGB32_Premultiplied) {
         // A seleção já fornece uma máscara opaca em cinza neste formato.
-        // Compartilhar o buffer evita uma segunda alocação do tamanho do documento.
+        // Compartilhar o buffer evita outra alocação do tamanho do documento.
         mask = initialMask;
     } else {
         const QImage source = initialMask.convertToFormat(QImage::Format_ARGB32);
         if (source.isNull())
+            return false;
+        mask = blankImage(m_size);
+        if (mask.isNull())
             return false;
         for (int y = 0; y < mask.height(); ++y) {
             QRgb *destination = reinterpret_cast<QRgb *>(mask.scanLine(y));
