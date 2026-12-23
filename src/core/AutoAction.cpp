@@ -35,6 +35,10 @@ void play(Document &doc, const QVector<Step> &steps, const std::function<void(co
             break;
         case Op::Opacity: doc.setLayerOpacity(layer, step.value / 100.0); break;
         case Op::Clipping: doc.setLayerClipping(layer, step.value != 0); break;
+        case Op::ClippingBase:
+            if (step.clippingBaseId != 0)
+                doc.setLayerClippingBase(layer, step.clippingBaseId);
+            break;
         case Op::AlphaLock: doc.setLayerAlphaLock(layer, step.value != 0); break;
         case Op::Filter:
             if (doc.activeLayer().adjustmentLayer || doc.activeLayer().locked
@@ -66,6 +70,7 @@ QString describe(const Step &step)
     case Op::Blend: return tr("Modo de mesclagem");
     case Op::Opacity: return tr("Opacidade %1%").arg(step.value);
     case Op::Clipping: return step.value ? tr("Ligar recorte") : tr("Desligar recorte");
+    case Op::ClippingBase: return tr("Definir base da máscara de recorte");
     case Op::AlphaLock:
         return step.value ? tr("Bloquear transparência") : tr("Liberar transparência");
     case Op::Filter: return tr("Filtro");
@@ -82,7 +87,8 @@ QByteArray toJson(const QVector<Action> &actions)
             steps.append(QJsonObject{{"op", int(s.op)}, {"value", s.value}, {"a", s.a},
                                      {"b", s.b}, {"c", s.c},
                                      {"from", s.from.name(QColor::HexArgb)},
-                                     {"to", s.to.name(QColor::HexArgb)}});
+                                     {"to", s.to.name(QColor::HexArgb)},
+                                     {"clippingBaseId", QString::number(s.clippingBaseId)}});
         list.append(QJsonObject{{"name", action.name}, {"steps", steps}});
     }
     return QJsonDocument(list).toJson(QJsonDocument::Compact);
@@ -98,7 +104,7 @@ QVector<Action> fromJson(const QByteArray &json)
         const QJsonArray steps = item[QLatin1String("steps")].toArray();
         for (const QJsonValue &v : steps) {
             const int op = v[QLatin1String("op")].toInt(-1);
-            if (op < 0 || op > int(Op::Filter))
+            if (op < 0 || op > int(Op::ClippingBase))
                 continue;
             Step s;
             s.op = Op(op);
@@ -108,6 +114,8 @@ QVector<Action> fromJson(const QByteArray &json)
             s.c = v[QLatin1String("c")].toDouble(1.0);
             s.from = QColor(v[QLatin1String("from")].toString());
             s.to = QColor(v[QLatin1String("to")].toString());
+            s.clippingBaseId = v[QLatin1String("clippingBaseId")].toString()
+                .toULongLong();
             action.steps.append(s);
         }
         if (!action.name.isEmpty() && !action.steps.isEmpty())
