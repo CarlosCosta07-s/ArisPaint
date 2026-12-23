@@ -122,7 +122,7 @@ int wavDurationMs(const QString &path)
     if (dataBytes >= maximumBytes)
         return 3600000;
     const quint64 duration = (dataBytes * 1000U + byteRate / 2U) / byteRate;
-    return int(qBound<quint64>(1U, duration, 3600000U));
+    return int(qBound<quint64>(quint64(1), duration, quint64(3600000)));
 }
 
 class PreviewAudioController final : public QObject {
