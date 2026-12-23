@@ -2801,32 +2801,51 @@ void Document::mergeDown()
         image = applyLayerEffects(image, layer.effects);
         return image;
     };
-    auto clippedPixels = [&](const Layer &layer, const QImage &clipMask) {
+    auto clippedPixels = [&](const Layer &layer, int baseIndex) {
         QImage image = layerPixels(layer);
+        if (baseIndex < 0)
+            return image;
         QPainter painter(&image);
         painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-        painter.drawImage(0, 0, clipMask);
+        painter.drawImage(0, 0, layerPixels(m_layers.at(baseIndex)));
         return image;
     };
-    // Aplica tanto a máscara raster quanto o recorte que deixaria de valer após a mesclagem.
-    QImage topImage = layerPixels(top);
-    QImage bottomImage = layerPixels(bottom);
-    if (top.clipping && !bottom.clipping)
-        topImage = clippedPixels(top, layerPixels(bottom));
-    if (!top.clipping && bottom.clipping && m_active - 1 > 0) {
-        bottomImage = clippedPixels(
-            bottom, layerPixels(m_layers[clippingBase(m_layers, m_active - 1)]));
-        bottom.clipping = false;
-    }
+    auto clippingOpacity = [this](int baseIndex, const Layer &layer) {
+        if (baseIndex < 0)
+            return qreal(1.0);
+        const Layer &base = m_layers.at(baseIndex);
+        qreal opacity = base.opacity;
+        if (base.groupId != layer.groupId) {
+            const LayerGroup *baseGroup = group(base.groupId);
+            if (baseGroup)
+                opacity *= baseGroup->opacity;
+        }
+        return opacity;
+    };
+
+    // Ao achatar, cada camada recebe sua própria base real, que pode não ser
+    // a camada imediatamente inferior. A opacidade da base também faz parte
+    // do fator de recorte, como na composição não destrutiva.
+    const int topBase = clippingBase(m_layers, m_active);
+    const int bottomBase = clippingBase(m_layers, m_active - 1);
+    QImage topImage = top.clipping ? clippedPixels(top, topBase) : layerPixels(top);
+    QImage bottomImage = bottom.clipping
+        ? clippedPixels(bottom, bottomBase) : layerPixels(bottom);
+    const qreal topOpacity = top.opacity
+        * (top.clipping ? clippingOpacity(topBase, top) : qreal(1.0));
+    const qreal bottomOpacity = bottom.opacity
+        * (bottom.clipping ? clippingOpacity(bottomBase, bottom) : qreal(1.0));
+    bottom.clipping = false;
+    bottom.clippingBaseId = 0;
 
     QImage merged = blankImage(m_size);
     QPainter p(&merged);
     if (bottom.visible) {
-        p.setOpacity(bottom.opacity);
+        p.setOpacity(bottomOpacity);
         p.drawImage(0, 0, bottomImage);
     }
     if (top.visible) {
-        p.setOpacity(top.opacity);
+        p.setOpacity(topOpacity);
         p.setCompositionMode(top.blend);
         p.drawImage(0, 0, topImage);
     }
