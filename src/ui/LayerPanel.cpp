@@ -2637,7 +2637,8 @@ void LayerPanel::refresh()
             continue;
         }
 
-        const bool clipped = clippingBase(m_doc->layers(), i) >= 0;
+        const int clippedBaseIndex = clippingBase(m_doc->layers(), i);
+        const bool clipped = clippedBaseIndex >= 0;
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
                            layer.adjustments, layer.adjustmentLayer, layer.effects,
@@ -2660,7 +2661,7 @@ void LayerPanel::refresh()
             if (layer.alphaLock)
                 info << QStringLiteral("α");
             if (clipped)
-                info << QStringLiteral("✂");
+                info << tr("✂ base: %1").arg(m_doc->layer(clippedBaseIndex).name);
             if (!layer.mask.isNull())
                 info << tr("máscara");
             if (layer.adjustmentLayer)
@@ -2685,7 +2686,8 @@ void LayerPanel::refresh()
         if (layer.labelColor.isValid())
             hint += tr("\nEsta camada possui uma etiqueta colorida.");
         if (clipped)
-            hint += tr("\nMáscara de recorte ativa.");
+            hint += tr("\nRecortada pela camada: %1.")
+                .arg(m_doc->layer(clippedBaseIndex).name);
         if (!layer.mask.isNull())
             hint += tr("\nMáscara raster presente: branco revela e preto oculta. Clique na miniatura da máscara para editá-la; clique na arte para voltar aos pixels.");
         if (m_doc->isLayerLocked(i))
