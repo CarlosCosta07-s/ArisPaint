@@ -2964,6 +2964,29 @@ private slots:
         QCOMPARE(actual.pixelColor(8, 5).alpha(), 0);
     }
 
+    void adjustmentLayersCannotReceiveClippingMasks()
+    {
+        const QSize size(5, 3);
+        Layer base;
+        base.name = QStringLiteral("Base raster");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::white);
+
+        Layer adjustment;
+        adjustment.name = QStringLiteral("Ajuste");
+        adjustment.image = Document::blankImage(size);
+        adjustment.adjustmentLayer = true;
+        adjustment.clipping = true;
+
+        Document doc;
+        doc.load(size, {base, adjustment});
+        QVERIFY(!doc.layer(1).clipping);
+        QCOMPARE(doc.layer(1).clippingBaseId, quint64(0));
+        QVERIFY(!doc.setLayerClippingBase(1, doc.layer(0).id));
+        doc.setLayerClipping(1, true);
+        QVERIFY(!doc.layer(1).clipping);
+    }
+
     void clippedChainsSkipAdjustmentLayersAndKeepTheirOwnBases()
     {
         const QSize size(4, 2);
