@@ -162,7 +162,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe:** projeto nativo ArisPaint, abertura de imagens e exportação achatada em formatos comuns.
 
-**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Ajustes de equilíbrio de cores por camada são aplicados aos pixels exportados. Quando há camadas de ajuste independentes ou efeitos não representáveis, a composição é exportada achatada para preservar a aparência; os parâmetros desses recursos não são mantidos no PSD.
+**Já existe:** importação e exportação de PSD de 8 bits (RGB; leitura também em tons de cinza) com camadas, pastas de um nível, máscaras, recorte, opacidade, visibilidade e modos de mesclagem. Ajustes não destrutivos por camada são aplicados aos pixels exportados. Ajustes de equilíbrio de cores por camada são aplicados aos pixels exportados. Quando há bases de recorte independentes não representáveis, camadas de ajuste independentes ou efeitos não representáveis, a composição é exportada achatada para preservar a aparência; os parâmetros desses recursos não são mantidos no PSD.
 
 **Planejado:** PSD de 16 bits e compressão ZIP, TIFF, PDF, exportação de páginas e animações, perfis ICC, espaços de cor adicionais, prova de impressão e opções de resolução/DPI.
 
