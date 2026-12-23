@@ -485,6 +485,8 @@ static bool readProject(Document &doc, QIODevice &file, QString *error)
                     return fail(error, invalid);
                 continue;
             }
+            if (layer.adjustmentLayer)
+                return fail(error, invalid);
             const int base = layerIndices.value(layer.clippingBaseId, -1);
             if (base < 0 || base >= i || layers.at(base).clipping
                 || layers.at(base).adjustmentLayer) {
