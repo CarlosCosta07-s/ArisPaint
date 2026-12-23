@@ -3066,6 +3066,12 @@ private slots:
         QVERIFY(leftBaseId != inkId);
         QVERIFY(rightBaseId != inkId);
 
+        QVERIFY(doc.setLayerClippingBase(2, rightBaseId));
+        QCOMPARE(doc.layer(2).clippingBaseId, rightBaseId);
+        QCOMPARE(clippingBase(doc.layers(), 2), 1);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::white));
+        QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::blue));
+
         QVERIFY(doc.setLayerClippingBase(2, leftBaseId));
         QCOMPARE(doc.layer(2).clippingBaseId, leftBaseId);
         QCOMPARE(clippingBase(doc.layers(), 2), 0);
