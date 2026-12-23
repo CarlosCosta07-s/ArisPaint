@@ -2540,6 +2540,7 @@ void LayerPanel::refresh()
 {
     m_refreshing = true;
     m_list->clear();
+    const QVector<int> resolvedClippingBases = clippingBases(m_doc->layers());
 
     QSet<quint32> existingGroups;
     for (const LayerGroup &group : m_doc->groups())
@@ -2561,7 +2562,7 @@ void LayerPanel::refresh()
         case 1: return m_doc->isLayerShown(index);
         case 2: return !m_doc->isLayerShown(index);
         case 3: return !candidate.mask.isNull();
-        case 4: return clippingBase(m_doc->layers(), index) >= 0;
+        case 4: return resolvedClippingBases.at(index) >= 0;
         case 5: return candidate.alphaLock;
         case 6: return candidate.labelColor.isValid();
         case 7: return m_doc->isLayerLocked(index);
@@ -2637,7 +2638,7 @@ void LayerPanel::refresh()
             continue;
         }
 
-        const int clippedBaseIndex = clippingBase(m_doc->layers(), i);
+        const int clippedBaseIndex = resolvedClippingBases.at(i);
         const bool clipped = clippedBaseIndex >= 0;
         auto *item = new QListWidgetItem(
             layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
