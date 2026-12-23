@@ -664,9 +664,19 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
 {
     // Uma base pode servir a muitas camadas recortadas. Renderize-a uma vez
     // por composição, mas não retenha imagens que só terão um consumidor.
+    QVector<int> clippingBaseIndices(layers.size(), -1);
     QVector<int> clippingBaseUses(layers.size(), 0);
-    for (int i = 0; i < layers.size(); ++i) {
-        const int base = clippingBase(layers, i);
+    // O vínculo herdado aponta para a camada não recortada mais próxima,
+    // ignorando nós de ajuste. Calcule essa relação uma única vez em O(n).
+    int lastUsableBase = !layers.isEmpty() && !layers.at(0).adjustmentLayer ? 0 : -1;
+    for (int i = 1; i < layers.size(); ++i) {
+        const Layer &layer = layers.at(i);
+        if (layer.clipping)
+            clippingBaseIndices[i] = lastUsableBase;
+        else if (!layer.adjustmentLayer)
+            lastUsableBase = i;
+
+        const int base = clippingBaseIndices.at(i);
         if (base >= 0)
             ++clippingBaseUses[base];
     }
@@ -740,7 +750,7 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             && !(soloAdjustment && index < soloLayer))
             return;
         const Layer &layer = layers.at(index);
-        const int base = clippingBase(layers, index);
+        const int base = clippingBaseIndices.at(index);
         const bool soloTarget = soloLayer == index;
         if ((!soloTarget && !layer.visible) || !groupIsVisible(layer.groupId)
             || (base >= 0 && !soloTarget
