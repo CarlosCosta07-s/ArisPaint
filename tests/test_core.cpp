@@ -6379,7 +6379,8 @@ private slots:
         QImage ink(doc.size(), QImage::Format_ARGB32_Premultiplied);
         ink.fill(Qt::red);
         doc.addImageLayer(ink, QPoint(0, 0), QStringLiteral("Tinta"));
-        QVERIFY(doc.setLayerClippingBase(2, doc.layer(0).id));
+        QVERIFY(doc.setLayerClippingBase(3, doc.layer(0).id));
+        QCOMPARE(clippingBase(doc.layers(), 3), 0);
         const QImage expected = doc.composite();
 
         QTemporaryDir dir;
