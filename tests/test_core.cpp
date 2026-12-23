@@ -2882,6 +2882,8 @@ private slots:
         red.fill(Qt::red);
         doc.replacePixels(1, doc.rect(), red, "tinta");
         doc.setLayerClipping(1, true);
+        QVERIFY(doc.layer(0).id != 0);
+        QCOMPARE(doc.layer(1).clippingBaseId, doc.layer(0).id);
         QCOMPARE(doc.composite().pixelColor(5, 5), QColor(Qt::red));
         QCOMPARE(doc.composite().pixelColor(15, 5).alpha(), 0);
 
@@ -2891,6 +2893,9 @@ private slots:
         Document loaded;
         QVERIFY(FileIO::loadProject(loaded, dir.filePath("r.aris"), &error));
         QVERIFY(loaded.layer(1).clipping);
+        QCOMPARE(loaded.layer(0).id, doc.layer(0).id);
+        QCOMPARE(loaded.layer(1).id, doc.layer(1).id);
+        QCOMPARE(loaded.layer(1).clippingBaseId, loaded.layer(0).id);
 
         const QImage before = doc.composite();
         doc.mergeDown();
@@ -3023,6 +3028,96 @@ private slots:
         QCOMPARE(composed.pixelColor(3, 1), QColor(Qt::yellow));
         QCOMPARE(composed.pixelColor(1, 0).alpha(), 255);
         QCOMPARE(composed.pixelColor(2, 0).alpha(), 255);
+    }
+
+    void independentClippingBaseSurvivesReorderingAndProjectRoundTrip()
+    {
+        const QSize size(8, 4);
+        Layer leftBase;
+        leftBase.name = QStringLiteral("Base esquerda");
+        leftBase.image = Document::blankImage(size);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < 4; ++x)
+                leftBase.image.setPixelColor(x, y, Qt::white);
+        }
+
+        Layer rightBase;
+        rightBase.name = QStringLiteral("Base direita");
+        rightBase.image = Document::blankImage(size);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 4; x < size.width(); ++x)
+                rightBase.image.setPixelColor(x, y, Qt::green);
+        }
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta vinculada à base esquerda");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::blue);
+
+        Document doc;
+        doc.load(size, {leftBase, rightBase, ink});
+        const quint64 leftBaseId = doc.layer(0).id;
+        const quint64 rightBaseId = doc.layer(1).id;
+        const quint64 inkId = doc.layer(2).id;
+        QVERIFY(leftBaseId != 0);
+        QVERIFY(rightBaseId != 0);
+        QVERIFY(inkId != 0);
+        QVERIFY(leftBaseId != rightBaseId);
+        QVERIFY(leftBaseId != inkId);
+        QVERIFY(rightBaseId != inkId);
+
+        QVERIFY(doc.setLayerClippingBase(2, leftBaseId));
+        QCOMPARE(doc.layer(2).clippingBaseId, leftBaseId);
+        QCOMPARE(clippingBase(doc.layers(), 2), 0);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::blue));
+        QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::green));
+
+        // A base vizinha muda de posição, mas o vínculo continua apontando
+        // para a mesma camada identificada, não para o novo vizinho.
+        QVERIFY(doc.moveLayerTo(1, 2, true));
+        QCOMPARE(doc.layer(1).id, inkId);
+        QCOMPARE(doc.layer(1).clippingBaseId, leftBaseId);
+        QCOMPARE(clippingBase(doc.layers(), 1), 0);
+        const QImage expected = doc.composite();
+        QCOMPARE(expected.pixelColor(1, 1), QColor(Qt::blue));
+        QCOMPARE(expected.pixelColor(6, 1), QColor(Qt::green));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("recorte-independente.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layer(0).id, leftBaseId);
+        QCOMPARE(loaded.layer(1).id, inkId);
+        QCOMPARE(loaded.layer(1).clippingBaseId, leftBaseId);
+        QCOMPARE(clippingBase(loaded.layers(), 1), 0);
+        QCOMPARE(loaded.composite(), expected);
+    }
+
+    void legacyClippingGetsStableBaseIdentityWhenLoaded()
+    {
+        const QSize size(6, 3);
+        Layer base;
+        base.name = QStringLiteral("Base antiga");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::white);
+
+        Layer clipped;
+        clipped.name = QStringLiteral("Tinta antiga");
+        clipped.image = Document::blankImage(size);
+        clipped.image.fill(Qt::red);
+        clipped.clipping = true;
+
+        Document doc;
+        doc.load(size, {base, clipped});
+        QVERIFY(doc.layer(0).id != 0);
+        QVERIFY(doc.layer(1).id != 0);
+        QCOMPARE(doc.layer(1).clippingBaseId, doc.layer(0).id);
+        QCOMPARE(clippingBase(doc.layers(), 1), 0);
+        QCOMPARE(doc.composite().pixelColor(2, 1), QColor(Qt::red));
     }
 
     void layerMaskCanBeInitializedFromGrayscaleCoverageInOneUndoStep()
