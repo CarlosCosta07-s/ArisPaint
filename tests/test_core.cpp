@@ -3103,6 +3103,44 @@ private slots:
         QCOMPARE(loaded.composite(), expected);
     }
 
+    void mergeDownPreservesIndependentClippingBaseAndOpacity()
+    {
+        const QSize size(8, 4);
+        Layer leftBase;
+        leftBase.name = QStringLiteral("Base de referência");
+        leftBase.image = Document::blankImage(size);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < 4; ++x)
+                leftBase.image.setPixelColor(x, y, Qt::white);
+        }
+        leftBase.opacity = 0.6;
+
+        Layer adjacentBase;
+        adjacentBase.name = QStringLiteral("Camada imediatamente abaixo");
+        adjacentBase.image = Document::blankImage(size);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 4; x < size.width(); ++x)
+                adjacentBase.image.setPixelColor(x, y, Qt::green);
+        }
+        adjacentBase.opacity = 0.9;
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta recortada");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::blue);
+        ink.opacity = 0.75;
+
+        Document doc;
+        doc.load(size, {leftBase, adjacentBase, ink});
+        QVERIFY(doc.setLayerClippingBase(2, doc.layer(0).id));
+        const QImage before = doc.composite();
+
+        doc.mergeDown();
+        QCOMPARE(doc.composite(), before);
+        QVERIFY(!doc.layer(1).clipping);
+        QCOMPARE(doc.layer(1).clippingBaseId, quint64(0));
+    }
+
     void legacyClippingGetsStableBaseIdentityWhenLoaded()
     {
         const QSize size(6, 3);
