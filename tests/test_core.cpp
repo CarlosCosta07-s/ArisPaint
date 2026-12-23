@@ -2914,6 +2914,9 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), historyBefore);
 
         QVERIFY(doc.addLayerMask(1, initialMask));
+        // Máscaras de seleção já nativas compartilham o buffer até que uma
+        // das imagens seja modificada (copy-on-write do QImage).
+        QCOMPARE(doc.layer(1).mask.cacheKey(), initialMask.cacheKey());
         QCOMPARE(doc.undoStack()->count(), historyBefore + 1);
         QCOMPARE(qRed(doc.layer(1).mask.pixel(0, 0)), 0);
         QVERIFY(qAbs(qRed(doc.layer(1).mask.pixel(2, 1)) - 128) <= 1);
