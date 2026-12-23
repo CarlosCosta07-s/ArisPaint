@@ -4682,6 +4682,53 @@ private slots:
         QCOMPARE(doc.undoStack()->count(), redoCount);
     }
 
+    void duplicateAnimationRangeRemapsInternalClippingBases()
+    {
+        const QSize size(6, 3);
+        Layer background;
+        background.name = QStringLiteral("Fundo");
+        background.image = Document::blankImage(size);
+        background.image.fill(Qt::white);
+
+        Layer base;
+        base.name = QStringLiteral("Base do quadro");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::green);
+        base.groupId = 9;
+        base.id = 91;
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta do quadro");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::blue);
+        ink.groupId = 9;
+        ink.id = 92;
+        ink.clipping = true;
+        ink.clippingBaseId = 91;
+
+        const LayerGroup group{9, QStringLiteral("Quadro"), true, 1.0, false};
+        Document doc;
+        doc.load(size, {background, base, ink}, {group});
+
+        QVERIFY(doc.duplicateRange(1, 2));
+        QCOMPARE(doc.layerCount(), 5);
+        const quint64 copiedBaseId = doc.layer(3).id;
+        const quint64 copiedInkId = doc.layer(4).id;
+        QVERIFY(copiedBaseId != base.id);
+        QVERIFY(copiedInkId != ink.id);
+        QCOMPARE(doc.layer(4).clippingBaseId, copiedBaseId);
+        QCOMPARE(clippingBase(doc.layers(), 4), 3);
+        QCOMPARE(doc.composite().pixelColor(2, 1), QColor(Qt::blue));
+
+        const quint64 originalBaseId = doc.layer(1).id;
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 3);
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(3).id, copiedBaseId);
+        QCOMPARE(doc.layer(4).clippingBaseId, copiedBaseId);
+        QCOMPARE(doc.layer(1).id, originalBaseId);
+    }
+
     void movingStandaloneLayerMovesOnlyOneStep()
     {
         Document doc;
