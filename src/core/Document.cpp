@@ -2902,7 +2902,9 @@ bool Document::setLayerClippingBase(int i, quint64 baseLayerId)
     next[i].clipping = true;
     next[i].clippingBaseId = baseLayerId;
     changeLayers(next, m_active, tr("Definir base da máscara de recorte"));
-    emit stepDone({AutoAction::Op::Clipping, 1});
+    AutoAction::Step step{AutoAction::Op::ClippingBase};
+    step.clippingBaseId = baseLayerId;
+    emit stepDone(step);
     return true;
 }
 
