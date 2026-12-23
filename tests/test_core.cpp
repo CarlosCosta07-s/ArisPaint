@@ -2959,6 +2959,72 @@ private slots:
         QCOMPARE(actual.pixelColor(8, 5).alpha(), 0);
     }
 
+    void clippedChainsSkipAdjustmentLayersAndKeepTheirOwnBases()
+    {
+        const QSize size(4, 2);
+        QVector<Layer> layers;
+
+        Layer firstBase;
+        firstBase.name = QStringLiteral("Base esquerda");
+        firstBase.image = Document::blankImage(size);
+        firstBase.image.fill(Qt::transparent);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < 2; ++x)
+                firstBase.image.setPixelColor(x, y, Qt::white);
+        }
+        layers.append(firstBase);
+
+        Layer adjustment;
+        adjustment.name = QStringLiteral("Ajuste intermediário");
+        adjustment.image = Document::blankImage(size);
+        adjustment.image.fill(Qt::transparent);
+        adjustment.adjustmentLayer = true;
+        adjustment.adjustments.enabled = false;
+        layers.append(adjustment);
+
+        Layer blue;
+        blue.name = QStringLiteral("Azul recortado");
+        blue.image = Document::blankImage(size);
+        blue.image.fill(Qt::blue);
+        blue.clipping = true;
+        layers.append(blue);
+
+        Layer red;
+        red.name = QStringLiteral("Vermelho recortado");
+        red.image = Document::blankImage(size);
+        red.image.fill(Qt::red);
+        red.clipping = true;
+        layers.append(red);
+
+        Layer secondBase;
+        secondBase.name = QStringLiteral("Base direita");
+        secondBase.image = Document::blankImage(size);
+        secondBase.image.fill(Qt::transparent);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 2; x < size.width(); ++x)
+                secondBase.image.setPixelColor(x, y, Qt::green);
+        }
+        layers.append(secondBase);
+
+        Layer yellow;
+        yellow.name = QStringLiteral("Amarelo recortado");
+        yellow.image = Document::blankImage(size);
+        yellow.image.fill(Qt::yellow);
+        yellow.clipping = true;
+        layers.append(yellow);
+
+        Document doc;
+        doc.load(size, layers);
+
+        const QImage composed = doc.composite();
+        QCOMPARE(composed.pixelColor(0, 0), QColor(Qt::red));
+        QCOMPARE(composed.pixelColor(1, 1), QColor(Qt::red));
+        QCOMPARE(composed.pixelColor(2, 0), QColor(Qt::yellow));
+        QCOMPARE(composed.pixelColor(3, 1), QColor(Qt::yellow));
+        QCOMPARE(composed.pixelColor(1, 0).alpha(), 255);
+        QCOMPARE(composed.pixelColor(2, 0).alpha(), 255);
+    }
+
     void layerMaskCanBeInitializedFromGrayscaleCoverageInOneUndoStep()
     {
         Document doc;
