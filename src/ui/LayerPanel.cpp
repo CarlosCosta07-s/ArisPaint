@@ -2556,7 +2556,7 @@ void LayerPanel::refresh()
                                     : QString();
     const int stateFilter = m_stateFilter ? m_stateFilter->currentData().toInt() : 0;
     const bool hasActiveFilter = !filter.isEmpty() || stateFilter != 0;
-    const auto matchesLayerState = [this, stateFilter](int index) {
+    const auto matchesLayerState = [this, stateFilter, &resolvedClippingBases](int index) {
         const Layer &candidate = m_doc->layer(index);
         switch (stateFilter) {
         case 1: return m_doc->isLayerShown(index);
