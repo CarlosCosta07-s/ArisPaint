@@ -518,7 +518,10 @@ bool save(const Document &doc, const QString &path, QString *error)
         }
         if (doc.layer(adjacentBase).adjustmentLayer)
             adjacentBase = -1;
-        requiresFlattening = requiresFlattening || actualBase != adjacentBase;
+        const bool crossesGroupBoundary = actualBase >= 0
+            && doc.layer(actualBase).groupId != layer.groupId;
+        requiresFlattening = requiresFlattening
+            || actualBase != adjacentBase || crossesGroupBoundary;
     }
 
     if (requiresFlattening) {
