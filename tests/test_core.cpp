@@ -4709,11 +4709,14 @@ private slots:
         // A pasta copiada continua sendo um bloco contíguo e independente.
         QCOMPARE(doc.layer(2).groupId, groupId);
         QCOMPARE(doc.layer(3).groupId, groupId);
+        QCOMPARE(doc.layer(2).id, baseId);
+        QVERIFY(doc.layer(3).clipping);
+        QCOMPARE(doc.layer(3).clippingBaseId, baseId);
         const quint32 copiedGroupId = doc.layer(4).groupId;
         QVERIFY(copiedGroupId != 0);
         QVERIFY(copiedGroupId != groupId);
         QCOMPARE(doc.layer(5).groupId, copiedGroupId);
-        QVERIFY(doc.layer(2).clipping);
+        QVERIFY(!doc.layer(2).clipping);
         QVERIFY(doc.layer(5).clipping);
         QCOMPARE(doc.layer(5).clippingBaseId, doc.layer(4).id);
         QVERIFY(doc.layer(4).id != doc.layer(1).id);
