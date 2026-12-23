@@ -59,6 +59,79 @@ qsizetype countLayerMasks(const QVector<Layer> &layers)
                          [](const Layer &layer) { return !layer.mask.isNull(); });
 }
 
+quint64 allocateLayerId(QSet<quint64> &used, quint64 &nextId)
+{
+    const qsizetype attempts = static_cast<qsizetype>(used.size()) + 1;
+    for (qsizetype attempt = 0; attempt < attempts; ++attempt) {
+        if (nextId == 0)
+            nextId = 1;
+        const quint64 candidate = nextId;
+        nextId = candidate == std::numeric_limits<quint64>::max()
+            ? 1 : candidate + 1;
+        if (!used.contains(candidate)) {
+            used.insert(candidate);
+            return candidate;
+        }
+    }
+    return 0;
+}
+
+// A migração também converte o recorte antigo, baseado apenas na posição,
+// em uma referência persistente. Uma referência inválida volta à base padrão
+// mais próxima abaixo, evitando camadas invisíveis após excluir ou mover a base.
+void normalizeLayerIdentityAndClipping(QVector<Layer> &layers, quint64 &nextId)
+{
+    QSet<quint64> used;
+    for (Layer &layer : layers) {
+        if (layer.id == 0 || used.contains(layer.id)) {
+            layer.id = allocateLayerId(used, nextId);
+        } else {
+            used.insert(layer.id);
+            if (layer.id >= nextId) {
+                nextId = layer.id == std::numeric_limits<quint64>::max()
+                    ? 1 : layer.id + 1;
+            }
+        }
+    }
+
+    for (int i = 0; i < layers.size(); ++i) {
+        Layer &layer = layers[i];
+        if (!layer.clipping) {
+            layer.clippingBaseId = 0;
+            continue;
+        }
+
+        int base = -1;
+        if (layer.clippingBaseId != 0) {
+            for (int candidate = 0; candidate < i; ++candidate) {
+                const Layer &source = layers.at(candidate);
+                if (source.id == layer.clippingBaseId
+                    && !source.clipping && !source.adjustmentLayer) {
+                    base = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (base < 0) {
+            for (int candidate = i - 1; candidate >= 0; --candidate) {
+                const Layer &source = layers.at(candidate);
+                if (!source.clipping && !source.adjustmentLayer) {
+                    base = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (base < 0) {
+            layer.clipping = false;
+            layer.clippingBaseId = 0;
+        } else {
+            layer.clippingBaseId = layers.at(base).id;
+        }
+    }
+}
+
 bool hasColorBalance(const LayerAdjustments &adjustments)
 {
     return adjustments.shadowsCyanRed != 0
@@ -652,6 +725,17 @@ int clippingBase(const QVector<Layer> &layers, int i)
 {
     if (i <= 0 || i >= layers.size() || !layers[i].clipping)
         return -1;
+
+    const quint64 targetId = layers.at(i).clippingBaseId;
+    if (targetId != 0) {
+        for (int base = 0; base < i; ++base) {
+            const Layer &candidate = layers.at(base);
+            if (candidate.id == targetId)
+                return !candidate.clipping && !candidate.adjustmentLayer ? base : -1;
+        }
+        return -1;
+    }
+
     int base = i - 1;
     while (base > 0 && (layers[base].clipping || layers[base].adjustmentLayer))
         --base;
@@ -666,19 +750,35 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
     // por composição, mas não retenha imagens que só terão um consumidor.
     QVector<int> clippingBaseIndices(layers.size(), -1);
     QVector<int> clippingBaseUses(layers.size(), 0);
-    // O vínculo herdado aponta para a camada não recortada mais próxima,
-    // ignorando nós de ajuste. Calcule essa relação uma única vez em O(n).
-    int lastUsableBase = !layers.isEmpty() && !layers.at(0).adjustmentLayer ? 0 : -1;
-    for (int i = 1; i < layers.size(); ++i) {
-        const Layer &layer = layers.at(i);
-        if (layer.clipping)
-            clippingBaseIndices[i] = lastUsableBase;
-        else if (!layer.adjustmentLayer)
-            lastUsableBase = i;
+    QHash<quint64, int> layerIndicesById;
+    for (int i = 0; i < layers.size(); ++i) {
+        if (layers.at(i).id != 0)
+            layerIndicesById.insert(layers.at(i).id, i);
+    }
 
-        const int base = clippingBaseIndices.at(i);
+    // Resolve cada vínculo persistente em uma passagem. Camadas antigas sem
+    // referência explícita continuam usando a base independente mais próxima.
+    int lastUsableBase = -1;
+    for (int i = 0; i < layers.size(); ++i) {
+        const Layer &layer = layers.at(i);
+        int base = -1;
+        if (layer.clipping) {
+            if (layer.clippingBaseId != 0) {
+                const int candidate = layerIndicesById.value(layer.clippingBaseId, -1);
+                if (candidate >= 0 && candidate < i
+                    && !layers.at(candidate).clipping
+                    && !layers.at(candidate).adjustmentLayer) {
+                    base = candidate;
+                }
+            } else {
+                base = lastUsableBase;
+            }
+        }
+        clippingBaseIndices[i] = base;
         if (base >= 0)
             ++clippingBaseUses[base];
+        if (!layer.clipping && !layer.adjustmentLayer)
+            lastUsableBase = i;
     }
     QVector<QImage> clippingBasePixels(layers.size());
     QVector<quint8> clippingBaseCached(layers.size(), 0);
@@ -1081,9 +1181,14 @@ void Document::load(const QSize &size, const QVector<Layer> &layers,
             return;
     }
 
+    QVector<Layer> normalizedLayers = layers;
+    quint64 nextLayerId = 1;
+    normalizeLayerIdentityAndClipping(normalizedLayers, nextLayerId);
+
     m_undo.clear();
     m_size = size;
-    m_layers = layers;
+    m_layers = normalizedLayers;
+    m_nextLayerId = nextLayerId;
     m_soloMode = false;
     m_groups = groups;
     m_animation = AnimationSettings();
@@ -1377,8 +1482,11 @@ void Document::setSoloMode(bool enabled)
 void Document::changeLayers(const QVector<Layer> &layers, int active, const QString &text,
                             int mergeKey, const QVector<LayerGroup> *groups)
 {
+    QVector<Layer> normalizedLayers = layers;
+    normalizeLayerIdentityAndClipping(normalizedLayers, m_nextLayerId);
     const QVector<LayerGroup> afterGroups = groups ? *groups : m_groups;
-    pushUndoCommand(new LayersCommand(this, layers, afterGroups, active, text, mergeKey));
+    pushUndoCommand(new LayersCommand(this, normalizedLayers, afterGroups,
+                                      active, text, mergeKey));
 }
 
 const LayerGroup *Document::group(quint32 id) const
@@ -2763,8 +2871,39 @@ void Document::setLayerClipping(int i, bool clipping)
         return;
     QVector<Layer> next = m_layers;
     next[i].clipping = clipping;
+    if (!clipping)
+        next[i].clippingBaseId = 0;
     changeLayers(next, m_active, tr("Máscara de recorte"));
     emit stepDone({AutoAction::Op::Clipping, int(clipping)});
+}
+
+bool Document::setLayerClippingBase(int i, quint64 baseLayerId)
+{
+    if (i <= 0 || i >= m_layers.size() || baseLayerId == 0)
+        return false;
+
+    int baseIndex = -1;
+    for (int candidate = 0; candidate < i; ++candidate) {
+        if (m_layers.at(candidate).id == baseLayerId) {
+            baseIndex = candidate;
+            break;
+        }
+    }
+    if (baseIndex < 0 || m_layers.at(baseIndex).clipping
+        || m_layers.at(baseIndex).adjustmentLayer) {
+        return false;
+    }
+
+    const Layer &current = m_layers.at(i);
+    if (current.clipping && current.clippingBaseId == baseLayerId)
+        return false;
+
+    QVector<Layer> next = m_layers;
+    next[i].clipping = true;
+    next[i].clippingBaseId = baseLayerId;
+    changeLayers(next, m_active, tr("Definir base da máscara de recorte"));
+    emit stepDone({AutoAction::Op::Clipping, 1});
+    return true;
 }
 
 void Document::setLayerAlphaLock(int i, bool lock)
