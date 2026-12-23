@@ -2048,6 +2048,14 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
         return 0;
     };
 
+    QSet<quint64> usedLayerIds;
+    for (const Layer &existing : m_layers) {
+        if (existing.id != 0)
+            usedLayerIds.insert(existing.id);
+    }
+    quint64 nextLayerId = m_nextLayerId;
+    QHash<quint64, quint64> copiedLayerIds;
+
     QVector<LayerGroup> nextGroups = m_groups;
     for (const LayerGroup &existing : m_groups) {
         if (!selectedGroups.contains(existing.id))
@@ -2073,6 +2081,12 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
             if (selectedLayers.contains(i)) {
                 Layer copy = layer;
                 copy.name = tr("%1 (cópia)").arg(copy.name);
+                copy.id = allocateLayerId(usedLayerIds, nextLayerId);
+                if (copy.id == 0)
+                    return false;
+                copiedLayerIds.insert(layer.id, copy.id);
+                if (copiedLayerIds.contains(copy.clippingBaseId))
+                    copy.clippingBaseId = copiedLayerIds.value(copy.clippingBaseId);
                 next.append(copy);
                 newActive = next.size() - 1;
             }
@@ -2093,9 +2107,16 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
         if (copiedGroupIds.contains(originalGroupId)) {
             const quint32 copiedId = copiedGroupIds.value(originalGroupId);
             for (int member = i; member <= last; ++member) {
-                Layer copy = m_layers.at(member);
+                const Layer &source = m_layers.at(member);
+                Layer copy = source;
                 copy.groupId = copiedId;
                 copy.name = tr("%1 (cópia)").arg(copy.name);
+                copy.id = allocateLayerId(usedLayerIds, nextLayerId);
+                if (copy.id == 0)
+                    return false;
+                copiedLayerIds.insert(source.id, copy.id);
+                if (copiedLayerIds.contains(copy.clippingBaseId))
+                    copy.clippingBaseId = copiedLayerIds.value(copy.clippingBaseId);
                 next.append(copy);
                 newActive = next.size() - 1;
             }
@@ -2104,6 +2125,7 @@ bool Document::duplicateItems(const QVector<int> &layerIndices,
     }
 
     m_nextGroupId = nextGroupId;
+    m_nextLayerId = nextLayerId;
     changeLayers(next, newActive, tr("Duplicar itens selecionados"), -1, &nextGroups);
     return true;
 }
@@ -2805,6 +2827,12 @@ void Document::mergeDown()
         QImage image = layerPixels(layer);
         if (baseIndex < 0)
             return image;
+        const Layer &base = m_layers.at(baseIndex);
+        const LayerGroup *baseGroup = group(base.groupId);
+        if (!base.visible || (baseGroup && !baseGroup->visible)) {
+            image.fill(Qt::transparent);
+            return image;
+        }
         QPainter painter(&image);
         painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
         painter.drawImage(0, 0, layerPixels(m_layers.at(baseIndex)));
