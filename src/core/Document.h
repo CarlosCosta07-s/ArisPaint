@@ -104,7 +104,7 @@ struct Layer {
     bool visible = true;
     qreal opacity = 1.0;
     QPainter::CompositionMode blend = QPainter::CompositionMode_SourceOver;
-    bool clipping = false;  // aparece só onde a camada de baixo tem pixels
+    bool clipping = false;  // aparece apenas onde a base de recorte vinculada tem pixels
     bool alphaLock = false; // pintar não altera a transparência
     quint32 groupId = 0;    // zero indica que a camada não pertence a uma pasta
     QImage mask;            // máscara raster em escala de cinza, ARGB32 premultiplicado
