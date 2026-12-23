@@ -128,6 +128,8 @@ struct LayerGroup {
     bool locked = false; // protege todos os membros da pasta
 };
 
+// Resolve todas as bases de recorte em uma passagem O(n); entradas sem base válida são -1.
+QVector<int> clippingBases(const QVector<Layer> &layers);
 // Índice da camada que serve de máscara para "i", ou -1 se "i" não é recortada.
 int clippingBase(const QVector<Layer> &layers, int i);
 
