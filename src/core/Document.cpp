@@ -96,6 +96,11 @@ void normalizeLayerIdentityAndClipping(QVector<Layer> &layers, quint64 &nextId)
 
     for (int i = 0; i < layers.size(); ++i) {
         Layer &layer = layers[i];
+        if (layer.adjustmentLayer) {
+            layer.clipping = false;
+            layer.clippingBaseId = 0;
+            continue;
+        }
         if (!layer.clipping) {
             layer.clippingBaseId = 0;
             continue;
@@ -723,7 +728,8 @@ private:
 
 int clippingBase(const QVector<Layer> &layers, int i)
 {
-    if (i <= 0 || i >= layers.size() || !layers[i].clipping)
+    if (i <= 0 || i >= layers.size() || !layers[i].clipping
+        || layers[i].adjustmentLayer)
         return -1;
 
     const quint64 targetId = layers.at(i).clippingBaseId;
@@ -2935,7 +2941,8 @@ void Document::mergeDown()
 
 void Document::setLayerClipping(int i, bool clipping)
 {
-    if (i < 0 || i >= m_layers.size() || m_layers[i].clipping == clipping)
+    if (i < 0 || i >= m_layers.size() || m_layers[i].adjustmentLayer
+        || m_layers[i].clipping == clipping)
         return;
     QVector<Layer> next = m_layers;
     next[i].clipping = clipping;
@@ -2947,7 +2954,8 @@ void Document::setLayerClipping(int i, bool clipping)
 
 bool Document::setLayerClippingBase(int i, quint64 baseLayerId)
 {
-    if (i <= 0 || i >= m_layers.size() || baseLayerId == 0)
+    if (i <= 0 || i >= m_layers.size() || m_layers.at(i).adjustmentLayer
+        || baseLayerId == 0)
         return false;
 
     int baseIndex = -1;
