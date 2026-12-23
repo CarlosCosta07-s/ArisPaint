@@ -4040,6 +4040,19 @@ private slots:
         QCOMPARE(loaded.composite(), pixelsBefore);
     }
 
+    void autoActionsPreserveExplicitClippingBaseIdentity()
+    {
+        AutoAction::Step step{AutoAction::Op::ClippingBase};
+        step.clippingBaseId = 0x123456789ULL;
+        const AutoAction::Action action{QStringLiteral("Base independente"), {step}};
+        const QVector<AutoAction::Action> decoded = AutoAction::fromJson(
+            AutoAction::toJson({action}));
+        QCOMPARE(decoded.size(), 1);
+        QCOMPARE(decoded.first().steps.size(), 1);
+        QCOMPARE(decoded.first().steps.first().op, AutoAction::Op::ClippingBase);
+        QCOMPARE(decoded.first().steps.first().clippingBaseId, quint64(0x123456789ULL));
+    }
+
     void projectVersionFiveLoadsWithoutColorLabels()
     {
         QTemporaryDir dir;
