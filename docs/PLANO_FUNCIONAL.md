@@ -82,7 +82,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe (áudio):** faixas apresentadas em uma régua alinhada à duração do vídeo, com seleção visual, movimentação dos clipes por arraste, recorte pelas bordas e indicação de volume e transições. Os fades de entrada e saída também podem ser criados a partir de zero e ajustados arrastando seus controles diretamente dentro do clipe; as linhas de referência mostram os limites atuais das transições. Os ajustes feitos na régua permanecem sincronizados com os campos numéricos e são salvos junto das configurações da animação.
 
-**Já existe (áudio):** cada faixa contém clipes independentes. O mute e o volume da faixa afetam todos os seus clipes; cada clipe mantém seu próprio volume, mute, posição, recorte e fades. O volume geral da animação também é aplicado na exportação. A configuração das faixas e clipes é persistida no `.aris` versão 27, e o encaixe magnético no `.aris` versão 28, preservando a leitura dos projetos anteriores.
+**Já existe (áudio):** cada faixa contém clipes independentes. O mute e o volume da faixa afetam todos os seus clipes; cada clipe mantém seu próprio volume, mute, posição, recorte e fades. O volume geral da animação também é aplicado na exportação. A configuração das faixas e clipes é persistida no `.aris` versão 27, o encaixe magnético na versão 28 e as identidades persistentes das camadas e bases de recorte na versão 29, preservando a leitura dos projetos anteriores.
 
 **Já existe (áudio):** clipes podem ser duplicados e o arquivo de origem pode ser substituído sem perder posição, recortes, volume, mute ou fades. Cada clipe continua em uma faixa independente no modelo atual.
 
@@ -104,7 +104,7 @@ A versão só deve ser publicada depois que a compilação e todos os testes aut
 
 **Já existe:** efeitos não destrutivos por camada para contorno, sombra com deslocamento e desfoque e brilho difuso com cor, raio e opacidade. Os controles são reeditáveis, fazem parte do histórico e são persistidos no formato `.aris` versão 15, que mantém leitura de projetos das versões 1 a 14. Os pixels originais permanecem intactos. A versão 16 acrescenta retícula de pontos e cor da camada como efeitos, organizados em abas na mesma janela. O PSD é achatado quando esses efeitos não podem ser representados como recursos editáveis.
 
-**Planejado:** máscaras de recorte independentes, modos de mesclagem por matiz e saturação e visualizações de composição.
+**Já existe (núcleo):** cada camada possui identidade persistente e o compositor aceita uma referência explícita para a base de recorte. O vínculo é mantido quando camadas são reordenadas e duplicadas, e a referência é salva no `.aris` versão 29; documentos anteriores migram automaticamente do recorte posicional para a base herdada mais próxima. O núcleo rejeita referências para camadas acima, de ajuste ou que já sejam recortadas. **Em desenvolvimento:** controles de interface para escolher e visualizar a base independente, além de modos de mesclagem por matiz e saturação e visualizações de composição.
 
 ## 5. Cor, paletas e preenchimento
 
