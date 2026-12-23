@@ -3078,6 +3078,13 @@ private slots:
         QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::blue));
         QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::green));
 
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layer(2).clippingBaseId, rightBaseId);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::white));
+        QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::blue));
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layer(2).clippingBaseId, leftBaseId);
+
         // A base vizinha muda de posição, mas o vínculo continua apontando
         // para a mesma camada identificada, não para o novo vizinho.
         QVERIFY(doc.moveLayerTo(1, 2, true));
@@ -4104,8 +4111,24 @@ private slots:
 
     void autoActionsPreserveExplicitClippingBaseIdentity()
     {
+        const QSize size(4, 2);
+        Layer base;
+        base.name = QStringLiteral("Base automática");
+        base.image = Document::blankImage(size);
+        base.image.fill(Qt::white);
+        base.id = 0x123456789ULL;
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta automática");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::red);
+        ink.id = 2;
+
+        Document doc;
+        doc.load(size, {base, ink});
+
         AutoAction::Step step{AutoAction::Op::ClippingBase};
-        step.clippingBaseId = 0x123456789ULL;
+        step.clippingBaseId = base.id;
         const AutoAction::Action action{QStringLiteral("Base independente"), {step}};
         const QVector<AutoAction::Action> decoded = AutoAction::fromJson(
             AutoAction::toJson({action}));
@@ -4113,6 +4136,14 @@ private slots:
         QCOMPARE(decoded.first().steps.size(), 1);
         QCOMPARE(decoded.first().steps.first().op, AutoAction::Op::ClippingBase);
         QCOMPARE(decoded.first().steps.first().clippingBaseId, quint64(0x123456789ULL));
+
+        AutoAction::play(doc, decoded.first().steps);
+        QVERIFY(doc.layer(1).clipping);
+        QCOMPARE(doc.layer(1).clippingBaseId, base.id);
+        QCOMPARE(clippingBase(doc.layers(), 1), 0);
+        doc.undoStack()->undo();
+        QVERIFY(!doc.layer(1).clipping);
+        QCOMPARE(doc.layer(1).clippingBaseId, quint64(0));
     }
 
     void projectVersionFiveLoadsWithoutColorLabels()
