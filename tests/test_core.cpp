@@ -3197,6 +3197,22 @@ private slots:
         QCOMPARE(clippingBase(doc.layers(), 1), 0);
         QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::red));
         QCOMPARE(doc.composite().pixelColor(6, 1).alpha(), 0);
+
+        // A referência alternativa precisa sobreviver também ao formato nativo,
+        // não apenas às operações de histórico em memória.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("base-alternativa.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 2);
+        QCOMPARE(loaded.layer(0).id, fallbackId);
+        QCOMPARE(loaded.layer(1).id, inkId);
+        QCOMPARE(loaded.layer(1).clippingBaseId, fallbackId);
+        QCOMPARE(clippingBase(loaded.layers(), 1), 0);
+        QCOMPARE(loaded.composite(), doc.composite());
     }
 
     void mergeDownPreservesIndependentClippingBaseAndOpacity()
