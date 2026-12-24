@@ -52,6 +52,7 @@ constexpr int ItemDataRole = Qt::UserRole + 1;
 constexpr int ItemGroupRole = Qt::UserRole + 2;
 constexpr int LayerLabelColorRole = Qt::UserRole + 3;
 constexpr int ItemHasMaskRole = Qt::UserRole + 4;
+constexpr int LayerClippingDependentsRole = Qt::UserRole + 5;
 constexpr int LayerItem = 0;
 constexpr int GroupItem = 1;
 
@@ -73,8 +74,9 @@ QString cleanItemName(QString text, int kind)
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
 QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
-                     const QColor &labelColor, const LayerAdjustments &adjustments,
-                     bool adjustmentLayer, const LayerEffects &effects, bool editingMask)
+                     bool clippingBase, const QColor &labelColor,
+                     const LayerAdjustments &adjustments, bool adjustmentLayer,
+                     const LayerEffects &effects, bool editingMask)
 {
     QPixmap canvas(76, 48);
     canvas.fill(Qt::transparent);
@@ -121,6 +123,21 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
     p.drawRect(area.adjusted(0, 0, -1, -1));
     if (clipped)
         p.fillRect(QRect(grouped ? 12 : 0, 6, 3, 36), QColor(100, 151, 232));
+    if (clippingBase) {
+        // A marca identifica a miniatura que fornece a máscara às camadas
+        // recortadas. O mesmo tom azul usado no indicador de recorte cria
+        // uma associação visual sem depender apenas do nome da camada.
+        const QRect badge(45, 32, 13, 13);
+        p.setPen(QPen(QColor("#9bc7ff"), 1));
+        p.setBrush(QColor("#263e5c"));
+        p.drawEllipse(badge);
+        QFont badgeFont = p.font();
+        badgeFont.setBold(true);
+        badgeFont.setPointSize(7);
+        p.setFont(badgeFont);
+        p.setPen(QColor("#e7f2ff"));
+        p.drawText(badge, Qt::AlignCenter, QStringLiteral("B"));
+    }
     if (!mask.isNull()) {
         const QRect maskRect(58, 12, 12, 24);
         p.fillRect(maskRect, QColor(245, 245, 245));
@@ -2541,6 +2558,12 @@ void LayerPanel::refresh()
     m_refreshing = true;
     m_list->clear();
     const QVector<int> resolvedClippingBases = clippingBases(m_doc->layers());
+    QVector<QStringList> clippingDependents(m_doc->layerCount());
+    for (int i = 0; i < resolvedClippingBases.size(); ++i) {
+        const int base = resolvedClippingBases.at(i);
+        if (base >= 0)
+            clippingDependents[base].append(m_doc->layer(i).name);
+    }
 
     QSet<quint32> existingGroups;
     for (const LayerGroup &group : m_doc->groups())
@@ -2640,9 +2663,11 @@ void LayerPanel::refresh()
 
         const int clippedBaseIndex = resolvedClippingBases.at(i);
         const bool clipped = clippedBaseIndex >= 0;
+        const QStringList dependentLayers = clippingDependents.at(i);
+        const bool clippingBase = !dependentLayers.isEmpty();
         auto *item = new QListWidgetItem(
-            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, layer.labelColor,
-                           layer.adjustments, layer.adjustmentLayer, layer.effects,
+            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped, clippingBase,
+                           layer.labelColor, layer.adjustments, layer.adjustmentLayer, layer.effects,
                            i == m_doc->activeIndex() && m_canvas->editingMask()
                                && !m_doc->isLayerLocked(i)),
             (groupId != 0 ? QStringLiteral("↳ ") : QString())
@@ -2653,6 +2678,7 @@ void LayerPanel::refresh()
         item->setData(ItemGroupRole, groupId);
         item->setData(ItemHasMaskRole, !layer.mask.isNull());
         item->setData(LayerLabelColorRole, layer.labelColor);
+        item->setData(LayerClippingDependentsRole, dependentLayers);
         {
             QStringList info;
             info << QStringLiteral("%1%").arg(qRound(layer.opacity * 100.0))
@@ -2663,6 +2689,8 @@ void LayerPanel::refresh()
                 info << QStringLiteral("α");
             if (clipped)
                 info << tr("✂ base: %1").arg(m_doc->layer(clippedBaseIndex).name);
+            if (clippingBase)
+                info << tr("base de recorte: %1").arg(dependentLayers.join(QStringLiteral(", ")));
             if (!layer.mask.isNull())
                 info << tr("máscara");
             if (layer.adjustmentLayer)
@@ -2689,6 +2717,9 @@ void LayerPanel::refresh()
         if (clipped)
             hint += tr("\nRecortada pela camada: %1.")
                 .arg(m_doc->layer(clippedBaseIndex).name);
+        if (clippingBase)
+            hint += tr("\nBase de recorte usada por: %1.")
+                .arg(dependentLayers.join(QStringLiteral(", ")));
         if (!layer.mask.isNull())
             hint += tr("\nMáscara raster presente: branco revela e preto oculta. Clique na miniatura da máscara para editá-la; clique na arte para voltar aos pixels.");
         if (m_doc->isLayerLocked(i))
