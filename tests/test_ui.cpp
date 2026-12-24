@@ -8622,6 +8622,28 @@ private slots:
         const QString layerInfo = clippedItem->data(Qt::UserRole + 31).toString();
         QVERIFY(layerInfo.contains(w.document()->layer(0).name));
         QVERIFY(clippedItem->toolTip().contains(w.document()->layer(0).name));
+
+        // A relação também precisa ficar visível a partir da miniatura da
+        // base, e não somente na linha da camada recortada.
+        QListWidgetItem *baseItem = nullptr;
+        for (int row = 0; row < list->count(); ++row) {
+            QListWidgetItem *candidate = list->item(row);
+            if (candidate->data(Qt::UserRole).toInt() == 0
+                && candidate->data(Qt::UserRole + 1).toInt() == 0) {
+                baseItem = candidate;
+                break;
+            }
+        }
+        QVERIFY(baseItem);
+        const QStringList dependents =
+            baseItem->data(Qt::UserRole + 5).toStringList();
+        QCOMPARE(dependents.size(), 1);
+        QCOMPARE(dependents.first(), w.document()->layer(clippedIndex).name);
+        QVERIFY(baseItem->data(Qt::UserRole + 31).toString()
+                    .contains(QStringLiteral("base de recorte")));
+        QVERIFY(baseItem->toolTip().contains(
+            QStringLiteral("Base de recorte usada por")));
+        QVERIFY(!baseItem->icon().isNull());
     }
 
     void layerPanelTogglesEditingLockForSelectedItemsInOneUndoStep()
