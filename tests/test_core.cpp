@@ -3133,6 +3133,72 @@ private slots:
         QCOMPARE(loaded.composite(), expected);
     }
 
+    void deletingIndependentClippingBaseRebindsToNearestValidBase()
+    {
+        const QSize size(8, 4);
+        Layer fallbackBase;
+        fallbackBase.name = QStringLiteral("Base de segurança");
+        fallbackBase.image = Document::blankImage(size);
+        fallbackBase.image.fill(Qt::transparent);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < 4; ++x)
+                fallbackBase.image.setPixelColor(x, y, Qt::white);
+        }
+
+        Layer explicitBase;
+        explicitBase.name = QStringLiteral("Base escolhida");
+        explicitBase.image = Document::blankImage(size);
+        explicitBase.image.fill(Qt::transparent);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 4; x < size.width(); ++x)
+                explicitBase.image.setPixelColor(x, y, Qt::green);
+        }
+
+        Layer ink;
+        ink.name = QStringLiteral("Tinta dependente");
+        ink.image = Document::blankImage(size);
+        ink.image.fill(Qt::red);
+
+        Document doc;
+        doc.load(size, {fallbackBase, explicitBase, ink});
+        const quint64 fallbackId = doc.layer(0).id;
+        const quint64 explicitId = doc.layer(1).id;
+        const quint64 inkId = doc.layer(2).id;
+        QVERIFY(doc.setLayerClippingBase(2, explicitId));
+        QCOMPARE(doc.layer(2).clippingBaseId, explicitId);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::white));
+        QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::red));
+
+        // Excluir a base escolhida não pode deixar a tinta sem máscara nem
+        // apontando para um ID inexistente: o vínculo migra para a base
+        // raster válida mais próxima abaixo.
+        doc.setActiveIndex(1);
+        doc.removeLayer();
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.layer(1).id, inkId);
+        QVERIFY(doc.layer(1).clipping);
+        QCOMPARE(doc.layer(1).clippingBaseId, fallbackId);
+        QCOMPARE(clippingBase(doc.layers(), 1), 0);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::red));
+        QCOMPARE(doc.composite().pixelColor(6, 1).alpha(), 0);
+
+        doc.undoStack()->undo();
+        QCOMPARE(doc.layerCount(), 3);
+        QCOMPARE(doc.layer(1).id, explicitId);
+        QCOMPARE(doc.layer(2).id, inkId);
+        QCOMPARE(doc.layer(2).clippingBaseId, explicitId);
+        QCOMPARE(clippingBase(doc.layers(), 2), 1);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::white));
+        QCOMPARE(doc.composite().pixelColor(6, 1), QColor(Qt::red));
+
+        doc.undoStack()->redo();
+        QCOMPARE(doc.layerCount(), 2);
+        QCOMPARE(doc.layer(1).clippingBaseId, fallbackId);
+        QCOMPARE(clippingBase(doc.layers(), 1), 0);
+        QCOMPARE(doc.composite().pixelColor(1, 1), QColor(Qt::red));
+        QCOMPARE(doc.composite().pixelColor(6, 1).alpha(), 0);
+    }
+
     void mergeDownPreservesIndependentClippingBaseAndOpacity()
     {
         const QSize size(8, 4);
