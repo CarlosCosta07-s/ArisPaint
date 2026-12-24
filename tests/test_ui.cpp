@@ -8626,24 +8626,46 @@ private slots:
         // A relação também precisa ficar visível a partir da miniatura da
         // base, e não somente na linha da camada recortada.
         QListWidgetItem *baseItem = nullptr;
-        for (int row = 0; row < list->count(); ++row) {
-            QListWidgetItem *candidate = list->item(row);
-            if (candidate->data(Qt::UserRole).toInt() == 0
-                && candidate->data(Qt::UserRole + 1).toInt() == 0) {
-                baseItem = candidate;
-                break;
+        const auto findBaseItem = [list, &baseItem] {
+            baseItem = nullptr;
+            for (int row = 0; row < list->count(); ++row) {
+                QListWidgetItem *candidate = list->item(row);
+                if (candidate->data(Qt::UserRole).toInt() == 0
+                    && candidate->data(Qt::UserRole + 1).toInt() == 0) {
+                    baseItem = candidate;
+                    break;
+                }
             }
-        }
+        };
+        findBaseItem();
         QVERIFY(baseItem);
-        const QStringList dependents =
-            baseItem->data(Qt::UserRole + 5).toStringList();
+        QStringList dependents = baseItem->data(Qt::UserRole + 5).toStringList();
         QCOMPARE(dependents.size(), 1);
         QCOMPARE(dependents.first(), w.document()->layer(clippedIndex).name);
         QVERIFY(baseItem->data(Qt::UserRole + 31).toString()
-                    .contains(QStringLiteral("base de recorte")));
+                    .contains(QStringLiteral("base de recorte (1)")));
         QVERIFY(baseItem->toolTip().contains(
-            QStringLiteral("Base de recorte usada por")));
+            QStringLiteral("Base de recorte usada por 1 camada(s)")));
         QVERIFY(!baseItem->icon().isNull());
+
+        // A mesma base pode atender várias camadas. A linha mantém um resumo
+        // curto, enquanto a dica conserva os nomes completos dos dependentes.
+        w.document()->addLayer();
+        const int secondClippedIndex = w.document()->activeIndex();
+        QVERIFY(secondClippedIndex > clippedIndex);
+        QVERIFY(w.document()->setLayerClippingBase(secondClippedIndex, chosenBaseId));
+
+        findBaseItem();
+        QVERIFY(baseItem);
+        dependents = baseItem->data(Qt::UserRole + 5).toStringList();
+        QCOMPARE(dependents.size(), 2);
+        QVERIFY(dependents.contains(w.document()->layer(clippedIndex).name));
+        QVERIFY(dependents.contains(w.document()->layer(secondClippedIndex).name));
+        const QString baseInfo = baseItem->data(Qt::UserRole + 31).toString();
+        QVERIFY(baseInfo.contains(QStringLiteral("base de recorte (2)")));
+        const QString baseTooltip = baseItem->toolTip();
+        QVERIFY(baseTooltip.contains(w.document()->layer(clippedIndex).name));
+        QVERIFY(baseTooltip.contains(w.document()->layer(secondClippedIndex).name));
     }
 
     void layerPanelTogglesEditingLockForSelectedItemsInOneUndoStep()
