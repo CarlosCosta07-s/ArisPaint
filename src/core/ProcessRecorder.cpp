@@ -518,6 +518,20 @@ void ProcessRecorder::compactFrames()
         }
         m_projectSnapshots = std::move(rebased);
         m_projectSnapshotBytes = rebasedBytes;
+
+        // Os capítulos pertencem à mesma linha do tempo dos quadros. Quando
+        // o início é descartado, capítulos anteriores ao primeiro quadro
+        // preservado deixam de ter referência e os restantes precisam ser
+        // expressos na nova origem.
+        QVector<ProcessTimelineMarker> rebasedMarkers;
+        rebasedMarkers.reserve(m_timelineMarkers.size());
+        for (ProcessTimelineMarker marker : std::as_const(m_timelineMarkers)) {
+            if (marker.timestampMs < timestampOffset)
+                continue;
+            marker.timestampMs -= timestampOffset;
+            rebasedMarkers.append(std::move(marker));
+        }
+        m_timelineMarkers = std::move(rebasedMarkers);
     }
 
     m_frames = std::move(kept);
