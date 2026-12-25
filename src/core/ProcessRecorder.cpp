@@ -479,8 +479,10 @@ void ProcessRecorder::compactFrames()
 
     QVector<QByteArray> kept;
     QVector<qint64> keptTimestamps;
-    kept.reserve(m_frames.size() / 2 + m_projectSnapshots.size() + 1);
-    keptTimestamps.reserve(m_timestampsMs.size() / 2 + m_projectSnapshots.size() + 1);
+    const int protectedReferenceCount = m_projectSnapshots.size()
+        + m_timelineMarkers.size();
+    kept.reserve(m_frames.size() / 2 + protectedReferenceCount + 1);
+    keptTimestamps.reserve(m_timestampsMs.size() / 2 + protectedReferenceCount + 1);
     for (int i = 0; i < m_frames.size(); ++i) {
         if ((i % 2) != 0 && !protectedFrames.at(i))
             continue;
@@ -500,10 +502,9 @@ void ProcessRecorder::compactFrames()
     for (const QByteArray &frame : std::as_const(kept))
         keptBytes += frame.size();
 
-    // Se as capturas periódicas selecionadas já forem todas referências de
-    // estados editáveis, a primeira amostragem pode não reduzir o conjunto.
-    // Nesse caso, reduz somente os quadros sem snapshot, mantendo todos os
-    // pontos editáveis e as extremidades da gravação.
+    // Se a primeira amostragem não reduzir o conjunto, compacta somente
+    // quadros sem referência a snapshot ou capítulo, preservando os pontos
+    // protegidos e as extremidades da gravação.
     if (kept.size() == m_frames.size()) {
         kept.clear();
         keptTimestamps.clear();
