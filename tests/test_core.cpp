@@ -7334,6 +7334,9 @@ private slots:
         recorder.addFrame(simple, 1100);
         QCOMPARE(recorder.frameCount(), 2);
         QVERIFY(recorder.addTimelineMarker(100, QStringLiteral("Capítulo antigo")));
+        const QByteArray oldSnapshot("estado-anterior");
+        QVERIFY(recorder.addProjectSnapshot(oldSnapshot, 1100));
+        QCOMPARE(recorder.projectSnapshotAtTime(100), oldSnapshot);
 
         // O terceiro quadro torna a soma do primeiro e do atual maior que o
         // orçamento. A gravação preserva somente o atual e rebasa o tempo para zero.
@@ -7341,6 +7344,8 @@ private slots:
         QCOMPARE(recorder.frameCount(), 1);
         QCOMPARE(recorder.timestampAt(0), qint64(0));
         QVERIFY(recorder.timelineMarkers().isEmpty());
+        QCOMPARE(recorder.projectSnapshotCount(), 0);
+        QVERIFY(recorder.projectSnapshotAtTime(0).isEmpty());
 
         // A nova origem do relógio continua recebendo capturas normalmente.
         recorder.addFrame(simple, 1300); // amostra intermediária descartada
@@ -7350,6 +7355,10 @@ private slots:
         QVERIFY(recorder.addTimelineMarker(200, QStringLiteral("Capítulo atual")));
         QVERIFY(recorder.setTimelineMarkerGroup(200, QStringLiteral("Final")));
         QVERIFY(recorder.setTimelineMarkerShortcut(200, QStringLiteral("Alt+F")));
+        const QByteArray currentSnapshot("estado-atual");
+        QVERIFY(recorder.addProjectSnapshot(currentSnapshot, 1400));
+        QCOMPARE(recorder.projectSnapshotAtTime(200), currentSnapshot);
+        QCOMPARE(recorder.projectSnapshotFrameIndices(), QVector<int>{1});
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -7366,6 +7375,9 @@ private slots:
         QCOMPARE(markers.constFirst().label, QStringLiteral("Capítulo atual"));
         QCOMPARE(markers.constFirst().group, QStringLiteral("Final"));
         QCOMPARE(markers.constFirst().shortcut, QStringLiteral("Alt+F"));
+        QCOMPARE(restored.projectSnapshotCount(), 1);
+        QCOMPARE(restored.projectSnapshotAtTime(200), currentSnapshot);
+        QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>{1});
     }
 
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
