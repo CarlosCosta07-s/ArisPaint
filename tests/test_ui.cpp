@@ -9950,8 +9950,16 @@ private slots:
         const QImage disabledThumbnail = layerThumbnailImage();
         QVERIFY(!disabledThumbnail.isNull());
         QVERIFY(enabledThumbnail != disabledThumbnail);
+        int disabledRow = layerOneRow();
+        QVERIFY(disabledRow >= 0);
+        QVERIFY(list->item(disabledRow)->toolTip().contains(
+            QStringLiteral("máscara desativada"), Qt::CaseInsensitive));
         maskEnabled->setChecked(true);
         QTRY_VERIFY(w.document()->layer(1).maskEnabled);
+        int enabledRow = layerOneRow();
+        QVERIFY(enabledRow >= 0);
+        QVERIFY(list->item(enabledRow)->toolTip().contains(
+            QStringLiteral("máscara ativa"), Qt::CaseInsensitive));
 
         int row = layerOneRow();
         QVERIFY(row >= 0);
