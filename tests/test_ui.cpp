@@ -9922,8 +9922,10 @@ private slots:
 
         auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
         auto *editMask = w.findChild<QCheckBox *>(QStringLiteral("editLayerMaskCheck"));
+        auto *maskEnabled = w.findChild<QCheckBox *>(QStringLiteral("layerMaskEnabledCheck"));
         QVERIFY(list);
         QVERIFY(editMask);
+        QVERIFY(maskEnabled);
 
         const auto layerOneRow = [list]() {
             for (int row = 0; row < list->count(); ++row) {
@@ -9934,6 +9936,22 @@ private slots:
             }
             return -1;
         };
+
+        const auto layerThumbnailImage = [list, &layerOneRow]() {
+            const int layerRow = layerOneRow();
+            return layerRow >= 0
+                ? list->item(layerRow)->icon().pixmap(QSize(76, 48)).toImage()
+                : QImage();
+        };
+        const QImage enabledThumbnail = layerThumbnailImage();
+        QVERIFY(!enabledThumbnail.isNull());
+        maskEnabled->setChecked(false);
+        QTRY_VERIFY(!w.document()->layer(1).maskEnabled);
+        const QImage disabledThumbnail = layerThumbnailImage();
+        QVERIFY(!disabledThumbnail.isNull());
+        QVERIFY(enabledThumbnail != disabledThumbnail);
+        maskEnabled->setChecked(true);
+        QTRY_VERIFY(w.document()->layer(1).maskEnabled);
 
         int row = layerOneRow();
         QVERIFY(row >= 0);
