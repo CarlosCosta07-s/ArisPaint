@@ -7425,6 +7425,51 @@ private slots:
         QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>({0, 1}));
     }
 
+    void processRecordingCompactionKeepsEditableSnapshotsOnTheirFrames()
+    {
+        ProcessRecorder recorder(5, 1024 * 1024);
+        QImage frame(32, 24, QImage::Format_RGB32);
+
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 100);
+
+        const QByteArray editableState("estado-editavel-no-quadro-verde");
+        QVERIFY(recorder.addProjectSnapshot(editableState, 100));
+
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 200);
+        frame.fill(Qt::yellow);
+        recorder.addFrame(frame, 300);
+        frame.fill(Qt::cyan);
+        recorder.addFrame(frame, 400); // aciona a compactação de cinco quadros
+
+        // A amostra normal de 300 ms pode ser removida, mas a captura que
+        // ancora o estado editável de 100 ms precisa continuar presente.
+        QCOMPARE(recorder.frameCount(), 4);
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+        QCOMPARE(recorder.timestampAt(1), qint64(100));
+        QCOMPARE(recorder.timestampAt(2), qint64(200));
+        QCOMPARE(recorder.timestampAt(3), qint64(400));
+        QCOMPARE(recorder.projectSnapshotAtTime(100), editableState);
+        QCOMPARE(recorder.projectSnapshotFrameIndices(), QVector<int>{1});
+        QVERIFY(recorder.frameAt(1).pixelColor(16, 12).green() > 150);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("snapshot-frame-alignment.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.timestampAt(1), qint64(100));
+        QCOMPARE(restored.projectSnapshotAtTime(100), editableState);
+        QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>{1});
+    }
+
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
     {
         ProcessRecorder recorder(5, 1024 * 1024);
