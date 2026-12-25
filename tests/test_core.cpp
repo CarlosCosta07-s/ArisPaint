@@ -3587,6 +3587,75 @@ private slots:
         QCOMPARE(loaded.composite().pixelColor(2, 2), QColor(255, 127, 127));
     }
 
+    void maskedClippingAndLayerOpacityPersistTogether()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QSize size(8, 6);
+        Document doc;
+        doc.reset(size, QColor(245, 245, 245));
+
+        QImage basePixels = Document::blankImage(size);
+        basePixels.fill(Qt::transparent);
+        for (int y = 1; y <= 4; ++y) {
+            for (int x = 1; x <= 5; ++x)
+                basePixels.setPixelColor(x, y, QColor(35, 95, 215, 220));
+        }
+        basePixels.setPixelColor(2, 2, QColor(35, 95, 215, 128));
+        doc.replacePixels(1, doc.rect(), basePixels, QStringLiteral("Base azul"));
+        QVERIFY(doc.addLayerMask(1));
+
+        QImage baseMask = doc.layer(1).mask.copy();
+        baseMask.fill(Qt::white);
+        baseMask.setPixelColor(2, 2, QColor(128, 128, 128));
+        baseMask.setPixelColor(3, 2, Qt::black);
+        doc.replaceMaskPixels(1, doc.rect(), baseMask, QStringLiteral("Máscara da base"));
+        doc.setLayerOpacity(1, 0.68);
+
+        doc.addLayer();
+        QCOMPARE(doc.layerCount(), 3);
+        QImage clippedPixels = Document::blankImage(size);
+        clippedPixels.fill(QColor(225, 45, 35, 210));
+        doc.replacePixels(2, doc.rect(), clippedPixels, QStringLiteral("Pintura recortada"));
+        QVERIFY(doc.addLayerMask(2));
+
+        QImage clippedMask = doc.layer(2).mask.copy();
+        clippedMask.fill(Qt::white);
+        clippedMask.setPixelColor(1, 1, QColor(128, 128, 128));
+        clippedMask.setPixelColor(4, 3, Qt::black);
+        doc.replaceMaskPixels(2, doc.rect(), clippedMask, QStringLiteral("Máscara do recorte"));
+        doc.setLayerOpacity(2, 0.73);
+        doc.setLayerClipping(2, true);
+
+        QVERIFY(doc.layer(2).clipping);
+        QCOMPARE(clippingBase(doc.layers(), 2), 1);
+        const quint64 baseId = doc.layer(1).id;
+        const quint64 clippedId = doc.layer(2).id;
+        const QImage expectedComposite = doc.composite();
+
+        const QString path = dir.filePath(QStringLiteral("mascaras-recorte-opacidade.aris"));
+        QString error;
+        QVERIFY2(FileIO::saveProject(doc, path, &error), qPrintable(error));
+
+        Document loaded;
+        QVERIFY2(FileIO::loadProject(loaded, path, &error), qPrintable(error));
+        QCOMPARE(loaded.layerCount(), 3);
+        QCOMPARE(loaded.layer(1).id, baseId);
+        QCOMPARE(loaded.layer(2).id, clippedId);
+        QCOMPARE(loaded.layer(2).clippingBaseId, baseId);
+        QCOMPARE(clippingBase(loaded.layers(), 2), 1);
+        QVERIFY(loaded.layer(1).maskEnabled);
+        QVERIFY(loaded.layer(2).maskEnabled);
+        QVERIFY(!loaded.layer(1).mask.isNull());
+        QVERIFY(!loaded.layer(2).mask.isNull());
+        QCOMPARE(loaded.layer(1).mask, doc.layer(1).mask);
+        QCOMPARE(loaded.layer(2).mask, doc.layer(2).mask);
+        QVERIFY(qAbs(loaded.layer(1).opacity - 0.68) < 0.0001);
+        QVERIFY(qAbs(loaded.layer(2).opacity - 0.73) < 0.0001);
+        QCOMPARE(loaded.composite(), expectedComposite);
+    }
+
     void layerContentLockBlocksPixelAndMaskWritesAndSupportsUndo()
     {
         Document doc;
