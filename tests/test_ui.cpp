@@ -9954,7 +9954,7 @@ private slots:
         QVERIFY(disabledRow >= 0);
         const QString disabledTooltip = list->item(disabledRow)->toolTip();
         QVERIFY2(disabledTooltip.contains(
-                     QStringLiteral("máscara desativada"), Qt::CaseInsensitive),
+                     QStringLiteral("máscara raster desativada"), Qt::CaseInsensitive),
                  qPrintable(QStringLiteral("Dica da camada desativada: [%1]")
                                 .arg(disabledTooltip)));
         maskEnabled->setChecked(true);
@@ -9962,7 +9962,7 @@ private slots:
         int enabledRow = layerOneRow();
         QVERIFY(enabledRow >= 0);
         QVERIFY(list->item(enabledRow)->toolTip().contains(
-            QStringLiteral("máscara ativa"), Qt::CaseInsensitive));
+            QStringLiteral("máscara raster ativa"), Qt::CaseInsensitive));
 
         int row = layerOneRow();
         QVERIFY(row >= 0);
