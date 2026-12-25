@@ -20,6 +20,12 @@ A v0.3.0 prioriza consolidar os sistemas já presentes. O objetivo não é aumen
 
 A versão só deve ser publicada depois que a compilação e todos os testes automatizados passarem em Windows e Linux. Cada correção de regressão deve incluir um teste reproduzível. Também é necessário verificar abertura de projetos de versões anteriores, exportações em seus formatos declarados e recuperação após encerramento inesperado. Problemas conhecidos que possam perder trabalho do usuário bloqueiam a publicação.
 
+### Cobertura de estabilização acrescentada
+
+- **Máscaras:** a miniatura indica visualmente quando a máscara está desativada, sem retirar o acesso à edição. A dica da camada diferencia a máscara ativa da preservada, mas fora da composição.
+- **Composição e `.aris`:** teste integrado combina máscara na camada-base e na camada recortada, opacidades parciais e vínculo explícito da base. A composição é comparada antes e depois de salvar e reabrir o projeto.
+- **Speedpaint:** ao compactar quadros, capítulos e snapshots acompanham a mesma origem temporal. Estados anteriores ao primeiro quadro preservado são descartados; os estados restantes continuam associados ao tempo correto e são verificados após salvar e reabrir o arquivo de processo.
+
 ## 0. Espaços de trabalho e organização da interface
 
 **Já existe:** biblioteca de ferramentas organizada em abas por tarefa (Desenho, Seleção, Formas e Outros), com pesquisa por nome, categoria ou atalho. Favoritas podem ser adicionadas pelo menu de contexto, aparecem em uma faixa dedicada e permanecem salvas entre sessões. A busca ignora diferenças entre maiúsculas/minúsculas e acentuação, filtra visualmente os botões sem desativar ações ou atalhos, e oferece estado vazio quando não há resultados.
