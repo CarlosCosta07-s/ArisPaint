@@ -73,8 +73,9 @@ QString cleanItemName(QString text, int kind)
 
 // Miniatura sobre quadriculado. Camadas em pasta ficam recuadas e as
 // recortadas ganham uma barra azul à esquerda.
-QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool clipped,
-                     int clippingDependentCount, const QColor &labelColor,
+QIcon layerThumbnail(const QImage &image, const QImage &mask, bool maskEnabled,
+                     bool grouped, bool clipped, int clippingDependentCount,
+                     const QColor &labelColor,
                      const LayerAdjustments &adjustments, bool adjustmentLayer,
                      const LayerEffects &effects, bool editingMask)
 {
@@ -146,6 +147,14 @@ QIcon layerThumbnail(const QImage &image, const QImage &mask, bool grouped, bool
         p.fillRect(maskRect, QColor(245, 245, 245));
         p.drawImage(maskRect, mask.scaled(maskRect.size(), Qt::IgnoreAspectRatio,
                                           Qt::SmoothTransformation));
+        if (!maskEnabled) {
+            // O véu e a barra diagonal deixam claro que a máscara está guardada,
+            // mas não participa da composição neste momento.
+            p.fillRect(maskRect, QColor(225, 229, 234, 145));
+            p.setPen(QPen(QColor("#58616d"), 2));
+            p.drawLine(maskRect.bottomLeft() + QPoint(2, -2),
+                       maskRect.topRight() + QPoint(-2, 2));
+        }
         p.setPen(QColor(80, 86, 96));
         p.drawRect(maskRect.adjusted(0, 0, -1, -1));
         if (editingMask) {
@@ -2668,8 +2677,9 @@ void LayerPanel::refresh()
         const bool clipped = clippedBaseIndex >= 0;
         const QStringList dependentLayers = clippingDependents.at(i);
         auto *item = new QListWidgetItem(
-            layerThumbnail(layer.image, layer.mask, groupId != 0, clipped,
-                           dependentLayers.size(), layer.labelColor, layer.adjustments,
+            layerThumbnail(layer.image, layer.mask, layer.maskEnabled,
+                           groupId != 0, clipped, dependentLayers.size(),
+                           layer.labelColor, layer.adjustments,
                            layer.adjustmentLayer, layer.effects,
                            i == m_doc->activeIndex() && m_canvas->editingMask()
                                && !m_doc->isLayerLocked(i)),
