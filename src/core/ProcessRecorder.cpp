@@ -463,17 +463,31 @@ void ProcessRecorder::compactFrames()
     if (m_frames.size() < 2)
         return;
 
+    // Um estado editável precisa continuar apontando para o quadro visual
+    // correspondente. Sem esta proteção, a compactação pode manter o snapshot
+    // mas deslocar seu marcador para uma captura anterior.
+    QVector<bool> snapshotFrames(m_frames.size(), false);
+    for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots)) {
+        const int frameIndex = frameIndexAtTime(snapshot.timestampMs);
+        if (frameIndex >= 0)
+            snapshotFrames[frameIndex] = true;
+    }
+
     QVector<QByteArray> kept;
     QVector<qint64> keptTimestamps;
-    kept.reserve(m_frames.size() / 2 + 1);
-    keptTimestamps.reserve(m_timestampsMs.size() / 2 + 1);
-    for (int i = 0; i < m_frames.size(); i += 2) {
+    kept.reserve(m_frames.size() / 2 + m_projectSnapshots.size() + 1);
+    keptTimestamps.reserve(m_timestampsMs.size() / 2 + m_projectSnapshots.size() + 1);
+    for (int i = 0; i < m_frames.size(); ++i) {
+        if ((i % 2) != 0 && !snapshotFrames.at(i))
+            continue;
         kept.append(m_frames.at(i));
         keptTimestamps.append(m_timestampsMs.at(i));
     }
 
     // Preserva o primeiro e o mais recente sempre que ambos couberem.
-    if (m_frames.size() % 2 == 0) {
+    if (m_frames.size() % 2 == 0
+        && (keptTimestamps.isEmpty()
+            || keptTimestamps.constLast() != m_timestampsMs.constLast())) {
         kept.append(m_frames.constLast());
         keptTimestamps.append(m_timestampsMs.constLast());
     }
