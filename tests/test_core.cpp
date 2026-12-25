@@ -7281,6 +7281,93 @@ private slots:
         QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
+    void processRecordingCompactionKeepsTimelineMarkersAligned()
+    {
+        const QSize size(96, 64);
+        QImage detailed(size, QImage::Format_RGB32);
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < size.width(); ++x) {
+                quint32 value = quint32(x + 1) * 0x45d9f3bU
+                    ^ quint32(y + 7) * 0x119de1f3U;
+                value ^= value >> 13;
+                value *= 0x85ebca6bU;
+                value ^= value >> 16;
+                detailed.setPixel(x, y, qRgb(
+                    int(value & 0xffU),
+                    int((value >> 8) & 0xffU),
+                    int((value >> 16) & 0xffU)));
+            }
+        }
+        QImage simple(size, QImage::Format_RGB32);
+        simple.fill(QColor(40, 110, 175));
+
+        const auto encodedFrameBytes = [](const QImage &source) -> qint64 {
+            QSize frameSize = source.size();
+            frameSize = QSize(qMax(2, frameSize.width() & ~1),
+                              qMax(2, frameSize.height() & ~1));
+            QImage frame(frameSize, QImage::Format_RGB32);
+            if (frame.isNull())
+                return -1;
+            frame.fill(Qt::white);
+            const QImage scaled = source.scaled(
+                frameSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            QPainter painter(&frame);
+            painter.drawImage((frameSize.width() - scaled.width()) / 2,
+                              (frameSize.height() - scaled.height()) / 2, scaled);
+            painter.end();
+
+            QByteArray jpeg;
+            QBuffer buffer(&jpeg);
+            if (!buffer.open(QIODevice::WriteOnly) || !frame.save(&buffer, "JPG", 88))
+                return -1;
+            return jpeg.size();
+        };
+
+        const qint64 detailedBytes = encodedFrameBytes(detailed);
+        const qint64 simpleBytes = encodedFrameBytes(simple);
+        QVERIFY(detailedBytes > simpleBytes);
+        const qint64 budget = detailedBytes + simpleBytes;
+        QVERIFY(budget > 1024);
+
+        ProcessRecorder recorder(1200, budget);
+        recorder.addFrame(detailed, 1000);
+        recorder.addFrame(simple, 1100);
+        QCOMPARE(recorder.frameCount(), 2);
+        QVERIFY(recorder.addTimelineMarker(100, QStringLiteral("Capítulo antigo")));
+
+        // O terceiro quadro torna a soma do primeiro e do atual maior que o
+        // orçamento. A gravação preserva somente o atual e rebasa o tempo para zero.
+        recorder.addFrame(detailed, 1200);
+        QCOMPARE(recorder.frameCount(), 1);
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+        QVERIFY(recorder.timelineMarkers().isEmpty());
+
+        // A nova origem do relógio continua recebendo capturas normalmente.
+        recorder.addFrame(simple, 1300); // amostra intermediária descartada
+        recorder.addFrame(simple, 1400);
+        QCOMPARE(recorder.frameCount(), 2);
+        QCOMPARE(recorder.timestampAt(1), qint64(200));
+        QVERIFY(recorder.addTimelineMarker(200, QStringLiteral("Capítulo atual")));
+        QVERIFY(recorder.setTimelineMarkerGroup(200, QStringLiteral("Final")));
+        QVERIFY(recorder.setTimelineMarkerShortcut(200, QStringLiteral("Alt+F")));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("chapters-after-compaction.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        const QVector<ProcessTimelineMarker> markers = restored.timelineMarkers();
+        QCOMPARE(markers.size(), 1);
+        QCOMPARE(markers.constFirst().timestampMs, qint64(200));
+        QCOMPARE(markers.constFirst().label, QStringLiteral("Capítulo atual"));
+        QCOMPARE(markers.constFirst().group, QStringLiteral("Final"));
+        QCOMPARE(markers.constFirst().shortcut, QStringLiteral("Alt+F"));
+    }
+
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
     {
         ProcessRecorder recorder(5, 1024 * 1024);
