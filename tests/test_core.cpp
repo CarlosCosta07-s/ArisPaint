@@ -7522,6 +7522,60 @@ private slots:
         QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>({1, 2}));
     }
 
+    void processRecordingCompactionKeepsChapterFramesAligned()
+    {
+        ProcessRecorder recorder(5, 1024 * 1024);
+        QImage frame(32, 24, QImage::Format_RGB32);
+
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 100);
+        QVERIFY(recorder.addTimelineMarker(100, QStringLiteral("Primeiro capítulo")));
+
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 200);
+        frame.fill(Qt::yellow);
+        recorder.addFrame(frame, 300);
+        QVERIFY(recorder.addTimelineMarker(300, QStringLiteral("Segundo capítulo")));
+
+        frame.fill(Qt::cyan);
+        recorder.addFrame(frame, 400); // força a compactação
+
+        QCOMPARE(recorder.frameCount(), 4);
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+        QCOMPARE(recorder.timestampAt(1), qint64(100));
+        QCOMPARE(recorder.timestampAt(2), qint64(300));
+        QCOMPARE(recorder.timestampAt(3), qint64(400));
+        QVERIFY(recorder.frameAt(1).pixelColor(16, 12).green() > 150);
+        const QColor secondChapterFrame = recorder.frameAt(2).pixelColor(16, 12);
+        QVERIFY(secondChapterFrame.red() > 150);
+        QVERIFY(secondChapterFrame.green() > 150);
+
+        const QVector<ProcessTimelineMarker> markers = recorder.timelineMarkers();
+        QCOMPARE(markers.size(), 2);
+        QCOMPARE(markers.at(0).timestampMs, qint64(100));
+        QCOMPARE(markers.at(1).timestampMs, qint64(300));
+        QCOMPARE(recorder.frameIndexAtTime(markers.at(0).timestampMs), 1);
+        QCOMPARE(recorder.frameIndexAtTime(markers.at(1).timestampMs), 2);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("chapter-frame-alignment.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        const QVector<ProcessTimelineMarker> restoredMarkers = restored.timelineMarkers();
+        QCOMPARE(restoredMarkers.size(), 2);
+        QCOMPARE(restoredMarkers.at(0).label, QStringLiteral("Primeiro capítulo"));
+        QCOMPARE(restoredMarkers.at(1).label, QStringLiteral("Segundo capítulo"));
+        QCOMPARE(restored.frameIndexAtTime(restoredMarkers.at(0).timestampMs), 1);
+        QCOMPARE(restored.frameIndexAtTime(restoredMarkers.at(1).timestampMs), 2);
+    }
+
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
     {
         ProcessRecorder recorder(5, 1024 * 1024);
