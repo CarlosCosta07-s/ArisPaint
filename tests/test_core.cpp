@@ -7380,6 +7380,51 @@ private slots:
         QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>{1});
     }
 
+    void processRecordingPreservesExplicitDuplicateOperationFrames()
+    {
+        ProcessRecorder recorder;
+        QImage frame(40, 30, QImage::Format_RGB32);
+        frame.fill(QColor(70, 120, 190));
+        recorder.addFrame(frame, 1000);
+        QCOMPARE(recorder.frameCount(), 1);
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+
+        // O modo periódico continua eliminando duplicatas visuais.
+        recorder.addFrame(frame, 1050);
+        QCOMPARE(recorder.frameCount(), 1);
+
+        // Um limite explícito de operação precisa ser preservado, mesmo com
+        // os mesmos pixels, para manter separado o estado editável da etapa.
+        recorder.addFrame(frame, 1100, true);
+        QCOMPARE(recorder.frameCount(), 2);
+        QCOMPARE(recorder.timestampAt(1), qint64(100));
+
+        const QByteArray initialState("camada-base");
+        const QByteArray operationState("camada-base-com-grupo-vazio");
+        QVERIFY(recorder.addProjectSnapshot(initialState, 1000));
+        QVERIFY(recorder.addProjectSnapshot(operationState, 1100));
+        QCOMPARE(recorder.projectSnapshotCount(), 2);
+        QCOMPARE(recorder.projectSnapshotAtTime(0), initialState);
+        QCOMPARE(recorder.projectSnapshotAtTime(100), operationState);
+        QCOMPARE(recorder.projectSnapshotFrameIndices(), QVector<int>({0, 1}));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("explicit-duplicate-operation.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.frameCount(), 2);
+        QCOMPARE(restored.timestampAt(1), qint64(100));
+        QCOMPARE(restored.projectSnapshotCount(), 2);
+        QCOMPARE(restored.projectSnapshotAtTime(0), initialState);
+        QCOMPARE(restored.projectSnapshotAtTime(100), operationState);
+        QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>({0, 1}));
+    }
+
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
     {
         ProcessRecorder recorder(5, 1024 * 1024);
