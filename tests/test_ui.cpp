@@ -9952,8 +9952,11 @@ private slots:
         QVERIFY(enabledThumbnail != disabledThumbnail);
         int disabledRow = layerOneRow();
         QVERIFY(disabledRow >= 0);
-        QVERIFY(list->item(disabledRow)->toolTip().contains(
-            QStringLiteral("máscara desativada"), Qt::CaseInsensitive));
+        const QString disabledTooltip = list->item(disabledRow)->toolTip();
+        QVERIFY2(disabledTooltip.contains(
+                     QStringLiteral("máscara desativada"), Qt::CaseInsensitive),
+                 qPrintable(QStringLiteral("Dica da camada desativada: [%1]")
+                                .arg(disabledTooltip)));
         maskEnabled->setChecked(true);
         QTRY_VERIFY(w.document()->layer(1).maskEnabled);
         int enabledRow = layerOneRow();
