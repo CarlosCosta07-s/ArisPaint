@@ -496,8 +496,32 @@ void ProcessRecorder::compactFrames()
     for (const QByteArray &frame : std::as_const(kept))
         keptBytes += frame.size();
 
-    // Em gravações muito pequenas, manter início + fim pode não reduzir nada.
-    // Se o par ultrapassar o orçamento, prioriza o quadro mais recente.
+    // Se as capturas periódicas selecionadas já forem todas referências de
+    // estados editáveis, a primeira amostragem pode não reduzir o conjunto.
+    // Nesse caso, reduz somente os quadros sem snapshot, mantendo todos os
+    // pontos editáveis e as extremidades da gravação.
+    if (kept.size() == m_frames.size()) {
+        kept.clear();
+        keptTimestamps.clear();
+        int unprotectedFrameIndex = 0;
+        for (int i = 0; i < m_frames.size(); ++i) {
+            const bool protectedFrame = snapshotFrames.at(i);
+            const bool edgeFrame = i == 0 || i == m_frames.size() - 1;
+            const bool sampledFrame = !protectedFrame
+                && (unprotectedFrameIndex++ % 2 == 0);
+            if (!protectedFrame && !edgeFrame && !sampledFrame)
+                continue;
+            kept.append(m_frames.at(i));
+            keptTimestamps.append(m_timestampsMs.at(i));
+        }
+
+        keptBytes = 0;
+        for (const QByteArray &frame : std::as_const(kept))
+            keptBytes += frame.size();
+    }
+
+    // Se nem a redução dos quadros sem snapshot couber no orçamento,
+    // prioriza a captura mais recente para manter a gravação válida.
     if (kept.size() == m_frames.size() || keptBytes > m_maxBytes) {
         kept.clear();
         keptTimestamps.clear();
