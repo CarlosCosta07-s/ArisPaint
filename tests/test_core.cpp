@@ -7470,6 +7470,58 @@ private slots:
         QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>{1});
     }
 
+    void processRecordingCompactionRetainsMultipleEditableSnapshots()
+    {
+        ProcessRecorder recorder(5, 1024 * 1024);
+        QImage frame(32, 24, QImage::Format_RGB32);
+
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 100);
+        const QByteArray firstState("primeiro-estado-editavel");
+        QVERIFY(recorder.addProjectSnapshot(firstState, 100));
+
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 200);
+        frame.fill(Qt::yellow);
+        recorder.addFrame(frame, 300);
+        const QByteArray secondState("segundo-estado-editavel");
+        QVERIFY(recorder.addProjectSnapshot(secondState, 300));
+
+        frame.fill(Qt::cyan);
+        recorder.addFrame(frame, 400); // os dois snapshots conflitam com a amostragem par
+
+        // Os dois quadros editáveis continuam presentes. Entre os demais,
+        // a compactação mantém as extremidades e reduz a amostragem comum.
+        QCOMPARE(recorder.frameCount(), 4);
+        QCOMPARE(recorder.timestampAt(0), qint64(0));
+        QCOMPARE(recorder.timestampAt(1), qint64(100));
+        QCOMPARE(recorder.timestampAt(2), qint64(300));
+        QCOMPARE(recorder.timestampAt(3), qint64(400));
+        QCOMPARE(recorder.projectSnapshotAtTime(100), firstState);
+        QCOMPARE(recorder.projectSnapshotAtTime(300), secondState);
+        QCOMPARE(recorder.projectSnapshotFrameIndices(), QVector<int>({1, 2}));
+        QVERIFY(recorder.frameAt(1).pixelColor(16, 12).green() > 150);
+        QVERIFY(recorder.frameAt(2).pixelColor(16, 12).red() > 150);
+        QVERIFY(recorder.frameAt(2).pixelColor(16, 12).green() > 150);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("multiple-snapshot-frames.speedpaint"));
+        QString error;
+        QVERIFY2(recorder.saveArchive(path, &error), qPrintable(error));
+
+        ProcessRecorder restored;
+        QVERIFY2(restored.loadArchive(path, &error), qPrintable(error));
+        QCOMPARE(restored.timestampAt(1), qint64(100));
+        QCOMPARE(restored.timestampAt(2), qint64(300));
+        QCOMPARE(restored.projectSnapshotAtTime(100), firstState);
+        QCOMPARE(restored.projectSnapshotAtTime(300), secondState);
+        QCOMPARE(restored.projectSnapshotFrameIndices(), QVector<int>({1, 2}));
+    }
+
     void processRecordingPreservesUserActionBoundaryAfterCompaction()
     {
         ProcessRecorder recorder(5, 1024 * 1024);
