@@ -463,9 +463,8 @@ void ProcessRecorder::compactFrames()
     if (m_frames.size() < 2)
         return;
 
-    // Um estado editável precisa continuar apontando para o quadro visual
-    // correspondente. Sem esta proteção, a compactação pode manter o snapshot
-    // mas deslocar seu marcador para uma captura anterior.
+    // Snapshots editáveis e capítulos precisam continuar apontando para o
+    // quadro visual correspondente, sem deslocar seus marcadores para trás.
     QVector<bool> protectedFrames(m_frames.size(), false);
     for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots)) {
         const int frameIndex = frameIndexAtTime(snapshot.timestampMs);
