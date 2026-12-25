@@ -2705,7 +2705,7 @@ void LayerPanel::refresh()
             if (!dependentLayers.isEmpty())
                 info << tr("base de recorte (%1)").arg(dependentLayers.size());
             if (!layer.mask.isNull())
-                info << tr("máscara");
+                info << (layer.maskEnabled ? tr("máscara") : tr("máscara desativada"));
             if (layer.adjustmentLayer)
                 info << tr("ajuste");
             item->setData(LayerInfoRole, info.join(QStringLiteral(" · ")));
@@ -2734,8 +2734,11 @@ void LayerPanel::refresh()
             hint += tr("\nBase de recorte usada por %1 camada(s): %2.")
                 .arg(dependentLayers.size())
                 .arg(dependentLayers.join(QStringLiteral(", ")));
-        if (!layer.mask.isNull())
-            hint += tr("\nMáscara raster presente: branco revela e preto oculta. Clique na miniatura da máscara para editá-la; clique na arte para voltar aos pixels.");
+        if (!layer.mask.isNull()) {
+            hint += layer.maskEnabled
+                ? tr("\nMáscara raster ativa: branco revela e preto oculta. Clique na miniatura da máscara para editá-la; clique na arte para voltar aos pixels.")
+                : tr("\nMáscara raster desativada: os dados foram preservados e não afetam a composição. Clique na miniatura para editá-la; use Ativar máscara para voltar a aplicá-la.");
+        }
         if (m_doc->isLayerLocked(i))
             hint += tr("\nEdição bloqueada: pixels, máscaras e filtros não podem ser alterados.");
         if (layer.adjustments.enabled)
