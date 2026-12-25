@@ -3332,6 +3332,51 @@ private slots:
         QCOMPARE(qRed(doc.layer(1).mask.pixel(2, 1)), 128);
     }
 
+    void partialCompositionCropsFullLayerReplacementBeforeApplyingMask()
+    {
+        const QSize size(8, 6);
+        const QRect area(2, 1, 4, 3);
+
+        Layer background;
+        background.name = QStringLiteral("Fundo");
+        background.image = Document::blankImage(size);
+        background.image.fill(QColor(25, 55, 110));
+
+        Layer artwork;
+        artwork.name = QStringLiteral("Arte");
+        artwork.image = Document::blankImage(size);
+        artwork.image.fill(Qt::red);
+        artwork.mask = Document::blankImage(size);
+        artwork.mask.fill(Qt::white);
+        artwork.mask.setPixelColor(2, 1, Qt::black);
+        artwork.mask.setPixelColor(3, 2, QColor(128, 128, 128));
+
+        QImage replacement = Document::blankImage(size);
+        replacement.fill(Qt::green);
+
+        QImage actual = Document::blankImage(area.size());
+        {
+            QPainter painter(&actual);
+            composeLayers(painter, {background, artwork}, {}, area, 1, &replacement);
+        }
+
+        QImage expected = background.image.copy(area);
+        QImage maskedReplacement = replacement.copy(area);
+        for (int y = 0; y < maskedReplacement.height(); ++y) {
+            for (int x = 0; x < maskedReplacement.width(); ++x) {
+                QColor pixel = maskedReplacement.pixelColor(x, y);
+                pixel.setAlpha(artwork.mask.pixelColor(area.topLeft() + QPoint(x, y)).red());
+                maskedReplacement.setPixelColor(x, y, pixel);
+            }
+        }
+        {
+            QPainter painter(&expected);
+            painter.drawImage(0, 0, maskedReplacement);
+        }
+
+        QCOMPARE(actual, expected);
+    }
+
     void layerMasksModifyCompositeAndSupportUndoRedo()
     {
         Document doc;
