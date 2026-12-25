@@ -812,9 +812,18 @@ void composeLayers(QPainter &p, const QVector<Layer> &layers,
             image = applyLayerEffects(full, sourceLayer.effects).copy(area);
         } else {
             const bool fullArea = area == QRect(QPoint(0, 0), sourceLayer.image.size());
-            image = (i == replaced && replacement)
-                ? *replacement
-                : (fullArea ? sourceLayer.image : sourceLayer.image.copy(area));
+            if (i == replaced && replacement
+                && replacement->size() == sourceLayer.image.size()) {
+                // Prévia de camada inteira: recorte a região antes de aplicar
+                // a máscara local e compor o viewport.
+                image = fullArea ? *replacement : replacement->copy(area);
+            } else if (i == replaced && replacement
+                       && replacement->size() == area.size()) {
+                // Prévia já renderizada apenas para a região solicitada.
+                image = *replacement;
+            } else {
+                image = fullArea ? sourceLayer.image : sourceLayer.image.copy(area);
+            }
             image = applyLayerAdjustments(image, sourceLayer.adjustments);
             if (!sourceLayer.mask.isNull() && sourceLayer.maskEnabled) {
                 const QImage mask = fullArea ? sourceLayer.mask
