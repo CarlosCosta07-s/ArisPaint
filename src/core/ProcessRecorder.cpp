@@ -136,8 +136,10 @@ void ProcessRecorder::addFrame(const QImage &image, qint64 timestampMs, bool pre
     // existe compactação capaz de tornar a gravação válida.
     if (jpeg.size() > m_maxBytes)
         return;
-    // Evita quadros repetidos durante pausas curtas ou movimentos sem alteração visual.
-    if (!m_frames.isEmpty() && m_frames.constLast() == jpeg)
+    // Capturas periódicas idênticas não acrescentam informação visual.
+    // Nos limites explícitos de uma operação, porém, o quadro repetido ancora
+    // o snapshot editável daquela etapa em um timestamp próprio.
+    if (!preserveFrame && !m_frames.isEmpty() && m_frames.constLast() == jpeg)
         return;
 
     if (firstFrame)
