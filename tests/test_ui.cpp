@@ -5646,10 +5646,16 @@ private slots:
             QStringLiteral("speedpaintNextChapterButton"));
         auto *position = dialog.findChild<QLabel *>(
             QStringLiteral("speedpaintFramePosition"));
+        auto *zoom = dialog.findChild<QComboBox *>(
+            QStringLiteral("speedpaintTimelineZoom"));
+        auto *scroll = dialog.findChild<QScrollBar *>(
+            QStringLiteral("speedpaintTimelineScroll"));
         QVERIFY(timeline);
         QVERIFY(previousChapter);
         QVERIFY(nextChapter);
         QVERIFY(position);
+        QVERIFY(zoom);
+        QVERIFY(scroll);
 
         // O primeiro capítulo está entre 0 e 250 ms e, portanto, usa o quadro 0.
         QVERIFY(!previousChapter->isEnabled());
@@ -5669,8 +5675,17 @@ private slots:
 
         previousChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(position->text().contains(QStringLiteral("00:00.100")));
         QVERIFY(!previousChapter->isEnabled());
         QVERIFY(nextChapter->isEnabled());
+
+        // Ao deslocar a janela do zoom, a seleção muda para outro quadro e
+        // não pode continuar exibindo o horário do capítulo anterior.
+        zoom->setCurrentIndex(1); // 50%, duas capturas visíveis.
+        QCOMPARE(scroll->maximum(), 1);
+        scroll->setValue(1);
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(position->text().contains(QStringLiteral("00:00.250")));
 
         // Uma seleção manual abandona o ponto exato e volta a usar o tempo do quadro.
         timeline->setValue(2);

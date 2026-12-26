@@ -1229,6 +1229,9 @@ void SpeedpaintDialog::updateTimelineViewport(int firstFrame)
         m_frameNumber->setValue(selectedFrame + 1);
     }
     if (selectedFrame != previousSelection) {
+        // Deslocar a janela visível pode mudar o quadro selecionado sem emitir
+        // valueChanged; nesse caso, abandona o timestamp exato do capítulo anterior.
+        m_selectedChapterTimestampMs = -1;
         showFrame(selectedFrame);
         updateArtworkStateAvailability();
     }
