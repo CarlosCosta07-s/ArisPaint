@@ -94,6 +94,8 @@ private:
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
     QElapsedTimer m_playbackClock;
+    // Mantém o horário exato do capítulo quando ele não coincide com um quadro.
+    qint64 m_selectedChapterTimestampMs = -1;
     qint64 m_playbackStartMs = 0;
     int m_playbackSpeedPercent = 200;
     bool m_loopResetPending = false;

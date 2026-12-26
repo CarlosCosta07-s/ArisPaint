@@ -5624,6 +5624,58 @@ private slots:
         chaptersMenu->hide();
     }
 
+    void speedpaintChapterNavigationKeepsExactTimeBetweenFrames()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, 250);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 500);
+        QVERIFY(recorder.addTimelineMarker(100, QStringLiteral("Primeiro")));
+        QVERIFY(recorder.addTimelineMarker(400, QStringLiteral("Segundo")));
+
+        SpeedpaintDialog dialog(recorder);
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        auto *previousChapter = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPreviousChapterButton"));
+        auto *nextChapter = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintNextChapterButton"));
+        QVERIFY(timeline);
+        QVERIFY(previousChapter);
+        QVERIFY(nextChapter);
+
+        // O primeiro capítulo está entre 0 e 250 ms e, portanto, usa o quadro 0.
+        QVERIFY(!previousChapter->isEnabled());
+        QVERIFY(nextChapter->isEnabled());
+        nextChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(!previousChapter->isEnabled());
+        QVERIFY(nextChapter->isEnabled());
+
+        // A navegação precisa avançar pelo horário exato do capítulo, não repetir o mesmo.
+        nextChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(previousChapter->isEnabled());
+        QVERIFY(!nextChapter->isEnabled());
+
+        previousChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(!previousChapter->isEnabled());
+        QVERIFY(nextChapter->isEnabled());
+
+        // Uma seleção manual abandona o ponto exato e volta a usar o tempo do quadro.
+        timeline->setValue(2);
+        QCOMPARE(dialog.currentFrameIndex(), 2);
+        previousChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 1);
+        previousChapter->click();
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+    }
+
     void speedpaintPlaybackCanRepeatUntilStopped()
     {
         ProcessRecorder recorder;
