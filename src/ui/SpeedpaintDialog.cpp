@@ -986,7 +986,9 @@ void SpeedpaintDialog::showFrame(int index)
     const QImage frame = m_recorder.frameAt(index);
     if (auto *preview = dynamic_cast<PreviewLabel *>(m_preview))
         preview->setFrame(frame);
-    const qint64 timestamp = qMax<qint64>(0, m_recorder.timestampAt(index));
+    const qint64 timestamp = qMax<qint64>(0,
+        m_selectedChapterTimestampMs >= 0
+            ? m_selectedChapterTimestampMs : m_recorder.timestampAt(index));
     const qint64 totalDuration = qMax<qint64>(0, m_recorder.durationMs());
     const QString timeText = formatSpeedpaintTime(timestamp);
     const QString totalTimeText = formatSpeedpaintTime(totalDuration);
@@ -1722,6 +1724,7 @@ void SpeedpaintDialog::seekTimelineChapter(qint64 timestampMs)
     if (frameIndex >= 0) {
         setTimelineFrame(frameIndex, true);
         m_selectedChapterTimestampMs = timestampMs;
+        showFrame(frameIndex);
         updateFrameNavigationButtons();
     }
 }

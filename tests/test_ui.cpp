@@ -5644,21 +5644,26 @@ private slots:
             QStringLiteral("speedpaintPreviousChapterButton"));
         auto *nextChapter = dialog.findChild<QPushButton *>(
             QStringLiteral("speedpaintNextChapterButton"));
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintFramePosition"));
         QVERIFY(timeline);
         QVERIFY(previousChapter);
         QVERIFY(nextChapter);
+        QVERIFY(position);
 
         // O primeiro capítulo está entre 0 e 250 ms e, portanto, usa o quadro 0.
         QVERIFY(!previousChapter->isEnabled());
         QVERIFY(nextChapter->isEnabled());
         nextChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(position->text().contains(QStringLiteral("00:00.100")));
         QVERIFY(!previousChapter->isEnabled());
         QVERIFY(nextChapter->isEnabled());
 
         // A navegação precisa avançar pelo horário exato do capítulo, não repetir o mesmo.
         nextChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 1);
+        QVERIFY(position->text().contains(QStringLiteral("00:00.400")));
         QVERIFY(previousChapter->isEnabled());
         QVERIFY(!nextChapter->isEnabled());
 
@@ -5670,6 +5675,7 @@ private slots:
         // Uma seleção manual abandona o ponto exato e volta a usar o tempo do quadro.
         timeline->setValue(2);
         QCOMPARE(dialog.currentFrameIndex(), 2);
+        QVERIFY(position->text().contains(QStringLiteral("00:00.500")));
         previousChapter->click();
         QCOMPARE(dialog.currentFrameIndex(), 1);
         previousChapter->click();
