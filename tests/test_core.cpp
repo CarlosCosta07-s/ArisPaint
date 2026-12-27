@@ -8344,7 +8344,7 @@ private slots:
         QSize size;
         qint32 frameCount = 0;
         in >> magic >> version >> size >> frameCount;
-        QCOMPARE(version, quint32(7));
+        QCOMPARE(version, quint32(8));
 
         QVector<QByteArray> frames;
         QVector<qint64> timestamps;
@@ -8352,6 +8352,8 @@ private slots:
             QByteArray jpeg;
             qint64 timestamp = -1;
             in >> jpeg >> timestamp;
+            char checksum[32];
+            QCOMPARE(in.readRawData(checksum, sizeof(checksum)), int(sizeof(checksum)));
             frames.append(jpeg);
             timestamps.append(timestamp);
         }
@@ -8364,6 +8366,8 @@ private slots:
             QByteArray snapshot;
             qint64 timestamp = -1;
             in >> snapshot >> timestamp;
+            char checksum[32];
+            QCOMPARE(in.readRawData(checksum, sizeof(checksum)), int(sizeof(checksum)));
             snapshots.append(snapshot);
             snapshotTimes.append(timestamp);
         }
