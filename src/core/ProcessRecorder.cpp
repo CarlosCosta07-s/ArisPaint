@@ -634,6 +634,49 @@ int ProcessRecorder::frameIndexAtTime(qint64 timestampMs) const
     return qBound(0, index, m_timestampsMs.size() - 1);
 }
 
+QVector<int> ProcessRecorder::frameIndicesForTimeRange(int maxFrames) const
+{
+    QVector<int> indices;
+    const int totalFrames = m_frames.size();
+    if (totalFrames <= 0 || maxFrames <= 0)
+        return indices;
+
+    if (totalFrames <= maxFrames || maxFrames == 1) {
+        const int count = qMin(totalFrames, maxFrames);
+        indices.reserve(count);
+        for (int i = 0; i < count; ++i)
+            indices.append(i);
+        return indices;
+    }
+
+    // A captura adaptativa e os quadros protegidos podem deixar os índices
+    // irregularmente espaçados. Distribui as amostras no relógio da sessão.
+    const qint64 firstTimestamp = m_timestampsMs.constFirst();
+    const qint64 duration = m_timestampsMs.constLast() - firstTimestamp;
+    const qint64 intervals = qint64(maxFrames - 1);
+    const qint64 quotient = duration / intervals;
+    const qint64 remainder = duration % intervals;
+    indices.reserve(maxFrames);
+
+    for (int i = 0; i < maxFrames; ++i) {
+        const qint64 step = qint64(i);
+        // Decomposição evita multiplicar a duração inteira pelo índice.
+        const qint64 elapsed = quotient * step
+            + (remainder * step) / intervals;
+        const int frameIndex = frameIndexAtTime(firstTimestamp + elapsed);
+        if (frameIndex >= 0
+            && (indices.isEmpty() || indices.constLast() != frameIndex)) {
+            indices.append(frameIndex);
+        }
+    }
+
+    // O último quadro é sempre parte do resultado, mesmo com timestamps
+    // muito concentrados em um trecho da gravação.
+    if (indices.isEmpty() || indices.constLast() != totalFrames - 1)
+        indices.append(totalFrames - 1);
+    return indices;
+}
+
 bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
 {
     if (m_frames.isEmpty())

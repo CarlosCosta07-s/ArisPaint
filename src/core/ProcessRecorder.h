@@ -73,6 +73,8 @@ public:
     qint64 timestampAt(int index) const;
     qint64 durationMs() const;
     int frameIndexAtTime(qint64 timestampMs) const;
+    // Retorna amostras distribuídas pelo tempo decorrido, sempre incluindo início e fim.
+    QVector<int> frameIndicesForTimeRange(int maxFrames) const;
 
     // Arquivo interno associado ao projeto, usado para reabrir e assistir ao speedpaint.
     bool saveArchive(const QString &path, QString *error = nullptr) const;

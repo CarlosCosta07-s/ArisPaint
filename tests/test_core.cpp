@@ -7281,6 +7281,41 @@ private slots:
         QCOMPARE(restoredCompacted.timestampAt(1), qint64(200));
     }
 
+    void processRecordingSamplesFramesAcrossElapsedTime()
+    {
+        ProcessRecorder recorder;
+        QImage frame(16, 16, QImage::Format_RGB32);
+        const QVector<qint64> timestamps {0, 10, 20, 30, 100, 1000};
+        for (int i = 0; i < timestamps.size(); ++i) {
+            frame.fill(QColor::fromHsv(i * 50, 255, 255));
+            recorder.addFrame(frame, timestamps.at(i), true);
+        }
+
+        // A amostra central deve acompanhar 500 ms, não o índice central.
+        const QVector<int> sampledFrames {0, 4, 5};
+        QCOMPARE(recorder.frameIndicesForTimeRange(3), sampledFrames);
+        const QVector<int> allFrames {0, 1, 2, 3, 4, 5};
+        QCOMPARE(recorder.frameIndicesForTimeRange(10), allFrames);
+        const QVector<int> firstFrame {0};
+        QCOMPARE(recorder.frameIndicesForTimeRange(1), firstFrame);
+        QVERIFY(recorder.frameIndicesForTimeRange(0).isEmpty());
+    }
+
+    void processRecordingTimeSamplingDoesNotOverflowForLongTimelines()
+    {
+        ProcessRecorder recorder;
+        QImage frame(16, 16, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0, true);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max() - 1, true);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, std::numeric_limits<qint64>::max(), true);
+
+        const QVector<int> endpoints {0, 2};
+        QCOMPARE(recorder.frameIndicesForTimeRange(2), endpoints);
+    }
+
     void processRecordingCompactionKeepsTimelineMarkersAligned()
     {
         const QSize size(96, 64);

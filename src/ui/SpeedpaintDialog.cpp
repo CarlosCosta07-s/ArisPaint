@@ -1093,14 +1093,15 @@ void SpeedpaintDialog::exportGif()
         tr("GIF animado (*.gif)"));
     if (path.isEmpty())
         return;
-    // No máximo 120 quadros, espalhados no tempo, em até 640 px de largura.
+    // No máximo 120 quadros, amostrados pelo tempo ativo e em até 640 px de largura.
+    // Os 10 FPS preservam o formato de timelapse, sem favorecer trechos densos da captura.
     constexpr int MaxFrames = 120;
-    const int total = m_recorder.frameCount();
-    const int count = qMin(total, MaxFrames);
+    const QVector<int> frameIndices = m_recorder.frameIndicesForTimeRange(MaxFrames);
     QVector<QImage> frames;
+    frames.reserve(frameIndices.size());
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    for (int i = 0; i < count; ++i) {
-        QImage frame = m_recorder.frameAt(qMin(total - 1, int(qint64(i) * (total - 1) / qMax(1, count - 1))));
+    for (const int frameIndex : frameIndices) {
+        QImage frame = m_recorder.frameAt(frameIndex);
         if (frame.width() > 640)
             frame = frame.scaledToWidth(640, Qt::SmoothTransformation);
         frames.append(frame.convertToFormat(QImage::Format_ARGB32_Premultiplied));
