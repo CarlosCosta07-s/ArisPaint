@@ -5232,6 +5232,16 @@ private slots:
         QCOMPARE(newFile.write("replacement archive"), qint64(19));
         newFile.close();
 
+        // A origem e o destino idênticos não podem substituir e depois apagar
+        // o próprio arquivo preparado.
+        error.clear();
+        QVERIFY(!AtomicFile::replaceFromFile(prepared, prepared, &error));
+        QVERIFY(!error.isEmpty());
+        QFile samePath(prepared);
+        QVERIFY(samePath.open(QIODevice::ReadOnly));
+        QCOMPARE(samePath.readAll(), QByteArray("replacement archive"));
+        samePath.close();
+
         QVERIFY2(AtomicFile::replaceFromFile(prepared, destination, &error),
                  qPrintable(error));
         QVERIFY(!QFile::exists(prepared));

@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QString>
 #include <QtGlobal>
@@ -13,6 +14,25 @@ namespace AtomicFile {
 inline bool replaceFromFile(const QString &preparedPath, const QString &destinationPath,
                             QString *error = nullptr)
 {
+    const QFileInfo preparedInfo(preparedPath);
+    const QFileInfo destinationInfo(destinationPath);
+    const QString preparedCanonicalPath = preparedInfo.canonicalFilePath();
+    const QString destinationCanonicalPath = destinationInfo.canonicalFilePath();
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity pathCaseSensitivity = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity pathCaseSensitivity = Qt::CaseSensitive;
+#endif
+    if (!preparedCanonicalPath.isEmpty() && !destinationCanonicalPath.isEmpty()
+        && QString::compare(preparedCanonicalPath, destinationCanonicalPath,
+                            pathCaseSensitivity) == 0) {
+        if (error) {
+            *error = QStringLiteral(
+                "O arquivo preparado e o destino não podem ser o mesmo arquivo.");
+        }
+        return false;
+    }
+
     QFile source(preparedPath);
     if (!source.open(QIODevice::ReadOnly)) {
         if (error)
