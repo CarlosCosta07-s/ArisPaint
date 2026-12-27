@@ -8541,6 +8541,82 @@ private slots:
         QVERIFY(!recorder.frameAt(0).isNull());
     }
 
+    void processRecordingArchiveDetectsCorruptedEditableSnapshot()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("corrupted-snapshot.speedpaint"));
+
+        ProcessRecorder source;
+        QImage frame(32, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        source.addFrame(frame, 0, true);
+        frame.fill(Qt::blue);
+        source.addFrame(frame, 500, true);
+        const QByteArray snapshot("editable project state payload");
+        QVERIFY(source.addProjectSnapshot(snapshot, 500));
+
+        QString error;
+        QVERIFY2(source.saveArchive(path, &error), qPrintable(error));
+
+        QFile archive(path);
+        QVERIFY(archive.open(QIODevice::ReadWrite));
+        QDataStream in(&archive);
+        in.setVersion(QDataStream::Qt_6_4);
+        quint32 magic = 0;
+        quint32 version = 0;
+        QSize size;
+        qint32 frameCount = 0;
+        in >> magic >> version >> size >> frameCount;
+        QCOMPARE(magic, quint32(0x53504452));
+        QCOMPARE(version, quint32(8));
+        QVERIFY(frameCount >= 2);
+
+        for (int i = 0; i < frameCount; ++i) {
+            quint32 frameLength = 0;
+            in >> frameLength;
+            QVERIFY(frameLength > 0);
+            QVERIFY(in.skipRawData(int(frameLength)) == int(frameLength));
+            qint64 timestamp = -1;
+            in >> timestamp;
+            char checksum[32];
+            QCOMPARE(in.readRawData(checksum, sizeof(checksum)), int(sizeof(checksum)));
+        }
+
+        qint32 snapshotCount = 0;
+        in >> snapshotCount;
+        QCOMPARE(snapshotCount, 1);
+        quint32 snapshotLength = 0;
+        in >> snapshotLength;
+        QCOMPARE(snapshotLength, quint32(snapshot.size()));
+        const qint64 snapshotOffset = archive.pos();
+        QVERIFY(snapshotOffset >= 0);
+        QVERIFY(archive.seek(snapshotOffset + snapshotLength / 2));
+        char originalByte = 0;
+        QVERIFY(archive.getChar(&originalByte));
+        QVERIFY(archive.seek(snapshotOffset + snapshotLength / 2));
+        const char corruptedByte = char(uchar(originalByte) ^ 0x01U);
+        QVERIFY(archive.putChar(corruptedByte));
+        QVERIFY(archive.flush());
+        archive.close();
+
+        ProcessRecorder current;
+        frame.fill(Qt::green);
+        current.addFrame(frame);
+        const QImage before = current.frameAt(0);
+        QVERIFY(!before.isNull());
+
+        error.clear();
+        QVERIFY(!current.loadArchive(path, &error));
+        QVERIFY(error.contains(QStringLiteral("integridade"), Qt::CaseInsensitive));
+        QCOMPARE(current.frameCount(), 1);
+        QCOMPARE(current.frameSize(), before.size());
+        QCOMPARE(current.frameAt(0), before);
+        QVERIFY(current.frameAt(0).pixelColor(16, 16).green()
+                > current.frameAt(0).pixelColor(16, 16).red());
+    }
+
     void processRecordingTruncatedMidArchiveKeepsExistingRecording()
     {
         QTemporaryDir directory;
