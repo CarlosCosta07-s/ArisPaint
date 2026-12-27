@@ -1,7 +1,6 @@
 #include "core/ProcessRecorder.h"
 
 #include <QBuffer>
-#include <QCryptographicHash>
 #include <QDataStream>
 #include <QFile>
 #include <QPainter>
@@ -22,9 +21,7 @@
 
 namespace {
 constexpr quint32 ArchiveMagic = 0x53504452; // "SPDR"
-constexpr quint32 ArchiveChecksumVersion = 8;
-constexpr quint32 ArchiveVersion = ArchiveChecksumVersion;
-constexpr int ArchiveChecksumBytes = 32; // SHA-256
+constexpr quint32 ArchiveVersion = 7;
 constexpr quint32 TimelineMarkerArchiveVersion = 4;
 constexpr quint32 TimelineMarkerColorArchiveVersion = 5;
 constexpr quint32 TimelineMarkerGroupArchiveVersion = 6;
@@ -91,19 +88,6 @@ QString normalizedTimelineMarkerLabel(const QString &label)
             return {};
     }
     return normalized;
-}
-
-QByteArray archivePayloadChecksum(const QByteArray &payload, qint64 timestampMs)
-{
-    QByteArray timestampBytes;
-    QDataStream timestampStream(&timestampBytes, QIODevice::WriteOnly);
-    timestampStream.setVersion(QDataStream::Qt_6_4);
-    timestampStream << timestampMs;
-
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    hash.addData(payload);
-    hash.addData(timestampBytes);
-    return hash.result();
 }
 
 bool fail(QString *error, const QString &message)
@@ -715,8 +699,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
         frameBytes += frame.size();
         if (frameBytes > m_maxBytes)
             return fail(error, tr("A gravação excede o limite de memória configurado."));
-        payloadSize += frame.size() + 4 + qint64(sizeof(qint64))
-            + ArchiveChecksumBytes;
+        payloadSize += frame.size() + 4 + qint64(sizeof(qint64));
         if (payloadSize > MaxArchiveBytes - 20)
             return fail(error, tr("A gravação excede o limite de 256 MiB."));
         previousTimestamp = timestamp;
@@ -733,8 +716,7 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
             return fail(error, tr("O histórico editável contém um estado ou timestamp inválido."));
         }
         snapshotBytes += snapshot.data.size();
-        payloadSize += snapshot.data.size() + 4 + qint64(sizeof(qint64))
-            + ArchiveChecksumBytes;
+        payloadSize += snapshot.data.size() + 4 + qint64(sizeof(qint64));
         if (snapshotBytes > MaxProjectSnapshotBytes
             || payloadSize > MaxArchiveBytes - 20) {
             return fail(error, tr("O histórico editável excede o limite de armazenamento."));
@@ -791,22 +773,11 @@ bool ProcessRecorder::saveArchive(const QString &path, QString *error) const
     QDataStream out(&file);
     out.setVersion(QDataStream::Qt_6_4);
     out << ArchiveMagic << ArchiveVersion << m_size << qint32(m_frames.size());
-    for (int i = 0; i < m_frames.size(); ++i) {
-        const QByteArray &frame = m_frames.at(i);
-        const qint64 timestamp = m_timestampsMs.at(i);
-        out << frame << timestamp;
-        const QByteArray checksum = archivePayloadChecksum(frame, timestamp);
-        if (out.writeRawData(checksum.constData(), checksum.size()) != checksum.size())
-            return fail(error, tr("Não foi possível gravar a verificação de integridade do quadro."));
-    }
+    for (int i = 0; i < m_frames.size(); ++i)
+        out << m_frames.at(i) << m_timestampsMs.at(i);
     out << qint32(m_projectSnapshots.size());
-    for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots)) {
+    for (const ProjectSnapshot &snapshot : std::as_const(m_projectSnapshots))
         out << snapshot.data << snapshot.timestampMs;
-        const QByteArray checksum = archivePayloadChecksum(
-            snapshot.data, snapshot.timestampMs);
-        if (out.writeRawData(checksum.constData(), checksum.size()) != checksum.size())
-            return fail(error, tr("Não foi possível gravar a verificação do estado editável."));
-    }
     out << qint32(m_timelineMarkers.size());
     for (const ProcessTimelineMarker &marker : std::as_const(m_timelineMarkers)) {
         const QByteArray labelBytes = marker.label.toUtf8();
@@ -872,13 +843,10 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         // alocação de memória apenas por declarar um QByteArray enorme.
         const qint64 timestampBytes = version >= TimestampedArchiveVersion
             ? qint64(sizeof(qint64)) : 0;
-        const qint64 checksumBytes = version >= ArchiveChecksumVersion
-            ? ArchiveChecksumBytes : 0;
-        const qint64 requiredTrailingBytes = timestampBytes + checksumBytes;
         const qint64 remainingBytes = file.bytesAvailable();
         if (in.status() != QDataStream::Ok || frameLength == 0
-            || frameLength > MaxFrameBytes || remainingBytes < requiredTrailingBytes
-            || qint64(frameLength) > remainingBytes - requiredTrailingBytes)
+            || frameLength > MaxFrameBytes || remainingBytes < timestampBytes
+            || qint64(frameLength) > remainingBytes - timestampBytes)
             return fail(error, tr("O arquivo de speedpaint contém um quadro inválido."));
         const qint64 nextTotalBytes = totalBytes + qint64(frameLength);
         if (nextTotalBytes > m_maxBytes)
@@ -897,17 +865,6 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
         if (timestamp < 0 || (i == 0 && timestamp != 0)
             || (i > 0 && timestamp <= previousTimestamp))
             return fail(error, tr("O arquivo de speedpaint contém tempos inválidos."));
-        if (version >= ArchiveChecksumVersion) {
-            char storedChecksum[ArchiveChecksumBytes];
-            if (in.readRawData(storedChecksum, ArchiveChecksumBytes)
-                != ArchiveChecksumBytes) {
-                return fail(error, tr("A verificação de integridade de um quadro está incompleta."));
-            }
-            if (QByteArray(storedChecksum, ArchiveChecksumBytes)
-                != archivePayloadChecksum(jpeg, timestamp)) {
-                return fail(error, tr("A integridade de um quadro do speedpaint foi comprometida."));
-            }
-        }
 
         totalBytes = nextTotalBytes;
 
@@ -943,13 +900,10 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
             in >> snapshotLength;
             const qint64 remainingBytes = file.bytesAvailable();
             const qint64 timestampBytes = qint64(sizeof(qint64));
-            const qint64 checksumBytes = version >= ArchiveChecksumVersion
-                ? ArchiveChecksumBytes : 0;
-            const qint64 requiredTrailingBytes = timestampBytes + checksumBytes;
             if (in.status() != QDataStream::Ok || snapshotLength == 0
                 || snapshotLength > MaxSingleProjectSnapshotBytes
-                || remainingBytes < requiredTrailingBytes
-                || qint64(snapshotLength) > remainingBytes - requiredTrailingBytes) {
+                || remainingBytes < timestampBytes
+                || qint64(snapshotLength) > remainingBytes - timestampBytes) {
                 return fail(error, tr("Um estado editável do speedpaint está incompleto."));
             }
 
@@ -969,17 +923,6 @@ bool ProcessRecorder::loadArchive(const QString &path, QString *error)
                 || timestamp <= previousSnapshotTimestamp
                 || timestamp > timestamps.constLast()) {
                 return fail(error, tr("O histórico editável contém tempos inválidos."));
-            }
-            if (version >= ArchiveChecksumVersion) {
-                char storedChecksum[ArchiveChecksumBytes];
-                if (in.readRawData(storedChecksum, ArchiveChecksumBytes)
-                    != ArchiveChecksumBytes) {
-                    return fail(error, tr("A verificação de integridade de um estado editável está incompleta."));
-                }
-                if (QByteArray(storedChecksum, ArchiveChecksumBytes)
-                    != archivePayloadChecksum(snapshotData, timestamp)) {
-                    return fail(error, tr("A integridade de um estado editável do speedpaint foi comprometida."));
-                }
             }
 
             ProjectSnapshot snapshot;

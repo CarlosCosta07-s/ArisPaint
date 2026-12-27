@@ -8541,6 +8541,66 @@ private slots:
         QVERIFY(!recorder.frameAt(0).isNull());
     }
 
+    void processRecordingArchiveDetectsCorruptedFramePayload()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(
+            QStringLiteral("corrupted-frame.speedpaint"));
+
+        ProcessRecorder source;
+        QImage frame(48, 32, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        source.addFrame(frame, 0, true);
+        frame.fill(Qt::blue);
+        source.addFrame(frame, 500, true);
+
+        QString error;
+        QVERIFY2(source.saveArchive(path, &error), qPrintable(error));
+
+        QFile archive(path);
+        QVERIFY(archive.open(QIODevice::ReadWrite));
+        QDataStream in(&archive);
+        in.setVersion(QDataStream::Qt_6_4);
+        quint32 magic = 0;
+        quint32 version = 0;
+        QSize size;
+        qint32 frameCount = 0;
+        in >> magic >> version >> size >> frameCount;
+        QCOMPARE(magic, quint32(0x53504452));
+        QCOMPARE(version, quint32(8));
+        QVERIFY(frameCount >= 2);
+
+        quint32 frameLength = 0;
+        in >> frameLength;
+        QVERIFY(frameLength > 8);
+        const qint64 frameOffset = archive.pos();
+        QVERIFY(frameOffset >= 0);
+        QVERIFY(archive.seek(frameOffset + frameLength / 2));
+        char originalByte = 0;
+        QVERIFY(archive.getChar(&originalByte));
+        QVERIFY(archive.seek(frameOffset + frameLength / 2));
+        const char corruptedByte = char(uchar(originalByte) ^ 0x01U);
+        QVERIFY(archive.putChar(corruptedByte));
+        QVERIFY(archive.flush());
+        archive.close();
+
+        ProcessRecorder current;
+        frame.fill(Qt::green);
+        current.addFrame(frame);
+        const QImage before = current.frameAt(0);
+        QVERIFY(!before.isNull());
+
+        error.clear();
+        QVERIFY(!current.loadArchive(path, &error));
+        QVERIFY(error.contains(QStringLiteral("integridade"), Qt::CaseInsensitive));
+        QCOMPARE(current.frameCount(), 1);
+        QCOMPARE(current.frameSize(), before.size());
+        QCOMPARE(current.frameAt(0), before);
+        QVERIFY(current.frameAt(0).pixelColor(24, 16).green()
+                > current.frameAt(0).pixelColor(24, 16).red());
+    }
+
     void processRecordingArchiveDetectsCorruptedEditableSnapshot()
     {
         QTemporaryDir directory;
