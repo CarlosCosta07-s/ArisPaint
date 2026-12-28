@@ -273,6 +273,7 @@ private:
     QPushButton *m_addBrushPresetCategoryButton = nullptr;
     QPushButton *m_deleteBrushPresetButton = nullptr;
     QComboBox *m_colorSampleSize = nullptr;
+    QComboBox *m_colorSampleSource = nullptr;
     QComboBox *m_colorPaletteCombo = nullptr;
     QWidget *m_paletteSwatchWidget = nullptr;
     QGridLayout *m_paletteSwatchesLayout = nullptr;
