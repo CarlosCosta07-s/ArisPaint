@@ -36,6 +36,7 @@ signals:
 
 private:
     void showFrame(int index);
+    void updatePosition(int index, qint64 timestampMs);
     void updateArtworkStateAvailability();
     void stepFrame(int delta);
     void updateFrameNavigationButtons();
@@ -94,8 +95,8 @@ private:
     QCheckBox *m_loop = nullptr;
     QTimer *m_timer = nullptr;
     QElapsedTimer m_playbackClock;
-    // Mantém o horário exato do capítulo quando ele não coincide com um quadro.
-    qint64 m_selectedChapterTimestampMs = -1;
+    // Cursor temporal exato, inclusive entre quadros amostrados e capítulos.
+    qint64 m_exactTimelineTimestampMs = -1;
     qint64 m_playbackStartMs = 0;
     int m_playbackSpeedPercent = 200;
     bool m_loopResetPending = false;
