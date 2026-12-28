@@ -2068,6 +2068,15 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     setFocus();
     emit pressed();
 
+    if (button == Qt::LeftButton && m_space && m_shift) {
+        // Shift + Espaço + arraste gira a visualização sem alterar os pixels.
+        m_rotationCenter = QRectF(rect()).center();
+        const QPointF initialDirection = pos - m_rotationCenter;
+        m_rotationLastAngle = std::atan2(initialDirection.y(), initialDirection.x());
+        m_action = Action::RotatingView;
+        setCursor(rotationCursor());
+        return;
+    }
     if (button == Qt::MiddleButton || (button == Qt::LeftButton && (m_space || m_tool == Tool::Hand))) {
         m_action = Action::Panning;
         m_panLast = pos;
@@ -2614,6 +2623,21 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         m_autoFit = false;
         update();
         break;
+    case Action::RotatingView: {
+        const QPointF direction = pos - m_rotationCenter;
+        if (QLineF(QPointF(), direction).length() < 8.0)
+            break;
+        const qreal currentAngle = std::atan2(direction.y(), direction.x());
+        qreal delta = qRadiansToDegrees(currentAngle - m_rotationLastAngle);
+        if (delta > 180.0)
+            delta -= 360.0;
+        else if (delta < -180.0)
+            delta += 360.0;
+        if (qAbs(delta) > 0.001)
+            rotateView(delta);
+        m_rotationLastAngle = currentAngle;
+        break;
+    }
     case Action::MovingSymmetry:
         setSymmetryCenter(at);
         break;
