@@ -138,6 +138,7 @@ private:
     void discardRecording();
     void copy();
     void paste();
+    bool importDroppedImage(const QString &path, const QPointF &widgetPosition);
     void runFilter(Filters::Type type, const QString &title);
     void filterLibraryDialog();
     void textDialog(const QPoint &position, int editing = -1);
