@@ -9890,6 +9890,54 @@ private slots:
         QCOMPARE(y->value(), qreal(57.5));
     }
 
+    void referencePanelSupportsFreeAngleRotation()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage reference(40, 20, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.showReferencePanel();
+
+        auto *panel = w.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        auto *x = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referencePositionXSpin"));
+        auto *y = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referencePositionYSpin"));
+        auto *scale = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referenceScaleSpin"));
+        auto *angle = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referenceRotationAngleSpin"));
+        auto *apply = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceRotateAngleButton"));
+        QVERIFY(x && y && scale && angle && apply);
+
+        x->setValue(30.0);
+        y->setValue(40.0);
+        scale->setValue(150.0);
+        w.canvas()->setReferenceOpacity(0.3);
+        const QPointF previousCenter = w.canvas()->referenceBounds().center();
+
+        angle->setValue(45.0);
+        apply->click();
+
+        QVERIFY(w.canvas()->referenceImage().size() != QSize(40, 20));
+        QVERIFY(qAbs(w.canvas()->referenceBounds().center().x()
+                     - previousCenter.x()) < 0.001);
+        QVERIFY(qAbs(w.canvas()->referenceBounds().center().y()
+                     - previousCenter.y()) < 0.001);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(1.5));
+        QCOMPARE(w.canvas()->referenceOpacity(), qreal(0.3));
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceResetButton"))->click();
+        QCOMPARE(w.canvas()->referenceImage().size(), QSize(40, 20));
+    }
+
     void referencePanelSupportsMultipleImagesAndCanvasMode()
     {
         MainWindow w;
