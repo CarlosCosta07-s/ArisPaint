@@ -4091,8 +4091,9 @@ void Canvas::pick(const QPointF &imagePos)
     const QPoint point(qFloor(imagePos.x()), qFloor(imagePos.y()));
     if (!m_doc->rect().contains(point))
         return;
-    const QImage composite = shownComposite();
-    const QColor c = sampleAverageColor(composite, point, m_colorSampleSize);
+    const QImage source = m_colorPickerReference == ColorPickerReference::CurrentLayer
+        ? m_doc->activeLayer().image : shownComposite();
+    const QColor c = sampleAverageColor(source, point, m_colorSampleSize);
     if (!c.isValid())
         return;
     // O conta-gotas escolhe uma cor de pintura opaca, como no modo de pixel único.
