@@ -453,6 +453,11 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(m_canvas, &Canvas::zoomChanged, this,
             [this](qreal z) { m_zoomLabel->setText(QStringLiteral("%1%").arg(qRound(z * 100))); });
+    connect(m_canvas, &Canvas::brushSizeChanged, this, [this](qreal size) {
+        if (m_size)
+            m_size->setValue(qBound(1, qRound(size), 500));
+        refreshBrushPreview();
+    });
     connect(m_canvas, &Canvas::colorPicked, this, &MainWindow::setColor);
     connect(m_canvas, &Canvas::colorUsed, this, &MainWindow::addRecentColor);
     connect(m_canvas, &Canvas::textRequested, this, [this](const QPoint &position) {
