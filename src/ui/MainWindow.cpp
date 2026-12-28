@@ -1716,7 +1716,9 @@ QWidget *MainWindow::buildSliders()
     };
     const BrushSettings &initial = m_canvas->settings();
     m_size = add(tr("Tamanho"), 1, 500, qRound(initial.size), tr(" px"));
+    m_size->setObjectName(QStringLiteral("brushSizeSlider"));
     m_opacity = add(tr("Opacidade"), 0, 100, qRound(initial.opacity * 100), QStringLiteral("%"));
+    m_opacity->setObjectName(QStringLiteral("brushOpacitySlider"));
     connect(m_size, &QSlider::sliderPressed, this, [this] { showSizePreview(true); });
     connect(m_size, &QSlider::sliderReleased, this, [this] { showSizePreview(false); });
     connect(m_size, &QSlider::valueChanged, this, [this](int v) {
