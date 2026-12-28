@@ -2821,6 +2821,35 @@ private slots:
         QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
     }
 
+    void canvasAdjustsBrushSizeWithControlAltDrag()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(200, 150), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Canvas *canvas = window.canvas();
+        canvas->fitToWindow();
+        canvas->setTool(Canvas::Tool::Brush);
+        canvas->settings().size = 20.0;
+        const int undoCount = window.document()->undoStack()->count();
+        const QPoint start(80, 80);
+        const QPoint end(120, 80);
+
+        QTest::mousePress(canvas, Qt::LeftButton,
+                          Qt::ControlModifier | Qt::AltModifier, start);
+        QTest::mouseMove(canvas, end, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton,
+                            Qt::ControlModifier | Qt::AltModifier, end);
+
+        QCOMPARE(canvas->settings().size, qreal(40.0));
+        auto *sizeSlider = window.findChild<QSlider *>(
+            QStringLiteral("brushSizeSlider"));
+        QVERIFY(sizeSlider);
+        QCOMPARE(sizeSlider->value(), 40);
+        QCOMPARE(window.document()->undoStack()->count(), undoCount);
+        QCOMPARE(window.document()->layer(1).image.pixelColor(100, 80), QColor(Qt::white));
+    }
+
     void canvasRotatesViewWithShiftSpaceDrag()
     {
         MainWindow w;
