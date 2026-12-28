@@ -38,6 +38,10 @@
 #include <QTimer>
 #include <QUuid>
 #include <QKeyEvent>
+#include <QKeySequenceEdit>
+#include <QHeaderView>
+#include <QTableWidget>
+#include <QAbstractItemView>
 #include <QCursor>
 #include <QAbstractSpinBox>
 #include <QSettings>
@@ -512,6 +516,8 @@ MainWindow::MainWindow(QWidget *parent)
     if (!savedLayout.isEmpty())
         restoreState(savedLayout, 2);
 
+    initializeShortcutActions();
+    applyShortcutOverrides();
 }
 
 MainWindow::~MainWindow()
@@ -1218,6 +1224,13 @@ QMenu *MainWindow::buildMenus()
         tr("Escolha até seis ferramentas e configure a tecla de acesso rápido."));
     connect(quickWheelSettings, &QAction::triggered,
             this, &MainWindow::showQuickWheelSettings);
+    QAction *shortcutSettings = settingsMenu->addAction(
+        tr("Atalhos do teclado…"));
+    shortcutSettings->setObjectName(QStringLiteral("shortcutSettingsAction"));
+    shortcutSettings->setToolTip(
+        tr("Pesquisar comandos, alterar atalhos e detectar combinações em conflito."));
+    connect(shortcutSettings, &QAction::triggered,
+            this, &MainWindow::showShortcutSettings);
 
     root->addSeparator();
     add(root, tr("Sobre o ArisPaint"), QKeySequence(), [this] {
