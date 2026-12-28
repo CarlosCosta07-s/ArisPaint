@@ -6,6 +6,9 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QApplication>
+#include <QClipboard>
+#include <QDoubleSpinBox>
 #include <QCryptographicHash>
 #include <QBuffer>
 #include <QDir>
@@ -100,6 +103,49 @@ ReferencePanel::ReferencePanel(
     m_hint->setWordWrap(true);
     m_hint->setAlignment(Qt::AlignCenter);
     root->addWidget(m_hint);
+
+    // A última amostra permanece visível enquanto o usuário trabalha nas referências.
+    auto *pickedColorRow = new QHBoxLayout;
+    m_colorSwatch = new QLabel;
+    m_colorSwatch->setObjectName(QStringLiteral("referencePickedColorSwatch"));
+    m_colorSwatch->setFixedSize(30, 30);
+    m_colorSwatch->setAlignment(Qt::AlignCenter);
+    m_colorSwatch->setToolTip(tr("Amostra da última cor capturada"));
+    auto *colorInfo = new QVBoxLayout;
+    colorInfo->setContentsMargins(0, 0, 0, 0);
+    colorInfo->setSpacing(2);
+    m_colorHex = new QLabel;
+    m_colorHex->setObjectName(QStringLiteral("referencePickedColorHex"));
+    m_colorHex->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_colorRgb = new QLabel;
+    m_colorRgb->setObjectName(QStringLiteral("referencePickedColorRgb"));
+    m_colorRgb->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    colorInfo->addWidget(m_colorHex);
+    colorInfo->addWidget(m_colorRgb);
+    m_copyHexButton = makeButton(
+        tr("HEX"), QStringLiteral("referenceCopyColorButton"),
+        tr("Copiar o código hexadecimal da última cor capturada"));
+    m_copyRgbButton = makeButton(
+        tr("RGB"), QStringLiteral("referenceCopyRgbButton"),
+        tr("Copiar os valores RGB da última cor capturada"));
+    pickedColorRow->addWidget(m_colorSwatch);
+    pickedColorRow->addLayout(colorInfo, 1);
+    pickedColorRow->addWidget(m_copyHexButton);
+    pickedColorRow->addWidget(m_copyRgbButton);
+    root->addLayout(pickedColorRow);
+    connect(m_copyHexButton, &QPushButton::clicked, this, [this] {
+        if (m_lastPickedColor.isValid())
+            QApplication::clipboard()->setText(m_lastPickedColor.name(QColor::HexRgb));
+    });
+    connect(m_copyRgbButton, &QPushButton::clicked, this, [this] {
+        if (m_lastPickedColor.isValid()) {
+            QApplication::clipboard()->setText(QStringLiteral("%1, %2, %3")
+                .arg(m_lastPickedColor.red())
+                .arg(m_lastPickedColor.green())
+                .arg(m_lastPickedColor.blue()));
+        }
+    });
+    setPickedColor(QColor());
 
     auto *sources = new QHBoxLayout;
     auto *open = makeButton(tr("Abrir…"), QStringLiteral("referenceOpenButton"),
@@ -245,10 +291,64 @@ ReferencePanel::ReferencePanel(
     rotationTools->addWidget(rotateLeft);
     rotationTools->addWidget(rotateRight);
     grid->addLayout(rotationTools, 4, 0, 1, 3);
+
+    auto *positionRow = new QHBoxLayout;
+    positionRow->addWidget(new QLabel(tr("X:")));
+    m_positionX = new QDoubleSpinBox;
+    m_positionX->setObjectName(QStringLiteral("referencePositionXSpin"));
+    m_positionX->setRange(-1000000.0, 1000000.0);
+    m_positionX->setDecimals(1);
+    m_positionX->setSingleStep(1.0);
+    m_positionX->setSuffix(tr(" px"));
+    m_positionX->setKeyboardTracking(false);
+    m_positionX->setToolTip(tr("Coordenada horizontal do canto superior esquerdo da referência"));
+    positionRow->addWidget(m_positionX, 1);
+    positionRow->addWidget(new QLabel(tr("Y:")));
+    m_positionY = new QDoubleSpinBox;
+    m_positionY->setObjectName(QStringLiteral("referencePositionYSpin"));
+    m_positionY->setRange(-1000000.0, 1000000.0);
+    m_positionY->setDecimals(1);
+    m_positionY->setSingleStep(1.0);
+    m_positionY->setSuffix(tr(" px"));
+    m_positionY->setKeyboardTracking(false);
+    m_positionY->setToolTip(tr("Coordenada vertical do canto superior esquerdo da referência"));
+    positionRow->addWidget(m_positionY, 1);
+    grid->addLayout(positionRow, 5, 0, 1, 3);
+
+    auto *numericScaleRow = new QHBoxLayout;
+    numericScaleRow->addWidget(new QLabel(tr("Escala precisa")));
+    m_scaleNumeric = new QDoubleSpinBox;
+    m_scaleNumeric->setObjectName(QStringLiteral("referenceScaleSpin"));
+    m_scaleNumeric->setRange(5.0, 800.0);
+    m_scaleNumeric->setDecimals(1);
+    m_scaleNumeric->setSingleStep(5.0);
+    m_scaleNumeric->setSuffix(QStringLiteral("%"));
+    m_scaleNumeric->setKeyboardTracking(false);
+    m_scaleNumeric->setToolTip(tr("Escala da referência, de 5% a 800%"));
+    numericScaleRow->addWidget(m_scaleNumeric, 1);
+    grid->addLayout(numericScaleRow, 6, 0, 1, 3);
+
     connect(rotateLeft, &QPushButton::clicked, this,
             [this] { rotateCurrentReference(-90); });
     connect(rotateRight, &QPushButton::clicked, this,
             [this] { rotateCurrentReference(90); });
+    connect(m_canvas, &Canvas::referenceTransformChanged,
+            this, &ReferencePanel::updateTransformControls);
+    connect(m_positionX, qOverload<double>(&QDoubleSpinBox::valueChanged),
+            this, [this](double value) {
+        m_canvas->setReferencePosition(QPointF(value, m_positionY->value()));
+        captureCurrentReference();
+    });
+    connect(m_positionY, qOverload<double>(&QDoubleSpinBox::valueChanged),
+            this, [this](double value) {
+        m_canvas->setReferencePosition(QPointF(m_positionX->value(), value));
+        captureCurrentReference();
+    });
+    connect(m_scaleNumeric, qOverload<double>(&QDoubleSpinBox::valueChanged),
+            this, [this](double value) {
+        m_canvas->setReferenceScale(value / 100.0);
+        captureCurrentReference();
+    });
     root->addWidget(m_controls);
 
     connect(m_visible, &QCheckBox::toggled, this, [this](bool on) {
@@ -559,13 +659,11 @@ void ReferencePanel::refresh()
     {
         const QSignalBlocker visibleBlocker(m_visible);
         const QSignalBlocker opacityBlocker(m_opacity);
-        const QSignalBlocker scaleBlocker(m_scale);
         m_visible->setChecked(has && m_canvas->referenceVisible());
         m_opacity->setValue(qRound(m_canvas->referenceOpacity() * 100));
-        m_scale->setValue(qRound(m_canvas->referenceScale() * 100));
         m_opacityValue->setText(QStringLiteral("%1%").arg(m_opacity->value()));
-        m_scaleValue->setText(QStringLiteral("%1%").arg(m_scale->value()));
     }
+    updateTransformControls();
 
     if (has) {
         const QString name = m_references.at(m_activeReference).name;
@@ -1260,6 +1358,50 @@ void ReferencePanel::showEvent(QShowEvent *event)
     refresh();
 }
 
+void ReferencePanel::setPickedColor(const QColor &color)
+{
+    m_lastPickedColor = color;
+    const bool valid = color.isValid();
+    if (m_colorSwatch) {
+        m_colorSwatch->setStyleSheet(valid
+            ? QStringLiteral("background-color: %1; border: 1px solid palette(mid);")
+                  .arg(color.name(QColor::HexRgb))
+            : QStringLiteral("background-color: palette(base); border: 1px solid palette(mid);"));
+        m_colorSwatch->setAccessibleName(valid
+            ? tr("Cor capturada %1").arg(color.name(QColor::HexRgb))
+            : tr("Nenhuma cor capturada"));
+    }
+    if (m_colorHex)
+        m_colorHex->setText(valid ? color.name(QColor::HexRgb) : tr("Nenhuma cor"));
+    if (m_colorRgb) {
+        m_colorRgb->setText(valid
+            ? tr("RGB: %1, %2, %3").arg(color.red()).arg(color.green()).arg(color.blue())
+            : tr("RGB: —"));
+    }
+    if (m_copyHexButton)
+        m_copyHexButton->setEnabled(valid);
+    if (m_copyRgbButton)
+        m_copyRgbButton->setEnabled(valid);
+}
+
+void ReferencePanel::updateTransformControls()
+{
+    if (!m_canvas || !m_positionX || !m_positionY || !m_scaleNumeric || !m_scale)
+        return;
+
+    const QPointF position = m_canvas->referencePosition();
+    const QSignalBlocker xBlocker(m_positionX);
+    const QSignalBlocker yBlocker(m_positionY);
+    const QSignalBlocker numericScaleBlocker(m_scaleNumeric);
+    const QSignalBlocker sliderBlocker(m_scale);
+    m_positionX->setValue(position.x());
+    m_positionY->setValue(position.y());
+    const qreal scalePercent = m_canvas->referenceScale() * 100.0;
+    m_scaleNumeric->setValue(scalePercent);
+    m_scale->setValue(qRound(scalePercent));
+    m_scaleValue->setText(QStringLiteral("%1%").arg(m_scale->value()));
+}
+
 QColor ReferencePanel::colorAt(const QPoint &point) const
 {
     const QPixmap pixmap = m_thumb->pixmap();
@@ -1293,8 +1435,10 @@ bool ReferencePanel::eventFilter(QObject *watched, QEvent *event)
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->buttons() & Qt::LeftButton) {
             const QColor color = colorAt(mouse->position().toPoint());
-            if (color.isValid())
+            if (color.isValid()) {
+                setPickedColor(color);
                 emit colorPicked(color);
+            }
             return true;
         }
     }
