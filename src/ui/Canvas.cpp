@@ -410,6 +410,14 @@ void Canvas::flipReferenceImage()
     update();
 }
 
+void Canvas::flipReferenceImageVertically()
+{
+    if (m_referenceImage.isNull())
+        return;
+    m_referenceImage = m_referenceImage.mirrored(false, true);
+    update();
+}
+
 void Canvas::clearReferenceImage()
 {
     m_referenceImage = QImage();
