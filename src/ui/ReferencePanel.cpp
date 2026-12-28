@@ -1063,7 +1063,8 @@ void ReferencePanel::showLibraryManager()
 
         m_librarySearch = new QLineEdit(m_libraryDialog);
         m_librarySearch->setObjectName(QStringLiteral("referenceLibrarySearch"));
-        m_librarySearch->setPlaceholderText(tr("Buscar por nome..."));
+        m_librarySearch->setPlaceholderText(
+            tr("Buscar por nome, categoria ou resolução (ex.: 1920x1080)..."));
         layout->addWidget(m_librarySearch);
 
         auto *filterRow = new QHBoxLayout;
@@ -1230,13 +1231,21 @@ void ReferencePanel::refreshLibraryManager()
                 return nameOrder < 0;
             return a.id < b.id;
         });
+    int visibleEntries = 0;
     for (const LibraryEntry &entry : entries) {
+        const QString dimensions = QStringLiteral("%1x%2")
+            .arg(entry.width).arg(entry.height);
+        const QString searchableText = entry.name + QLatin1Char(' ')
+            + entry.category + QLatin1Char(' ') + dimensions + QLatin1Char(' ')
+            + QString::number(static_cast<quint64>(entry.width)
+                              * static_cast<quint64>(entry.height));
         if (!search.isEmpty()
-            && !entry.name.contains(search, Qt::CaseInsensitive))
+            && !searchableText.contains(search, Qt::CaseInsensitive))
             continue;
         if (!categoryFilter.isEmpty() && entry.category != categoryFilter)
             continue;
 
+        ++visibleEntries;
         QImage thumbnail;
         QFile imageFile(libraryImagePath(entry.id));
         if (imageFile.open(QIODevice::ReadOnly)
@@ -1264,8 +1273,9 @@ void ReferencePanel::refreshLibraryManager()
             }
         }
 
-        const QString label = entry.name + QStringLiteral("\n[") +
-            entry.category + QStringLiteral("]");
+        const QString label = entry.name + QStringLiteral("\n[")
+            + entry.category + QStringLiteral("] · ")
+            + dimensions;
         auto *item = new QListWidgetItem(
             thumbnail.isNull() ? QIcon() : QIcon(QPixmap::fromImage(thumbnail)),
             label);
@@ -1296,7 +1306,8 @@ void ReferencePanel::refreshLibraryManager()
     m_libraryLoadButton->setEnabled(hasSelection);
     m_libraryRenameButton->setEnabled(hasSelection);
     m_libraryDeleteButton->setEnabled(hasSelection);
-    m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1)")
+    m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1/%2)")
+        .arg(visibleEntries)
         .arg(entries.size()));
 }
 
