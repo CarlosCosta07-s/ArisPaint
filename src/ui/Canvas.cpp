@@ -427,6 +427,7 @@ void Canvas::clearReferenceImage()
     if (m_action == Action::MovingReference)
         m_action = Action::None;
     update();
+    emit referenceTransformChanged();
 }
 
 void Canvas::setReferenceOpacity(qreal opacity)
@@ -443,6 +444,7 @@ void Canvas::setReferenceScale(qreal scale)
         return;
     m_referenceScale = qBound(qreal(0.05), scale, qreal(8.0));
     update();
+    emit referenceTransformChanged();
 }
 
 QRectF Canvas::referenceBounds() const
@@ -460,6 +462,7 @@ void Canvas::setReferencePosition(const QPointF &position)
         return;
     m_referencePosition = position;
     update();
+    emit referenceTransformChanged();
 }
 
 void Canvas::centerReferenceImage()
@@ -471,6 +474,7 @@ void Canvas::centerReferenceImage()
     m_referencePosition = QPointF((m_doc->size().width() - scaledSize.width()) / 2.0,
                                   (m_doc->size().height() - scaledSize.height()) / 2.0);
     update();
+    emit referenceTransformChanged();
 }
 
 bool Canvas::insertTextAt(const QPoint &imagePosition, const QString &text, const QFont &font,
@@ -2845,6 +2849,7 @@ void Canvas::move(const QPointF &pos, qreal pressure,
     case Action::MovingReference:
         m_referencePosition = at - m_referenceDragOffset;
         update();
+        emit referenceTransformChanged();
         break;
     case Action::None:
         break;
