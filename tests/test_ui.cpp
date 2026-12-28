@@ -10329,7 +10329,9 @@ private slots:
             QStringLiteral("referenceLibraryList"));
         auto *sort = dialog->findChild<QComboBox *>(
             QStringLiteral("referenceLibrarySort"));
-        QVERIFY(list && sort);
+        auto *search = dialog->findChild<QLineEdit *>(
+            QStringLiteral("referenceLibrarySearch"));
+        QVERIFY(list && sort && search);
         QCOMPARE(list->count(), 2);
 
         const int nameAscending = sort->findData(0);
@@ -10354,6 +10356,16 @@ private slots:
         sort->setCurrentIndex(smallestFirst);
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Alpha pequena")));
         QVERIFY(list->item(1)->text().contains(QStringLiteral("Zeta grande")));
+
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("10x10")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("30x20")));
+        search->setText(QStringLiteral("30x20"));
+        QCOMPARE(list->count(), 1);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Zeta grande")));
+        search->setText(QStringLiteral("Personagens"));
+        QCOMPARE(list->count(), 0);
+        search->clear();
+        QCOMPARE(list->count(), 2);
     }
 
     void referenceLibraryRejectsTamperedPng()
