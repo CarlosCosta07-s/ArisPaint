@@ -120,6 +120,7 @@ private:
     QDialog *m_libraryDialog = nullptr;
     QLineEdit *m_librarySearch = nullptr;
     QComboBox *m_libraryCategoryFilter = nullptr;
+    QComboBox *m_librarySort = nullptr;
     QComboBox *m_libraryCategoryEditor = nullptr;
     QListWidget *m_libraryList = nullptr;
     QListWidget *m_referenceList = nullptr;
