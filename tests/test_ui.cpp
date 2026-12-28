@@ -2832,6 +2832,8 @@ private slots:
         canvas->setTool(Canvas::Tool::Brush);
         canvas->settings().size = 20.0;
         const int undoCount = window.document()->undoStack()->count();
+        const QColor untouchedPixel =
+            window.document()->activeLayer().image.pixelColor(100, 80);
         const QPoint start(80, 80);
         const QPoint end(120, 80);
 
@@ -2847,7 +2849,7 @@ private slots:
         QVERIFY(sizeSlider);
         QCOMPARE(sizeSlider->value(), 40);
         QCOMPARE(window.document()->undoStack()->count(), undoCount);
-        QCOMPARE(window.document()->layer(1).image.pixelColor(100, 80), QColor(Qt::white));
+        QCOMPARE(window.document()->activeLayer().image.pixelColor(100, 80), untouchedPixel);
     }
 
     void canvasRotatesViewWithShiftSpaceDrag()
