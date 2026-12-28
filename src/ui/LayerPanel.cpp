@@ -570,14 +570,27 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
     connect(m_list, &QListWidget::customContextMenuRequested, this,
             [this](const QPoint &position) {
         QListWidgetItem *item = m_list->itemAt(position);
-        if (!item || item->data(ItemKindRole).toInt() != LayerItem)
+        if (!item)
             return;
 
-        const int index = item->data(ItemDataRole).toInt();
-        if (index < 0 || index >= m_doc->layerCount())
+        const int kind = item->data(ItemKindRole).toInt();
+        if (kind == LayerItem) {
+            const int index = item->data(ItemDataRole).toInt();
+            if (index < 0 || index >= m_doc->layerCount())
+                return;
+        } else if (kind == GroupItem) {
+            const quint32 groupId = item->data(ItemDataRole).toUInt();
+            if (groupId == 0 || !m_doc->group(groupId))
+                return;
+        } else {
             return;
+        }
+
+        // O clique direito em um item já selecionado preserva toda a seleção;
+        // em um item fora dela, inicia uma seleção somente para esse item.
         if (!item->isSelected()) {
             m_list->clearSelection();
+            item->setSelected(true);
             m_list->setCurrentItem(item);
         }
 
@@ -606,9 +619,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
         };
         QAction *clear = colors->addAction(tr("Sem etiqueta"));
         clear->setObjectName(QStringLiteral("layerLabelColor_none"));
-        connect(clear, &QAction::triggered, &menu, [this, index] {
-            m_canvas->finishInteraction();
-            m_doc->setLayerLabelColor(index, QColor());
+        connect(clear, &QAction::triggered, &menu, [this] {
+            setSelectedLabelColor(QColor());
         });
         colors->addSeparator();
         const QStringList colorIds{
@@ -622,9 +634,8 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
             QAction *action = colors->addAction(swatch(color), palette.at(i).first);
             action->setObjectName(QStringLiteral("layerLabelColor_") + colorIds.at(i));
             action->setData(color);
-            connect(action, &QAction::triggered, &menu, [this, index, color] {
-                m_canvas->finishInteraction();
-                m_doc->setLayerLabelColor(index, color);
+            connect(action, &QAction::triggered, &menu, [this, color] {
+                setSelectedLabelColor(color);
             });
         }
         menu.exec(m_list->mapToGlobal(position));
