@@ -8083,6 +8083,187 @@ private slots:
         QVERIFY(!w.document()->layer(3).labelColor.isValid());
     }
 
+    void layerPanelContextMenuDuplicatesSelectedFoldersAndLayers()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para duplicar")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        const int originalLayerCount = w.document()->layerCount();
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+
+        int folderRow = -1;
+        int looseLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int index = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                folderRow = row;
+            if (kind == 0 && index == 3)
+                looseLayerRow = row;
+        }
+        QVERIFY(folderRow >= 0);
+        QVERIFY(looseLayerRow >= 0);
+        list->clearSelection();
+        list->item(folderRow)->setSelected(true);
+        list->item(looseLayerRow)->setSelected(true);
+
+        const int beforeUndo = w.document()->undoStack()->index();
+        const QPoint contextPosition = list->visualItemRect(list->item(folderRow)).center();
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QAction *duplicate = menu->findChild<QAction *>(
+                QStringLiteral("layerContextDuplicateSelectedAction"));
+            if (duplicate) {
+                duplicate->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+
+        QCOMPARE(w.document()->undoStack()->index(), beforeUndo + 1);
+        QCOMPARE(w.document()->layerCount(), originalLayerCount + 3);
+        QCOMPARE(w.document()->groups().size(), 2);
+        QVERIFY(w.document()->layer(1).groupId == groupId);
+        QVERIFY(w.document()->layer(2).groupId == groupId);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), originalLayerCount);
+        QCOMPARE(w.document()->groups().size(), 1);
+    }
+
+    void layerPanelContextMenuDeletesSelectedFoldersAndLayers()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para excluir")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+        const int originalLayerCount = w.document()->layerCount();
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+
+        int folderRow = -1;
+        int looseLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int index = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                folderRow = row;
+            if (kind == 0 && index == 3)
+                looseLayerRow = row;
+        }
+        QVERIFY(folderRow >= 0);
+        QVERIFY(looseLayerRow >= 0);
+        list->clearSelection();
+        list->item(folderRow)->setSelected(true);
+        list->item(looseLayerRow)->setSelected(true);
+
+        const int beforeUndo = w.document()->undoStack()->index();
+        const QPoint contextPosition = list->visualItemRect(list->item(folderRow)).center();
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QAction *remove = menu->findChild<QAction *>(
+                QStringLiteral("layerContextDeleteSelectedAction"));
+            if (remove) {
+                remove->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+
+        QCOMPARE(w.document()->undoStack()->index(), beforeUndo + 1);
+        QCOMPARE(w.document()->layerCount(), originalLayerCount - 3);
+        QCOMPARE(w.document()->groups().size(), 0);
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->layerCount(), originalLayerCount);
+        QCOMPARE(w.document()->groups().size(), 1);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
+    void layerPanelContextMenuUngroupsAnUnlockedFolder()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta para desagrupar")));
+        const quint32 groupId = w.document()->layer(1).groupId;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+
+        int folderRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (item->data(Qt::UserRole).toInt() == 1
+                && item->data(Qt::UserRole + 1).toUInt() == groupId) {
+                folderRow = row;
+                break;
+            }
+        }
+        QVERIFY(folderRow >= 0);
+        const int beforeUndo = w.document()->undoStack()->index();
+        const QPoint contextPosition = list->visualItemRect(list->item(folderRow)).center();
+
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QAction *ungroup = menu->findChild<QAction *>(
+                QStringLiteral("layerContextUngroupAction"));
+            if (ungroup && ungroup->isEnabled()) {
+                ungroup->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+
+        QCOMPARE(w.document()->undoStack()->index(), beforeUndo + 1);
+        QCOMPARE(w.document()->groups().size(), 0);
+        QCOMPARE(w.document()->layer(1).groupId, quint32(0));
+        QCOMPARE(w.document()->layer(2).groupId, quint32(0));
+
+        w.document()->undoStack()->undo();
+        QCOMPARE(w.document()->groups().size(), 1);
+        QCOMPARE(w.document()->layer(1).groupId, groupId);
+        QCOMPARE(w.document()->layer(2).groupId, groupId);
+    }
+
     void layerPanelAppliesLabelColorsToSelectedFoldersAndLayers()
     {
         MainWindow w;
