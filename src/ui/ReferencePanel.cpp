@@ -72,7 +72,7 @@ ReferencePanel::ReferencePanel(
     setObjectName(QStringLiteral("referencePanel"));
     setWindowTitle(tr("Imagens de referência"));
     setModal(false);
-    setMinimumSize(340, 455);
+    setMinimumSize(360, 560);
 
     if (!libraryDirectory.trimmed().isEmpty()) {
         m_libraryDirectory = QDir(libraryDirectory).absolutePath();
@@ -328,6 +328,26 @@ ReferencePanel::ReferencePanel(
     numericScaleRow->addWidget(m_scaleNumeric, 1);
     grid->addLayout(numericScaleRow, 6, 0, 1, 3);
 
+    auto *freeRotationRow = new QHBoxLayout;
+    freeRotationRow->addWidget(new QLabel(tr("Rotação livre")));
+    m_rotationAngle = new QDoubleSpinBox;
+    m_rotationAngle->setObjectName(QStringLiteral("referenceRotationAngleSpin"));
+    m_rotationAngle->setRange(-180.0, 180.0);
+    m_rotationAngle->setDecimals(1);
+    m_rotationAngle->setSingleStep(5.0);
+    m_rotationAngle->setSuffix(QStringLiteral("°"));
+    m_rotationAngle->setKeyboardTracking(false);
+    m_rotationAngle->setToolTip(tr("Ângulo de rotação da referência, de −180° a 180°"));
+    freeRotationRow->addWidget(m_rotationAngle, 1);
+    auto *applyRotation = makeButton(
+        tr("Aplicar"), QStringLiteral("referenceRotateAngleButton"),
+        tr("Girar a referência pelo ângulo informado, preservando seu centro"));
+    freeRotationRow->addWidget(applyRotation);
+    grid->addLayout(freeRotationRow, 7, 0, 1, 3);
+
+    connect(applyRotation, &QPushButton::clicked, this,
+            [this] { rotateCurrentReference(m_rotationAngle->value()); });
+
     connect(rotateLeft, &QPushButton::clicked, this,
             [this] { rotateCurrentReference(-90); });
     connect(rotateRight, &QPushButton::clicked, this,
@@ -570,10 +590,10 @@ void ReferencePanel::resetCurrentReference()
     refresh();
 }
 
-void ReferencePanel::rotateCurrentReference(int degrees)
+void ReferencePanel::rotateCurrentReference(qreal degrees)
 {
     if (m_activeReference < 0 || m_activeReference >= m_references.size()
-        || (degrees != -90 && degrees != 90)
+        || degrees < -360.0 || degrees > 360.0 || qFuzzyIsNull(degrees)
         || !m_canvas->hasReferenceImage()) {
         return;
     }
