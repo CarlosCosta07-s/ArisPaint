@@ -53,6 +53,7 @@ constexpr int ItemGroupRole = Qt::UserRole + 2;
 constexpr int LayerLabelColorRole = Qt::UserRole + 3;
 constexpr int ItemHasMaskRole = Qt::UserRole + 4;
 constexpr int LayerClippingDependentsRole = Qt::UserRole + 5;
+constexpr int LayerClippingBaseRole = Qt::UserRole + 6;
 constexpr int LayerItem = 0;
 constexpr int GroupItem = 1;
 
@@ -298,6 +299,53 @@ protected:
         event->accept();
         if (m_dropHandler)
             m_dropHandler(sourceRows, targetRow, dropAfter);
+    }
+
+    void paintEvent(QPaintEvent *event) override
+    {
+        QListWidget::paintEvent(event);
+
+        // Liga visualmente cada camada recortada à sua base explícita.
+        // O desenho usa apenas as linhas atualmente visíveis, portanto filtros
+        // e pastas recolhidas nunca criam conectores para itens ocultos.
+        QHash<int, QList<int>> rowsByLayer;
+        for (int row = 0; row < count(); ++row) {
+            const QListWidgetItem *entry = item(row);
+            if (entry->data(ItemKindRole).toInt() == LayerItem)
+                rowsByLayer.insert(entry->data(ItemDataRole).toInt(), {row});
+        }
+
+        QPainter painter(viewport());
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        QPen pen(QColor(91, 164, 242, 190), 2.0, Qt::SolidLine,
+                 Qt::RoundCap, Qt::RoundJoin);
+        painter.setPen(pen);
+
+        for (int row = 0; row < count(); ++row) {
+            const QListWidgetItem *entry = item(row);
+            if (entry->data(ItemKindRole).toInt() != LayerItem)
+                continue;
+            const int baseIndex = entry->data(LayerClippingBaseRole).toInt();
+            if (baseIndex < 0 || !rowsByLayer.contains(baseIndex))
+                continue;
+
+            const QList<int> baseRows = rowsByLayer.value(baseIndex);
+            if (baseRows.isEmpty())
+                continue;
+            const QRect childRect = visualItemRect(entry);
+            const QRect baseRect = visualItemRect(item(baseRows.first()));
+            if (!childRect.isValid() || !baseRect.isValid()
+                || !viewport()->rect().intersects(childRect)
+                || !viewport()->rect().intersects(baseRect))
+                continue;
+
+            const int spineX = childRect.left() + 69;
+            const int childY = childRect.center().y();
+            const int baseY = baseRect.center().y();
+            painter.drawLine(spineX, baseY, spineX, childY);
+            painter.drawLine(spineX, childY, childRect.left() + 76, childY);
+            painter.drawLine(spineX - 5, baseY, spineX, baseY);
+        }
     }
 
 private:
@@ -2788,6 +2836,7 @@ void LayerPanel::refresh()
         item->setData(ItemHasMaskRole, !layer.mask.isNull());
         item->setData(LayerLabelColorRole, layer.labelColor);
         item->setData(LayerClippingDependentsRole, dependentLayers);
+        item->setData(LayerClippingBaseRole, clippedBaseIndex);
         {
             QStringList info;
             info << QStringLiteral("%1%").arg(qRound(layer.opacity * 100.0))
