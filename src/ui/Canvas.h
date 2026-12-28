@@ -252,7 +252,7 @@ protected:
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
-                        MovingRuler, MovingSymmetry, DrawingBalloon };
+                        MovingRuler, MovingSymmetry, RotatingView, DrawingBalloon };
     enum class Handle { Move, Scale, Rotate, Mesh };
 
     struct TransformState {
@@ -414,6 +414,8 @@ private:
     qreal m_endTiltAngle = 0.0;
     qreal m_endTiltMagnitude = 0.0;
     QPointF m_panLast;
+    QPointF m_rotationCenter;
+    qreal m_rotationLastAngle = 0.0;
     QPointF m_cursor;         // coordenadas do widget
     bool m_hover = false;
     bool m_shift = false;
