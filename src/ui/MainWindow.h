@@ -160,6 +160,9 @@ private:
     void refreshBrushPreview();
     void refreshFavoriteTools();
     void showQuickWheelSettings();
+    void showShortcutSettings();
+    void initializeShortcutActions();
+    void applyShortcutOverrides();
     void updateQuickWheelEntries();
     void beginQuickWheel();
     void endQuickWheel(bool commitSelection);
