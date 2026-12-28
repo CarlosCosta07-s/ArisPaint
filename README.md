@@ -7,6 +7,7 @@
     <a href="#download"><img alt="Baixar ArisPaint" src="https://img.shields.io/badge/BAIXAR-ARISPAINT-5142a8?style=for-the-badge&logo=github&logoColor=white"></a>
     <a href="#recursos"><img alt="Conhecer recursos" src="https://img.shields.io/badge/CONHECER-RECURSOS-25346e?style=for-the-badge"></a>
     <a href="#atalhos-uteis"><img alt="Atalhos" src="https://img.shields.io/badge/ATALHOS-ÚTEIS-318f9b?style=for-the-badge"></a>
+    <a href="CHANGELOG.md"><img alt="Histórico de alterações" src="https://img.shields.io/badge/HISTÓRICO-DE%20ALTERAÇÕES-6b69b5?style=for-the-badge"></a>
   </p>
   <p>
     <img alt="Desenvolvimento 0.3.0" src="https://img.shields.io/badge/EM%20DESENVOLVIMENTO-0.3.0-6b69b5?style=flat-square">
