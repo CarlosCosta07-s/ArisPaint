@@ -9825,6 +9825,42 @@ private slots:
         QCOMPARE(w.canvas()->colorSampleSize(), 3);
     }
 
+    void colorPickerCanSampleTheCurrentLayerAndQuickPick()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(9, 9), Qt::white);
+        QImage pixels(9, 9, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::transparent);
+        pixels.setPixelColor(4, 4, QColor(230, 35, 45, 128));
+        w.document()->replacePixels(1, w.document()->rect(), pixels,
+                                    QStringLiteral("Amostragem de camada"));
+
+        auto *source = w.findChild<QComboBox *>(
+            QStringLiteral("colorSampleSourceCombo"));
+        QVERIFY(source);
+        const int layerIndex = source->findData(
+            int(Canvas::ColorPickerReference::CurrentLayer));
+        QVERIFY(layerIndex >= 0);
+        source->setCurrentIndex(layerIndex);
+        QCOMPARE(w.canvas()->colorPickerReference(),
+                 Canvas::ColorPickerReference::CurrentLayer);
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.canvas()->fitToWindow();
+        w.canvas()->setTool(Canvas::Tool::Picker);
+        const QPoint target = w.canvas()->toWidget(QPointF(4.5, 4.5)).toPoint();
+        QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, target);
+        QCOMPARE(w.canvas()->color(), QColor(230, 35, 45));
+
+        // O clique direito temporário deve obedecer à mesma origem sem
+        // substituir permanentemente a ferramenta ativa.
+        w.canvas()->setTool(Canvas::Tool::Brush);
+        QTest::mouseClick(w.canvas(), Qt::RightButton, {}, target);
+        QCOMPARE(w.canvas()->tool(), Canvas::Tool::Brush);
+        QCOMPARE(w.canvas()->color(), QColor(230, 35, 45));
+    }
+
     void colorHarmonyCanBeGeneratedIntoSelectedPalette()
     {
         MainWindow w;
