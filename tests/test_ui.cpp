@@ -5166,9 +5166,9 @@ private slots:
         QImage frame(80, 60, QImage::Format_RGB32);
         frame.fill(Qt::red);
         recorder.addFrame(frame, 0, true);
-        QVERIFY(recorder.addTimelineMarker(10, QStringLiteral("Marco inicial")));
         frame.fill(Qt::blue);
         recorder.addFrame(frame, 1000, true);
+        QVERIFY(recorder.addTimelineMarker(10, QStringLiteral("Marco inicial")));
 
         SpeedpaintDialog dialog(recorder);
         auto *position = dialog.findChild<QLabel *>(
