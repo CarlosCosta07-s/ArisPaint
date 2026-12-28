@@ -1333,6 +1333,364 @@ void MainWindow::buildTools()
     }
 }
 
+void MainWindow::initializeShortcutActions()
+{
+    QHash<QString, int> occurrences;
+    const QList<QAction *> actions = findChildren<QAction *>();
+    for (QAction *action : actions) {
+        if (!action || action->isSeparator() || action->menu()
+            || action->text().trimmed().isEmpty()) {
+            continue;
+        }
+
+        QString id;
+        QString category;
+        if (action->parent() == m_toolActions && action->data().isValid()) {
+            id = QStringLiteral("tool/%1").arg(action->data().toInt());
+            category = tr("Ferramentas");
+        } else if (!action->objectName().isEmpty()) {
+            id = QStringLiteral("action/%1").arg(action->objectName());
+            QObject *parent = action->parent();
+            while (parent && !qobject_cast<QMenu *>(parent))
+                parent = parent->parent();
+            if (auto *menu = qobject_cast<QMenu *>(parent))
+                category = menu->title();
+            else
+                category = tr("Comandos");
+        } else {
+            QStringList path;
+            QObject *parent = action->parent();
+            while (parent) {
+                if (auto *menu = qobject_cast<QMenu *>(parent))
+                    path.prepend(menu->title());
+                parent = parent->parent();
+            }
+            QString label = action->text();
+            label.remove(QLatin1Char('&'));
+            label = label.simplified();
+            if (path.isEmpty()) {
+                category = tr("Janela");
+                id = QStringLiteral("window/%1").arg(label);
+            } else {
+                category = path.join(QStringLiteral(" › "));
+                path.append(label);
+                id = QStringLiteral("menu/%1").arg(path.join(QLatin1Char('/')));
+            }
+        }
+
+        const int occurrence = occurrences.value(id, 0);
+        occurrences.insert(id, occurrence + 1);
+        if (occurrence > 0)
+            id += QStringLiteral("#%1").arg(occurrence + 1);
+
+        QStringList defaults;
+        for (const QKeySequence &sequence : action->shortcuts())
+            defaults.append(sequence.toString(QKeySequence::PortableText));
+        action->setProperty("shortcutKey", id);
+        action->setProperty("shortcutCategory", category);
+        action->setProperty("shortcutDefaults", defaults);
+    }
+}
+
+void MainWindow::applyShortcutOverrides()
+{
+    const QList<QAction *> actions = findChildren<QAction *>();
+    for (QAction *action : actions) {
+        const QString id = action->property("shortcutKey").toString();
+        if (id.isEmpty())
+            continue;
+
+        const QString settingsKey = QStringLiteral("shortcuts/") + id;
+        if (m_settings.contains(settingsKey)) {
+            const QStringList stored = m_settings.value(settingsKey).toStringList();
+            QList<QKeySequence> sequences;
+            if (!stored.contains(QStringLiteral("__ARISPAINT_NO_SHORTCUT__"))) {
+                for (const QString &value : stored) {
+                    if (!value.isEmpty())
+                        sequences.append(QKeySequence::fromString(
+                            value, QKeySequence::PortableText));
+                }
+            }
+            action->setShortcuts(sequences);
+        }
+
+        if (action->parent() == m_toolActions) {
+            QStringList shown;
+            for (const QKeySequence &sequence : action->shortcuts())
+                shown.append(sequence.toString(QKeySequence::NativeText));
+            const QString suffix = shown.isEmpty()
+                ? QString() : QStringLiteral(" (%1)").arg(shown.join(QStringLiteral(", ")));
+            action->setToolTip(action->text() + suffix);
+        }
+    }
+}
+
+void MainWindow::showShortcutSettings()
+{
+    struct ShortcutEntry {
+        QAction *action = nullptr;
+        QString id;
+        QString category;
+        QString label;
+        QList<QKeySequence> original;
+        QList<QKeySequence> defaults;
+        QKeySequenceEdit *editor = nullptr;
+    };
+
+    const auto parseSequences = [](const QStringList &values) {
+        QList<QKeySequence> result;
+        for (const QString &value : values) {
+            if (!value.isEmpty())
+                result.append(QKeySequence::fromString(
+                    value, QKeySequence::PortableText));
+        }
+        return result;
+    };
+    const auto serializeSequences = [](const QList<QKeySequence> &sequences) {
+        QStringList result;
+        for (const QKeySequence &sequence : sequences)
+            result.append(sequence.toString(QKeySequence::PortableText));
+        return result;
+    };
+
+    QVector<ShortcutEntry> entries;
+    for (QAction *action : findChildren<QAction *>()) {
+        const QString id = action->property("shortcutKey").toString();
+        if (id.isEmpty() || action->isSeparator() || action->menu())
+            continue;
+
+        QString label = action->text();
+        label.remove(QLatin1Char('&'));
+        label = label.simplified();
+        if (label.isEmpty())
+            continue;
+
+        ShortcutEntry entry;
+        entry.action = action;
+        entry.id = id;
+        entry.category = action->property("shortcutCategory").toString();
+        entry.label = label;
+        entry.original = action->shortcuts();
+        entry.defaults = parseSequences(
+            action->property("shortcutDefaults").toStringList());
+        entries.append(entry);
+    }
+
+    std::sort(entries.begin(), entries.end(), [](const ShortcutEntry &a,
+                                                  const ShortcutEntry &b) {
+        const int categoryOrder = QString::compare(a.category, b.category,
+                                                     Qt::CaseInsensitive);
+        return categoryOrder == 0
+            ? QString::compare(a.label, b.label, Qt::CaseInsensitive) < 0
+            : categoryOrder < 0;
+    });
+
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("shortcutSettingsDialog"));
+    dialog.setWindowTitle(tr("Atalhos do teclado"));
+    dialog.resize(760, 620);
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *description = new QLabel(
+        tr("Pesquise um comando e selecione seu novo atalho. Combinações já usadas "
+           "por outro comando serão recusadas."));
+    description->setWordWrap(true);
+    layout->addWidget(description);
+
+    auto *search = new QLineEdit(&dialog);
+    search->setObjectName(QStringLiteral("shortcutSearchEdit"));
+    search->setPlaceholderText(tr("Pesquisar comando, categoria ou atalho…"));
+    layout->addWidget(search);
+
+    auto *table = new QTableWidget(int(entries.size()), 3, &dialog);
+    table->setObjectName(QStringLiteral("shortcutTable"));
+    table->setHorizontalHeaderLabels(
+        {tr("Comando"), tr("Categoria"), tr("Atalho")});
+    table->verticalHeader()->hide();
+    table->setSelectionMode(QAbstractItemView::NoSelection);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
+    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    table->setMinimumHeight(360);
+
+    for (int row = 0; row < entries.size(); ++row) {
+        ShortcutEntry &entry = entries[row];
+        auto *name = new QTableWidgetItem(entry.label);
+        name->setToolTip(entry.action->toolTip());
+        table->setItem(row, 0, name);
+        table->setItem(row, 1, new QTableWidgetItem(entry.category));
+
+        entry.editor = new QKeySequenceEdit(&dialog);
+        entry.editor->setObjectName(QStringLiteral("shortcutEditor_%1").arg(
+            QString(entry.id).replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_]+")),
+                                      QStringLiteral("-"))));
+        entry.editor->setKeySequence(
+            entry.original.isEmpty() ? QKeySequence() : entry.original.first());
+        if (entry.original.size() > 1) {
+            QStringList additional;
+            for (int i = 1; i < entry.original.size(); ++i)
+                additional.append(entry.original.at(i).toString(QKeySequence::NativeText));
+            entry.editor->setToolTip(
+                tr("Atalhos adicionais atuais: %1").arg(additional.join(QStringLiteral(", "))));
+        }
+        table->setCellWidget(row, 2, entry.editor);
+    }
+    layout->addWidget(table, 1);
+
+    connect(search, &QLineEdit::textChanged, &dialog, [table, &entries](const QString &query) {
+        const QString needle = query.trimmed();
+        for (int row = 0; row < entries.size(); ++row) {
+            const ShortcutEntry &entry = entries.at(row);
+            QString searchable = entry.label + QLatin1Char(' ')
+                + entry.category + QLatin1Char(' ');
+            for (const QKeySequence &sequence : entry.original)
+                searchable += sequence.toString(QKeySequence::NativeText) + QLatin1Char(' ');
+            table->setRowHidden(row, !needle.isEmpty()
+                && !searchable.contains(needle, Qt::CaseInsensitive));
+        }
+    });
+
+    auto *footer = new QHBoxLayout;
+    auto *restore = new QPushButton(tr("Restaurar padrões"), &dialog);
+    restore->setObjectName(QStringLiteral("restoreShortcutDefaultsButton"));
+    footer->addWidget(restore);
+    footer->addStretch();
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Aplicar"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancelar"));
+    footer->addWidget(buttons);
+    layout->addLayout(footer);
+
+    connect(restore, &QPushButton::clicked, &dialog, [&] {
+        m_settings.remove(QStringLiteral("shortcuts"));
+        for (ShortcutEntry &entry : entries) {
+            entry.action->setShortcuts(entry.defaults);
+            if (entry.action->parent() == m_toolActions) {
+                QStringList shown;
+                for (const QKeySequence &sequence : entry.defaults)
+                    shown.append(sequence.toString(QKeySequence::NativeText));
+                const QString suffix = shown.isEmpty()
+                    ? QString() : QStringLiteral(" (%1)").arg(shown.join(QStringLiteral(", ")));
+                entry.action->setToolTip(entry.action->text() + suffix);
+            }
+        }
+        m_settings.sync();
+        dialog.accept();
+    });
+
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        QVector<QList<QKeySequence>> finalSequences(entries.size());
+        QVector<bool> changed(entries.size(), false);
+
+        for (int i = 0; i < entries.size(); ++i) {
+            const QKeySequence selected = entries.at(i).editor->keySequence();
+            const QKeySequence current = entries.at(i).original.isEmpty()
+                ? QKeySequence() : entries.at(i).original.first();
+            if (selected == current) {
+                finalSequences[i] = entries.at(i).original;
+            } else {
+                changed[i] = true;
+                if (!selected.isEmpty())
+                    finalSequences[i].append(selected);
+            }
+        }
+
+        QHash<QString, int> assigned;
+        for (int i = 0; i < entries.size(); ++i) {
+            for (const QKeySequence &sequence : finalSequences.at(i)) {
+                const QString portable = sequence.toString(QKeySequence::PortableText);
+                if (portable.isEmpty())
+                    continue;
+
+                if (m_quickWheelShortcut && m_quickWheelShortcut->key() == sequence) {
+                    QMessageBox::warning(&dialog, tr("Atalho em conflito"),
+                        tr("A combinação %1 já está reservada para a roda rápida de ferramentas.")
+                            .arg(sequence.toString(QKeySequence::NativeText)));
+                    return;
+                }
+
+                if (assigned.contains(portable)) {
+                    const int other = assigned.value(portable);
+                    if (changed.at(i) || changed.at(other)) {
+                        QMessageBox::warning(&dialog, tr("Atalho em conflito"),
+                            tr("A combinação %1 está atribuída a \"%2\" e \"%3\".")
+                                .arg(sequence.toString(QKeySequence::NativeText),
+                                     entries.at(other).label, entries.at(i).label));
+                        return;
+                    }
+                } else {
+                    assigned.insert(portable, i);
+                }
+            }
+        }
+
+        for (int i = 0; i < entries.size(); ++i) {
+            ShortcutEntry &entry = entries[i];
+            const QString settingsKey = QStringLiteral("shortcuts/") + entry.id;
+            entry.action->setShortcuts(finalSequences.at(i));
+
+            if (serializeSequences(finalSequences.at(i))
+                == serializeSequences(entry.defaults)) {
+                m_settings.remove(settingsKey);
+            } else {
+                QStringList stored = serializeSequences(finalSequences.at(i));
+                if (stored.isEmpty())
+                    stored.append(QStringLiteral("__ARISPAINT_NO_SHORTCUT__"));
+                m_settings.setValue(settingsKey, stored);
+            }
+
+            if (entry.action->parent() == m_toolActions) {
+                QStringList shown;
+                for (const QKeySequence &sequence : finalSequences.at(i))
+                    shown.append(sequence.toString(QKeySequence::NativeText));
+                const QString suffix = shown.isEmpty()
+                    ? QString() : QStringLiteral(" (%1)").arg(shown.join(QStringLiteral(", ")));
+                entry.action->setToolTip(entry.action->text() + suffix);
+            }
+        }
+        m_settings.sync();
+        dialog.accept();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
+}
+
+void MainWindow::applyShortcutOverrides()
+{
+    for (QAction *action : findChildren<QAction *>()) {
+        const QString id = action->property("shortcutKey").toString();
+        if (id.isEmpty())
+            continue;
+
+        const QString settingsKey = QStringLiteral("shortcuts/") + id;
+        if (m_settings.contains(settingsKey)) {
+            const QStringList stored = m_settings.value(settingsKey).toStringList();
+            QList<QKeySequence> sequences;
+            if (!stored.contains(QStringLiteral("__ARISPAINT_NO_SHORTCUT__"))) {
+                for (const QString &value : stored) {
+                    if (!value.isEmpty())
+                        sequences.append(QKeySequence::fromString(
+                            value, QKeySequence::PortableText));
+                }
+            }
+            action->setShortcuts(sequences);
+        }
+
+        if (action->parent() == m_toolActions) {
+            QStringList shown;
+            for (const QKeySequence &sequence : action->shortcuts())
+                shown.append(sequence.toString(QKeySequence::NativeText));
+            const QString suffix = shown.isEmpty()
+                ? QString() : QStringLiteral(" (%1)").arg(shown.join(QStringLiteral(", ")));
+            action->setToolTip(action->text() + suffix);
+        }
+    }
+}
+
 void MainWindow::buildToolRail()
 {
     m_toolRail = new QToolBar(tr("Ferramentas principais"), this);
