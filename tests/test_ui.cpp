@@ -9884,6 +9884,10 @@ private slots:
         QTest::mouseClick(w.canvas(), Qt::RightButton, {}, target);
         QCOMPARE(w.canvas()->tool(), Canvas::Tool::Brush);
         QCOMPARE(w.canvas()->color(), QColor(230, 35, 45));
+
+        // Deixa a preferência global no padrão para não contaminar os testes seguintes.
+        source->setCurrentIndex(source->findData(
+            int(Canvas::ColorPickerReference::Canvas)));
     }
 
     void colorHarmonyCanBeGeneratedIntoSelectedPalette()
