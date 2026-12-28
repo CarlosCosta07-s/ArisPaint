@@ -9899,6 +9899,49 @@ private slots:
         QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
     }
 
+    void referencePanelFlipsReferenceVertically()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(40, 40), Qt::white);
+
+        QImage reference(12, 20, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::red);
+        for (int y = 10; y < reference.height(); ++y) {
+            for (int x = 0; x < reference.width(); ++x)
+                reference.setPixelColor(x, y, Qt::blue);
+        }
+        QVERIFY(window.canvas()->setReferenceImage(reference));
+        window.canvas()->setReferenceOpacity(0.42);
+        window.canvas()->setReferenceScale(1.6);
+        window.canvas()->setReferencePosition(QPointF(3, 7));
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showReferencePanel();
+
+        auto *panel = window.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        auto *flipVertical = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceFlipVerticalButton"));
+        QVERIFY(flipVertical && flipVertical->isEnabled());
+
+        const QPointF centerBefore = window.canvas()->referenceBounds().center();
+        flipVertical->click();
+
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 2), QColor(Qt::blue));
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 17), QColor(Qt::red));
+        QCOMPARE(window.canvas()->referenceOpacity(), qreal(0.42));
+        QCOMPARE(window.canvas()->referenceScale(), qreal(1.6));
+        QCOMPARE(window.canvas()->referenceBounds().center(), centerBefore);
+
+        // Espelhamento vertical não deve substituir nem corromper a imagem original.
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceResetButton"))->click();
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 2), QColor(Qt::red));
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 17), QColor(Qt::blue));
+    }
+
     void referenceThumbnailStripSelectsReferencesDirectly()
     {
         MainWindow window;
