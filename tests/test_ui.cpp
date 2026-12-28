@@ -2816,6 +2816,31 @@ private slots:
         QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
     }
 
+    void canvasRotatesViewWithShiftSpaceDrag()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Canvas *canvas = w.canvas();
+        canvas->fitToWindow();
+        const qreal before = canvas->viewAngle();
+        const QPointF center = QRectF(canvas->rect()).center();
+        const QPoint start(qRound(center.x() + 80), qRound(center.y()));
+        const QPoint end(qRound(center.x()), qRound(center.y() + 80));
+
+        QTest::keyPress(canvas, Qt::Key_Space);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::ShiftModifier, start);
+        QTest::mouseMove(canvas, end, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ShiftModifier, end);
+        QTest::keyRelease(canvas, Qt::Key_Space);
+
+        qreal delta = std::fmod(canvas->viewAngle() - before + 360.0, 360.0);
+        QVERIFY2(qAbs(delta - 90.0) < 2.0,
+                 qPrintable(QStringLiteral("Esperado ~90°, recebido %1°").arg(delta)));
+        QCOMPARE(w.document()->undoStack()->count(), 0);
+    }
+
     void rotatedAndFlippedViewStillPaintsUnderTheCursor()
     {
         MainWindow w;
