@@ -2057,7 +2057,8 @@ void Canvas::drawOverlays(QPainter &p) const
 }
 
 void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
-                   qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude)
+                   qreal stylusRotation, qreal tiltAngle, qreal tiltMagnitude,
+                   Qt::KeyboardModifiers modifiers)
 {
     if (m_action != Action::None)
         return;
@@ -2067,6 +2068,19 @@ void Canvas::press(const QPointF &pos, qreal pressure, Qt::MouseButton button, b
     }
     setFocus();
     emit pressed();
+
+    const bool brushTool = m_tool == Tool::Brush || m_tool == Tool::Pencil
+        || m_tool == Tool::Eraser;
+    if (button == Qt::LeftButton && brushTool
+        && modifiers.testFlag(Qt::ControlModifier)
+        && modifiers.testFlag(Qt::AltModifier)) {
+        // Ctrl + Alt + arraste altera o tamanho sem desenhar na tela.
+        m_brushSizeDragStart = pos;
+        m_brushSizeAtDragStart = settings().size;
+        m_action = Action::AdjustingBrushSize;
+        setCursor(Qt::SizeHorCursor);
+        return;
+    }
 
     if (button == Qt::LeftButton && m_space && m_shift) {
         // Shift + Espaço + arraste gira a visualização sem alterar os pixels.
@@ -2636,6 +2650,16 @@ void Canvas::move(const QPointF &pos, qreal pressure,
         if (qAbs(delta) > 0.001)
             rotateView(delta);
         m_rotationLastAngle = currentAngle;
+        break;
+    }
+    case Action::AdjustingBrushSize: {
+        const qreal delta = (pos.x() - m_brushSizeDragStart.x()) * 0.5;
+        const qreal size = qBound(qreal(1.0), m_brushSizeAtDragStart + delta, qreal(500.0));
+        if (!qFuzzyCompare(settings().size + 1.0, size + 1.0)) {
+            settings().size = size;
+            emit brushSizeChanged(size);
+            update();
+        }
         break;
     }
     case Action::MovingSymmetry:
@@ -4154,7 +4178,8 @@ void Canvas::fill(const QPointF &imagePos)
 void Canvas::mousePressEvent(QMouseEvent *e)
 {
     m_shift = e->modifiers() & Qt::ShiftModifier;
-    press(e->position(), 1.0, e->button(), false);
+    press(e->position(), 1.0, e->button(), false,
+          0.0, 0.0, 0.0, e->modifiers());
 }
 
 void Canvas::mouseMoveEvent(QMouseEvent *e)
@@ -4210,7 +4235,7 @@ void Canvas::tabletEvent(QTabletEvent *e)
     switch (e->type()) {
     case QEvent::TabletPress:
         press(e->position(), e->pressure(), e->button(), eraser,
-              stylusRotation, tiltAngle, tiltMagnitude);
+              stylusRotation, tiltAngle, tiltMagnitude, e->modifiers());
         break;
     case QEvent::TabletMove:
         move(e->position(), e->pressure(), stylusRotation, tiltAngle, tiltMagnitude);
