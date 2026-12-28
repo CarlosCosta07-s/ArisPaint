@@ -9899,6 +9899,77 @@ private slots:
         QCOMPARE(w.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
     }
 
+    void referenceThumbnailStripSelectsReferencesDirectly()
+    {
+        MainWindow window;
+        window.document()->reset(QSize(60, 40), Qt::white);
+
+        QImage first(16, 12, QImage::Format_ARGB32_Premultiplied);
+        first.fill(Qt::red);
+        QVERIFY(window.canvas()->setReferenceImage(first));
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showReferencePanel();
+
+        auto *panel = window.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        QImage second(18, 10, QImage::Format_ARGB32_Premultiplied);
+        second.fill(Qt::green);
+        QImage third(12, 18, QImage::Format_ARGB32_Premultiplied);
+        third.fill(Qt::blue);
+        QString error;
+        QVERIFY2(panel->addReferenceImage(second, QStringLiteral("Verde"), &error),
+                 qPrintable(error));
+        QVERIFY2(panel->addReferenceImage(third, QStringLiteral("Azul"), &error),
+                 qPrintable(error));
+
+        auto *strip = panel->findChild<QListWidget *>(
+            QStringLiteral("referenceThumbnailStrip"));
+        QVERIFY(strip);
+        QCOMPARE(strip->count(), 3);
+        QVERIFY(!strip->item(0)->icon().isNull());
+        QVERIFY(!strip->item(1)->icon().isNull());
+        QVERIFY(!strip->item(2)->icon().isNull());
+        QCOMPARE(strip->item(1)->text(), QStringLiteral("Verde"));
+        QCOMPARE(strip->currentRow(), 2);
+
+        strip->setCurrentRow(0);
+        QCOMPARE(panel->currentReferenceIndex(), 0);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::red));
+
+        window.canvas()->setReferenceOpacity(0.37);
+        window.canvas()->setReferenceScale(1.7);
+        window.canvas()->setReferencePosition(QPointF(4, 6));
+        strip->setCurrentRow(1);
+        QCOMPARE(panel->currentReferenceIndex(), 1);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::green));
+
+        strip->setCurrentRow(2);
+        QCOMPARE(panel->currentReferenceIndex(), 2);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::blue));
+
+        panel->findChild<QPushButton *>(
+            QStringLiteral("referenceModeButton"))->click();
+        QVERIFY(panel->isCanvasMode());
+        strip->setCurrentRow(1);
+        QVERIFY(!panel->isCanvasMode());
+        QCOMPARE(panel->currentReferenceIndex(), 1);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::green));
+        QCOMPARE(window.canvas()->referenceOpacity(), qreal(0.37));
+        QCOMPARE(window.canvas()->referenceScale(), qreal(1.7));
+        QCOMPARE(window.canvas()->referencePosition(), QPointF(4, 6));
+
+        strip->setCurrentRow(0);
+        QVERIFY(panel->removeCurrentReference());
+        QCOMPARE(panel->referenceCount(), 2);
+        QCOMPARE(strip->count(), 2);
+        QCOMPARE(panel->currentReferenceIndex(), 0);
+        QCOMPARE(strip->currentRow(), 0);
+        QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::green));
+    }
+
     void referencePanelRotatesImagesAndRestoresOriginalOrientation()
     {
         MainWindow window;
