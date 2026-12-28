@@ -1077,6 +1077,17 @@ void ReferencePanel::showLibraryManager()
         filterRow->addWidget(m_libraryCategoryFilter, 1);
         layout->addLayout(filterRow);
 
+        auto *sortRow = new QHBoxLayout;
+        sortRow->addWidget(new QLabel(tr("Ordenar por:")));
+        m_librarySort = new QComboBox(m_libraryDialog);
+        m_librarySort->setObjectName(QStringLiteral("referenceLibrarySort"));
+        m_librarySort->addItem(tr("Nome (A–Z)"), 0);
+        m_librarySort->addItem(tr("Nome (Z–A)"), 1);
+        m_librarySort->addItem(tr("Maior resolução"), 2);
+        m_librarySort->addItem(tr("Menor resolução"), 3);
+        sortRow->addWidget(m_librarySort, 1);
+        layout->addLayout(sortRow);
+
         m_libraryList = new QListWidget(m_libraryDialog);
         m_libraryList->setObjectName(QStringLiteral("referenceLibraryList"));
         m_libraryList->setViewMode(QListView::IconMode);
@@ -1125,6 +1136,8 @@ void ReferencePanel::showLibraryManager()
                 this, [this] { refreshLibraryManager(); });
         connect(m_libraryCategoryFilter,
                 qOverload<int>(&QComboBox::currentIndexChanged),
+                this, [this] { refreshLibraryManager(); });
+        connect(m_librarySort, qOverload<int>(&QComboBox::currentIndexChanged),
                 this, [this] { refreshLibraryManager(); });
         connect(m_libraryList, &QListWidget::currentItemChanged,
                 this, [this] {
@@ -1186,6 +1199,37 @@ void ReferencePanel::refreshLibraryManager()
 
     const QString search = m_librarySearch->text().trimmed();
     const QString categoryFilter = m_libraryCategoryFilter->currentData().toString();
+    const int sortMode = m_librarySort ? m_librarySort->currentData().toInt() : 0;
+    std::stable_sort(entries.begin(), entries.end(),
+        [sortMode](const LibraryEntry &a, const LibraryEntry &b) {
+            const int nameOrder = QString::compare(
+                a.name, b.name, Qt::CaseInsensitive);
+            const quint64 pixelsA = static_cast<quint64>(a.width)
+                * static_cast<quint64>(a.height);
+            const quint64 pixelsB = static_cast<quint64>(b.width)
+                * static_cast<quint64>(b.height);
+            switch (sortMode) {
+            case 1:
+                if (nameOrder != 0)
+                    return nameOrder > 0;
+                break;
+            case 2:
+                if (pixelsA != pixelsB)
+                    return pixelsA > pixelsB;
+                break;
+            case 3:
+                if (pixelsA != pixelsB)
+                    return pixelsA < pixelsB;
+                break;
+            default:
+                if (nameOrder != 0)
+                    return nameOrder < 0;
+                break;
+            }
+            if (nameOrder != 0)
+                return nameOrder < 0;
+            return a.id < b.id;
+        });
     for (const LibraryEntry &entry : entries) {
         if (!search.isEmpty()
             && !entry.name.contains(search, Qt::CaseInsensitive))
