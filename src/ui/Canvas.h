@@ -23,6 +23,7 @@ public:
                       Polygon, Star, SelectRect, SelectFree, SelectPolygon, SelectMagnetic, SelectColor, Text, Move, Hand, Smudge, Wand,
                       Transform, Reference, Balloon };
     enum class GradientType { Linear, Radial };
+    enum class ColorPickerReference { Canvas, CurrentLayer };
 
     explicit Canvas(Document *doc, QWidget *parent = nullptr);
 
@@ -68,6 +69,14 @@ public:
     int fillGapClosure() const { return m_fillGapClosure; }
     void setColorSampleSize(int size);
     int colorSampleSize() const { return m_colorSampleSize; }
+    void setColorPickerReference(ColorPickerReference reference)
+    {
+        m_colorPickerReference = reference;
+    }
+    ColorPickerReference colorPickerReference() const
+    {
+        return m_colorPickerReference;
+    }
     void setEditingMask(bool editing);
     bool editingMask() const { return m_editingMask; }
 
@@ -349,6 +358,7 @@ private:
     int m_tolerance = 24;
     int m_fillGapClosure = 0;
     int m_colorSampleSize = 1;
+    ColorPickerReference m_colorPickerReference = ColorPickerReference::Canvas;
     bool m_editingMask = false;
     bool m_smartShapesEnabled = false;
     bool m_fillAllLayers = false;
