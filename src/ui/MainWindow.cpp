@@ -96,6 +96,7 @@
 #include <QDateTime>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QUrl>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QToolBar>
