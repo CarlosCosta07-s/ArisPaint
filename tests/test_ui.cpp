@@ -8209,6 +8209,74 @@ private slots:
         QCOMPARE(w.document()->layer(2).groupId, groupId);
     }
 
+    void layerPanelContextMenuMovesTheSelectedLayer()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        const quint64 movingLayerId = w.document()->layer(3).id;
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+
+        int movingRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            if (item->data(Qt::UserRole).toInt() == 0
+                && item->data(Qt::UserRole + 1).toInt() == 3) {
+                movingRow = row;
+                break;
+            }
+        }
+        QVERIFY(movingRow >= 0);
+        const QPoint contextPosition = list->visualItemRect(list->item(movingRow)).center();
+        const int beforeUndo = w.document()->undoStack()->index();
+
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QMenu *moveMenu = menu->findChild<QMenu *>(
+                QStringLiteral("layerContextMoveSelectionMenu"));
+            QAction *moveUp = moveMenu
+                ? moveMenu->findChild<QAction *>(
+                    QStringLiteral("layerContextMoveUpAction"))
+                : nullptr;
+            if (moveUp && moveUp->isEnabled()) {
+                moveUp->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+
+        int movedTo = -1;
+        for (int index = 0; index < w.document()->layerCount(); ++index) {
+            if (w.document()->layer(index).id == movingLayerId) {
+                movedTo = index;
+                break;
+            }
+        }
+        QCOMPARE(movedTo, 4);
+        QCOMPARE(w.document()->undoStack()->index(), beforeUndo + 1);
+
+        w.document()->undoStack()->undo();
+        for (int index = 0; index < w.document()->layerCount(); ++index) {
+            if (w.document()->layer(index).id == movingLayerId) {
+                movedTo = index;
+                break;
+            }
+        }
+        QCOMPARE(movedTo, 3);
+    }
+
     void layerPanelContextMenuUngroupsAnUnlockedFolder()
     {
         MainWindow w;
