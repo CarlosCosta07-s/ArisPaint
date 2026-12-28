@@ -94,6 +94,8 @@
 #include <QStringList>
 #include <QLocale>
 #include <QDateTime>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QToolBar>
@@ -403,6 +405,7 @@ MainWindow::MainWindow(QWidget *parent)
     // instalado globalmente durante toda a vida da janela.
     central->installEventFilter(this);
     m_canvas->installEventFilter(this);
+    m_canvas->setAcceptDrops(true);
 
     m_menu = buildMenus();
     buildTools();
@@ -2601,6 +2604,30 @@ void MainWindow::updateResponsiveLayout()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
+    if (object == m_canvas
+        && (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove)) {
+        auto *drop = static_cast<QDropEvent *>(event);
+        const auto urls = drop->mimeData()->urls();
+        for (const QUrl &url : urls) {
+            if (url.isLocalFile() && QFileInfo::exists(url.toLocalFile())) {
+                drop->acceptProposedAction();
+                return true;
+            }
+        }
+    } else if (object == m_canvas && event->type() == QEvent::Drop) {
+        auto *drop = static_cast<QDropEvent *>(event);
+        for (const QUrl &url : drop->mimeData()->urls()) {
+            if (!url.isLocalFile())
+                continue;
+            if (importDroppedImage(url.toLocalFile(), drop->position())) {
+                drop->acceptProposedAction();
+                return true;
+            }
+            drop->ignore();
+            return true;
+        }
+    }
+
     // O filtro é global: a tecla também pode ser solta em outro widget ou
     // janela do mesmo processo depois que o foco muda.
     if (event->type() == QEvent::KeyRelease && m_quickWheelActive) {
@@ -3275,6 +3302,59 @@ void MainWindow::paste()
     const QPoint at((m_doc->size().width() - image.width()) / 2,
                     (m_doc->size().height() - image.height()) / 2);
     m_doc->addImageLayer(image.convertToFormat(QImage::Format_ARGB32_Premultiplied), at);
+}
+
+bool MainWindow::importDroppedImage(const QString &path, const QPointF &widgetPosition)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile())
+        return false;
+
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize sourceSize = reader.size();
+    if (!sourceSize.isValid()
+        || sourceSize.width() > Document::MaxSide
+        || sourceSize.height() > Document::MaxSide
+        || quint64(sourceSize.width()) * quint64(sourceSize.height()) > Document::MaxPixels) {
+        statusBar()->showMessage(
+            tr("A imagem excede os limites de tamanho aceitos pelo documento."), 6000);
+        return false;
+    }
+
+    const QImage image = reader.read();
+    if (image.isNull()) {
+        statusBar()->showMessage(
+            tr("Não foi possível importar a imagem: %1").arg(reader.errorString()), 6000);
+        return false;
+    }
+    if (image.width() > Document::MaxSide || image.height() > Document::MaxSide
+        || quint64(image.width()) * quint64(image.height()) > Document::MaxPixels) {
+        statusBar()->showMessage(
+            tr("A imagem transformada excede os limites de tamanho aceitos pelo documento."),
+            6000);
+        return false;
+    }
+
+    m_canvas->finishInteraction();
+    const QPointF imagePosition = m_canvas->toImage(widgetPosition);
+    const QPoint topLeft(
+        qRound(imagePosition.x() - image.width() / 2.0),
+        qRound(imagePosition.y() - image.height() / 2.0));
+    const int previousLayerCount = m_doc->layerCount();
+    m_doc->addImageLayer(
+        image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+        topLeft, info.completeBaseName());
+    if (m_doc->layerCount() == previousLayerCount) {
+        statusBar()->showMessage(
+            tr("Não foi possível criar a camada. Verifique o limite de camadas e os bloqueios."),
+            5000);
+        return false;
+    }
+
+    statusBar()->showMessage(
+        tr("Imagem importada como nova camada: %1").arg(info.fileName()), 4000);
+    return true;
 }
 
 void MainWindow::newVectorLayer()
