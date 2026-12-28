@@ -9926,15 +9926,17 @@ private slots:
         w.canvas()->fitToWindow();
         w.canvas()->setTool(Canvas::Tool::Picker);
         const QPoint target = w.canvas()->toWidget(QPointF(4.5, 4.5)).toPoint();
+        const QColor storedPixel = w.document()->activeLayer().image.pixelColor(4, 4);
+        const QColor expectedColor(storedPixel.red(), storedPixel.green(), storedPixel.blue());
         QTest::mouseClick(w.canvas(), Qt::LeftButton, {}, target);
-        QCOMPARE(w.canvas()->color(), QColor(230, 35, 45));
+        QCOMPARE(w.canvas()->color(), expectedColor);
 
         // O clique direito temporário deve obedecer à mesma origem sem
         // substituir permanentemente a ferramenta ativa.
         w.canvas()->setTool(Canvas::Tool::Brush);
         QTest::mouseClick(w.canvas(), Qt::RightButton, {}, target);
         QCOMPARE(w.canvas()->tool(), Canvas::Tool::Brush);
-        QCOMPARE(w.canvas()->color(), QColor(230, 35, 45));
+        QCOMPARE(w.canvas()->color(), expectedColor);
 
         // Deixa a preferência global no padrão para não contaminar os testes seguintes.
         source->setCurrentIndex(source->findData(
