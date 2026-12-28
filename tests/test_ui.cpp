@@ -10290,6 +10290,72 @@ private slots:
                  QColor(25, 180, 90));
     }
 
+    void referenceLibrarySupportsSortingByNameAndResolution()
+    {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        window.document()->reset(QSize(100, 80), Qt::white);
+        ReferencePanel panel(
+            window.canvas(), &window, libraryDirectory.path());
+        panel.show();
+
+        QImage larger(30, 20, QImage::Format_ARGB32_Premultiplied);
+        larger.fill(Qt::red);
+        QString error;
+        QVERIFY2(panel.addReferenceImage(
+            larger, QStringLiteral("Zeta grande"), &error), qPrintable(error));
+        auto *save = panel.findChild<QPushButton *>(
+            QStringLiteral("referenceSaveLibraryButton"));
+        QVERIFY(save && save->isEnabled());
+        save->click();
+
+        QImage smaller(10, 10, QImage::Format_ARGB32_Premultiplied);
+        smaller.fill(Qt::blue);
+        QVERIFY2(panel.addReferenceImage(
+            smaller, QStringLiteral("Alpha pequena"), &error), qPrintable(error));
+        save->click();
+        QCOMPARE(panel.libraryCount(), 2);
+
+        auto *openLibrary = panel.findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryButton"));
+        QVERIFY(openLibrary);
+        openLibrary->click();
+        auto *dialog = panel.findChild<QDialog *>(
+            QStringLiteral("referenceLibraryDialog"));
+        QVERIFY(dialog && dialog->isVisible());
+        auto *list = dialog->findChild<QListWidget *>(
+            QStringLiteral("referenceLibraryList"));
+        auto *sort = dialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibrarySort"));
+        QVERIFY(list && sort);
+        QCOMPARE(list->count(), 2);
+
+        const int nameAscending = sort->findData(0);
+        const int nameDescending = sort->findData(1);
+        const int largestFirst = sort->findData(2);
+        const int smallestFirst = sort->findData(3);
+        QVERIFY(nameAscending >= 0 && nameDescending >= 0
+                && largestFirst >= 0 && smallestFirst >= 0);
+
+        sort->setCurrentIndex(nameAscending);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Alpha pequena")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Zeta grande")));
+
+        sort->setCurrentIndex(nameDescending);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Zeta grande")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Alpha pequena")));
+
+        sort->setCurrentIndex(largestFirst);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Zeta grande")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Alpha pequena")));
+
+        sort->setCurrentIndex(smallestFirst);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Alpha pequena")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Zeta grande")));
+    }
+
     void referenceLibraryRejectsTamperedPng()
     {
         QTemporaryDir libraryDirectory;
