@@ -638,6 +638,87 @@ LayerPanel::LayerPanel(Document *doc, Canvas *canvas, QWidget *parent)
                 setSelectedLabelColor(color);
             });
         }
+
+        const QList<QListWidgetItem *> selectedItems = m_list->selectedItems();
+        int selectedLayerCount = 0;
+        int selectedGroupCount = 0;
+        for (const QListWidgetItem *selectedItem : selectedItems) {
+            if (selectedItem->data(ItemKindRole).toInt() == LayerItem)
+                ++selectedLayerCount;
+            else if (selectedItem->data(ItemKindRole).toInt() == GroupItem)
+                ++selectedGroupCount;
+        }
+        const bool hasSelection = !selectedItems.isEmpty();
+
+        menu.addSeparator();
+        QAction *duplicate = menu.addAction(tr("Duplicar seleção"));
+        duplicate->setObjectName(QStringLiteral("layerContextDuplicateSelectedAction"));
+        duplicate->setEnabled(hasSelection);
+        connect(duplicate, &QAction::triggered, &menu, [this] {
+            m_canvas->finishInteraction();
+            duplicateSelectedItems();
+        });
+
+        QAction *createGroup = menu.addAction(tr("Agrupar camadas selecionadas…"));
+        createGroup->setObjectName(QStringLiteral("layerContextCreateGroupAction"));
+        createGroup->setEnabled(selectedLayerCount >= 2);
+        connect(createGroup, &QAction::triggered, &menu, [this] {
+            m_canvas->finishInteraction();
+            createGroupFromSelection();
+        });
+
+        QMenu *moveMenu = menu.addMenu(tr("Mover seleção"));
+        moveMenu->setObjectName(QStringLiteral("layerContextMoveSelectionMenu"));
+        const auto addMoveAction = [this, moveMenu](const QString &text,
+                                                    const QString &objectName,
+                                                    auto operation) {
+            QAction *action = moveMenu->addAction(text);
+            action->setObjectName(objectName);
+            action->setEnabled(!m_list->selectedItems().isEmpty());
+            connect(action, &QAction::triggered, moveMenu, [this, operation] {
+                m_canvas->finishInteraction();
+                operation();
+            });
+            return action;
+        };
+        addMoveAction(tr("Para o topo"), QStringLiteral("layerContextMoveToTopAction"),
+                      [this] { moveSelectedItemsToEdge(true); });
+        addMoveAction(tr("Uma posição para cima"), QStringLiteral("layerContextMoveUpAction"),
+                      [this] { moveSelectedItemsByStep(1); });
+        addMoveAction(tr("Uma posição para baixo"), QStringLiteral("layerContextMoveDownAction"),
+                      [this] { moveSelectedItemsByStep(-1); });
+        addMoveAction(tr("Para a base"), QStringLiteral("layerContextMoveToBottomAction"),
+                      [this] { moveSelectedItemsToEdge(false); });
+
+        if (kind == GroupItem && selectedItems.size() == 1) {
+            const quint32 groupId = item->data(ItemDataRole).toUInt();
+            QAction *ungroup = menu.addAction(tr("Desagrupar pasta"));
+            ungroup->setObjectName(QStringLiteral("layerContextUngroupAction"));
+            const LayerGroup *group = m_doc->group(groupId);
+            bool canUngroup = group && !group->locked;
+            for (int i = 0; canUngroup && i < m_doc->layerCount(); ++i) {
+                if (m_doc->layer(i).groupId == groupId && m_doc->isLayerLocked(i))
+                    canUngroup = false;
+            }
+            ungroup->setEnabled(canUngroup);
+            connect(ungroup, &QAction::triggered, &menu, [this, groupId] {
+                m_canvas->finishInteraction();
+                if (!m_doc->ungroup(groupId)) {
+                    QToolTip::showText(QCursor::pos(),
+                                       tr("A pasta ou um de seus membros está bloqueado."),
+                                       m_list);
+                }
+            });
+        }
+
+        QAction *remove = menu.addAction(tr("Excluir seleção"));
+        remove->setObjectName(QStringLiteral("layerContextDeleteSelectedAction"));
+        remove->setEnabled(hasSelection);
+        connect(remove, &QAction::triggered, &menu, [this] {
+            m_canvas->finishInteraction();
+            removeSelectedItems();
+        });
+
         menu.exec(m_list->mapToGlobal(position));
     });
     top->addWidget(m_list, 1);
