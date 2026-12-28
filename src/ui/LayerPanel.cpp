@@ -1960,6 +1960,10 @@ void LayerPanel::captureSelectedItems(QSet<int> &layerIndices,
 void LayerPanel::restoreSelectedItems(const QSet<int> &layerIndices,
                                       const QSet<quint32> &groupIds)
 {
+    // refresh() deixa a camada ativa selecionada por padrão. Ao restaurar uma
+    // seleção em lote, remova esse estado implícito para manter exatamente os
+    // itens escolhidos pelo usuário antes da operação.
+    m_list->clearSelection();
     for (int row = 0; row < m_list->count(); ++row) {
         QListWidgetItem *item = m_list->item(row);
         const int kind = item->data(ItemKindRole).toInt();
