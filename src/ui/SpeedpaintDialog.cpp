@@ -556,7 +556,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
 
     connect(m_timeline, &QSlider::valueChanged, this, [this](int index) {
         if (!m_syncingTimeline)
-            m_selectedChapterTimestampMs = -1;
+            m_exactTimelineTimestampMs = -1;
         if (m_timer && m_timer->isActive() && !m_syncingTimeline) {
             m_timer->stop();
             m_loopResetPending = false;
@@ -570,7 +570,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
         updateArtworkStateAvailability();
     });
     connect(m_timeline, &QSlider::sliderPressed, this, [this] {
-        m_selectedChapterTimestampMs = -1;
+        m_exactTimelineTimestampMs = -1;
         if (m_timer && m_timer->isActive()) {
             m_timer->stop();
             m_loopResetPending = false;
@@ -981,14 +981,23 @@ void SpeedpaintDialog::chooseSaveFrame()
 
 void SpeedpaintDialog::showFrame(int index)
 {
-    if (!m_preview || !m_position)
+    if (!m_preview)
         return;
     const QImage frame = m_recorder.frameAt(index);
     if (auto *preview = dynamic_cast<PreviewLabel *>(m_preview))
         preview->setFrame(frame);
     const qint64 timestamp = qMax<qint64>(0,
-        m_selectedChapterTimestampMs >= 0
-            ? m_selectedChapterTimestampMs : m_recorder.timestampAt(index));
+        m_exactTimelineTimestampMs >= 0
+            ? m_exactTimelineTimestampMs : m_recorder.timestampAt(index));
+    updatePosition(index, timestamp);
+    updateFrameNavigationButtons();
+}
+
+void SpeedpaintDialog::updatePosition(int index, qint64 timestampMs)
+{
+    if (!m_position)
+        return;
+    const qint64 timestamp = qMax<qint64>(0, timestampMs);
     const qint64 totalDuration = qMax<qint64>(0, m_recorder.durationMs());
     const QString timeText = formatSpeedpaintTime(timestamp);
     const QString totalTimeText = formatSpeedpaintTime(totalDuration);
@@ -1000,7 +1009,6 @@ void SpeedpaintDialog::showFrame(int index)
     m_position->setToolTip(tr("Tempo ativo da sessão: %1 de %2")
         .arg(timeText)
         .arg(totalTimeText));
-    updateFrameNavigationButtons();
 }
 
 void SpeedpaintDialog::stepFrame(int delta)
@@ -1031,8 +1039,8 @@ void SpeedpaintDialog::updateFrameNavigationButtons()
     if (m_nextSnapshotButton)
         m_nextSnapshotButton->setEnabled(hasNextSnapshot);
 
-    const qint64 currentTimestamp = m_selectedChapterTimestampMs >= 0
-        ? m_selectedChapterTimestampMs
+    const qint64 currentTimestamp = m_exactTimelineTimestampMs >= 0
+        ? m_exactTimelineTimestampMs
         : (m_recorder.frameCount() > 0 ? m_recorder.timestampAt(index) : -1);
     const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
     const bool hasPreviousChapter = currentTimestamp >= 0 && std::any_of(
@@ -1057,8 +1065,8 @@ void SpeedpaintDialog::stepTimelineChapter(int direction)
         return;
 
     const QVector<ProcessTimelineMarker> markers = m_recorder.timelineMarkers();
-    const qint64 currentTimestamp = m_selectedChapterTimestampMs >= 0
-        ? m_selectedChapterTimestampMs
+    const qint64 currentTimestamp = m_exactTimelineTimestampMs >= 0
+        ? m_exactTimelineTimestampMs
         : m_recorder.timestampAt(currentFrameIndex());
     qint64 targetTimestamp = -1;
 
@@ -1153,8 +1161,8 @@ void SpeedpaintDialog::togglePlayback()
     if (currentFrameIndex() >= m_recorder.frameCount() - 1)
         m_timeline->setValue(0);
     m_loopResetPending = false;
-    m_playbackStartMs = m_selectedChapterTimestampMs >= 0
-        ? m_selectedChapterTimestampMs
+    m_playbackStartMs = m_exactTimelineTimestampMs >= 0
+        ? m_exactTimelineTimestampMs
         : qMax<qint64>(0, m_recorder.timestampAt(currentFrameIndex()));
     m_playbackSpeedPercent = m_speed ? qMax(50, m_speed->currentData().toInt()) : 100;
     m_playbackClock.start();
@@ -1166,7 +1174,7 @@ void SpeedpaintDialog::setTimelineFrame(int index, bool stopPlayback)
 {
     if (!m_timeline || m_recorder.frameCount() <= 0)
         return;
-    m_selectedChapterTimestampMs = -1;
+    m_exactTimelineTimestampMs = -1;
     if (stopPlayback && isPlaying())
         togglePlayback();
     index = qBound(0, index, m_recorder.frameCount() - 1);
@@ -1232,7 +1240,7 @@ void SpeedpaintDialog::updateTimelineViewport(int firstFrame)
     if (selectedFrame != previousSelection) {
         // Deslocar a janela visível pode mudar o quadro selecionado sem emitir
         // valueChanged; nesse caso, abandona o timestamp exato do capítulo anterior.
-        m_selectedChapterTimestampMs = -1;
+        m_exactTimelineTimestampMs = -1;
         showFrame(selectedFrame);
         updateArtworkStateAvailability();
     }
@@ -1727,7 +1735,7 @@ void SpeedpaintDialog::seekTimelineChapter(qint64 timestampMs)
     const int frameIndex = m_recorder.frameIndexAtTime(timestampMs);
     if (frameIndex >= 0) {
         setTimelineFrame(frameIndex, true);
-        m_selectedChapterTimestampMs = timestampMs;
+        m_exactTimelineTimestampMs = timestampMs;
         showFrame(frameIndex);
         updateFrameNavigationButtons();
     }
@@ -1766,6 +1774,12 @@ void SpeedpaintDialog::advanceFrame()
     const int targetFrameIndex = m_recorder.frameIndexAtTime(targetTime);
     if (targetFrameIndex != currentFrameIndex())
         setTimelineFrame(targetFrameIndex);
+
+    // O relógio avança mesmo quando a próxima captura ainda pertence ao mesmo
+    // intervalo visual. Atualiza texto e navegação sem decodificar o JPEG de novo.
+    m_exactTimelineTimestampMs = targetTime;
+    updatePosition(targetFrameIndex, targetTime);
+    updateFrameNavigationButtons();
 }
 
 
