@@ -1,4 +1,6 @@
 #include <QFrame>
+#include <QHash>
+#include <QPaintEvent>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QApplication>
