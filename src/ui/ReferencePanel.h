@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QColor>
 #include <QImage>
 #include <QPointF>
 #include <QString>
@@ -14,6 +15,7 @@ class QPushButton;
 class QSlider;
 class QComboBox;
 class QDialog;
+class QDoubleSpinBox;
 class QLineEdit;
 class QListWidget;
 class QWidget;
@@ -85,15 +87,26 @@ private:
     bool deleteLibraryReference(const QString &id, QString *error = nullptr);
     QString libraryImagePath(const QString &id) const;
     void updatePreview();
+    void setPickedColor(const QColor &color);
+    void updateTransformControls();
     QColor colorAt(const QPoint &labelPoint) const;
 
     Canvas *m_canvas = nullptr;
     QLabel *m_thumb = nullptr;
     QLabel *m_hint = nullptr;
+    QLabel *m_colorSwatch = nullptr;
+    QLabel *m_colorHex = nullptr;
+    QLabel *m_colorRgb = nullptr;
     QLabel *m_referenceCounter = nullptr;
     QCheckBox *m_visible = nullptr;
     QSlider *m_opacity = nullptr;
     QSlider *m_scale = nullptr;
+    QDoubleSpinBox *m_positionX = nullptr;
+    QDoubleSpinBox *m_positionY = nullptr;
+    QDoubleSpinBox *m_scaleNumeric = nullptr;
+    QPushButton *m_copyHexButton = nullptr;
+    QPushButton *m_copyRgbButton = nullptr;
+    QColor m_lastPickedColor;
     QLabel *m_opacityValue = nullptr;
     QLabel *m_scaleValue = nullptr;
     QWidget *m_controls = nullptr;
