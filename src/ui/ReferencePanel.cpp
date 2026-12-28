@@ -224,11 +224,15 @@ ReferencePanel::ReferencePanel(
                             tr("Ativar a ferramenta para arrastar a referência na tela (K)"));
     auto *center = makeButton(tr("Centralizar"), QStringLiteral("referenceCenterButton"),
                               tr("Centralizar a referência na tela"));
-    auto *flip = makeButton(tr("Espelhar"), QStringLiteral("referenceFlipButton"),
+    auto *flip = makeButton(tr("Espelhar H"), QStringLiteral("referenceFlipButton"),
                             tr("Inverter a imagem na horizontal"));
+    auto *flipVertical = makeButton(
+        tr("Espelhar V"), QStringLiteral("referenceFlipVerticalButton"),
+        tr("Inverter a imagem na vertical"));
     tools->addWidget(move);
     tools->addWidget(center);
     tools->addWidget(flip);
+    tools->addWidget(flipVertical);
     grid->addLayout(tools, 3, 0, 1, 3);
 
     auto *rotationTools = new QHBoxLayout;
@@ -271,6 +275,11 @@ ReferencePanel::ReferencePanel(
     });
     connect(flip, &QPushButton::clicked, this, [this] {
         m_canvas->flipReferenceImage();
+        captureCurrentReference();
+        updatePreview();
+    });
+    connect(flipVertical, &QPushButton::clicked, this, [this] {
+        m_canvas->flipReferenceImageVertically();
         captureCurrentReference();
         updatePreview();
     });
