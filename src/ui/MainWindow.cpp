@@ -1659,38 +1659,6 @@ void MainWindow::showShortcutSettings()
     dialog.exec();
 }
 
-void MainWindow::applyShortcutOverrides()
-{
-    for (QAction *action : findChildren<QAction *>()) {
-        const QString id = action->property("shortcutKey").toString();
-        if (id.isEmpty())
-            continue;
-
-        const QString settingsKey = QStringLiteral("shortcuts/") + id;
-        if (m_settings.contains(settingsKey)) {
-            const QStringList stored = m_settings.value(settingsKey).toStringList();
-            QList<QKeySequence> sequences;
-            if (!stored.contains(QStringLiteral("__ARISPAINT_NO_SHORTCUT__"))) {
-                for (const QString &value : stored) {
-                    if (!value.isEmpty())
-                        sequences.append(QKeySequence::fromString(
-                            value, QKeySequence::PortableText));
-                }
-            }
-            action->setShortcuts(sequences);
-        }
-
-        if (action->parent() == m_toolActions) {
-            QStringList shown;
-            for (const QKeySequence &sequence : action->shortcuts())
-                shown.append(sequence.toString(QKeySequence::NativeText));
-            const QString suffix = shown.isEmpty()
-                ? QString() : QStringLiteral(" (%1)").arg(shown.join(QStringLiteral(", ")));
-            action->setToolTip(action->text() + suffix);
-        }
-    }
-}
-
 void MainWindow::buildToolRail()
 {
     m_toolRail = new QToolBar(tr("Ferramentas principais"), this);
