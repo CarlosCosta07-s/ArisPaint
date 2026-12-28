@@ -4235,6 +4235,38 @@ void MainWindow::buildPanels()
             m_canvas->setColorSampleSize(m_colorSampleSize->itemData(index).toInt());
     });
 
+    auto *sourceControls = new QHBoxLayout;
+    auto *sourceLabel = new QLabel(tr("Referência"));
+    sourceLabel->setObjectName(QStringLiteral("colorSampleSourceLabel"));
+    sourceControls->addWidget(sourceLabel);
+    m_colorSampleSource = new QComboBox;
+    m_colorSampleSource->setObjectName(QStringLiteral("colorSampleSourceCombo"));
+    m_colorSampleSource->addItem(tr("Tela composta"),
+        int(Canvas::ColorPickerReference::Canvas));
+    m_colorSampleSource->addItem(tr("Camada atual"),
+        int(Canvas::ColorPickerReference::CurrentLayer));
+    m_colorSampleSource->setToolTip(tr(
+        "Escolhe se o conta-gotas captura o resultado de todas as camadas "
+        "ou os pixels originais da camada selecionada."));
+    const int savedSampleSource = m_settings.value(
+        QStringLiteral("colorPicker/reference"), 0).toInt();
+    const int sourceIndex = m_colorSampleSource->findData(
+        qBound(0, savedSampleSource, 1));
+    m_colorSampleSource->setCurrentIndex(qMax(0, sourceIndex));
+    m_canvas->setColorPickerReference(static_cast<Canvas::ColorPickerReference>(
+        m_colorSampleSource->currentData().toInt()));
+    sourceControls->addWidget(m_colorSampleSource, 1);
+    colorContentLayout->addLayout(sourceControls);
+    connect(m_colorSampleSource, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+        if (index < 0)
+            return;
+        const int reference = m_colorSampleSource->itemData(index).toInt();
+        m_canvas->setColorPickerReference(
+            static_cast<Canvas::ColorPickerReference>(reference));
+        m_settings.setValue(QStringLiteral("colorPicker/reference"), reference);
+    });
+
     auto *paletteTitleLabel = new QLabel(tr("Paletas de cores"));
     paletteTitleLabel->setObjectName(QStringLiteral("colorSectionHeading"));
     colorContentLayout->addWidget(paletteTitleLabel);
