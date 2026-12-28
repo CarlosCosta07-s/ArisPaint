@@ -221,6 +221,7 @@ public:
 
 signals:
     void colorPicked(const QColor &color);
+    void brushSizeChanged(qreal size);
     void zoomChanged(qreal zoom);
     void cursorMoved(const QPoint &imagePos);
     void textRequested(const QPoint &imagePos);
@@ -252,7 +253,7 @@ protected:
 private:
     enum class Action { None, Painting, Shape, Gradient, Selecting, SelectingFree, MovingSelection,
                         Moving, Panning, Picking, Smudging, Dragging, MovingReference,
-                        MovingRuler, MovingSymmetry, RotatingView, DrawingBalloon };
+                        MovingRuler, MovingSymmetry, RotatingView, AdjustingBrushSize, DrawingBalloon };
     enum class Handle { Move, Scale, Rotate, Mesh };
 
     struct TransformState {
@@ -271,7 +272,8 @@ private:
 
     void press(const QPointF &pos, qreal pressure, Qt::MouseButton button, bool eraserTip,
                qreal stylusRotation = 0.0, qreal tiltAngle = 0.0,
-               qreal tiltMagnitude = 0.0);
+               qreal tiltMagnitude = 0.0,
+               Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void move(const QPointF &pos, qreal pressure,
               qreal stylusRotation = 0.0, qreal tiltAngle = 0.0,
               qreal tiltMagnitude = 0.0);
@@ -416,6 +418,8 @@ private:
     QPointF m_panLast;
     QPointF m_rotationCenter;
     qreal m_rotationLastAngle = 0.0;
+    QPointF m_brushSizeDragStart;
+    qreal m_brushSizeAtDragStart = 1.0;
     QPointF m_cursor;         // coordenadas do widget
     bool m_hover = false;
     bool m_shift = false;
