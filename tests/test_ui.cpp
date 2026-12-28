@@ -23,6 +23,11 @@
 #include "ui/AnimatedToolButton.h"
 
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QAction>
@@ -2839,6 +2844,52 @@ private slots:
         QVERIFY2(qAbs(delta - 90.0) < 2.0,
                  qPrintable(QStringLiteral("Esperado ~90°, recebido %1°").arg(delta)));
         QCOMPARE(w.document()->undoStack()->count(), 0);
+    }
+
+    void droppingAnImageOnCanvasCreatesAPlacedLayer()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString imagePath = directory.filePath(QStringLiteral("importada.png"));
+        QImage source(12, 10, QImage::Format_ARGB32_Premultiplied);
+        source.fill(QColor(30, 180, 210));
+        QVERIFY(source.save(imagePath));
+
+        MainWindow window;
+        window.document()->reset(QSize(200, 150), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Canvas *canvas = window.canvas();
+        canvas->fitToWindow();
+
+        const QPointF imageCenter(85.0, 65.0);
+        const QPoint dropPosition = canvas->toWidget(imageCenter).toPoint();
+        const int previousLayers = window.document()->layerCount();
+        const int previousUndoCommands = window.document()->undoStack()->count();
+
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(imagePath)});
+        QDragEnterEvent enter(dropPosition, Qt::CopyAction, &mime,
+                              Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &enter);
+        QVERIFY(enter.isAccepted());
+
+        QDragMoveEvent move(dropPosition, Qt::CopyAction, &mime,
+                            Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &move);
+        QVERIFY(move.isAccepted());
+
+        QDropEvent drop(QPointF(dropPosition), Qt::CopyAction, &mime,
+                        Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &drop);
+        QVERIFY(drop.isAccepted());
+        QCOMPARE(window.document()->layerCount(), previousLayers + 1);
+        QCOMPARE(window.document()->undoStack()->count(), previousUndoCommands + 1);
+        QCOMPARE(window.document()->activeLayer().name, QStringLiteral("importada"));
+
+        const QPoint sampled(qFloor(imageCenter.x()), qFloor(imageCenter.y()));
+        QCOMPARE(window.document()->activeLayer().image.pixelColor(sampled),
+                 QColor(30, 180, 210));
     }
 
     void rotatedAndFlippedViewStillPaintsUnderTheCursor()
