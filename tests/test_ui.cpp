@@ -40,6 +40,7 @@
 #include "core/Manga.h"
 #include <QCheckBox>
 #include <QDialog>
+#include <QKeySequenceEdit>
 #include <QDateTime>
 #include <QDataStream>
 #include <QTimeZone>
@@ -2819,6 +2820,65 @@ private slots:
         drag(c, {20, 50}, {180, 50});
         QVERIFY(pixel(w, 50, 50).lightness() < 100);
         QCOMPARE(pixel(w, 150, 50), QColor(Qt::white));
+    }
+
+    void shortcutSettingsCanChangePersistAndRestore()
+    {
+        MainWindow window;
+        auto *shortcutAction = window.findChild<QAction *>(
+            QStringLiteral("shortcutSettingsAction"));
+        auto *brush = window.findChild<QAction *>(
+            QStringLiteral("brushToolAction"));
+        QVERIFY(shortcutAction);
+        QVERIFY(brush);
+        QCOMPARE(brush->shortcut(), QKeySequence(QStringLiteral("B")));
+
+        bool editorFound = false;
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *editor = dialog->findChild<QKeySequenceEdit *>(
+                QStringLiteral("shortcutEditor_tool-0"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            if (!editor || !buttons) {
+                dialog->reject();
+                return;
+            }
+            editorFound = true;
+            editor->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+B")));
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        shortcutAction->trigger();
+        QVERIFY(editorFound);
+        QCOMPARE(brush->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+B")));
+
+        MainWindow reopened;
+        auto *reopenedBrush = reopened.findChild<QAction *>(
+            QStringLiteral("brushToolAction"));
+        auto *reopenedSettings = reopened.findChild<QAction *>(
+            QStringLiteral("shortcutSettingsAction"));
+        QVERIFY(reopenedBrush);
+        QVERIFY(reopenedSettings);
+        QCOMPARE(reopenedBrush->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+B")));
+
+        bool resetFound = false;
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *restore = dialog->findChild<QPushButton *>(
+                QStringLiteral("restoreShortcutDefaultsButton"));
+            if (!restore) {
+                dialog->reject();
+                return;
+            }
+            resetFound = true;
+            restore->click();
+        });
+        reopenedSettings->trigger();
+        QVERIFY(resetFound);
+        QCOMPARE(reopenedBrush->shortcut(), QKeySequence(QStringLiteral("B")));
     }
 
     void canvasAdjustsBrushSizeWithControlAltDrag()
