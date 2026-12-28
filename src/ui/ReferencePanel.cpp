@@ -149,6 +149,34 @@ ReferencePanel::ReferencePanel(
     connect(m_next, &QPushButton::clicked, this,
             [this] { selectReference(m_activeReference + 1); });
 
+    // Faixa visual para acessar qualquer referência aberta sem percorrer
+    // sequencialmente os botões anterior/próxima.
+    m_referenceList = new QListWidget;
+    m_referenceList->setObjectName(QStringLiteral("referenceThumbnailStrip"));
+    m_referenceList->setAccessibleName(tr("Referências abertas"));
+    m_referenceList->setToolTip(
+        tr("Selecione uma miniatura para alternar diretamente para aquela referência."));
+    m_referenceList->setViewMode(QListView::IconMode);
+    m_referenceList->setFlow(QListView::LeftToRight);
+    m_referenceList->setWrapping(false);
+    m_referenceList->setMovement(QListView::Static);
+    m_referenceList->setResizeMode(QListView::Adjust);
+    m_referenceList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_referenceList->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_referenceList->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_referenceList->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_referenceList->setIconSize(QSize(58, 42));
+    m_referenceList->setGridSize(QSize(84, 76));
+    m_referenceList->setSpacing(3);
+    m_referenceList->setMinimumHeight(82);
+    m_referenceList->setMaximumHeight(88);
+    root->addWidget(m_referenceList);
+    connect(m_referenceList, &QListWidget::currentRowChanged,
+            this, [this](int row) {
+        if (row >= 0)
+            selectReference(row);
+    });
+
     auto *modeRow = new QHBoxLayout;
     m_modeButton = makeButton(tr("Ver tela"), QStringLiteral("referenceModeButton"),
                               tr("Alternar entre a referência e uma prévia da tela inteira"));
@@ -396,13 +424,22 @@ bool ReferencePanel::applyReference(int index)
 
 void ReferencePanel::selectReference(int index)
 {
-    if (index < 0 || index >= m_references.size() || index == m_activeReference)
+    if (index < 0 || index >= m_references.size())
         return;
+
+    if (index == m_activeReference) {
+        if (m_canvasMode) {
+            m_canvasMode = false;
+            refresh();
+        }
+        return;
+    }
 
     captureCurrentReference();
     if (!applyReference(index))
         return;
     m_activeReference = index;
+    m_canvasMode = false;
     refresh();
 }
 
@@ -482,6 +519,30 @@ void ReferencePanel::refresh()
     m_previous->setEnabled(m_activeReference > 0);
     m_next->setEnabled(m_activeReference >= 0
                        && m_activeReference + 1 < m_references.size());
+
+    {
+        const QSignalBlocker referenceListBlocker(m_referenceList);
+        m_referenceList->clear();
+        for (int i = 0; i < m_references.size(); ++i) {
+            const ReferenceEntry &reference = m_references.at(i);
+            const QImage thumbnail = reference.image.scaled(
+                QSize(58, 42), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            auto *item = new QListWidgetItem(
+                thumbnail.isNull() ? QIcon() : QIcon(QPixmap::fromImage(thumbnail)),
+                reference.name, m_referenceList);
+            item->setTextAlignment(Qt::AlignHCenter);
+            item->setData(Qt::UserRole, i);
+            item->setToolTip(tr("%1\n%2 × %3 pixels")
+                .arg(reference.name)
+                .arg(reference.image.width())
+                .arg(reference.image.height()));
+        }
+        m_referenceList->setCurrentRow(
+            m_activeReference >= 0 && m_activeReference < m_references.size()
+                ? m_activeReference : -1);
+        m_referenceList->setEnabled(!m_references.isEmpty());
+    }
+
     m_modeButton->setEnabled(has);
     m_resetButton->setEnabled(has && !m_canvasMode);
     m_modeButton->setText(m_canvasMode ? tr("Ver referência") : tr("Ver tela"));
