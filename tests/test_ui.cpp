@@ -8017,6 +8017,72 @@ private slots:
         QVERIFY(found);
     }
 
+    void layerPanelContextMenuAppliesLabelColorsToSelectedFoldersAndLayers()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(20, 12), Qt::white);
+        w.document()->addLayer();
+        w.document()->addLayer();
+        w.document()->addLayer();
+        QVERIFY(w.document()->createGroup({1, 2}, QStringLiteral("Pasta do menu")));
+
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.togglePanel(MainWindow::Panel::Layers);
+        auto *list = w.findChild<QListWidget *>(QStringLiteral("layerList"));
+        QVERIFY(list);
+
+        const quint32 groupId = w.document()->layer(1).groupId;
+        int folderRow = -1;
+        int looseLayerRow = -1;
+        for (int row = 0; row < list->count(); ++row) {
+            const QListWidgetItem *item = list->item(row);
+            const int kind = item->data(Qt::UserRole).toInt();
+            const int index = item->data(Qt::UserRole + 1).toInt();
+            if (kind == 1 && item->data(Qt::UserRole + 1).toUInt() == groupId)
+                folderRow = row;
+            if (kind == 0 && index == 3)
+                looseLayerRow = row;
+        }
+        QVERIFY(folderRow >= 0);
+        QVERIFY(looseLayerRow >= 0);
+
+        // O clique direito no cabeçalho deve manter também a camada avulsa selecionada.
+        list->clearSelection();
+        list->item(folderRow)->setSelected(true);
+        list->item(looseLayerRow)->setSelected(true);
+        QCOMPARE(list->selectedItems().size(), 2);
+        const QPoint contextPosition = list->visualItemRect(list->item(folderRow)).center();
+        const int beforeApply = w.document()->undoStack()->index();
+
+        QTimer::singleShot(0, &w, [&w] {
+            QMenu *menu = w.findChild<QMenu *>(
+                QStringLiteral("layerLabelContextMenu"));
+            if (!menu)
+                return;
+            QAction *cyan = menu->findChild<QAction *>(
+                QStringLiteral("layerLabelColor_ciano"));
+            if (cyan) {
+                cyan->trigger();
+                menu->close();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "customContextMenuRequested", Qt::DirectConnection,
+            Q_ARG(QPoint, contextPosition)));
+
+        QCOMPARE(w.document()->undoStack()->index(), beforeApply + 1);
+        QCOMPARE(w.document()->layer(1).labelColor, QColor("#55b9c4"));
+        QCOMPARE(w.document()->layer(2).labelColor, QColor("#55b9c4"));
+        QCOMPARE(w.document()->layer(3).labelColor, QColor("#55b9c4"));
+        QCOMPARE(list->selectedItems().size(), 2);
+
+        w.document()->undoStack()->undo();
+        QVERIFY(!w.document()->layer(1).labelColor.isValid());
+        QVERIFY(!w.document()->layer(2).labelColor.isValid());
+        QVERIFY(!w.document()->layer(3).labelColor.isValid());
+    }
+
     void layerPanelAppliesLabelColorsToSelectedFoldersAndLayers()
     {
         MainWindow w;
