@@ -5160,6 +5160,43 @@ private slots:
                  QStringLiteral("3 / 3  ·  00:03.723 / 00:03.723"));
     }
 
+    void speedpaintPlaybackClockAdvancesBetweenSparseFrames()
+    {
+        ProcessRecorder recorder;
+        QImage frame(80, 60, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame, 0, true);
+        QVERIFY(recorder.addTimelineMarker(10, QStringLiteral("Marco inicial")));
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame, 1000, true);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *position = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintFramePosition"));
+        auto *play = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPlayButton"));
+        auto *nextChapter = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintNextChapterButton"));
+        QVERIFY(position);
+        QVERIFY(play);
+        QVERIFY(nextChapter);
+        const QString initialPosition = position->text();
+        QVERIFY(nextChapter->isEnabled());
+
+        play->click();
+        QVERIFY(dialog.isPlaying());
+        // O marcador fica para trás enquanto o cursor ainda está no primeiro
+        // quadro. O texto e os controles precisam acompanhar o relógio real.
+        QTRY_VERIFY_WITH_TIMEOUT(position->text() != initialPosition, 500);
+        QCOMPARE(dialog.currentFrameIndex(), 0);
+        QVERIFY(position->text().contains(QStringLiteral("/ 00:01.000")));
+        QVERIFY(!position->text().contains(QStringLiteral("00:00.000")));
+        QVERIFY(!nextChapter->isEnabled());
+
+        play->click();
+        QVERIFY(!dialog.isPlaying());
+    }
+
     void speedpaintDialogSupportsScrubbingAndPlayback()
     {
         ProcessRecorder recorder;
