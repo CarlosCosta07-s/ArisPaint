@@ -9,7 +9,7 @@
     <a href="#atalhos-uteis"><img alt="Atalhos" src="https://img.shields.io/badge/ATALHOS-ÚTEIS-318f9b?style=for-the-badge"></a>
   </p>
   <p>
-    <img alt="Versão 0.2.5" src="https://img.shields.io/badge/VERSÃO-0.2.5-6b69b5?style=flat-square">
+    <img alt="Desenvolvimento 0.3.0" src="https://img.shields.io/badge/EM%20DESENVOLVIMENTO-0.3.0-6b69b5?style=flat-square">
     <img alt="Windows e Linux" src="https://img.shields.io/badge/PLATAFORMAS-Windows%20%7C%20Linux-6b69b5?style=flat-square">
     <img alt="Licença GPL 3.0" src="https://img.shields.io/badge/LICENÇA-GPL--3.0-5a8f65?style=flat-square">
   </p>
@@ -83,7 +83,7 @@ A interface combina uma biblioteca para organizar seus trabalhos com uma área d
 | Animações | GIF e sequências PNG |
 | Vídeos | AVI, MP4 e MOV |
 
-Os arquivos de Speedpaint acompanham o projeto e permitem rever a evolução do desenho. Nas gravações compatíveis, você também pode selecionar uma etapa e salvá-la como uma nova cópia editável, preservando a composição e as camadas.
+Os arquivos de Speedpaint acompanham o projeto e permitem rever a evolução do desenho. Nas gravações compatíveis, você também pode selecionar uma etapa e salvá-la como uma nova cópia editável, preservando a composição e as camadas. Os arquivos de processo verificam a integridade dos quadros e dos estados editáveis por SHA-256 durante a leitura, para detectar dados corrompidos antes de iniciar a reprodução.
 
 A exportação em MP4 e MOV utiliza FFmpeg com o codificador `libx264`, que precisa estar disponível no sistema. O FFmpeg não está incluído nos instaladores oficiais. A exportação AVI continua disponível sem essa dependência.
 
