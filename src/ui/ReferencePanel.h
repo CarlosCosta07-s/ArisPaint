@@ -72,7 +72,7 @@ private:
     bool applyReference(int index);
     void selectReference(int index);
     void resetCurrentReference();
-    void rotateCurrentReference(int degrees);
+    void rotateCurrentReference(qreal degrees);
     void saveCurrentReferenceToLibrary();
     void showLibraryManager();
     void refreshLibraryManager();
@@ -104,6 +104,7 @@ private:
     QDoubleSpinBox *m_positionX = nullptr;
     QDoubleSpinBox *m_positionY = nullptr;
     QDoubleSpinBox *m_scaleNumeric = nullptr;
+    QDoubleSpinBox *m_rotationAngle = nullptr;
     QPushButton *m_copyHexButton = nullptr;
     QPushButton *m_copyRgbButton = nullptr;
     QColor m_lastPickedColor;
