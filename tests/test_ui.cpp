@@ -2881,6 +2881,56 @@ private slots:
         QCOMPARE(reopenedBrush->shortcut(), QKeySequence(QStringLiteral("B")));
     }
 
+    void shortcutSettingsRejectConflictingKeys()
+    {
+        MainWindow window;
+        auto *shortcutAction = window.findChild<QAction *>(
+            QStringLiteral("shortcutSettingsAction"));
+        auto *brush = window.findChild<QAction *>(
+            QStringLiteral("brushToolAction"));
+        QVERIFY(shortcutAction);
+        QVERIFY(brush);
+        const QKeySequence original = brush->shortcut();
+        bool editorFound = false;
+        bool warningShown = false;
+
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *editor = dialog->findChild<QKeySequenceEdit *>(
+                QStringLiteral("shortcutEditor_tool-0"));
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            if (!editor || !buttons) {
+                dialog->reject();
+                return;
+            }
+            editorFound = true;
+            editor->setKeySequence(QKeySequence::Open);
+            QTimer::singleShot(0, [&] {
+                auto *warning = qobject_cast<QMessageBox *>(
+                    QApplication::activeModalWidget());
+                if (!warning)
+                    return;
+                warningShown = true;
+                warning->accept();
+                QTimer::singleShot(0, [] {
+                    auto *active = qobject_cast<QDialog *>(
+                        QApplication::activeModalWidget());
+                    if (active
+                        && active->objectName() == QStringLiteral("shortcutSettingsDialog"))
+                        active->reject();
+                });
+            });
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+
+        shortcutAction->trigger();
+        QVERIFY(editorFound);
+        QVERIFY(warningShown);
+        QCOMPARE(brush->shortcut(), original);
+    }
+
     void canvasAdjustsBrushSizeWithControlAltDrag()
     {
         MainWindow window;
