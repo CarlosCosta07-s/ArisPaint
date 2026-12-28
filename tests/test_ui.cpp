@@ -9822,9 +9822,72 @@ private slots:
         QTRY_VERIFY(picked.count() >= 1);
         QCOMPARE(picked.first().first().value<QColor>(), QColor(Qt::red)); // lado direito, após espelhar
 
+        auto *pickedHex = panel->findChild<QLabel *>(
+            QStringLiteral("referencePickedColorHex"));
+        auto *pickedRgb = panel->findChild<QLabel *>(
+            QStringLiteral("referencePickedColorRgb"));
+        auto *copyHex = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceCopyColorButton"));
+        auto *copyRgb = panel->findChild<QPushButton *>(
+            QStringLiteral("referenceCopyRgbButton"));
+        QVERIFY(pickedHex && pickedRgb && copyHex && copyRgb);
+        QCOMPARE(pickedHex->text(), QStringLiteral("#ff0000"));
+        QCOMPARE(pickedRgb->text(), QStringLiteral("RGB: 255, 0, 0"));
+        QVERIFY(copyHex->isEnabled());
+        QVERIFY(copyRgb->isEnabled());
+        copyHex->click();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("#ff0000"));
+        copyRgb->click();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("255, 0, 0"));
+
         panel->findChild<QPushButton *>(QStringLiteral("referenceRemoveButton"))->click();
         QVERIFY(!w.canvas()->hasReferenceImage());
         QVERIFY(!w.findChild<QAction *>(QStringLiteral("toggleReferenceVisibilityAction"))->isEnabled());
+    }
+
+    void referencePanelNumericTransformControlsStaySynchronized()
+    {
+        MainWindow w;
+        w.document()->reset(QSize(200, 150), Qt::white);
+        QImage reference(40, 20, QImage::Format_ARGB32_Premultiplied);
+        reference.fill(Qt::green);
+        QVERIFY(w.canvas()->setReferenceImage(reference));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.showReferencePanel();
+
+        auto *panel = w.findChild<ReferencePanel *>(
+            QStringLiteral("referencePanel"));
+        QVERIFY(panel);
+        auto *x = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referencePositionXSpin"));
+        auto *y = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referencePositionYSpin"));
+        auto *scale = panel->findChild<QDoubleSpinBox *>(
+            QStringLiteral("referenceScaleSpin"));
+        auto *scaleSlider = panel->findChild<QSlider *>(
+            QStringLiteral("referenceScaleSlider"));
+        QVERIFY(x && y && scale && scaleSlider);
+
+        x->setValue(12.5);
+        y->setValue(-8.0);
+        QCOMPARE(w.canvas()->referencePosition(), QPointF(12.5, -8.0));
+
+        scale->setValue(225.0);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(2.25));
+        QCOMPARE(scaleSlider->value(), 225);
+
+        scaleSlider->setValue(175);
+        QCOMPARE(w.canvas()->referenceScale(), qreal(1.75));
+        QCOMPARE(scale->value(), qreal(175.0));
+
+        w.canvas()->setReferencePosition(QPointF(42.5, 17.5));
+        QCOMPARE(x->value(), qreal(42.5));
+        QCOMPARE(y->value(), qreal(17.5));
+
+        w.canvas()->centerReferenceImage();
+        QCOMPARE(x->value(), qreal(65.0));
+        QCOMPARE(y->value(), qreal(57.5));
     }
 
     void referencePanelSupportsMultipleImagesAndCanvasMode()
