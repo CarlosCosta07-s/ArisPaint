@@ -7,7 +7,7 @@
 
 #define AppName "ArisPaint"
 #ifndef AppVersion
-  #define AppVersion "0.2.5"
+  #define AppVersion "0.3.0"
 #endif
 
 [Setup]
