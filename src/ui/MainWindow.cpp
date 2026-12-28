@@ -1267,12 +1267,33 @@ QMenu *MainWindow::buildMenus()
                 return closePanels();
         m_canvas->clearSelection();
     }, false);
-    const std::pair<Panel, Qt::Key> panelKeys[] = {
-        {Panel::Tools, Qt::Key_F4}, {Panel::Brush, Qt::Key_F5}, {Panel::Color, Qt::Key_F6},
-        {Panel::Layers, Qt::Key_F7}, {Panel::Symmetry, Qt::Key_F8}};
-    for (const auto &[panel, key] : panelKeys) {
-        const Panel id = panel;
-        add(nullptr, QString(), QKeySequence(key), [this, id] { togglePanel(id); }, false);
+    const struct {
+        Panel panel;
+        Qt::Key key;
+        const char *label;
+        const char *objectName;
+    } panelKeys[] = {
+        {Panel::Tools, Qt::Key_F4,
+         QT_TRANSLATE_NOOP("MainWindow", "Mostrar painel de ferramentas"),
+         "showToolsPanelAction"},
+        {Panel::Brush, Qt::Key_F5,
+         QT_TRANSLATE_NOOP("MainWindow", "Mostrar painel de pincéis"),
+         "showBrushPanelAction"},
+        {Panel::Color, Qt::Key_F6,
+         QT_TRANSLATE_NOOP("MainWindow", "Mostrar painel de cores"),
+         "showColorPanelAction"},
+        {Panel::Layers, Qt::Key_F7,
+         QT_TRANSLATE_NOOP("MainWindow", "Mostrar painel de camadas"),
+         "showLayersPanelAction"},
+        {Panel::Symmetry, Qt::Key_F8,
+         QT_TRANSLATE_NOOP("MainWindow", "Mostrar painel de simetria"),
+         "showSymmetryPanelAction"}
+    };
+    for (const auto &entry : panelKeys) {
+        const Panel id = entry.panel;
+        QAction *panelAction = add(nullptr, tr(entry.label), QKeySequence(entry.key),
+                                   [this, id] { togglePanel(id); }, false);
+        panelAction->setObjectName(QString::fromLatin1(entry.objectName));
     }
     // Menus e submenus usam o mesmo fade curto para evitar aberturas bruscas.
     const auto menus = root->findChildren<QMenu *>();
