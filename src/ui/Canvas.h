@@ -236,6 +236,7 @@ signals:
     void message(const QString &text);
     void selectionChanged(bool hasSelection);
     void transformingChanged(bool active);
+    void referenceTransformChanged();
 
 protected:
     void paintEvent(QPaintEvent *) override;
