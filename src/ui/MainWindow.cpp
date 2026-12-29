@@ -2104,8 +2104,6 @@ QWidget *MainWindow::buildSliders()
         m_canvas->settings().size = v;
         if (m_size->isSliderDown())
             showSizePreview(true);
-        if (m_brushButton)
-            m_brushButton->setText(QString::number(qRound(m_canvas->brushSettings().size)));
         m_canvas->update();
         refreshBrushPreview();
     });
@@ -2135,6 +2133,7 @@ QWidget *MainWindow::buildBottomBar(QWidget *sliders)
         QToolButton *button = iconButton(icon, tip, 24);
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setText(label);
+        button->setAccessibleName(label);
         button->setMinimumWidth(72);
         layout->addWidget(button);
         return button;
@@ -2148,8 +2147,10 @@ QWidget *MainWindow::buildBottomBar(QWidget *sliders)
         layout->addSpacing(6);
     };
     m_brushButton = add(Icons::Id::Brush, tr("Pincel (B). Clique de novo para ver os pincéis"),
-                        QString::number(qRound(m_canvas->brushSettings().size)));
+                        tr("Pincel"));
+    m_brushButton->setObjectName(QStringLiteral("activeBrushButton"));
     m_eraserButton = add(Icons::Id::Eraser, tr("Borracha (E)"), tr("Borracha"));
+    m_eraserButton->setObjectName(QStringLiteral("activeEraserButton"));
     divider();
     layout->addWidget(sliders, 1);
     divider();

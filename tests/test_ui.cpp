@@ -1214,6 +1214,28 @@ private slots:
         QCOMPARE(pressureCurve->currentData().toInt(), int(PressureCurve::Linear));
     }
 
+    void bottomDockUsesClearBrushLabelAndAccessibleNames()
+    {
+        MainWindow window;
+        auto *brush = window.findChild<QToolButton *>(
+            QStringLiteral("activeBrushButton"));
+        auto *eraser = window.findChild<QToolButton *>(
+            QStringLiteral("activeEraserButton"));
+        auto *size = window.findChild<QSlider *>(
+            QStringLiteral("brushSizeSlider"));
+        QVERIFY(brush);
+        QVERIFY(eraser);
+        QVERIFY(size);
+        QCOMPARE(brush->text(), QStringLiteral("Pincel"));
+        QCOMPARE(brush->accessibleName(), QStringLiteral("Pincel"));
+        QCOMPARE(eraser->text(), QStringLiteral("Borracha"));
+        QCOMPARE(eraser->accessibleName(), QStringLiteral("Borracha"));
+
+        size->setValue(qMin(size->maximum(), size->value() + 7));
+        QCOMPARE(brush->text(), QStringLiteral("Pincel"));
+        QVERIFY(size->value() >= 1);
+    }
+
     void brushSizeVariationControlUpdatesAndResetsWithPresets()
     {
         MainWindow w;
