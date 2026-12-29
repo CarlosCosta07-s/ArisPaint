@@ -7029,6 +7029,44 @@ private slots:
         QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
     }
 
+    void timelineNavigatesDirectlyByOneBasedFrameNumber()
+    {
+        MainWindow window;
+        Document *document = window.document();
+        document->reset(QSize(64, 48), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+
+        auto *list = window.findChild<QListWidget *>(QStringLiteral("frameList"));
+        auto *frameNumber = window.findChild<QSpinBox *>(
+            QStringLiteral("frameNumberSpin"));
+        auto *background = window.findChild<QCheckBox *>(
+            QStringLiteral("fixedBackgroundCheck"));
+        QVERIFY(list && frameNumber && background);
+
+        background->setChecked(false);
+        window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 3);
+        QCOMPARE(frameNumber->maximum(), 3);
+        QVERIFY(frameNumber->toolTip().contains(QStringLiteral("Enter")));
+
+        frameNumber->setValue(3);
+        QTRY_COMPARE(document->activeIndex(), 2);
+        QTRY_COMPARE(list->currentRow(), 2);
+        QCOMPARE(frameNumber->value(), 3);
+
+        frameNumber->setValue(1);
+        QTRY_COMPARE(document->activeIndex(), 0);
+        QTRY_COMPARE(list->currentRow(), 0);
+        QCOMPARE(frameNumber->value(), 1);
+
+        list->setCurrentRow(1);
+        QTRY_COMPARE(frameNumber->value(), 2);
+        QCOMPARE(document->activeIndex(), 1);
+    }
+
     void animationAudioTrackDialogEditsClipsAndReordersTracks()
     {
         MainWindow w;
