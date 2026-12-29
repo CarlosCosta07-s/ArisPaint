@@ -5,6 +5,15 @@
 // Identidade visual do ArisPaint: grafite neutro, superfícies bem separadas,
 // contornos discretos e azul frio reservado para ações e estados importantes.
 // Galeria, editor, diálogos e painéis compartilham esta mesma base.
+namespace ArisUiMetrics {
+inline constexpr int ControlHeight = 36;
+inline constexpr int ToolButtonTarget = 46;
+inline constexpr int ContextToolbarHeight = 42;
+inline constexpr int CompactMotionMs = 120;
+inline constexpr int StandardMotionMs = 180;
+inline constexpr int SpaciousMotionMs = 240;
+}
+
 namespace ArisColors {
 inline constexpr const char *Base = "#1e1f22";     // fundo em volta do desenho
 inline constexpr const char *Chrome = "#27292d";   // barras e cabeçalhos
@@ -812,5 +821,42 @@ QDockWidget#panelDock_1 QWidget#brushPreviewWidget {
     border-radius: 10px;
 }
 )"); 
+    style += QStringLiteral(R"(
+/* v0.3.5 — base de interação: controles mais fáceis de identificar e acionar. */
+QPushButton, QToolButton {
+    min-height: 32px;
+}
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    min-height: 30px;
+}
+QPushButton:focus, QToolButton:focus, QComboBox:focus,
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QCheckBox:focus, QSlider:focus {
+    outline: none;
+    border-color: #8bc5ff;
+}
+QToolButton:disabled, QPushButton:disabled {
+    color: #858b96;
+}
+#toolOptionsRow {
+    min-height: 42px;
+}
+#timeline QToolButton {
+    min-height: 34px;
+}
+#libraryHeader {
+    min-height: 58px;
+}
+#librarySearchField {
+    min-height: 34px;
+}
+#libraryEmptyTitle {
+    margin-top: 6px;
+}
+QDialog#speedpaintDialog QToolButton,
+QDialog#speedpaintDialog QPushButton {
+    min-height: 34px;
+}
+)");
     return style;
 }

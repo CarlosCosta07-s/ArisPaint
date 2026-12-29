@@ -62,6 +62,9 @@ static bool triangleTransform(const QPolygonF &source, const QPolygonF &destinat
 
 Canvas::Canvas(Document *doc, QWidget *parent) : QWidget(parent), m_doc(doc)
 {
+    // paintEvent preenche toda a região invalidada com o fundo opaco do canvas.
+    // Isso evita a limpeza automática anterior ao desenho durante traços rápidos.
+    setAttribute(Qt::WA_OpaquePaintEvent);
     setMouseTracking(true);
     setTabletTracking(true);
     setFocusPolicy(Qt::StrongFocus);

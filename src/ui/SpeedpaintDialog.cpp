@@ -772,6 +772,8 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
 
 
     m_timer = new QTimer(this);
+    // Mantém a navegação temporal estável; o relógio monotônico continua sendo a fonte do tempo.
+    m_timer->setTimerType(Qt::PreciseTimer);
     connect(m_timer, &QTimer::timeout, this, &SpeedpaintDialog::advanceFrame);
 
     auto *playShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);

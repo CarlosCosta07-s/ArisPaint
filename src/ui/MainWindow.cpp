@@ -13,6 +13,7 @@
 #include "ui/VectorDialog.h"
 #include "core/Pages.h"
 #include "ui/UiKit.h"
+#include "ui/Theme.h"
 #include "ui/MainWindow.h"
 #include "ui/AnimatedToolButton.h"
 
@@ -1688,7 +1689,7 @@ void MainWindow::buildToolRail()
     m_toolRail->setMovable(false);
     m_toolRail->setFloatable(false);
     m_toolRail->setAllowedAreas(Qt::LeftToolBarArea | Qt::RightToolBarArea);
-    m_toolRail->setIconSize(QSize(22, 22));
+    m_toolRail->setIconSize(QSize(24, 24));
     m_toolRail->setToolButtonStyle(Qt::ToolButtonIconOnly);
     m_toolRail->setMinimumWidth(48);
     m_toolRail->setMaximumWidth(54);
@@ -1715,10 +1716,10 @@ void MainWindow::buildToolRail()
             return;
         auto *button = new AnimatedToolButton(m_toolRail);
         button->setDefaultAction(action);
-        button->setIconSize(QSize(22, 22));
+        button->setIconSize(QSize(24, 24));
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        button->setMinimumSize(42, 42);
-        button->setMaximumSize(46, 46);
+        button->setMinimumSize(ArisUiMetrics::ToolButtonTarget, ArisUiMetrics::ToolButtonTarget);
+        button->setMaximumSize(50, 50);
         m_toolRail->addWidget(button);
     };
 
@@ -1748,9 +1749,9 @@ QWidget *MainWindow::buildToolOptions()
     QWidget *bar = barWidget();
     bar->setObjectName(QStringLiteral("toolOptionsRow"));
     bar->setAttribute(Qt::WA_StyledBackground);
-    bar->setFixedHeight(36);
+    bar->setFixedHeight(ArisUiMetrics::ContextToolbarHeight);
     auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(14, 2, 14, 2);
+    layout->setContentsMargins(14, 4, 14, 4);
     layout->setSpacing(14);
     m_toolName = new QLabel(bar);
     m_toolName->setObjectName(QStringLiteral("toolOptionsName"));

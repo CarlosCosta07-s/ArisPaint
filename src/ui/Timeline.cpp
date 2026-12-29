@@ -1087,6 +1087,8 @@ private:
 Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     : QFrame(parent), m_doc(doc), m_canvas(canvas)
 {
+    // O relógio monotônico define o quadro; o timer preciso apenas agenda a pintura.
+    m_play.setTimerType(Qt::PreciseTimer);
     setObjectName(QStringLiteral("timeline"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 6, 12, 6);
