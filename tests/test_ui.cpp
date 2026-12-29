@@ -10696,6 +10696,8 @@ private slots:
             QStringLiteral("Estudos de luz"));
         QVERIFY(categoryIndex >= 0);
         categoryManagement->setCurrentIndex(categoryIndex);
+        QVERIFY(filter->findData(QStringLiteral("Estudos de luz")) >= 0);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Geral")));
 
         // Assign the saved image to the category, then rename that category.
         list->setCurrentRow(0);
@@ -10714,6 +10716,21 @@ private slots:
         renameCategory->click();
         QVERIFY(categoryManagement->findData(QStringLiteral("Iluminação")) >= 0);
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Iluminação")));
+
+        // A second panel reads the custom category list from disk.
+        {
+            ReferencePanel reopened(window.canvas(), &window, libraryDirectory.path());
+            reopened.show();
+            reopened.findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryButton"))->click();
+            auto *reopenedDialog = reopened.findChild<QDialog *>(
+                QStringLiteral("referenceLibraryDialog"));
+            QVERIFY(reopenedDialog && reopenedDialog->isVisible());
+            auto *reopenedManager = reopenedDialog->findChild<QComboBox *>(
+                QStringLiteral("referenceLibraryCategoryManagement"));
+            QVERIFY(reopenedManager);
+            QVERIFY(reopenedManager->findData(QStringLiteral("Iluminação")) >= 0);
+        }
 
         // Deleting a category preserves its images by moving them to Geral.
         categoryManagement->setCurrentIndex(
