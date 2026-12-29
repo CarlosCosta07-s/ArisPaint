@@ -10290,6 +10290,113 @@ private slots:
                  QColor(25, 180, 90));
     }
 
+    void referenceLibraryAddsMultipleSelectedImagesWithinPanelLimits()
+    {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        window.document()->reset(QSize(48, 36), Qt::white);
+
+        {
+            ReferencePanel saver(
+                window.canvas(), &window, libraryDirectory.path());
+            auto *save = saver.findChild<QPushButton *>(
+                QStringLiteral("referenceSaveLibraryButton"));
+            QVERIFY(save);
+
+            const QVector<QPair<QString, QColor>> samples = {
+                {QStringLiteral("A - Vermelho"), QColor(Qt::red)},
+                {QStringLiteral("B - Verde"), QColor(Qt::green)},
+                {QStringLiteral("C - Azul"), QColor(Qt::blue)}
+            };
+            for (const auto &sample : samples) {
+                QImage image(18, 12, QImage::Format_ARGB32_Premultiplied);
+                image.fill(sample.second);
+                QString error;
+                QVERIFY2(saver.addReferenceImage(image, sample.first, &error),
+                         qPrintable(error));
+                save->click();
+            }
+            QCOMPARE(saver.libraryCount(), 3);
+        }
+
+        window.canvas()->clearReferenceImage();
+        {
+            ReferencePanel panel(
+                window.canvas(), &window, libraryDirectory.path());
+            panel.show();
+            auto *openLibrary = panel.findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryButton"));
+            QVERIFY(openLibrary);
+            openLibrary->click();
+
+            auto *dialog = panel.findChild<QDialog *>(
+                QStringLiteral("referenceLibraryDialog"));
+            auto *list = dialog ? dialog->findChild<QListWidget *>(
+                QStringLiteral("referenceLibraryList")) : nullptr;
+            auto *load = dialog ? dialog->findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryLoadButton")) : nullptr;
+            auto *rename = dialog ? dialog->findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryRenameButton")) : nullptr;
+            auto *remove = dialog ? dialog->findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryDeleteButton")) : nullptr;
+            QVERIFY(dialog && list && load && rename && remove);
+            QCOMPARE(list->selectionMode(), QAbstractItemView::ExtendedSelection);
+            QCOMPARE(list->count(), 3);
+
+            for (int row = 0; row < list->count(); ++row)
+                list->item(row)->setSelected(true);
+
+            QCOMPARE(list->selectedItems().size(), 3);
+            QVERIFY(load->isEnabled());
+            QVERIFY(!rename->isEnabled());
+            QVERIFY(!remove->isEnabled());
+
+            load->click();
+            QCOMPARE(panel.referenceCount(), 3);
+            QCOMPARE(window.canvas()->referenceImage().pixelColor(4, 4),
+                     QColor(Qt::blue));
+        }
+
+        // A batch must stop at the eight-image session limit without replacing
+        // any of the references already open in the panel.
+        window.canvas()->clearReferenceImage();
+        {
+            ReferencePanel limited(
+                window.canvas(), &window, libraryDirectory.path());
+            for (int i = 0; i < 7; ++i) {
+                QImage image(2, 2, QImage::Format_ARGB32_Premultiplied);
+                image.fill(QColor(10 + i * 20, 30 + i * 10, 50 + i * 5));
+                QString error;
+                QVERIFY2(limited.addReferenceImage(
+                    image, QStringLiteral("Temporária %1").arg(i), &error),
+                    qPrintable(error));
+            }
+            QCOMPARE(limited.referenceCount(), 7);
+
+            limited.show();
+            limited.findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryButton"))->click();
+            auto *dialog = limited.findChild<QDialog *>(
+                QStringLiteral("referenceLibraryDialog"));
+            auto *list = dialog->findChild<QListWidget *>(
+                QStringLiteral("referenceLibraryList"));
+            auto *load = dialog->findChild<QPushButton *>(
+                QStringLiteral("referenceLibraryLoadButton"));
+            QVERIFY(list && load);
+            for (int row = 0; row < list->count(); ++row)
+                list->item(row)->setSelected(true);
+
+            load->click();
+            QCOMPARE(limited.referenceCount(), 8);
+            auto *hint = limited.findChild<QLabel *>(
+                QStringLiteral("referenceHint"));
+            QVERIFY(hint);
+            QVERIFY(hint->text().contains(QStringLiteral("O painel aceita até 8")));
+        }
+    }
+
     void referenceLibrarySupportsSortingByNameAndResolution()
     {
         QTemporaryDir libraryDirectory;
