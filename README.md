@@ -10,7 +10,7 @@
     <a href="CHANGELOG.md"><img alt="Histórico de alterações" src="https://img.shields.io/badge/HISTÓRICO-DE%20ALTERAÇÕES-6b69b5?style=for-the-badge"></a>
   </p>
   <p>
-    <img alt="Desenvolvimento 0.3.0" src="https://img.shields.io/badge/EM%20DESENVOLVIMENTO-0.3.0-6b69b5?style=flat-square">
+    <img alt="Candidata 0.3.0" src="https://img.shields.io/badge/CANDIDATA-0.3.0-6b69b5?style=flat-square">
     <img alt="Windows e Linux" src="https://img.shields.io/badge/PLATAFORMAS-Windows%20%7C%20Linux-6b69b5?style=flat-square">
     <img alt="Licença GPL 3.0" src="https://img.shields.io/badge/LICENÇA-GPL--3.0-5a8f65?style=flat-square">
   </p>
