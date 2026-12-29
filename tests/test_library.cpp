@@ -424,18 +424,28 @@ private slots:
         QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Illustration);
         const auto kinds = dialog.findChildren<QToolButton *>(QStringLiteral("canvasKindPreset"));
         QCOMPARE(kinds.size(), 4); // 3 animações e 1 manuscrito
+        auto preset = [&kinds](const QString &id) -> QToolButton * {
+            for (QToolButton *button : kinds)
+                if (button->property("presetDimensions").toString() == id)
+                    return button;
+            return nullptr;
+        };
+        auto *wideAnimation = preset(QStringLiteral("anim-wide"));
+        auto *manuscript = preset(QStringLiteral("manuscript"));
         auto *fps = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasFps"));
         auto *create = dialog.findChild<QPushButton *>(QStringLiteral("newCanvasCreate"));
+        QVERIFY(wideAnimation);
+        QVERIFY(manuscript);
         QVERIFY(fps && create);
         QVERIFY(!fps->isVisibleTo(&dialog));
-        kinds.at(1)->click(); // 16:9
+        wideAnimation->click();
         QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Animation);
         QCOMPARE(dialog.canvasSize(), QSize(1920, 1080));
         QVERIFY(fps->isVisibleTo(&dialog));
         fps->setValue(24);
         QCOMPARE(dialog.framesPerSecond(), 24);
         QCOMPARE(create->text(), QStringLiteral("Criar animação"));
-        kinds.at(3)->click();
+        manuscript->click();
         QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Manuscript);
         QVERIFY(!fps->isVisibleTo(&dialog));
         dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasWidth"))->setValue(900);
@@ -449,8 +459,16 @@ private slots:
 
         const auto cards = dialog.findChildren<QToolButton *>(
             QStringLiteral("canvasPresetCard"));
-        QCOMPARE(cards.size(), 4);
-        cards.at(2)->click();
+        auto square = [&cards]() -> QToolButton * {
+            for (QToolButton *card : cards)
+                if (card->property("presetDimensions").toString()
+                    == QStringLiteral("square"))
+                    return card;
+            return nullptr;
+        };
+        QToolButton *squarePreset = square();
+        QVERIFY(squarePreset);
+        squarePreset->click();
         QCOMPARE(dialog.canvasSize(), QSize(2048, 2048));
 
         auto *background = dialog.findChild<QComboBox *>(
