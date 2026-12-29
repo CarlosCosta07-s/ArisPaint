@@ -1768,13 +1768,16 @@ void Timeline::previewAnimation()
     timer->setObjectName(QStringLiteral("animationPreviewTimer"));
     timer->setTimerType(Qt::PreciseTimer);
     timer->setInterval(qMax(1, qRound(500.0 / fps)));
-    auto show = [=](int tick) {
+    auto show = [=](int tick, bool playbackRendering) {
         const int safeTick = qBound(0, tick, map.size() - 1);
         const int frame = map.value(safeTick);
         const QSize target = view->size() - QSize(4, 4);
+        view->setProperty("previewPlaybackRendering", playbackRendering);
+        const Qt::TransformationMode mode = playbackRendering
+            ? Qt::FastTransformation : Qt::SmoothTransformation;
         const QPixmap pixmap = QPixmap::fromImage(
             frames.value(frame).scaled(target.expandedTo(QSize(1, 1)), Qt::KeepAspectRatio,
-                                       Qt::SmoothTransformation));
+                                       mode));
         QPixmap page(pixmap.size());
         page.fill(Qt::white);
         QPainter(&page).drawPixmap(0, 0, pixmap);
@@ -1798,21 +1801,22 @@ void Timeline::previewAnimation()
         const qint64 targetPosition = qint64(*baseTick) + elapsedTicks;
         if (!loop && targetPosition >= map.size()) {
             *tick = map.size() - 1;
-            show(*tick);
+            show(*tick, true);
             timer->stop();
             audio->sync((*tick * 1000) / fps, false);
             toggle->setText(tr("Reproduzir"));
+            show(*tick, false);
             return;
         }
         *tick = int(targetPosition % map.size());
-        show(*tick);
+        show(*tick, true);
         audio->sync((*tick * 1000) / fps, true);
     });
     connect(slider, &QSlider::valueChanged, dialog, [=](int value) {
         *tick = value;
         *baseTick = value;
         clock->restart();
-        show(value);
+        show(value, false);
         audio->sync((value * 1000) / fps, timer->isActive(), true);
     });
     connect(toggle, &QPushButton::clicked, dialog, [=] {
@@ -1825,15 +1829,15 @@ void Timeline::previewAnimation()
                 *tick = 0;
             *baseTick = *tick;
             clock->restart();
-            show(*tick);
             audio->sync((*tick * 1000) / fps, true, true);
             timer->start();
+            show(*tick, true);
             toggle->setText(tr("Pausar"));
         }
     });
     dialog->resize(720, 520);
     dialog->show();
-    show(0);
+    show(0, false);
     audio->sync(0, true);
     timer->start();
 }

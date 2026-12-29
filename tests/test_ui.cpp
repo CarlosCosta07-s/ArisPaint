@@ -5541,6 +5541,41 @@ private slots:
         QVERIFY(!dialog.isPlaying());
     }
 
+    void speedpaintPlaybackPreviewUsesFastScaleOnlyWhilePlaying()
+    {
+        ProcessRecorder recorder;
+        QImage frame(320, 240, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        recorder.addFrame(frame);
+        frame.fill(Qt::green);
+        recorder.addFrame(frame);
+        frame.fill(Qt::blue);
+        recorder.addFrame(frame);
+
+        SpeedpaintDialog dialog(recorder);
+        auto *preview = dialog.findChild<QLabel *>(
+            QStringLiteral("speedpaintPreview"));
+        auto *play = dialog.findChild<QPushButton *>(
+            QStringLiteral("speedpaintPlayButton"));
+        QVERIFY(preview);
+        QVERIFY(play);
+        QVERIFY(!preview->property("playbackRendering").toBool());
+
+        play->click();
+        QVERIFY(dialog.isPlaying());
+        QVERIFY(preview->property("playbackRendering").toBool());
+
+        play->click();
+        QVERIFY(!dialog.isPlaying());
+        QVERIFY(!preview->property("playbackRendering").toBool());
+
+        auto *timeline = dialog.findChild<QSlider *>(
+            QStringLiteral("speedpaintTimeline"));
+        QVERIFY(timeline);
+        timeline->setValue(1);
+        QVERIFY(!preview->property("playbackRendering").toBool());
+    }
+
     void speedpaintDialogSupportsScrubbingAndPlayback()
     {
         ProcessRecorder recorder;
@@ -7597,6 +7632,20 @@ private slots:
         QVERIFY(previewTimer);
         QCOMPARE(previewTimer->timerType(), Qt::PreciseTimer);
         QCOMPARE(previewTimer->interval(), 17);
+        auto *previewView = preview->findChild<QLabel *>(
+            QStringLiteral("previewView"));
+        QVERIFY(previewView);
+        QVERIFY(!previewView->property("previewPlaybackRendering").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            previewView->property("previewPlaybackRendering").toBool(), 300);
+        previewAudio->setChecked(false);
+        auto *previewPlay = preview->findChild<QPushButton *>(
+            QStringLiteral("previewPlayButton"));
+        QVERIFY(previewPlay);
+        previewPlay->click();
+        QVERIFY(!previewView->property("previewPlaybackRendering").toBool());
+        previewPlay->click();
+        QVERIFY(previewView->property("previewPlaybackRendering").toBool());
         preview->close();
 
         // Com repetição, a reprodução deve continuar ativa mesmo após

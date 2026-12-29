@@ -463,9 +463,11 @@ public:
         setObjectName(QStringLiteral("speedpaintPreview"));
     }
 
-    void setFrame(const QImage &image)
+    void setFrame(const QImage &image, bool playbackRendering = false)
     {
         m_frame = image;
+        m_playbackRendering = playbackRendering;
+        setProperty("playbackRendering", m_playbackRendering);
         updatePixmap();
     }
 
@@ -483,11 +485,14 @@ private:
             clear();
             return;
         }
+        const Qt::TransformationMode mode = m_playbackRendering
+            ? Qt::FastTransformation : Qt::SmoothTransformation;
         setPixmap(QPixmap::fromImage(m_frame).scaled(
-            size() - QSize(16, 16), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            size() - QSize(16, 16), Qt::KeepAspectRatio, mode));
     }
 
     QImage m_frame;
+    bool m_playbackRendering = false;
 };
 
 } // namespace
@@ -987,7 +992,7 @@ void SpeedpaintDialog::showFrame(int index)
         return;
     const QImage frame = m_recorder.frameAt(index);
     if (auto *preview = dynamic_cast<PreviewLabel *>(m_preview))
-        preview->setFrame(frame);
+        preview->setFrame(frame, isPlaying());
     const qint64 timestamp = qMax<qint64>(0,
         m_exactTimelineTimestampMs >= 0
             ? m_exactTimelineTimestampMs : m_recorder.timestampAt(index));
@@ -1157,6 +1162,7 @@ void SpeedpaintDialog::togglePlayback()
         m_timer->stop();
         m_loopResetPending = false;
         m_playButton->setText(tr("Reproduzir"));
+        showFrame(currentFrameIndex()); // volta à escala suave quando pausa
         return;
     }
 
@@ -1170,6 +1176,7 @@ void SpeedpaintDialog::togglePlayback()
     m_playbackClock.start();
     m_playButton->setText(tr("Pausar"));
     m_timer->start();
+    showFrame(currentFrameIndex()); // escala rápida apenas durante a reprodução
 }
 
 void SpeedpaintDialog::setTimelineFrame(int index, bool stopPlayback)
@@ -1771,6 +1778,7 @@ void SpeedpaintDialog::advanceFrame()
         setTimelineFrame(m_recorder.frameCount() - 1);
         m_timer->stop();
         m_playButton->setText(tr("Reproduzir"));
+        showFrame(currentFrameIndex()); // último quadro fica nítido ao terminar
         return;
     }
     const int targetFrameIndex = m_recorder.frameIndexAtTime(targetTime);
