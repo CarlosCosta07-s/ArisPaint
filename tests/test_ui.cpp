@@ -7020,6 +7020,8 @@ private slots:
         hold->setValue(4);
         QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
         QCOMPARE(document->undoStack()->count(), historyBefore + 1);
+        QTRY_COMPARE(list->item(0)->text(), QStringLiteral("1 · 4t"));
+        QVERIFY(list->item(0)->toolTip().contains(QStringLiteral("500 ms")));
 
         document->undoStack()->undo();
         QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1}));
