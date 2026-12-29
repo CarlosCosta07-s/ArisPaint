@@ -1295,8 +1295,11 @@ void ReferencePanel::refreshLibraryManager()
             item->setSelected(true);
     }
 
-    if (m_libraryList->count() > 0 && m_libraryList->selectedItems().isEmpty())
+    if (m_libraryList->count() > 0 && m_libraryList->selectedItems().isEmpty()) {
         m_libraryList->setCurrentRow(0);
+        if (m_libraryList->currentItem())
+            m_libraryList->currentItem()->setSelected(true);
+    }
 
     if (m_libraryList->count() == 0) {
         auto *empty = new QListWidgetItem(search.isEmpty()
