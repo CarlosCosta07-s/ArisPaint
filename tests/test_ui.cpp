@@ -3549,10 +3549,11 @@ private slots:
         auto *categories = dialog.findChild<QTabWidget *>(
             QStringLiteral("newCanvasCategories"));
         QVERIFY(categories);
-        QCOMPARE(categories->count(), 3);
+        QCOMPARE(categories->count(), 4);
         QCOMPARE(categories->tabText(0), QStringLiteral("Ilustração"));
         QCOMPARE(categories->tabText(1), QStringLiteral("Animação"));
-        QCOMPARE(categories->tabText(2), QStringLiteral("Impressão"));
+        QCOMPARE(categories->tabText(2), QStringLiteral("Quadrinhos"));
+        QCOMPARE(categories->tabText(3), QStringLiteral("Impressão"));
 
         const auto buttons = dialog.findChildren<QToolButton *>();
         auto findPreset = [&buttons](const QString &name) -> QToolButton * {
@@ -3563,11 +3564,13 @@ private slots:
             return nullptr;
         };
         auto *animation = findPreset(QStringLiteral("anim-wide"));
+        auto *comic = findPreset(QStringLiteral("manuscript"));
         auto *print = findPreset(QStringLiteral("a4"));
         auto *fps = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasFps"));
         auto *pixelCount = dialog.findChild<QLabel *>(
             QStringLiteral("newCanvasPixelCount"));
         QVERIFY(animation);
+        QVERIFY(comic);
         QVERIFY(print);
         QVERIFY(fps);
         QVERIFY(pixelCount);
@@ -3578,8 +3581,14 @@ private slots:
         QCOMPARE(dialog.canvasSize(), QSize(1920, 1080));
         QVERIFY(!fps->isHidden());
 
-        print->click();
+        comic->click();
         QCOMPARE(categories->currentIndex(), 2);
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Manuscript);
+        QCOMPARE(dialog.canvasSize(), Manga::canvasSize(Manga::Manuscript()));
+        QVERIFY(fps->isHidden());
+
+        print->click();
+        QCOMPARE(categories->currentIndex(), 3);
         QCOMPARE(dialog.canvasSize(), QSize(2480, 3508));
         QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Illustration);
         QVERIFY(fps->isHidden());

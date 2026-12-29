@@ -263,8 +263,11 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     auto *animationList = addPresetCategory(
         tr("Animação"), tr("Escolha a proporção da cena. A taxa de quadros pode ser ajustada à direita."),
         QStringLiteral("newCanvasAnimationPresets"));
+    auto *comicList = addPresetCategory(
+        tr("Quadrinhos"), tr("Páginas e manuscritos preparados para quadrinhos e mangá."),
+        QStringLiteral("newCanvasComicPresets"));
     auto *printList = addPresetCategory(
-        tr("Impressão"), tr("Páginas preparadas para impressão e quadrinhos."),
+        tr("Impressão"), tr("Formatos de papel e páginas para impressão."),
         QStringLiteral("newCanvasPrintPresets"));
     list->addWidget(categoryTabs, 1);
     columns->addWidget(presetColumn, 3);
@@ -295,7 +298,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         group->addButton(button);
         target->addWidget(button);
         const int categoryIndex = target == illustrationList ? 0
-            : target == animationList ? 1 : 2;
+            : target == animationList ? 1 : target == comicList ? 2 : 3;
         connect(button, &QToolButton::clicked, this,
                 [this, width, height, kind, categoryTabs, categoryIndex] {
             m_width->setValue(width);
@@ -329,13 +332,14 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     addPreset(animationList, tr("Animação 9 : 16"), QStringLiteral("anim-tall"),
               1080, 1920, false, false, Kind::Animation);
 
+    addPreset(comicList, tr("Manuscrito de mangá"), QStringLiteral("manuscript"),
+              Manga::canvasSize(Manga::Manuscript()).width(),
+              Manga::canvasSize(Manga::Manuscript()).height(),
+              false, false, Kind::Manuscript);
     addPreset(printList, tr("A4 (retrato)"), QStringLiteral("a4"), 2480, 3508);
-    // Manuscrito B5 a 350 dpi, já com sangria de 3 mm.
-    const QSize page = Manga::canvasSize(Manga::Manuscript());
-    addPreset(printList, tr("Manuscrito de mangá"), QStringLiteral("manuscript"),
-              page.width(), page.height(), false, false, Kind::Manuscript);
     illustrationList->addStretch();
     animationList->addStretch();
+    comicList->addStretch();
     printList->addStretch();
 
     side->addWidget(sectionLabel(tr("DIMENSÕES E FUNDO"), this));

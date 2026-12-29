@@ -25,7 +25,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Estado vazio com uma chamada principal para criar o primeiro documento e uma ação secundária para importar.
 
 ### Criação de documento
-- Categorias em abas separadas para ilustração, animação e impressão, com descrições curtas para orientar a escolha.
+- Categorias em abas separadas para ilustração, animação, quadrinhos e impressão, com descrições curtas para orientar a escolha.
 - Predefinições com finalidade e dimensões legíveis.
 - Prévia de proporção e orientação atualizada imediatamente.
 - Dimensões, fundo e transparência agrupados num único bloco, com contagem estimada de megapixels atualizada em tempo real.
