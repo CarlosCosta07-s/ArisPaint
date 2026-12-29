@@ -7067,6 +7067,71 @@ private slots:
         QCOMPARE(document->activeIndex(), 1);
     }
 
+    void timelineMovesMultipleSelectedFramesTogetherAndUndoesAsOneStep()
+    {
+        MainWindow window;
+        Document *document = window.document();
+        document->reset(QSize(64, 48), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+
+        auto *list = window.findChild<QListWidget *>(QStringLiteral("frameList"));
+        auto *background = window.findChild<QCheckBox *>(
+            QStringLiteral("fixedBackgroundCheck"));
+        auto *moveRight = window.findChild<QToolButton *>(
+            QStringLiteral("frameRightButton"));
+        auto *moveLeft = window.findChild<QToolButton *>(
+            QStringLiteral("frameLeftButton"));
+        QVERIFY(list && background && moveRight && moveLeft);
+        background->setChecked(false);
+
+        auto *add = window.findChild<QToolButton *>(QStringLiteral("addFrameButton"));
+        for (int i = 0; i < 4; ++i)
+            add->click();
+        QTRY_COMPARE(list->count(), 5);
+
+        QVector<QString> originalNames;
+        for (int i = 0; i < document->layerCount(); ++i)
+            originalNames.append(document->layer(i).name);
+        QCOMPARE(originalNames.size(), 5);
+        QVERIFY(originalNames.at(0) != originalNames.at(1));
+
+        list->setCurrentRow(3);
+        list->clearSelection();
+        list->item(1)->setSelected(true);
+        list->item(3)->setSelected(true);
+        QCOMPARE(list->selectedItems().size(), 2);
+        const int historyBefore = document->undoStack()->count();
+
+        moveRight->click();
+        const QVector<QString> movedNames = {
+            originalNames.at(0), originalNames.at(2), originalNames.at(1),
+            originalNames.at(4), originalNames.at(3)
+        };
+        for (int i = 0; i < movedNames.size(); ++i)
+            QCOMPARE(document->layer(i).name, movedNames.at(i));
+        QCOMPARE(document->undoStack()->count(), historyBefore + 1);
+        QCOMPARE(list->selectedItems().size(), 2);
+        QVERIFY(list->item(2)->isSelected());
+        QVERIFY(list->item(4)->isSelected());
+
+        document->undoStack()->undo();
+        for (int i = 0; i < originalNames.size(); ++i)
+            QCOMPARE(document->layer(i).name, originalNames.at(i));
+        document->undoStack()->redo();
+        for (int i = 0; i < movedNames.size(); ++i)
+            QCOMPARE(document->layer(i).name, movedNames.at(i));
+
+        // A seleção restaurada também pode voltar para a esquerda como lote.
+        moveLeft->click();
+        for (int i = 0; i < originalNames.size(); ++i)
+            QCOMPARE(document->layer(i).name, originalNames.at(i));
+        QCOMPARE(list->selectedItems().size(), 2);
+        QVERIFY(list->item(1)->isSelected());
+        QVERIFY(list->item(3)->isSelected());
+    }
+
     void animationAudioTrackDialogEditsClipsAndReordersTracks()
     {
         MainWindow w;
