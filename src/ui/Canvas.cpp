@@ -1230,9 +1230,12 @@ QRect Canvas::shapeBounds() const
 
 void Canvas::cancelRotatedRectangle()
 {
-    if (m_rotatedRectangleStage == 0)
+    const bool pendingShape = m_action == Action::Shape
+        && m_tool == Tool::RotatedRectangle;
+    if (m_rotatedRectangleStage == 0 && !pendingShape)
         return;
-    if (m_action == Action::Shape && m_tool == Tool::RotatedRectangle)
+    // Também limpa um gesto incompleto caso a etapa já tenha sido reiniciada.
+    if (pendingShape)
         m_action = Action::None;
     m_rotatedRectangleStage = 0;
     m_vectorShape = false;

@@ -216,7 +216,8 @@ private slots:
         auto *navigator = w.findChild<QDockWidget *>(QStringLiteral("panelDock_5"));
         auto *layers = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
         QVERIFY(navigator && layers);
-        QVERIFY(layers->isHidden());
+        // O espaço Básico mantém Camadas acessível desde a abertura.
+        QVERIFY(!layers->isHidden());
         QVERIFY(layers->features().testFlag(QDockWidget::DockWidgetFloatable));
         QVERIFY(w.findChild<QAction *>(QStringLiteral("floatingLayerWindowAction")));
         w.openStudioColumn();
@@ -3185,8 +3186,15 @@ private slots:
 
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
+        // Cor e Camadas começam visíveis no espaço Básico. Testa ocultar e reabrir.
+        QVERIFY(!colorDock->isHidden());
+        QVERIFY(!layerDock->isHidden());
+        w.togglePanel(MainWindow::Panel::Color);
+        QVERIFY(colorDock->isHidden());
         w.togglePanel(MainWindow::Panel::Color);
         QVERIFY(!colorDock->isHidden());
+        w.togglePanel(MainWindow::Panel::Layers);
+        QVERIFY(layerDock->isHidden());
         w.togglePanel(MainWindow::Panel::Layers);
         QVERIFY(!colorDock->isHidden());
         QVERIFY(!layerDock->isHidden());
