@@ -131,6 +131,8 @@ private slots:
         QCOMPARE(QString::fromLatin1(ArisColors::Chrome), QStringLiteral("#1c2836"));
         QCOMPARE(QString::fromLatin1(ArisColors::Card), QStringLiteral("#253649"));
         QVERIFY(style.contains(QStringLiteral("#68c6ec")));
+        QVERIFY(!style.contains(QStringLiteral("#4c9fff")));
+        QVERIFY(!style.contains(QStringLiteral("#73b8ff")));
         const QStringList requiredSelectors = {
             QStringLiteral("#editorTopBar"),
             QStringLiteral("QDockWidget::title"),

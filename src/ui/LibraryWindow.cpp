@@ -9,6 +9,7 @@
 #include "ui/MainWindow.h"
 #include "ui/SpeedpaintDialog.h"
 #include "ui/VideoExportDialog.h"
+#include "ui/Theme.h"
 #include "core/ProcessRecorder.h"
 
 #include <algorithm>
@@ -472,7 +473,7 @@ void LibraryWindow::buildUi()
 
     const auto flat = [](QWidget *parent, const QString &text, const char *name) {
         auto *button = new AnimatedToolButton(parent);
-        button->setAccentColor(QColor("#4c9fff"));
+        button->setAccentColor(QColor(QString::fromLatin1(ArisColors::Accent)));
         button->setObjectName(QLatin1String(name));
         button->setText(text);
         button->setAccessibleName(text);
@@ -748,7 +749,7 @@ void LibraryWindow::buildUi()
     emptyLayout->addWidget(m_emptyDescription);
     auto *firstProject = new AnimatedToolButton(empty);
     firstProject->setPrimary(true);
-    firstProject->setAccentColor(QColor("#4c9fff"));
+    firstProject->setAccentColor(QColor(QString::fromLatin1(ArisColors::Accent)));
     firstProject->setText(tr("Criar primeira ilustração"));
     firstProject->setToolButtonStyle(Qt::ToolButtonTextOnly);
     firstProject->setObjectName(QStringLiteral("emptyCreateProjectButton"));
@@ -770,7 +771,7 @@ void LibraryWindow::buildUi()
     emptyImport->setToolButtonStyle(Qt::ToolButtonTextOnly);
     emptyImport->setMinimumSize(148, 42);
     emptyImport->setMaximumWidth(190);
-    emptyImport->setAccentColor(QColor("#4c9fff"));
+    emptyImport->setAccentColor(QColor(QString::fromLatin1(ArisColors::Accent)));
     connect(emptyImport, &QToolButton::clicked, this, &LibraryWindow::importImage);
     emptyActions->addWidget(emptyImport);
     emptyLayout->addLayout(emptyActions);
@@ -1175,7 +1176,7 @@ QWidget *LibraryWindow::buildActionBar(QWidget *parent)
     layout->setSpacing(8);
     const auto add = [bar, layout](const QString &text, const char *name) {
         auto *button = new AnimatedToolButton(bar);
-        button->setAccentColor(QColor("#4c9fff"));
+        button->setAccentColor(QColor(QString::fromLatin1(ArisColors::Accent)));
         button->setObjectName(QLatin1String(name));
         button->setText(text);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
