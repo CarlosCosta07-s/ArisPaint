@@ -56,6 +56,52 @@
 
 namespace {
 
+class AnimationPreviewLabel final : public QLabel
+{
+public:
+    explicit AnimationPreviewLabel(QWidget *parent = nullptr) : QLabel(parent)
+    {
+        setAlignment(Qt::AlignCenter);
+        setMinimumSize(480, 320);
+    }
+
+    void setFrame(const QImage &frame, bool playbackRendering)
+    {
+        m_frame = frame;
+        m_playbackRendering = playbackRendering;
+        setProperty("previewPlaybackRendering", m_playbackRendering);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QLabel::paintEvent(event);
+        if (m_frame.isNull())
+            return;
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, !m_playbackRendering);
+        const QRectF available = QRectF(rect()).adjusted(4.0, 4.0, -4.0, -4.0);
+        if (available.isEmpty())
+            return;
+
+        QSizeF targetSize(m_frame.size());
+        targetSize.scale(available.size(), Qt::KeepAspectRatio);
+        const QRectF target(
+            available.center().x() - targetSize.width() / 2.0,
+            available.center().y() - targetSize.height() / 2.0,
+            targetSize.width(), targetSize.height());
+        // Mantém o fundo branco da janela antiga sob pixels transparentes.
+        painter.fillRect(target, Qt::white);
+        painter.drawImage(target, m_frame);
+    }
+
+private:
+    QImage m_frame;
+    bool m_playbackRendering = false;
+};
+
 // Leitura mínima de metadados RIFF/WAVE: a duração não depende de um codec
 // instalado, o que também permite mostrar o tamanho de WAV PCM não decodificável.
 int wavDurationMs(const QString &path)
@@ -1753,10 +1799,8 @@ void Timeline::previewAnimation()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(tr("Prévia da animação"));
     auto *box = new QVBoxLayout(dialog);
-    auto *view = new QLabel;
+    auto *view = new AnimationPreviewLabel(dialog);
     view->setObjectName(QStringLiteral("previewView"));
-    view->setAlignment(Qt::AlignCenter);
-    view->setMinimumSize(480, 320);
     box->addWidget(view, 1);
     auto *row = new QHBoxLayout;
     auto *toggle = new QPushButton(tr("Pausar"));
@@ -1783,17 +1827,7 @@ void Timeline::previewAnimation()
     auto show = [=](int tick, bool playbackRendering) {
         const int safeTick = qBound(0, tick, map.size() - 1);
         const int frame = map.value(safeTick);
-        const QSize target = view->size() - QSize(4, 4);
-        view->setProperty("previewPlaybackRendering", playbackRendering);
-        const Qt::TransformationMode mode = playbackRendering
-            ? Qt::FastTransformation : Qt::SmoothTransformation;
-        const QPixmap pixmap = QPixmap::fromImage(
-            frames.value(frame).scaled(target.expandedTo(QSize(1, 1)), Qt::KeepAspectRatio,
-                                       mode));
-        QPixmap page(pixmap.size());
-        page.fill(Qt::white);
-        QPainter(&page).drawPixmap(0, 0, pixmap);
-        view->setPixmap(page);
+        view->setFrame(frames.value(frame), playbackRendering);
         label->setText(tr("Quadro %1/%2").arg(frame + 1).arg(frames.size()));
         const QSignalBlocker block(slider);
         slider->setValue(safeTick);

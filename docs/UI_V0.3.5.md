@@ -60,7 +60,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 ### Animação quadro a quadro
 - Timeline com hierarquia clara para quadros, camadas, seleção e duração. Transporte, FPS, modo de repetição e navegação por número ficam em grupos separados.
 - Reprodução com relógio monotônico e atualização temporal precisa.
-- Prévia maior sem alterar o quadro editado, com escala rápida enquanto reproduz e escala suave ao pausar ou buscar quadros.
+- Prévia maior sem alterar o quadro editado, desenhando a imagem original diretamente no widget com interpolação rápida durante a reprodução e suave ao pausar ou buscar.
 - Papel de seda com controles acessíveis de quadros anteriores/posteriores, opacidade e cor.
 - Comandos de adicionar, duplicar, excluir, mover e ajustar duração agrupados.
 - Áudio e exportação mantidos em áreas específicas para não sobrecarregar o fluxo básico.
