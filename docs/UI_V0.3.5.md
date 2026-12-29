@@ -75,6 +75,7 @@ O espaço **Básico** apresenta primeiro as ferramentas de uso mais frequente e 
 - Centralizar métricas visuais e durações de interação no tema compartilhado.
 - Usar alvos de interação consistentes nas ferramentas e controles frequentes.
 - Marcar o canvas como superfície opaca porque o evento de pintura cobre integralmente a região danificada.
+- Desenhar frames de playback diretamente no canvas, sem alocação e cópia de uma imagem temporária por atualização.
 - Usar temporizadores precisos nas reproduções de animação e SpeedPaint.
 - Manter relógios monotônicos como fonte da posição temporal; temporizadores apenas solicitam atualização de tela.
 - Preservar repintura por região e os dados incrementais do motor de pincéis.

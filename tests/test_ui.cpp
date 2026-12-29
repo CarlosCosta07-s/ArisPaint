@@ -8259,6 +8259,33 @@ private slots:
         QCOMPARE(w.canvas()->horizontalGuideCount(), 0);
     }
 
+    void canvasPlaybackFrameDrawsDirectlyWithoutChangingDocument()
+    {
+        Document document;
+        document.reset(QSize(32, 24), Qt::white);
+        Canvas canvas(&document);
+        canvas.resize(320, 240);
+        canvas.show();
+        QCoreApplication::processEvents();
+
+        QImage playback(QSize(32, 24), QImage::Format_ARGB32_Premultiplied);
+        playback.fill(QColor(220, 35, 45));
+        canvas.setPlaybackImage(playback);
+
+        QImage rendered(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+        rendered.fill(Qt::transparent);
+        canvas.render(&rendered);
+        const QPoint sample = canvas.toWidget(QPointF(16.0, 12.0)).toPoint();
+        QCOMPARE(rendered.pixelColor(sample), QColor(220, 35, 45));
+        QCOMPARE(document.composite().pixelColor(16, 12), QColor(Qt::white));
+
+        canvas.setPlaybackImage(QImage());
+        rendered.fill(Qt::transparent);
+        canvas.render(&rendered);
+        QCOMPARE(rendered.pixelColor(sample), QColor(Qt::white));
+        canvas.close();
+    }
+
     void guideSnappingRespectsVisibilityAndScreenDistance()
     {
         Document document;

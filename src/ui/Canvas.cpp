@@ -1480,14 +1480,11 @@ void Canvas::paintEvent(QPaintEvent *event)
     const QRect area = view.inverted().mapRect(QRectF(event->rect())).toAlignedRect()
                            .adjusted(-1, -1, 1, 1) & m_doc->rect();
     if (!area.isEmpty()) {
-        QImage composed = Document::blankImage(area.size());
-        QPainter composer(&composed);
-        if (!m_playbackImage.isNull()) {
-            // Os quadros já chegam rasterizados. Durante a reprodução, compor
-            // novamente todas as camadas em cada repaint só desperdiça CPU.
-            composer.setCompositionMode(QPainter::CompositionMode_Source);
-            composer.drawImage(QPoint(0, 0), m_playbackImage, area);
-        } else {
+        QImage composed;
+        const bool playbackFrame = !m_playbackImage.isNull();
+        if (!playbackFrame) {
+            composed = Document::blankImage(area.size());
+            QPainter composer(&composed);
             const bool previewing = !m_preview.isNull() || m_transforming
                 || m_action == Action::Painting || m_action == Action::Shape
                 || m_action == Action::Gradient || m_action == Action::Smudging
@@ -1505,18 +1502,18 @@ void Canvas::paintEvent(QPaintEvent *event)
                 QImage overlay(area.size(), QImage::Format_ARGB32_Premultiplied);
                 for (int y = 0; y < mask.height(); ++y) {
                     const QRgb *maskLine = reinterpret_cast<const QRgb *>(mask.constScanLine(y));
-                    QRgb *overlayLine = reinterpret_cast<QRgb *>(overlay.scanLine(y));
+                    QRgb *line = reinterpret_cast<QRgb *>(overlay.scanLine(y));
                     for (int x = 0; x < mask.width(); ++x) {
                         const int alpha = (255 - qRed(maskLine[x])) * 115 / 255;
-                        overlayLine[x] = qPremultiply(qRgba(235, 35, 45, alpha));
+                        line[x] = qPremultiply(qRgba(235, 35, 45, alpha));
                     }
                 }
                 composer.drawImage(QPoint(0, 0), overlay);
             }
             if (m_onion.size() == m_doc->size())
                 composer.drawImage(QPoint(0, 0), m_onion);
+            composer.end();
         }
-        composer.end();
 
         p.save();
         p.setClipPath(page);
@@ -1539,7 +1536,13 @@ void Canvas::paintEvent(QPaintEvent *event)
                         || (m_zoomRenderMode != 2 && std::fmod(m_viewAngle, 90.0) != 0.0)
                         || (m_zoomRenderMode == 2 && m_zoom < 1));
         p.setTransform(view);
-        p.drawImage(area.topLeft(), composed);
+        if (playbackFrame) {
+            // Desenha o frame diretamente no widget. Evita criar e preencher
+            // uma QImage temporária do tamanho da região danificada a cada tick.
+            p.drawImage(QPoint(0, 0), m_playbackImage);
+        } else {
+            p.drawImage(area.topLeft(), composed);
+        }
         p.restore();
     }
 
