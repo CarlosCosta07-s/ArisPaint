@@ -3588,6 +3588,9 @@ private slots:
         QVERIFY(width);
         width->setValue(1000);
         QCOMPARE(categories->currentIndex(), 0);
+        auto *height = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasHeight"));
+        QVERIFY(height);
+        height->setValue(1000);
         QVERIFY(pixelCount->text().contains(QStringLiteral("1,00 MP"))
                 || pixelCount->text().contains(QStringLiteral("1.00 MP")));
     }

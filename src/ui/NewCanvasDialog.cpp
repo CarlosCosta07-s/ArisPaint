@@ -294,9 +294,13 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         button->setProperty("presetKind", int(kind));
         group->addButton(button);
         target->addWidget(button);
-        connect(button, &QToolButton::clicked, this, [this, width, height, kind] {
+        const int categoryIndex = target == illustrationList ? 0
+            : target == animationList ? 1 : 2;
+        connect(button, &QToolButton::clicked, this,
+                [this, width, height, kind, categoryTabs, categoryIndex] {
             m_width->setValue(width);
             m_height->setValue(height);
+            categoryTabs->setCurrentIndex(categoryIndex);
             setKind(kind);
         });
         if (selected)
