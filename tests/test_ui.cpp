@@ -10639,6 +10639,107 @@ private slots:
         QCOMPARE(list->count(), 2);
     }
 
+    void referenceLibrarySupportsCustomCategoryLifecycle()
+    {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        window.document()->reset(QSize(80, 60), Qt::white);
+        QImage image(16, 12, QImage::Format_ARGB32_Premultiplied);
+        image.fill(QColor(80, 120, 220));
+        QVERIFY(window.canvas()->setReferenceImage(image));
+
+        ReferencePanel panel(
+            window.canvas(), &window, libraryDirectory.path());
+        panel.show();
+        auto *save = panel.findChild<QPushButton *>(
+            QStringLiteral("referenceSaveLibraryButton"));
+        QVERIFY(save);
+        save->click();
+        QCOMPARE(panel.libraryCount(), 1);
+
+        panel.findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryButton"))->click();
+        auto *dialog = panel.findChild<QDialog *>(
+            QStringLiteral("referenceLibraryDialog"));
+        QVERIFY(dialog && dialog->isVisible());
+        auto *list = dialog->findChild<QListWidget *>(
+            QStringLiteral("referenceLibraryList"));
+        auto *editor = dialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryEditor"));
+        auto *filter = dialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryFilter"));
+        auto *addCategory = dialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryAddCategoryButton"));
+        auto *renameCategory = dialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryRenameCategoryButton"));
+        auto *deleteCategory = dialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryDeleteCategoryButton"));
+        QVERIFY(list && editor && filter && addCategory
+                && renameCategory && deleteCategory);
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *input = qobject_cast<QInputDialog *>(widget);
+                if (input && input->windowTitle() == QStringLiteral("Nova categoria")) {
+                    input->setTextValue(QStringLiteral("Estudos de luz"));
+                    input->accept();
+                    return;
+                }
+            }
+        });
+        addCategory->click();
+        int categoryIndex = editor->findData(QStringLiteral("Estudos de luz"));
+        QVERIFY(categoryIndex >= 0);
+
+        // Assign the saved image to the category, then rename that category.
+        list->setCurrentRow(0);
+        editor->setCurrentIndex(categoryIndex);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Estudos de luz")));
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *input = qobject_cast<QInputDialog *>(widget);
+                if (input && input->windowTitle() == QStringLiteral("Renomear categoria")) {
+                    input->setTextValue(QStringLiteral("Iluminação"));
+                    input->accept();
+                    return;
+                }
+            }
+        });
+        renameCategory->click();
+        QVERIFY(editor->findData(QStringLiteral("Iluminação")) >= 0);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Iluminação")));
+
+        // Deleting a category preserves its images by moving them to Geral.
+        editor->setCurrentIndex(editor->findData(QStringLiteral("Iluminação")));
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *message = qobject_cast<QMessageBox *>(widget);
+                if (message && message->windowTitle() == QStringLiteral("Excluir categoria")) {
+                    message->button(QMessageBox::Yes)->click();
+                    return;
+                }
+            }
+        });
+        deleteCategory->click();
+        QCOMPARE(panel.libraryCount(), 1);
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Geral")));
+
+        QFile indexFile(QDir(libraryDirectory.path()).filePath(
+            QStringLiteral("library.json")));
+        QVERIFY(indexFile.open(QIODevice::ReadOnly));
+        const QJsonDocument indexDocument = QJsonDocument::fromJson(indexFile.readAll());
+        QCOMPARE(indexDocument.object().value(QStringLiteral("version")).toInt(), 3);
+        const QJsonArray categories = indexDocument.object()
+            .value(QStringLiteral("categories")).toArray();
+        QVERIFY(categories.contains(QJsonValue(QStringLiteral("Geral"))));
+        QVERIFY(!categories.contains(QJsonValue(QStringLiteral("Iluminação"))));
+        QCOMPARE(indexDocument.object().value(QStringLiteral("items")).toArray()
+                     .first().toObject().value(QStringLiteral("category")).toString(),
+                 QStringLiteral("Geral"));
+    }
+
     void referenceLibraryRejectsTamperedPng()
     {
         QTemporaryDir libraryDirectory;
@@ -10660,7 +10761,11 @@ private slots:
         QVERIFY(savedIndex.open(QIODevice::ReadOnly));
         const QJsonDocument savedDocument = QJsonDocument::fromJson(
             savedIndex.readAll());
-        QCOMPARE(savedDocument.object().value(QStringLiteral("version")).toInt(), 2);
+        QCOMPARE(savedDocument.object().value(QStringLiteral("version")).toInt(), 3);
+        const QJsonArray savedCategories = savedDocument.object()
+            .value(QStringLiteral("categories")).toArray();
+        QVERIFY(savedCategories.size() >= 5);
+        QCOMPARE(savedCategories.first().toString(), QStringLiteral("Geral"));
         QCOMPARE(savedDocument.object().value(QStringLiteral("items")).toArray()
                      .first().toObject().value(QStringLiteral("category")).toString(),
                  QStringLiteral("Geral"));
