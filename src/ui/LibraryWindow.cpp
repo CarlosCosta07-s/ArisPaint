@@ -456,7 +456,7 @@ LibraryWindow::LibraryWindow(const QString &libraryFolder, QWidget *parent)
 
     setWindowTitle(tr("ArisPaint — Biblioteca"));
     setWindowIcon(Icons::applicationIcon());
-    setMinimumSize(800, 560);
+    setMinimumSize(720, 520);
     resize(1440, 900);
     buildUi();
     refreshProjects();
@@ -1549,8 +1549,16 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
 void LibraryWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    const auto *navigation = findChild<QFrame *>(QStringLiteral("libraryNavigation"));
-    const int availableWidth = width() - (navigation ? navigation->width() : 0);
+    auto *navigation = findChild<QFrame *>(QStringLiteral("libraryNavigation"));
+    const int sidebarWidth = width() < 780 ? 132 : width() < 980 ? 152 : 176;
+    if (navigation && navigation->width() != sidebarWidth)
+        navigation->setFixedWidth(sidebarWidth);
+    if (navigation) {
+        if (auto *brandName = navigation->findChild<QLabel *>(
+                QStringLiteral("libraryBrandName")))
+            brandName->setVisible(width() >= 780);
+    }
+    const int availableWidth = width() - sidebarWidth;
 
     if (m_locationLabel)
         m_locationLabel->setVisible(availableWidth >= 700);

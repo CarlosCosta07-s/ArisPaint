@@ -3522,12 +3522,20 @@ private slots:
         window.resize(820, 620);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QCOMPARE(navigation->width(), 152);
         QVERIFY(navigation->isVisible());
         QVERIFY(mainColumn->isVisible());
         QVERIFY(folder->isVisible());
-        window.resize(760, 560);
-        QTRY_VERIFY(navigation->isVisible());
-        QTRY_VERIFY(mainColumn->isVisible());
+
+        window.resize(720, 520);
+        QTRY_COMPARE(navigation->width(), 132);
+        QVERIFY(navigation->isVisible());
+        QVERIFY(mainColumn->isVisible());
+        QVERIFY(folder->isVisible());
+        auto *openProject = window.findChild<QToolButton *>(
+            QStringLiteral("openProjectButton"));
+        QVERIFY(openProject);
+        QTRY_VERIFY(openProject->isHidden());
     }
 
     void newCanvasPresetSelectionTracksManualDimensionChanges()

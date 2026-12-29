@@ -18,9 +18,9 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 ## Estrutura visual pretendida
 
 ### Galeria
-- Navegação lateral persistente para Galeria, Recentes e Favoritos, separada da área de projetos.
+- Navegação lateral persistente para Galeria, Recentes e Favoritos, separada da área de projetos e compactada automaticamente em janelas menores.
 - Cabeçalho compacto com busca, ordenação e seleção; local de armazenamento separado na navegação lateral.
-- Ações para criar, importar e gerenciar projetos reunidas na faixa inferior, com atalhos e estado contextual.
+- Ações para criar, importar e gerenciar projetos reunidas na faixa inferior, com atalhos e estado contextual. A janela pode ser reduzida até 720 px de largura sem perder a navegação principal.
 - Grade de projetos com miniaturas proporcionais, nome, data e estado de seleção.
 - Estado vazio com uma chamada principal para criar o primeiro documento e uma ação secundária para importar.
 
