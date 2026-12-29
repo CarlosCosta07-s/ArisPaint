@@ -4299,7 +4299,9 @@ void Canvas::keyPressEvent(QKeyEvent *e)
         cancelBezierCurve();
         e->accept();
     } else if (m_tool == Tool::RotatedRectangle
-               && m_rotatedRectangleStage > 0 && e->key() == Qt::Key_Escape) {
+               && (m_rotatedRectangleStage > 0 || m_action == Action::Shape)
+               && e->key() == Qt::Key_Escape) {
+        // O gesto pendente também pode sobreviver ao reinício da etapa.
         cancelRotatedRectangle();
         e->accept();
     } else if (m_polygonSelectionActive && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
