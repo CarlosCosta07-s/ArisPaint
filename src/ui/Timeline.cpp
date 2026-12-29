@@ -1824,6 +1824,7 @@ void Timeline::previewAnimation()
             timer->stop();
             audio->sync((*tick * 1000) / fps, false);
             toggle->setText(tr("Reproduzir"));
+            show(*tick, false); // ao pausar, prioriza a qualidade da imagem
         } else {
             if (*tick + 1 >= map.size())
                 *tick = 0;
