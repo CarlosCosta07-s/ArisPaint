@@ -1187,7 +1187,7 @@ void ReferencePanel::refreshLibraryManager()
     }
 
     QString error;
-    const QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
     m_libraryList->clear();
 
     if (!error.isEmpty()) {
