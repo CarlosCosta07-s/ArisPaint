@@ -1395,6 +1395,7 @@ void Timeline::rebuild()
     const auto units = Animation::units(m_doc->layers());
     const int first = Animation::firstFrame(*m_doc);
     const int current = currentFrame();
+    const QVector<int> frameDurations = Animation::holds(*m_doc);
 
     m_updating = true;
     QHash<QByteArray, QImage> used;
@@ -1454,7 +1455,13 @@ void Timeline::rebuild()
         QIcon icon(pixmap);
         icon.addPixmap(pixmap, QIcon::Selected); // a seleção não tinge a miniatura
         m_list->item(row)->setIcon(icon);
-        m_list->item(row)->setText(QString::number(row + 1));
+        const int hold = frameDurations.value(row, 1);
+        m_list->item(row)->setText(
+            QStringLiteral("%1 · %2t").arg(row + 1).arg(hold));
+        m_list->item(row)->setToolTip(
+            tr("Quadro %1\\nDuração: %2 tempo(s) · %3 ms")
+                .arg(row + 1).arg(hold)
+                .arg(qRound(hold * 1000.0 / qMax(1, m_doc->animation().fps))));
     }
     m_thumbnails = used;
     m_list->setCurrentRow(current);
