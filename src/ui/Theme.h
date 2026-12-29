@@ -88,6 +88,21 @@ QListWidget#layerList { border: 1px solid #484b53; border-radius: 12px; padding:
 QListWidget#layerList::item { color: #e8e9ed; border-radius: 9px; padding: 5px 7px; margin: 2px 1px; }
 QListWidget#layerList::item:selected { background: #243d56; border: 1px solid #73b8ff; }
 #timeline { background: #24262b; border-top: 1px solid #484b53; }
+#animationPlaybackOptionsRow {
+    background: #292c32;
+    border: 1px solid #41454d;
+    border-radius: 9px;
+}
+#animationPlaybackOptionsRow QLabel {
+    color: #a9adb6;
+    font-size: 11px;
+    font-weight: 600;
+}
+#animationPlaybackOptionsRow QSpinBox,
+#animationPlaybackOptionsRow QComboBox {
+    min-height: 28px;
+    border-radius: 7px;
+}
 QListWidget#frameList { border: 1px solid #484b53; }
 QListWidget#frameList::item { padding: 2px; color: #cfcce6; }
 QListWidget#frameList::item:selected { background: #245c91; color: white; }
