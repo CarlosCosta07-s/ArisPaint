@@ -1061,6 +1061,13 @@ void ReferencePanel::showLibraryManager()
         heading->setObjectName(QStringLiteral("referenceLibraryHeading"));
         layout->addWidget(heading);
 
+        auto *selectionHint = new QLabel(
+            tr("Selecione uma ou mais imagens. Use Ctrl ou Shift + clique para escolher várias."),
+            m_libraryDialog);
+        selectionHint->setObjectName(QStringLiteral("referenceLibrarySelectionHint"));
+        selectionHint->setWordWrap(true);
+        layout->addWidget(selectionHint);
+
         m_librarySearch = new QLineEdit(m_libraryDialog);
         m_librarySearch->setObjectName(QStringLiteral("referenceLibrarySearch"));
         m_librarySearch->setPlaceholderText(
@@ -1146,6 +1153,9 @@ void ReferencePanel::showLibraryManager()
             const bool hasSelection = !selected.isEmpty();
             const bool singleSelection = selected.size() == 1;
             m_libraryLoadButton->setEnabled(hasSelection);
+            m_libraryLoadButton->setText(selected.size() > 1
+                ? tr("Adicionar %1 ao painel").arg(selected.size())
+                : tr("Adicionar ao painel"));
             m_libraryRenameButton->setEnabled(singleSelection);
             m_libraryDeleteButton->setEnabled(singleSelection);
             m_libraryCategoryEditor->setEnabled(singleSelection);
@@ -1196,6 +1206,7 @@ void ReferencePanel::refreshLibraryManager()
         item->setFlags(Qt::NoItemFlags);
         m_libraryList->addItem(item);
         m_libraryLoadButton->setEnabled(false);
+        m_libraryLoadButton->setText(tr("Adicionar ao painel"));
         m_libraryRenameButton->setEnabled(false);
         m_libraryDeleteButton->setEnabled(false);
         m_libraryCategoryEditor->setEnabled(false);
@@ -1313,6 +1324,9 @@ void ReferencePanel::refreshLibraryManager()
     const bool hasSelection = !selected.isEmpty();
     const bool singleSelection = selected.size() == 1;
     m_libraryLoadButton->setEnabled(hasSelection);
+    m_libraryLoadButton->setText(selected.size() > 1
+        ? tr("Adicionar %1 ao painel").arg(selected.size())
+        : tr("Adicionar ao painel"));
     m_libraryRenameButton->setEnabled(singleSelection);
     m_libraryDeleteButton->setEnabled(singleSelection);
     m_libraryCategoryEditor->setEnabled(singleSelection);
