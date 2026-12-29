@@ -43,6 +43,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 ### Desenho e resposta do traço
 - Preservar amostras e pressão recebidas da caneta, sem depender da taxa de atualização da tela.
 - Separar suavização temporal, correção constante e correção dependente da velocidade.
+- O predefinido inicial Pincel básico usa estabilização moderada de 35%; presets personalizados e dados antigos continuam preservando seus próprios valores.
 - Manter a previsão visual independente dos pontos realmente gravados.
 - Evitar que a prévia redesenhe áreas maiores que as necessárias.
 - Evitar apagamento de fundo redundante durante a pintura.

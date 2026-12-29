@@ -2700,6 +2700,7 @@ private slots:
             QCOMPARE(static_cast<int>(presetNamed(store, "Textura de pontos").settings.texturePattern),
                      static_cast<int>(BrushTexturePattern::Dots));
             QCOMPARE(presetNamed(store, "Pincel básico").category, QStringLiteral("Básico"));
+            QCOMPARE(presetNamed(store, "Pincel básico").settings.stabilizer, qreal(0.35));
             QCOMPARE(presetNamed(store, "Aerógrafo").category, QStringLiteral("Efeitos"));
             QCOMPARE(presetNamed(store, "Lápis de pixel").category, QStringLiteral("Pixel"));
             QCOMPARE(presetNamed(store, "Pincel quadrado").category, QStringLiteral("Formas"));

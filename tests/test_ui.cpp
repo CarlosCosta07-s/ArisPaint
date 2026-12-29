@@ -2367,7 +2367,7 @@ private slots:
         auto *stabilizer = w.findChild<QSlider *>(
             QStringLiteral("brushStabilizerSlider"));
         QVERIFY(stabilizer);
-        QCOMPARE(stabilizer->value(), 20);
+        QCOMPARE(stabilizer->value(), 35); // Pincel básico: suavização moderada
         stabilizer->setValue(72);
         QCOMPARE(w.canvas()->brushSettings().stabilizer, qreal(0.72));
 

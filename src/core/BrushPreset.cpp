@@ -341,6 +341,9 @@ QList<BrushPreset> BrushPresetStore::builtInPresets()
     basic.opacity = 1.0;
     basic.hardness = 0.8;
     basic.pressureSize = true;
+    // O pincel inicial aplica suavização moderada para evitar traços ásperos
+    // sem introduzir a latência de valores altos de estabilização.
+    basic.stabilizer = 0.35;
 
     BrushSettings hard = basic;
     hard.size = 8;
