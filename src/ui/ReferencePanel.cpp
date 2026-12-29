@@ -1264,6 +1264,11 @@ void ReferencePanel::showLibraryManager()
         for (const QString &category : m_libraryCategories)
             m_libraryCategoryEditor->addItem(category, category);
         categoryRow->addWidget(m_libraryCategoryEditor, 1);
+        m_libraryCategoryApplyButton = makeButton(
+            tr("Aplicar às selecionadas"),
+            QStringLiteral("referenceLibraryApplyCategoryButton"),
+            tr("Atribuir a categoria escolhida a todas as imagens selecionadas"));
+        categoryRow->addWidget(m_libraryCategoryApplyButton);
         layout->addLayout(categoryRow);
 
         auto *categoryManagementRow = new QHBoxLayout;
@@ -1321,28 +1326,12 @@ void ReferencePanel::showLibraryManager()
         connect(m_librarySort, qOverload<int>(&QComboBox::currentIndexChanged),
                 this, [this] { refreshLibraryManager(); });
         connect(m_libraryList, &QListWidget::itemSelectionChanged,
-                this, [this] {
-            const QList<QListWidgetItem *> selected = m_libraryList->selectedItems();
-            const bool hasSelection = !selected.isEmpty();
-            const bool singleSelection = selected.size() == 1;
-            m_libraryLoadButton->setEnabled(hasSelection);
-            m_libraryLoadButton->setText(selected.size() > 1
-                ? tr("Adicionar %1 ao painel").arg(selected.size())
-                : tr("Adicionar ao painel"));
-            m_libraryRenameButton->setEnabled(singleSelection);
-            m_libraryDeleteButton->setEnabled(singleSelection);
-            m_libraryCategoryEditor->setEnabled(singleSelection);
-            if (singleSelection) {
-                const QString category = selected.first()->data(
-                    Qt::UserRole + 1).toString();
-                const QSignalBlocker blocker(m_libraryCategoryEditor);
-                const int index = m_libraryCategoryEditor->findData(category);
-                m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
-            }
-        });
+                this, &ReferencePanel::updateLibrarySelectionActions);
         connect(m_libraryCategoryEditor,
                 qOverload<int>(&QComboBox::currentIndexChanged),
                 this, [this] { updateLibraryCategory(); });
+        connect(m_libraryCategoryApplyButton, &QPushButton::clicked,
+                this, &ReferencePanel::applyLibraryCategoryToSelection);
         connect(m_libraryCategoryManagement,
                 qOverload<int>(&QComboBox::currentIndexChanged),
                 this, [this] { updateLibraryCategoryActions(); });
@@ -1393,7 +1382,9 @@ void ReferencePanel::refreshLibraryManager()
         m_libraryLoadButton->setText(tr("Adicionar ao painel"));
         m_libraryRenameButton->setEnabled(false);
         m_libraryDeleteButton->setEnabled(false);
+        m_libraryDeleteButton->setText(tr("Excluir"));
         m_libraryCategoryEditor->setEnabled(false);
+        m_libraryCategoryApplyButton->setEnabled(false);
         m_libraryCategoryManagement->setEnabled(false);
         m_libraryCategoryAddButton->setEnabled(false);
         m_libraryCategoryRenameButton->setEnabled(false);
@@ -1508,28 +1499,117 @@ void ReferencePanel::refreshLibraryManager()
         m_libraryList->addItem(empty);
     }
 
-    const QList<QListWidgetItem *> selected = m_libraryList->selectedItems();
-    const bool hasSelection = !selected.isEmpty();
-    const bool singleSelection = selected.size() == 1;
-    m_libraryLoadButton->setEnabled(hasSelection);
-    m_libraryLoadButton->setText(selected.size() > 1
-        ? tr("Adicionar %1 ao painel").arg(selected.size())
-        : tr("Adicionar ao painel"));
-    m_libraryRenameButton->setEnabled(singleSelection);
-    m_libraryDeleteButton->setEnabled(singleSelection);
-    m_libraryCategoryEditor->setEnabled(singleSelection);
+    updateLibrarySelectionActions();
     m_libraryCategoryManagement->setEnabled(true);
-    if (singleSelection) {
-        const QSignalBlocker blocker(m_libraryCategoryEditor);
-        const int index = m_libraryCategoryEditor->findData(
-            selected.first()->data(Qt::UserRole + 1).toString());
-        m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
-    }
     updateLibraryCategoryActions();
     m_libraryCategoryAddButton->setEnabled(true);
     m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1/%2)")
         .arg(visibleEntries)
         .arg(entries.size()));
+}
+
+void ReferencePanel::updateLibrarySelectionActions()
+{
+    if (!m_libraryList || !m_libraryLoadButton || !m_libraryCategoryEditor)
+        return;
+
+    const QList<QListWidgetItem *> selected = m_libraryList->selectedItems();
+    const bool hasSelection = !selected.isEmpty();
+    const bool singleSelection = selected.size() == 1;
+    const bool multipleSelection = selected.size() > 1;
+
+    m_libraryLoadButton->setEnabled(hasSelection);
+    m_libraryLoadButton->setText(multipleSelection
+        ? tr("Adicionar %1 ao painel").arg(selected.size())
+        : tr("Adicionar ao painel"));
+    m_libraryRenameButton->setEnabled(singleSelection);
+    m_libraryDeleteButton->setEnabled(hasSelection);
+    m_libraryDeleteButton->setText(multipleSelection
+        ? tr("Excluir %1").arg(selected.size()) : tr("Excluir"));
+    m_libraryCategoryEditor->setEnabled(hasSelection);
+    m_libraryCategoryApplyButton->setEnabled(multipleSelection);
+
+    if (hasSelection) {
+        QString commonCategory = selected.first()->data(Qt::UserRole + 1).toString();
+        const bool mixedCategories = std::any_of(
+            selected.cbegin() + 1, selected.cend(),
+            [&commonCategory](const QListWidgetItem *item) {
+                return item->data(Qt::UserRole + 1).toString() != commonCategory;
+            });
+        const QSignalBlocker blocker(m_libraryCategoryEditor);
+        int targetIndex = -1;
+        if (mixedCategories) {
+            const QString mixedValue = QStringLiteral("__mixed_categories__");
+            targetIndex = m_libraryCategoryEditor->findData(mixedValue);
+            if (targetIndex < 0) {
+                m_libraryCategoryEditor->addItem(
+                    tr("Categorias variadas — escolha uma"), mixedValue);
+                targetIndex = m_libraryCategoryEditor->count() - 1;
+            }
+        } else {
+            targetIndex = m_libraryCategoryEditor->findData(commonCategory);
+            const int mixedIndex = m_libraryCategoryEditor->findData(
+                QStringLiteral("__mixed_categories__"));
+            if (mixedIndex >= 0)
+                m_libraryCategoryEditor->removeItem(mixedIndex);
+        }
+        m_libraryCategoryEditor->setCurrentIndex(qMax(0, targetIndex));
+    } else {
+        const QSignalBlocker blocker(m_libraryCategoryEditor);
+        const int mixedIndex = m_libraryCategoryEditor->findData(
+            QStringLiteral("__mixed_categories__"));
+        if (mixedIndex >= 0)
+            m_libraryCategoryEditor->removeItem(mixedIndex);
+    }
+}
+
+void ReferencePanel::applyLibraryCategoryToSelection()
+{
+    if (!m_libraryList)
+        return;
+    QStringList selectedIds;
+    for (const QListWidgetItem *item : m_libraryList->selectedItems()) {
+        const QString id = item->data(Qt::UserRole).toString();
+        if (!id.isEmpty() && !selectedIds.contains(id))
+            selectedIds.append(id);
+    }
+    if (selectedIds.size() < 2)
+        return;
+
+    const QString category = m_libraryCategoryEditor->currentData().toString();
+    if (category == QStringLiteral("__mixed_categories__")
+        || !m_libraryCategories.contains(category)) {
+        m_hint->setText(tr("Escolha uma categoria válida antes de aplicar às imagens."));
+        return;
+    }
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+
+    int updated = 0;
+    const QSet<QString> ids(selectedIds.cbegin(), selectedIds.cend());
+    for (LibraryEntry &entry : entries) {
+        if (ids.contains(entry.id) && entry.category != category) {
+            entry.category = category;
+            ++updated;
+        }
+    }
+    if (updated == 0) {
+        m_hint->setText(tr("As imagens selecionadas já pertencem a essa categoria."));
+        return;
+    }
+    if (!writeLibraryIndex(entries, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+
+    m_hint->setText(tr("%1 imagem(ns) movida(s) para “%2”.")
+                        .arg(updated).arg(category));
+    refreshLibraryManager();
 }
 
 void ReferencePanel::updateLibraryCategory()
@@ -1830,25 +1910,68 @@ void ReferencePanel::loadSelectedLibraryReference()
 
 void ReferencePanel::deleteSelectedLibraryReference()
 {
-    if (!m_libraryList || m_libraryList->selectedItems().size() != 1)
+    if (!m_libraryList)
         return;
-    const QListWidgetItem *selected = m_libraryList->selectedItems().first();
-    const QString id = selected->data(Qt::UserRole).toString();
-    if (id.isEmpty())
+
+    QStringList selectedIds;
+    for (const QListWidgetItem *item : m_libraryList->selectedItems()) {
+        const QString id = item->data(Qt::UserRole).toString();
+        if (!id.isEmpty() && !selectedIds.contains(id))
+            selectedIds.append(id);
+    }
+    if (selectedIds.isEmpty())
         return;
+
+    const bool multiple = selectedIds.size() > 1;
+    const QString title = multiple
+        ? tr("Excluir referências salvas") : tr("Excluir referência salva");
+    const QString question = multiple
+        ? tr("Excluir %1 imagens selecionadas da biblioteca? Os arquivos já abertos no painel não serão removidos.")
+              .arg(selectedIds.size())
+        : tr("Excluir esta imagem da biblioteca? A cópia já aberta no painel não será removida.");
     if (QMessageBox::question(
-            m_libraryDialog, tr("Excluir referência salva"),
-            tr("Excluir esta imagem da biblioteca? A cópia já aberta no painel não será removida."),
+            m_libraryDialog, title, question,
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
 
     QString error;
-    if (!deleteLibraryReference(id, &error)) {
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
         m_hint->setText(error);
         return;
     }
-    m_hint->setText(tr("Referência removida da biblioteca."));
+
+    QSet<QString> ids(selectedIds.cbegin(), selectedIds.cend());
+    QStringList imagePaths;
+    QVector<LibraryEntry> remaining;
+    remaining.reserve(entries.size());
+    int removed = 0;
+    for (const LibraryEntry &entry : entries) {
+        if (ids.contains(entry.id)) {
+            imagePaths.append(libraryImagePath(entry.id));
+            ++removed;
+        } else {
+            remaining.append(entry);
+        }
+    }
+    if (removed == 0) {
+        m_hint->setText(tr("As imagens selecionadas não estão mais na biblioteca."));
+        refreshLibraryManager();
+        return;
+    }
+    if (!writeLibraryIndex(remaining, &error)) {
+        m_hint->setText(error);
+        return;
+    }
+
+    // Primeiro publica o índice sem as entradas; só depois remove os PNGs.
+    for (const QString &path : imagePaths)
+        QFile::remove(path);
+    m_libraryButton->setText(tr("Biblioteca (%1)").arg(remaining.size()));
+    m_hint->setText(multiple
+        ? tr("%1 imagens foram removidas da biblioteca.").arg(removed)
+        : tr("Referência removida da biblioteca."));
     refreshLibraryManager();
 }
 
