@@ -1086,5 +1086,21 @@ QDockWidget::title {
     border-color: #68c6ec;
 }
 )");
+    style += QStringLiteral(R"(
+QSplitter::handle:vertical {
+    background: #354f66;
+    height: 8px;
+}
+QSplitter::handle:vertical:hover {
+    background: #53b5df;
+}
+QSplitter::handle:horizontal {
+    background: #354f66;
+    width: 8px;
+}
+QSplitter::handle:horizontal:hover {
+    background: #53b5df;
+}
+)");
     return style;
 }

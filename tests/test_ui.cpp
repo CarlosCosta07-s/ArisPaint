@@ -7401,6 +7401,36 @@ private slots:
         QVERIFY(list->item(3)->isSelected());
     }
 
+    void canvasAndAnimationTimelineUseResizableSplitter()
+    {
+        MainWindow window;
+        auto *splitter = window.findChild<QSplitter *>(
+            QStringLiteral("canvasTimelineSplitter"));
+        auto *timeline = window.findChild<Timeline *>();
+        QVERIFY(splitter);
+        QVERIFY(timeline);
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        QCOMPARE(splitter->handleWidth(), 8);
+        QCOMPARE(splitter->widget(0), static_cast<QWidget *>(window.canvas()));
+        QCOMPARE(splitter->widget(1), static_cast<QWidget *>(timeline));
+        QVERIFY(!splitter->isCollapsible(0));
+        QVERIFY(splitter->isCollapsible(1));
+
+        window.initializeNewDocument(QSize(320, 180), Qt::white);
+        window.startAnimation(16);
+        QVERIFY(!timeline->isHidden());
+
+        window.resize(1180, 820);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        splitter->setSizes({520, 220});
+        QCoreApplication::processEvents();
+        const QList<int> sizes = splitter->sizes();
+        QCOMPARE(sizes.size(), 2);
+        QVERIFY(sizes.at(0) > sizes.at(1));
+        QVERIFY(splitter->handle(1)->isEnabled());
+    }
+
     void animationTimelineSeparatesTransportAndPlaybackSettings()
     {
         Document document;

@@ -107,6 +107,7 @@
 #include <QToolBar>
 #include <QTextEdit>
 #include <QVBoxLayout>
+#include <QSplitter>
 
 #include <cmath>
 
@@ -417,9 +418,21 @@ MainWindow::MainWindow(QWidget *parent)
     buildTools();
     QWidget *sliders = buildSliders(); // criados antes: os pincéis prontos os atualizam
     layout->addWidget(buildTopBar());
-    layout->addWidget(m_canvas, 1);
+    auto *canvasTimelineSplitter = new QSplitter(Qt::Vertical, central);
+    canvasTimelineSplitter->setObjectName(QStringLiteral("canvasTimelineSplitter"));
+    canvasTimelineSplitter->setHandleWidth(8);
+    canvasTimelineSplitter->setChildrenCollapsible(false);
+    canvasTimelineSplitter->setCollapsible(0, false);
+    canvasTimelineSplitter->setCollapsible(1, true);
+    canvasTimelineSplitter->setStretchFactor(0, 1);
+    canvasTimelineSplitter->setStretchFactor(1, 0);
+    canvasTimelineSplitter->addWidget(m_canvas);
     m_timeline = new Timeline(m_doc, m_canvas);
-    layout->addWidget(m_timeline);
+    m_timeline->setMinimumHeight(150);
+    m_timeline->setMaximumHeight(440);
+    canvasTimelineSplitter->addWidget(m_timeline);
+    canvasTimelineSplitter->setSizes({620, 220});
+    layout->addWidget(canvasTimelineSplitter, 1);
     layout->addWidget(buildBottomBar(sliders));
     buildPanels();
     layout->insertWidget(1, buildToolOptions());
