@@ -473,7 +473,7 @@ void LibraryWindow::buildUi()
 {
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("libraryRoot"));
-    auto *root = new QVBoxLayout(central);
+    auto *root = new QHBoxLayout(central);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
@@ -482,23 +482,53 @@ void LibraryWindow::buildUi()
         button->setAccentColor(QColor("#4c9fff"));
         button->setObjectName(QLatin1String(name));
         button->setText(text);
+        button->setAccessibleName(text);
+        button->setToolTip(text);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setMinimumHeight(38);
+        button->setMinimumHeight(40);
         return button;
     };
 
+    // Navegação persistente: as áreas principais ficam sempre no mesmo lugar.
+    auto *navigation = new QFrame(central);
+    navigation->setObjectName(QStringLiteral("libraryNavigation"));
+    navigation->setFixedWidth(176);
+    auto *navigationLayout = new QVBoxLayout(navigation);
+    navigationLayout->setContentsMargins(12, 18, 12, 16);
+    navigationLayout->setSpacing(9);
+    auto *brand = new QWidget(navigation);
+    auto *brandLayout = new QHBoxLayout(brand);
+    brandLayout->setContentsMargins(2, 0, 2, 8);
+    brandLayout->setSpacing(9);
+    auto *brandIcon = new QLabel(brand);
+    brandIcon->setPixmap(QPixmap::fromImage(Icons::applicationIconImage(30)));
+    brandIcon->setFixedSize(30, 30);
+    brandIcon->setToolTip(QStringLiteral("ArisPaint"));
+    brandLayout->addWidget(brandIcon);
+    auto *brandName = new QLabel(QStringLiteral("ArisPaint"), brand);
+    brandName->setObjectName(QStringLiteral("libraryBrandName"));
+    brandLayout->addWidget(brandName);
+    brandLayout->addStretch();
+    navigationLayout->addWidget(brand);
+    auto *navigationHeading = new QLabel(tr("BIBLIOTECA"), navigation);
+    navigationHeading->setObjectName(QStringLiteral("libraryNavigationHeading"));
+    navigationLayout->addWidget(navigationHeading);
+
+    auto *mainColumn = new QWidget(central);
+    mainColumn->setObjectName(QStringLiteral("libraryMainColumn"));
+    auto *mainLayout = new QVBoxLayout(mainColumn);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(0);
+    root->addWidget(navigation);
+    root->addWidget(mainColumn, 1);
+
     // ---- topo: voltar, título com a contagem, busca e seleção
-    auto *header = new QWidget(central);
+    auto *header = new QWidget(mainColumn);
     header->setObjectName(QStringLiteral("libraryHeader"));
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(24, 10, 24, 10);
     headerLayout->setSpacing(10);
 
-    auto *mark = new QLabel(header);
-    mark->setPixmap(QPixmap::fromImage(Icons::applicationIconImage(34)));
-    mark->setFixedSize(34, 34);
-    mark->setToolTip(QStringLiteral("ArisPaint"));
-    headerLayout->addWidget(mark);
     m_upButton = flat(header, tr("‹  Voltar"), "libraryUpButton");
     connect(m_upButton, &QToolButton::clicked, this, [this] {
         const QString parent = QFileInfo(m_currentFolder).dir().absolutePath();
@@ -575,22 +605,24 @@ void LibraryWindow::buildUi()
         m_projects->viewport()->update();
     });
     headerLayout->addWidget(m_selectButton);
-    root->addWidget(header);
+    mainLayout->addWidget(header);
 
-    // ---- abas e pasta da biblioteca
-    m_content = new QWidget(central);
+    // Navegação lateral; a contagem permanece junto ao conteúdo principal.
+    m_content = new QWidget(mainColumn);
     m_content->setObjectName(QStringLiteral("libraryContent"));
     auto *contentLayout = new QVBoxLayout(m_content);
     contentLayout->setContentsMargins(24, 16, 24, 12);
     contentLayout->setSpacing(12);
-    auto *tabs = new QHBoxLayout;
+
+    auto *tabs = new QVBoxLayout;
     tabs->setSpacing(6);
-    auto *libraryButton = flat(m_content, tr("Galeria"), "libraryHomeButton");
-    auto *recentButton = flat(m_content, tr("Recentes"), "libraryRecentButton");
-    auto *favoritesButton = flat(m_content, tr("Favoritos"), "libraryFavoritesButton");
+    auto *libraryButton = flat(navigation, tr("Galeria"), "libraryHomeButton");
+    auto *recentButton = flat(navigation, tr("Recentes"), "libraryRecentButton");
+    auto *favoritesButton = flat(navigation, tr("Favoritos"), "libraryFavoritesButton");
     for (AnimatedToolButton *button : {libraryButton, recentButton, favoritesButton}) {
         button->setCheckable(true);
-        button->setMinimumWidth(96);
+        button->setMinimumHeight(42);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         tabs->addWidget(button);
     }
     libraryButton->setChecked(true);
@@ -610,16 +642,20 @@ void LibraryWindow::buildUi()
         showTab(favoritesButton);
         setLocation(m_rootFolder, false, true);
     });
-    tabs->addStretch();
-    m_countLabel = new QLabel(m_content);
-    m_countLabel->setObjectName(QStringLiteral("libraryItemCount"));
-    tabs->addWidget(m_countLabel);
-    tabs->addSpacing(10);
-    m_storagePath = new QLabel(QDir::toNativeSeparators(m_rootFolder), m_content);
+    navigationLayout->addLayout(tabs);
+    navigationLayout->addStretch();
+
+    auto *storageHeading = new QLabel(tr("ARMAZENAMENTO"), navigation);
+    storageHeading->setObjectName(QStringLiteral("libraryNavigationHeading"));
+    navigationLayout->addWidget(storageHeading);
+    m_storagePath = new QLabel(QDir::toNativeSeparators(m_rootFolder), navigation);
     m_storagePath->setObjectName(QStringLiteral("libraryStoragePath"));
-    m_storagePath->setMaximumWidth(320);
-    tabs->addWidget(m_storagePath);
-    auto *folderButton = flat(m_content, tr("Alterar pasta…"), "openLibraryFolderButton");
+    m_storagePath->setWordWrap(true);
+    m_storagePath->setMaximumWidth(156);
+    m_storagePath->setToolTip(QDir::toNativeSeparators(m_rootFolder));
+    navigationLayout->addWidget(m_storagePath);
+    auto *folderButton = flat(navigation, tr("Alterar pasta…"), "openLibraryFolderButton");
+    folderButton->setToolTip(tr("Escolher onde os projetos do ArisPaint são armazenados."));
     connect(folderButton, &QToolButton::clicked, this, [this, showTab, libraryButton] {
         const QString folder = QFileDialog::getExistingDirectory(
             this, tr("Escolher pasta da biblioteca"), m_currentFolder);
@@ -631,11 +667,19 @@ void LibraryWindow::buildUi()
                            QStringLiteral("ArisPaint"), QStringLiteral("ArisPaint"));
         settings.setValue(QStringLiteral("library/folder"), m_rootFolder);
         m_storagePath->setText(QDir::toNativeSeparators(m_rootFolder));
+        m_storagePath->setToolTip(QDir::toNativeSeparators(m_rootFolder));
         showTab(libraryButton);
         setLocation(m_rootFolder, false, false);
     });
-    tabs->addWidget(folderButton);
-    contentLayout->addLayout(tabs);
+    navigationLayout->addWidget(folderButton);
+
+    auto *collectionBar = new QHBoxLayout;
+    collectionBar->setContentsMargins(0, 0, 0, 8);
+    m_countLabel = new QLabel(m_content);
+    m_countLabel->setObjectName(QStringLiteral("libraryItemCount"));
+    collectionBar->addWidget(m_countLabel);
+    collectionBar->addStretch();
+    contentLayout->addLayout(collectionBar);
 
     // ---- grade
     m_stack = new QStackedWidget(m_content);
@@ -747,8 +791,8 @@ void LibraryWindow::buildUi()
     m_inspector = buildInspector(m_content);
     browser->addWidget(m_inspector);
     contentLayout->addLayout(browser, 1);
-    root->addWidget(m_content, 1);
-    root->addWidget(buildActionBar(central));
+    mainLayout->addWidget(m_content, 1);
+    mainLayout->addWidget(buildActionBar(mainColumn));
     connect(m_projects, &QListWidget::itemSelectionChanged,
             this, &LibraryWindow::updateActions);
 
@@ -1512,32 +1556,36 @@ void LibraryWindow::openInEditor(const QString &path, bool createNew,
 void LibraryWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    const int availableWidth = width();
+    const auto *navigation = findChild<QFrame *>(QStringLiteral("libraryNavigation"));
+    const int availableWidth = width() - (navigation ? navigation->width() : 0);
 
     if (m_locationLabel)
-        m_locationLabel->setVisible(availableWidth >= 980);
+        m_locationLabel->setVisible(availableWidth >= 700);
     if (m_storagePath)
-        m_storagePath->setVisible(availableWidth >= 1040);
+        m_storagePath->setVisible(availableWidth >= 620);
     if (m_sort)
         m_sort->setVisible(availableWidth >= 900);
     if (m_upButton)
-        m_upButton->setText(availableWidth < 900 ? tr("‹") : tr("‹  Voltar"));
+        m_upButton->setText(availableWidth < 720 ? tr("‹") : tr("‹  Voltar"));
     if (m_search)
-        m_search->setMaximumWidth(availableWidth < 1100 ? 180 : 260);
+        m_search->setMaximumWidth(availableWidth < 760 ? 150 : 260);
+    if (auto *openButton = findChild<QToolButton *>(QStringLiteral("openProjectButton")))
+        openButton->setVisible(availableWidth >= 620);
     if (m_inspector)
-        m_inspector->setFixedWidth(qBound(176, availableWidth / 6, 232));
+        m_inspector->setFixedWidth(qBound(160, availableWidth / 6, 232));
 
     if (QWidget *actionBar = findChild<QWidget *>(QStringLiteral("libraryActionBar"))) {
         if (auto *box = qobject_cast<QHBoxLayout *>(actionBar->layout())) {
-            const int margin = availableWidth < 1000 ? 14 : 24;
-            box->setContentsMargins(margin, 12, margin, 12);
-            box->setSpacing(availableWidth < 1000 ? 6 : 8);
+            const int margin = availableWidth < 760 ? 8 : availableWidth < 1000 ? 14 : 24;
+            box->setContentsMargins(margin, 10, margin, 10);
+            box->setSpacing(availableWidth < 760 ? 4 : availableWidth < 1000 ? 6 : 8);
         }
-        const int buttonWidth = availableWidth < 1000 ? 76 : 82;
+        const int buttonWidth = availableWidth < 760 ? 58 : availableWidth < 1000 ? 76 : 82;
         for (QToolButton *button : actionBar->findChildren<QToolButton *>()) {
             button->setMinimumWidth(button == m_editButton
-                ? (availableWidth < 1000 ? 108 : 124) : buttonWidth);
-            button->setMinimumHeight(availableWidth < 1000 ? 36 : 38);
+                ? (availableWidth < 760 ? 90 : availableWidth < 1000 ? 108 : 124)
+                : buttonWidth);
+            button->setMinimumHeight(availableWidth < 760 ? 34 : 38);
         }
     }
 }

@@ -3480,6 +3480,52 @@ private slots:
         QTRY_COMPARE(location->text(), QDir::toNativeSeparators(folderPath));
     }
 
+    void libraryUsesPersistentNavigationSidebar()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LibraryWindow window(directory.path());
+        auto *navigation = window.findChild<QFrame *>(
+            QStringLiteral("libraryNavigation"));
+        auto *mainColumn = window.findChild<QWidget *>(
+            QStringLiteral("libraryMainColumn"));
+        auto *gallery = window.findChild<QToolButton *>(
+            QStringLiteral("libraryHomeButton"));
+        auto *recent = window.findChild<QToolButton *>(
+            QStringLiteral("libraryRecentButton"));
+        auto *favorites = window.findChild<QToolButton *>(
+            QStringLiteral("libraryFavoritesButton"));
+        auto *folder = window.findChild<QToolButton *>(
+            QStringLiteral("openLibraryFolderButton"));
+        QVERIFY(navigation);
+        QVERIFY(mainColumn);
+        QVERIFY(gallery);
+        QVERIFY(recent);
+        QVERIFY(favorites);
+        QVERIFY(folder);
+        QCOMPARE(navigation->width(), 176);
+        QVERIFY(gallery->isChecked());
+
+        recent->click();
+        QVERIFY(recent->isChecked());
+        QVERIFY(!gallery->isChecked());
+        favorites->click();
+        QVERIFY(favorites->isChecked());
+        QVERIFY(!recent->isChecked());
+        gallery->click();
+        QVERIFY(gallery->isChecked());
+
+        window.resize(820, 620);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(navigation->isVisible());
+        QVERIFY(mainColumn->isVisible());
+        QVERIFY(folder->isVisible());
+        window.resize(760, 560);
+        QTRY_VERIFY(navigation->isVisible());
+        QTRY_VERIFY(mainColumn->isVisible());
+    }
+
     void newCanvasPresetSelectionTracksManualDimensionChanges()
     {
         NewCanvasDialog dialog;

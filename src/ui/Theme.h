@@ -637,6 +637,53 @@ QDialog#newCanvasDialog QTabWidget#newCanvasCategories > QTabBar::tab:selected {
     font-size: 11px;
     font-weight: 600;
 }
+/* Galeria com navegação lateral persistente e área de projetos independente. */
+#libraryNavigation {
+    background: #222429;
+    border-right: 1px solid #41454d;
+}
+#libraryBrandName {
+    color: #f4f5f7;
+    font-size: 15px;
+    font-weight: 750;
+}
+#libraryNavigationHeading {
+    color: #858b96;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 8px 5px 3px 5px;
+}
+#libraryNavigation QToolButton {
+    text-align: left;
+    padding: 8px 11px;
+    border-radius: 9px;
+    color: #c1c4cb;
+}
+#libraryNavigation QToolButton:checked {
+    color: #ffffff;
+    background: #243d56;
+    border: 1px solid #456b91;
+    font-weight: 650;
+}
+#libraryNavigation QToolButton:hover:!checked {
+    background: #30343b;
+    color: #f4f5f7;
+}
+#libraryNavigation QToolButton#openLibraryFolderButton {
+    padding: 7px 8px;
+    font-size: 11px;
+}
+#libraryMainColumn {
+    background: #27292d;
+}
+#libraryHeader {
+    border-bottom: 1px solid #3d4047;
+}
+#libraryContent {
+    background: #27292d;
+}
+
 /* Speedpaint e paleta de comandos herdam os controles do aplicativo inteiro. */
 QDialog#speedpaintDialog { background: #27292d; }
 QDialog#speedpaintDialog QToolButton {
