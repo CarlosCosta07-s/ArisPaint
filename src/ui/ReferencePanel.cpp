@@ -1591,7 +1591,9 @@ void ReferencePanel::applyLibraryCategoryToSelection()
     }
 
     int updated = 0;
-    const QSet<QString> ids(selectedIds.cbegin(), selectedIds.cend());
+    QSet<QString> ids;
+    for (const QString &id : selectedIds)
+        ids.insert(id);
     for (LibraryEntry &entry : entries) {
         if (ids.contains(entry.id) && entry.category != category) {
             entry.category = category;
