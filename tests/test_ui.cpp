@@ -10680,6 +10680,10 @@ private slots:
             QStringLiteral("referenceLibraryDeleteCategoryButton"));
         QVERIFY(list && editor && categoryManagement && filter && addCategory
                 && renameCategory && deleteCategory);
+        QCOMPARE(categoryManagement->currentData().toString(),
+                 QStringLiteral("Geral"));
+        QVERIFY(!renameCategory->isEnabled());
+        QVERIFY(!deleteCategory->isEnabled());
 
         QTimer::singleShot(0, [] {
             for (QWidget *widget : QApplication::topLevelWidgets()) {
