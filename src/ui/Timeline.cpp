@@ -1126,12 +1126,25 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_info = new QLabel;
     m_info->setObjectName(QStringLiteral("animationInfo"));
     bar->addWidget(m_info);
-    bar->addWidget(new QLabel(tr("Quadros/s")));
+    connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
+                   tr("GIF, vídeo MP4/WebM/AVI ou sequência de imagens")),
+            &QToolButton::clicked, this, &Timeline::exportAnimation);
+    layout->addLayout(bar);
+
+    // Ajustes de tempo e navegação ficam separados dos comandos de edição de quadros.
+    auto *playbackOptionsRow = new QFrame(this);
+    playbackOptionsRow->setObjectName(QStringLiteral("animationPlaybackOptionsRow"));
+    auto *playbackOptions = new QHBoxLayout(playbackOptionsRow);
+    playbackOptions->setContentsMargins(10, 3, 10, 3);
+    playbackOptions->setSpacing(8);
+    playbackOptions->addWidget(new QLabel(tr("Quadros por segundo")));
     m_fps = new QSpinBox;
     m_fps->setObjectName(QStringLiteral("fpsSpin"));
     m_fps->setRange(1, 30);
-    bar->addWidget(m_fps);
-    bar->addWidget(new QLabel(tr("Reprodução")));
+    m_fps->setToolTip(tr("Define quantos quadros são exibidos por segundo."));
+    playbackOptions->addWidget(m_fps);
+    playbackOptions->addSpacing(10);
+    playbackOptions->addWidget(new QLabel(tr("Repetição")));
     m_playbackMode = new QComboBox;
     m_playbackMode->setObjectName(QStringLiteral("playbackModeCombo"));
     m_playbackMode->addItem(tr("Repetir"), 0);
@@ -1139,8 +1152,9 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_playbackMode->addItem(tr("Uma vez"), 2);
     m_playbackMode->setToolTip(
         tr("Escolhe entre repetir a sequência, percorrê-la nos dois sentidos ou pará-la no final."));
-    bar->addWidget(m_playbackMode);
-    bar->addWidget(new QLabel(tr("Ir para quadro")));
+    playbackOptions->addWidget(m_playbackMode);
+    playbackOptions->addSpacing(10);
+    playbackOptions->addWidget(new QLabel(tr("Ir para quadro")));
     m_frameNumber = new QSpinBox;
     m_frameNumber->setObjectName(QStringLiteral("frameNumberSpin"));
     m_frameNumber->setRange(1, 1);
@@ -1148,13 +1162,11 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_frameNumber->setMaximumWidth(92);
     m_frameNumber->setToolTip(
         tr("Digite o número do quadro e pressione Enter para navegar diretamente até ele."));
-    bar->addWidget(m_frameNumber);
+    playbackOptions->addWidget(m_frameNumber);
+    playbackOptions->addStretch();
     connect(m_frameNumber, qOverload<int>(&QSpinBox::valueChanged),
             this, [this](int frame) { selectFrame(frame - 1); });
-    connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
-                   tr("GIF, vídeo MP4/WebM/AVI ou sequência de imagens")),
-            &QToolButton::clicked, this, &Timeline::exportAnimation);
-    layout->addLayout(bar);
+    layout->addWidget(playbackOptionsRow);
 
     auto *options = new QHBoxLayout;
     options->setSpacing(6);

@@ -58,7 +58,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Decodificação e atualização visual devem ser separadas da medição do tempo para que quadros lentos não alterem a duração total.
 
 ### Animação quadro a quadro
-- Timeline com hierarquia clara para quadros, camadas, seleção e duração.
+- Timeline com hierarquia clara para quadros, camadas, seleção e duração. Transporte, FPS, modo de repetição e navegação por número ficam em grupos separados.
 - Reprodução com relógio monotônico e atualização temporal precisa.
 - Prévia maior sem alterar o quadro editado, com escala rápida enquanto reproduz e escala suave ao pausar ou buscar quadros.
 - Papel de seda com controles acessíveis de quadros anteriores/posteriores, opacidade e cor.

@@ -7358,6 +7358,43 @@ private slots:
         QVERIFY(list->item(3)->isSelected());
     }
 
+    void animationTimelineSeparatesTransportAndPlaybackSettings()
+    {
+        Document document;
+        document.reset(QSize(160, 120), Qt::white);
+        AnimationSettings settings = document.animation();
+        settings.enabled = true;
+        settings.fps = 12;
+        document.setAnimation(settings);
+        document.addLayer();
+        document.addLayer();
+        Canvas canvas(&document);
+        Timeline timeline(&document, &canvas);
+
+        auto *playbackOptions = timeline.findChild<QFrame *>(
+            QStringLiteral("animationPlaybackOptionsRow"));
+        auto *fps = timeline.findChild<QSpinBox *>(QStringLiteral("fpsSpin"));
+        auto *mode = timeline.findChild<QComboBox *>(
+            QStringLiteral("playbackModeCombo"));
+        auto *frameNumber = timeline.findChild<QSpinBox *>(
+            QStringLiteral("frameNumberSpin"));
+        auto *play = timeline.findChild<QToolButton *>(
+            QStringLiteral("playButton"));
+        auto *addFrame = timeline.findChild<QToolButton *>(
+            QStringLiteral("addFrameButton"));
+        QVERIFY(playbackOptions);
+        QVERIFY(fps);
+        QVERIFY(mode);
+        QVERIFY(frameNumber);
+        QVERIFY(play);
+        QVERIFY(addFrame);
+        QVERIFY(playbackOptions->isAncestorOf(fps));
+        QVERIFY(playbackOptions->isAncestorOf(mode));
+        QVERIFY(playbackOptions->isAncestorOf(frameNumber));
+        QVERIFY(!playbackOptions->isAncestorOf(play));
+        QVERIFY(!playbackOptions->isAncestorOf(addFrame));
+    }
+
     void animationAudioTrackDialogEditsClipsAndReordersTracks()
     {
         MainWindow w;
