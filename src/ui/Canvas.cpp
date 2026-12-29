@@ -1482,36 +1482,39 @@ void Canvas::paintEvent(QPaintEvent *event)
     if (!area.isEmpty()) {
         QImage composed = Document::blankImage(area.size());
         QPainter composer(&composed);
-        const bool previewing = !m_preview.isNull() || m_transforming
-            || m_action == Action::Painting || m_action == Action::Shape
-            || m_action == Action::Gradient || m_action == Action::Smudging
-            || m_action == Action::Moving || m_action == Action::MovingSelection;
-        const bool pixelPreview = !m_editingMask || m_action != Action::Painting;
-        QImage preview;
-        if (previewing && pixelPreview)
-            preview = activePreview(area);
-        composeLayers(composer, shownLayers(), m_doc->groups(), area,
-                      previewing && pixelPreview ? m_layer : -1,
-                      previewing && pixelPreview ? &preview : nullptr,
-                      m_doc->soloMode() ? m_doc->activeIndex() : -1);
-        if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
-            const QImage mask = activeMaskPreview(area);
-            QImage overlay(area.size(), QImage::Format_ARGB32_Premultiplied);
-            for (int y = 0; y < mask.height(); ++y) {
-                const QRgb *maskLine = reinterpret_cast<const QRgb *>(mask.constScanLine(y));
-                QRgb *overlayLine = reinterpret_cast<QRgb *>(overlay.scanLine(y));
-                for (int x = 0; x < mask.width(); ++x) {
-                    const int alpha = (255 - qRed(maskLine[x])) * 115 / 255;
-                    overlayLine[x] = qPremultiply(qRgba(235, 35, 45, alpha));
-                }
-            }
-            composer.drawImage(QPoint(0, 0), overlay);
-        }
         if (!m_playbackImage.isNull()) {
+            // Os quadros já chegam rasterizados. Durante a reprodução, compor
+            // novamente todas as camadas em cada repaint só desperdiça CPU.
             composer.setCompositionMode(QPainter::CompositionMode_Source);
             composer.drawImage(QPoint(0, 0), m_playbackImage, area);
-        } else if (m_onion.size() == m_doc->size()) {
-            composer.drawImage(QPoint(0, 0), m_onion, area);
+        } else {
+            const bool previewing = !m_preview.isNull() || m_transforming
+                || m_action == Action::Painting || m_action == Action::Shape
+                || m_action == Action::Gradient || m_action == Action::Smudging
+                || m_action == Action::Moving || m_action == Action::MovingSelection;
+            const bool pixelPreview = !m_editingMask || m_action != Action::Painting;
+            QImage preview;
+            if (previewing && pixelPreview)
+                preview = activePreview(area);
+            composeLayers(composer, shownLayers(), m_doc->groups(), area,
+                          previewing && pixelPreview ? m_layer : -1,
+                          previewing && pixelPreview ? &preview : nullptr,
+                          m_doc->soloMode() ? m_doc->activeIndex() : -1);
+            if (m_editingMask && !m_doc->activeLayer().mask.isNull()) {
+                const QImage mask = activeMaskPreview(area);
+                QImage overlay(area.size(), QImage::Format_ARGB32_Premultiplied);
+                for (int y = 0; y < mask.height(); ++y) {
+                    const QRgb *maskLine = reinterpret_cast<const QRgb *>(mask.constScanLine(y));
+                    QRgb *overlayLine = reinterpret_cast<QRgb *>(overlay.scanLine(y));
+                    for (int x = 0; x < mask.width(); ++x) {
+                        const int alpha = (255 - qRed(maskLine[x])) * 115 / 255;
+                        overlayLine[x] = qPremultiply(qRgba(235, 35, 45, alpha));
+                    }
+                }
+                composer.drawImage(QPoint(0, 0), overlay);
+            }
+            if (m_onion.size() == m_doc->size())
+                composer.drawImage(QPoint(0, 0), m_onion);
         }
         composer.end();
 
