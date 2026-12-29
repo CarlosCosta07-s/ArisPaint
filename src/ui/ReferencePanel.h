@@ -128,6 +128,7 @@ private:
     QComboBox *m_libraryCategoryFilter = nullptr;
     QComboBox *m_librarySort = nullptr;
     QComboBox *m_libraryCategoryEditor = nullptr;
+    QComboBox *m_libraryCategoryManagement = nullptr;
     QPushButton *m_libraryCategoryAddButton = nullptr;
     QPushButton *m_libraryCategoryRenameButton = nullptr;
     QPushButton *m_libraryCategoryDeleteButton = nullptr;
