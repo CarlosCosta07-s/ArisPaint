@@ -237,6 +237,7 @@ signals:
     void selectionChanged(bool hasSelection);
     void transformingChanged(bool active);
     void referenceTransformChanged();
+    void referenceOpacityChanged();
 
 protected:
     void paintEvent(QPaintEvent *) override;

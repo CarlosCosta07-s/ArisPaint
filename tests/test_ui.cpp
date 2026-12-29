@@ -7001,12 +7001,12 @@ private slots:
         QVERIFY(list && hold && background && info);
         QCOMPARE(list->selectionMode(), QAbstractItemView::ExtendedSelection);
 
-        // Desativa o fundo fixo para que as três camadas sejam quadros editáveis.
+        // Sem fundo fixo, a camada de base também participa da animação.
         background->setChecked(false);
         window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
         window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
-        QTRY_COMPARE(list->count(), 3);
-        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1}));
+        QTRY_COMPARE(list->count(), 4);
+        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1, 1}));
 
         list->setCurrentRow(2);
         list->clearSelection();
@@ -7018,15 +7018,15 @@ private slots:
 
         const int historyBefore = document->undoStack()->count();
         hold->setValue(4);
-        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
+        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4, 1}));
         QCOMPARE(document->undoStack()->count(), historyBefore + 1);
         QTRY_COMPARE(list->item(0)->text(), QStringLiteral("1 · 4t"));
         QVERIFY(list->item(0)->toolTip().contains(QStringLiteral("500 ms")));
 
         document->undoStack()->undo();
-        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1}));
+        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1, 1}));
         document->undoStack()->redo();
-        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
+        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4, 1}));
     }
 
     void timelineNavigatesDirectlyByOneBasedFrameNumber()
@@ -7048,14 +7048,19 @@ private slots:
         background->setChecked(false);
         window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
         window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
-        QTRY_COMPARE(list->count(), 3);
-        QCOMPARE(frameNumber->maximum(), 3);
+        QTRY_COMPARE(list->count(), 4);
+        QCOMPARE(frameNumber->maximum(), 4);
         QVERIFY(frameNumber->toolTip().contains(QStringLiteral("Enter")));
 
         frameNumber->setValue(3);
         QTRY_COMPARE(document->activeIndex(), 2);
         QTRY_COMPARE(list->currentRow(), 2);
         QCOMPARE(frameNumber->value(), 3);
+
+        frameNumber->setValue(4);
+        QTRY_COMPARE(document->activeIndex(), 3);
+        QTRY_COMPARE(list->currentRow(), 3);
+        QCOMPARE(frameNumber->value(), 4);
 
         frameNumber->setValue(1);
         QTRY_COMPARE(document->activeIndex(), 0);
@@ -7089,12 +7094,12 @@ private slots:
         auto *add = window.findChild<QToolButton *>(QStringLiteral("addFrameButton"));
         for (int i = 0; i < 4; ++i)
             add->click();
-        QTRY_COMPARE(list->count(), 5);
+        QTRY_COMPARE(list->count(), 6);
 
         QVector<QString> originalNames;
         for (int i = 0; i < document->layerCount(); ++i)
             originalNames.append(document->layer(i).name);
-        QCOMPARE(originalNames.size(), 5);
+        QCOMPARE(originalNames.size(), 6);
         QVERIFY(originalNames.at(0) != originalNames.at(1));
 
         // Uma seleção que encosta no início não pode ser parcialmente movida.
@@ -7118,7 +7123,7 @@ private slots:
         moveRight->click();
         const QVector<QString> movedNames = {
             originalNames.at(0), originalNames.at(2), originalNames.at(1),
-            originalNames.at(4), originalNames.at(3)
+            originalNames.at(4), originalNames.at(3), originalNames.at(5)
         };
         for (int i = 0; i < movedNames.size(); ++i)
             QCOMPARE(document->layer(i).name, movedNames.at(i));
@@ -10635,7 +10640,9 @@ private slots:
         QCOMPARE(list->count(), 1);
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Zeta grande")));
         search->setText(QStringLiteral("Personagens"));
-        QCOMPARE(list->count(), 0);
+        QCOMPARE(list->count(), 1);
+        QVERIFY(list->item(0)->text().contains(
+            QStringLiteral("Nenhuma referência corresponde à busca")));
         search->clear();
         QCOMPARE(list->count(), 2);
     }
@@ -10819,8 +10826,7 @@ private slots:
         QVERIFY(editor->isEnabled());
         QVERIFY(apply->isEnabled());
         QVERIFY(remove->isEnabled());
-        QVERIFY(editor->currentData().toString()
-                == QStringLiteral("__mixed_categories__"));
+        QCOMPARE(editor->currentData().toString(), QStringLiteral("Geral"));
 
         const int targetCategory = editor->findData(QStringLiteral("Personagens"));
         QVERIFY(targetCategory >= 0);

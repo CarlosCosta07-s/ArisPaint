@@ -146,4 +146,5 @@ private:
     QImage m_displayImage;
     int m_activeReference = -1;
     bool m_canvasMode = false;
+    bool m_applyingReference = false;
 };

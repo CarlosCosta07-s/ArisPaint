@@ -371,6 +371,17 @@ ReferencePanel::ReferencePanel(
             [this] { rotateCurrentReference(90); });
     connect(m_canvas, &Canvas::referenceTransformChanged,
             this, &ReferencePanel::updateTransformControls);
+    connect(m_canvas, &Canvas::referenceOpacityChanged, this, [this] {
+        const int value = qRound(m_canvas->referenceOpacity() * 100.0);
+        if (m_opacity) {
+            const QSignalBlocker blocker(m_opacity);
+            m_opacity->setValue(value);
+        }
+        if (m_opacityValue)
+            m_opacityValue->setText(QStringLiteral("%1%").arg(value));
+        if (!m_applyingReference)
+            captureCurrentReference();
+    });
     connect(m_positionX, qOverload<double>(&QDoubleSpinBox::valueChanged),
             this, [this](double value) {
         m_canvas->setReferencePosition(QPointF(value, m_positionY->value()));
@@ -559,13 +570,16 @@ bool ReferencePanel::applyReference(int index)
         return false;
 
     const ReferenceEntry &entry = m_references.at(index);
-    if (!m_canvas->setReferenceImage(entry.image))
-        return false;
-    m_canvas->setReferenceOpacity(entry.opacity);
-    m_canvas->setReferenceScale(entry.scale);
-    m_canvas->setReferencePosition(entry.position);
-    m_canvas->setReferenceVisible(entry.visible);
-    return true;
+    m_applyingReference = true;
+    const bool loaded = m_canvas->setReferenceImage(entry.image);
+    if (loaded) {
+        m_canvas->setReferenceOpacity(entry.opacity);
+        m_canvas->setReferenceScale(entry.scale);
+        m_canvas->setReferencePosition(entry.position);
+        m_canvas->setReferenceVisible(entry.visible);
+    }
+    m_applyingReference = false;
+    return loaded;
 }
 
 void ReferencePanel::selectReference(int index)
@@ -1892,14 +1906,12 @@ void ReferencePanel::loadSelectedLibraryReference()
     }
 
     if (loaded > 0) {
-        if (failed.isEmpty() && loaded == ids.size()) {
-            m_hint->setText(tr("%1 referência(s) adicionada(s) ao painel.")
-                                .arg(loaded));
-        } else {
-            m_hint->setText(tr("%1 referência(s) adicionada(s); %2 não puderam ser carregadas. %3")
-                                .arg(loaded).arg(ids.size() - loaded).arg(firstError));
-        }
+        const QString status = failed.isEmpty() && loaded == ids.size()
+            ? tr("%1 referência(s) adicionada(s) ao painel.").arg(loaded)
+            : tr("%1 referência(s) adicionada(s); %2 não puderam ser carregadas. %3")
+                  .arg(loaded).arg(ids.size() - loaded).arg(firstError);
         refresh();
+        m_hint->setText(status);
         refreshLibraryManager();
         return;
     }

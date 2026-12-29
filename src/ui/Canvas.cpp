@@ -436,6 +436,7 @@ void Canvas::setReferenceOpacity(qreal opacity)
         return;
     m_referenceOpacity = qBound(qreal(0.0), opacity, qreal(1.0));
     update();
+    emit referenceOpacityChanged();
 }
 
 void Canvas::setReferenceScale(qreal scale)
