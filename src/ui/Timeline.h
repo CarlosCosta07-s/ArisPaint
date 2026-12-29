@@ -29,6 +29,7 @@ public:
     void duplicateFrame();
     void removeFrame();
     void moveFrame(int delta);
+    void moveSelectedFrames(int delta);
     void setPlaying(bool on);
     void exportAnimation();
     void previewAnimation();
