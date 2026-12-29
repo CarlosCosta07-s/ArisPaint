@@ -1402,6 +1402,24 @@ private slots:
         QVERIFY(count->text().contains(QStringLiteral("predefinição")));
     }
 
+    void strokeStabilizationExplainsResponseTradeoff()
+    {
+        MainWindow window;
+        auto *quick = window.findChild<QSlider *>(
+            QStringLiteral("optionsStabilizer"));
+        auto *advanced = window.findChild<QSlider *>(
+            QStringLiteral("brushStabilizerSlider"));
+        QVERIFY(quick);
+        QVERIFY(advanced);
+        QVERIFY(quick->toolTip().contains(QStringLiteral("Valores menores")));
+        QCOMPARE(quick->toolTip(), advanced->toolTip());
+
+        quick->setValue(5);
+        QVERIFY(qFuzzyCompare(window.canvas()->settings().stabilizer, 0.05));
+        quick->setValue(65);
+        QVERIFY(qFuzzyCompare(window.canvas()->settings().stabilizer, 0.65));
+    }
+
     void brushColorVariationControlsUpdateAndResetWithPresets()
     {
         MainWindow w;

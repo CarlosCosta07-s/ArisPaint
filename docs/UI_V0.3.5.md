@@ -47,7 +47,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Evitar que a prévia redesenhe áreas maiores que as necessárias.
 - Evitar apagamento de fundo redundante durante a pintura.
 - Rever a continuidade entre início, movimento e soltura para que o último ponto não fique truncado.
-- Permitir configurações por pincel com valores compreensíveis e uma opção simples para iniciantes.
+- Permitir configurações por pincel com valores compreensíveis e uma opção simples para iniciantes. O controle de estabilização deve explicar claramente o compromisso entre resposta imediata e suavização.
 
 ### SpeedPaint
 - Prévia grande e estável, com proporção preservada.

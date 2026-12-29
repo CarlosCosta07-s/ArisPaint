@@ -1773,12 +1773,15 @@ QWidget *MainWindow::buildToolOptions()
     options->setContentsMargins(0, 0, 0, 0);
     options->setSpacing(8);
     const auto mirror = [this, options](const QString &label, QSlider *source, const char *name) {
-        options->addWidget(new QLabel(label, m_brushOptions));
+        auto *caption = new QLabel(label, m_brushOptions);
+        caption->setToolTip(source->toolTip());
+        options->addWidget(caption);
         auto *slider = new QSlider(Qt::Horizontal, m_brushOptions);
         slider->setObjectName(QLatin1String(name));
         slider->setFocusPolicy(Qt::NoFocus);
         slider->setRange(source->minimum(), source->maximum());
         slider->setValue(source->value());
+        slider->setToolTip(source->toolTip());
         slider->setFixedWidth(120);
         options->addWidget(slider);
         auto *number = new QLabel(QString::number(source->value()), m_brushOptions);
@@ -1791,7 +1794,7 @@ QWidget *MainWindow::buildToolOptions()
                 [number](int value) { number->setText(QString::number(value)); });
     };
     mirror(tr("Dureza"), m_hardness, "optionsHardness");
-    mirror(tr("Suavização"), m_stabilizer, "optionsStabilizer");
+    mirror(tr("Estabilização"), m_stabilizer, "optionsStabilizer");
     auto *brushes = new QToolButton(m_brushOptions);
     brushes->setObjectName(QStringLiteral("optionsBrushes"));
     brushes->setText(tr("Pincéis e ajustes (F5)"));
@@ -5716,13 +5719,15 @@ void MainWindow::buildPanels()
     });
 
     form = makeSettingsForm(tr("Pressão e estabilização"));
-    m_stabilizer = slider(tr("Suavização básica"), 0, 95,
+    m_stabilizer = slider(tr("Estabilização básica"), 0, 95,
                           qRound(initial.stabilizer * 100.0), [this](int v) {
                               m_canvas->settings().stabilizer = v / 100.0;
                           });
     m_stabilizer->setObjectName(QStringLiteral("brushStabilizerSlider"));
     m_stabilizer->setToolTip(
-        tr("Suavização básica por pincel, preservada para compatibilidade."));
+        tr("Controla o compromisso entre resposta e suavidade por pincel. "
+           "Valores menores acompanham a caneta mais diretamente; valores maiores "
+           "suavizam oscilações, mas podem aumentar o atraso."));
 
     m_constantStabilizer = slider(tr("Correção constante"), 0, 100,
                                   qRound(initial.constantStabilizer),
