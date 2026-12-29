@@ -1110,10 +1110,12 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
             &QToolButton::clicked, this, &Timeline::duplicateFrame);
     connect(button(tr("Excluir"), QStringLiteral("removeFrameButton"), tr("Excluir quadro")),
             &QToolButton::clicked, this, &Timeline::removeFrame);
-    connect(button(QStringLiteral("←"), QStringLiteral("frameLeftButton"), tr("Mover para antes")),
-            &QToolButton::clicked, this, [this] { moveFrame(-1); });
-    connect(button(QStringLiteral("→"), QStringLiteral("frameRightButton"), tr("Mover para depois")),
-            &QToolButton::clicked, this, [this] { moveFrame(1); });
+    connect(button(QStringLiteral("←"), QStringLiteral("frameLeftButton"),
+                   tr("Mover os quadros selecionados para antes")),
+            &QToolButton::clicked, this, [this] { moveSelectedFrames(-1); });
+    connect(button(QStringLiteral("→"), QStringLiteral("frameRightButton"),
+                   tr("Mover os quadros selecionados para depois")),
+            &QToolButton::clicked, this, [this] { moveSelectedFrames(1); });
     connect(button(tr("Prévia"), QStringLiteral("previewAnimationButton"),
                    tr("Assistir a animação em uma janela maior")),
             &QToolButton::clicked, this, &Timeline::previewAnimation);
@@ -1562,6 +1564,75 @@ void Timeline::moveFrame(int delta)
     const auto &low = units.at(qMin(unit, other));
     const auto &high = units.at(qMax(unit, other));
     m_doc->swapRanges(low.first, low.last, high.last);
+}
+
+void Timeline::moveSelectedFrames(int delta)
+{
+    if (delta != -1 && delta != 1)
+        return;
+
+    QSet<int> selectedRows;
+    for (QListWidgetItem *item : m_list->selectedItems())
+        selectedRows.insert(m_list->row(item));
+    if (selectedRows.isEmpty() && currentFrame() >= 0)
+        selectedRows.insert(currentFrame());
+    if (selectedRows.isEmpty())
+        return;
+
+    QVector<int> rows = selectedRows.values().toVector();
+    std::sort(rows.begin(), rows.end());
+    if (rows.first() + delta < 0 || rows.last() + delta >= frameCount())
+        return; // O lote inteiro respeita os limites; nunca move só parte da seleção.
+
+    QVector<QPair<int, int>> blocks;
+    int blockStart = rows.first();
+    int blockEnd = blockStart;
+    for (int i = 1; i < rows.size(); ++i) {
+        if (rows.at(i) == blockEnd + 1) {
+            blockEnd = rows.at(i);
+            continue;
+        }
+        blocks.append(qMakePair(blockStart, blockEnd));
+        blockStart = blockEnd = rows.at(i);
+    }
+    blocks.append(qMakePair(blockStart, blockEnd));
+
+    const QVector<Animation::Unit> units = Animation::units(m_doc->layers());
+    const int first = Animation::firstFrame(*m_doc);
+    m_doc->beginUndoMacro(tr("Mover %1 quadros").arg(rows.size()));
+
+    if (delta > 0) {
+        // Primeiro os blocos mais altos: assim os índices dos blocos abaixo não mudam.
+        for (int i = blocks.size() - 1; i >= 0; --i) {
+            const int firstUnit = first + blocks.at(i).first;
+            const int lastUnit = first + blocks.at(i).second;
+            const int nextUnit = lastUnit + 1;
+            m_doc->swapRanges(units.at(firstUnit).first,
+                              units.at(lastUnit).last,
+                              units.at(nextUnit).last);
+        }
+    } else {
+        // Primeiro os blocos mais baixos, preservando os índices dos blocos seguintes.
+        for (const QPair<int, int> &block : blocks) {
+            const int previousUnit = first + block.first - 1;
+            const int lastUnit = first + block.second;
+            m_doc->swapRanges(units.at(previousUnit).first,
+                              units.at(previousUnit).last,
+                              units.at(lastUnit).last);
+        }
+    }
+    m_doc->endUndoMacro();
+
+    // Atualiza as miniaturas imediatamente e restaura toda a seleção deslocada.
+    m_refresh.stop();
+    rebuild();
+    m_list->clearSelection();
+    for (int row : rows) {
+        const int movedRow = row + delta;
+        if (movedRow >= 0 && movedRow < m_list->count())
+            m_list->item(movedRow)->setSelected(true);
+    }
+    refreshInfo();
 }
 
 void Timeline::setPlaying(bool on)
