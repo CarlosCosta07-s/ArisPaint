@@ -8,6 +8,7 @@
 #include "ui/Canvas.h"
 
 #include <algorithm>
+#include <QPair>
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -1216,7 +1217,8 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_list->setMovement(QListView::Static);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setToolTip(
-        tr("Selecione quadros com Ctrl ou Shift. A duração pode ser alterada em lote."));
+        tr("Selecione quadros com Ctrl ou Shift. Os botões de seta movem a seleção em bloco "
+           "e a duração pode ser alterada em lote."));
     m_list->setIconSize(QSize(80, 56));
     m_list->setFixedHeight(96);
     m_list->setFocusPolicy(Qt::NoFocus);
@@ -1579,7 +1581,10 @@ void Timeline::moveSelectedFrames(int delta)
     if (selectedRows.isEmpty())
         return;
 
-    QVector<int> rows = selectedRows.values().toVector();
+    QVector<int> rows;
+    rows.reserve(selectedRows.size());
+    for (int row : selectedRows)
+        rows.append(row);
     std::sort(rows.begin(), rows.end());
     if (rows.first() + delta < 0 || rows.last() + delta >= frameCount())
         return; // O lote inteiro respeita os limites; nunca move só parte da seleção.
