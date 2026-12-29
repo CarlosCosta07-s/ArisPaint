@@ -10,6 +10,7 @@
 #include "ui/Theme.h"
 #include "ui/LiquifyDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/Timeline.h"
 #include "ui/LibraryWindow.h"
 #include "ui/NewCanvasDialog.h"
 #include "ui/Navigator.h"
