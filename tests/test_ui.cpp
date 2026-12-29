@@ -7647,7 +7647,8 @@ private slots:
         auto *previewView = preview->findChild<QLabel *>(
             QStringLiteral("previewView"));
         QVERIFY(previewView);
-        QVERIFY(!previewView->property("previewPlaybackRendering").toBool());
+        // A prévia inicia automaticamente: verifica o estado após o primeiro tick,
+        // evitando depender de se o timer já disparou entre show() e esta asserção.
         QTRY_VERIFY_WITH_TIMEOUT(
             previewView->property("previewPlaybackRendering").toBool(), 300);
         previewAudio->setChecked(false);
