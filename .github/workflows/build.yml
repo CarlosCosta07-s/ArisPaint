@@ -102,7 +102,43 @@ jobs:
           New-Item -ItemType Directory -Path package, dist | Out-Null
           Copy-Item build\Release\ArisPaint.exe package
           Copy-Item LICENSE package
+
+          # Inicializa o ambiente MSVC para que windeployqt encontre o runtime
+          # necessário ao executável portátil, sem presumir instalação prévia
+          # do Visual C++ Redistributable na máquina do usuário.
+          $vsWhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (!(Test-Path $vsWhere)) {
+            throw "vswhere.exe não foi encontrado: $vsWhere"
+          }
+          $vsInstall = & $vsWhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vsInstall -or $LASTEXITCODE -ne 0) {
+            throw "Não foi possível localizar as ferramentas C++ do Visual Studio."
+          }
+          $vsDevCmd = Join-Path $vsInstall 'Common7\Tools\VsDevCmd.bat'
+          if (!(Test-Path $vsDevCmd)) {
+            throw "VsDevCmd.bat não foi encontrado: $vsDevCmd"
+          }
+          $environment = & $env:ComSpec /d /c "call `"$vsDevCmd`" -no_logo -arch=x64 -host_arch=x64 >nul && set"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Não foi possível inicializar o ambiente MSVC."
+          }
+          foreach ($line in $environment) {
+            $separator = $line.IndexOf('=')
+            if ($separator -gt 0) {
+              $name = $line.Substring(0, $separator)
+              $value = $line.Substring($separator + 1)
+              [Environment]::SetEnvironmentVariable(
+                $name, $value, [EnvironmentVariableTarget]::Process
+              )
+            }
+          }
+          if (!$env:VCINSTALLDIR) {
+            throw "O ambiente MSVC não expôs VCINSTALLDIR."
+          }
           windeployqt --release --compiler-runtime package\ArisPaint.exe
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt falhou com código $LASTEXITCODE"
+          }
           $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
           $compiler = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
           if (!(Test-Path $compiler)) {
