@@ -70,6 +70,7 @@
 #include <QSlider>
 #include <QScrollBar>
 #include <QStatusBar>
+#include <QSplitter>
 #include <limits>
 #include <memory>
 #include <QShortcut>
