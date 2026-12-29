@@ -1,8 +1,8 @@
 # Histórico de alterações
 
-A versão estável publicada continua sendo a **v0.2.5** até a publicação da release **v0.3.0**. A candidata reúne os recursos abaixo e está passando pela validação automatizada final em Windows e Linux.
+A versão estável publicada continua sendo a **v0.2.5** até a publicação da release **v0.3.0**. A candidata concluiu a validação automatizada em Windows e Linux e está pronta para publicação.
 
-## Próxima versão — 0.3.0 (candidata a lançamento)
+## Próxima versão — 0.3.0 (candidata pronta para lançamento)
 
 - **Gerenciador de atalhos:** pesquisa por comandos, categorias e combinações; edição e remoção de atalhos; restauração dos padrões; detecção de conflitos antes de salvar.
 - **Gestos de tela:** rotação da visualização com `Shift + Espaço + arrastar`, sem girar os pixels da ilustração; ajuste do tamanho do pincel com `Ctrl + Alt + arrastar`, sem produzir traços.
@@ -14,9 +14,13 @@ A versão estável publicada continua sendo a **v0.2.5** até a publicação da 
 - **Seleção em lote mais previsível:** operações no painel preservam a seleção explícita, sem acrescentar automaticamente a camada ativa.
 - **Referências com transformações independentes:** cada imagem mantém sua própria posição, escala e opacidade ao alternar entre referências abertas.
 
-### Critério de publicação
+### Validação automatizada concluída
 
-A publicação depende da compilação e da aprovação dos quatro grupos de testes automatizados (`test_core`, `test_ui`, `test_library` e `test_updater`) em Windows e Linux, além da geração dos pacotes de distribuição.
+A execução **Build #1496** foi concluída com sucesso nos dois sistemas:
+
+- **Windows 2022:** compilação aprovada; `test_core`, `test_ui`, `test_library` e `test_updater` aprovados (4/4); instalador e pacote portátil gerados; runtime MSVC validado.
+- **Ubuntu 24.04:** compilação aprovada; os mesmos quatro grupos de testes aprovados (4/4); pacote Linux gerado e dependências verificadas no runner.
+- Os três pacotes de distribuição foram extraídos dos artefatos do CI e tiveram estrutura, integridade ZIP/TAR e hashes SHA-256 conferidos. Os hashes estão em [SHA256SUMS.txt](SHA256SUMS.txt).
 
 ### Verificação pós-lançamento
 
