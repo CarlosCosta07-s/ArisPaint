@@ -1135,6 +1135,17 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_playbackMode->setToolTip(
         tr("Escolhe entre repetir a sequência, percorrê-la nos dois sentidos ou pará-la no final."));
     bar->addWidget(m_playbackMode);
+    bar->addWidget(new QLabel(tr("Ir para quadro")));
+    m_frameNumber = new QSpinBox;
+    m_frameNumber->setObjectName(QStringLiteral("frameNumberSpin"));
+    m_frameNumber->setRange(1, 1);
+    m_frameNumber->setKeyboardTracking(false);
+    m_frameNumber->setMaximumWidth(92);
+    m_frameNumber->setToolTip(
+        tr("Digite o número do quadro e pressione Enter para navegar diretamente até ele."));
+    bar->addWidget(m_frameNumber);
+    connect(m_frameNumber, qOverload<int>(&QSpinBox::valueChanged),
+            this, [this](int frame) { selectFrame(frame - 1); });
     connect(button(tr("Exportar…"), QStringLiteral("exportAnimationButton"),
                    tr("GIF, vídeo MP4/WebM/AVI ou sequência de imagens")),
             &QToolButton::clicked, this, &Timeline::exportAnimation);
@@ -1306,6 +1317,8 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
         m_canvas->setPlaybackImage(m_playback.at(frame));
         const QSignalBlocker block(m_list);
         m_list->setCurrentRow(frame);
+        const QSignalBlocker numberBlock(m_frameNumber);
+        m_frameNumber->setValue(frame + 1);
     });
     auto changed = [this] {
         setPlaying(false);
@@ -1345,8 +1358,20 @@ void Timeline::selectFrame(int frame)
         m_doc->setActiveIndex(units.at(unit).last);
 }
 
+void Timeline::syncFrameNumber()
+{
+    const int count = frameCount();
+    const int current = currentFrame();
+    const QSignalBlocker blocker(m_frameNumber);
+    m_frameNumber->setRange(1, qMax(1, count));
+    m_frameNumber->setSuffix(tr(" / %1").arg(count));
+    m_frameNumber->setValue(current >= 0 ? current + 1 : 1);
+    m_frameNumber->setEnabled(count > 0 && current >= 0);
+}
+
 void Timeline::refreshInfo()
 {
+    syncFrameNumber();
     const AnimationSettings settings = m_doc->animation();
     const int duration = Animation::durationMs(Animation::holds(*m_doc), settings.fps);
     const int selectedCount = m_list ? m_list->selectedItems().size() : 0;
@@ -1551,6 +1576,8 @@ void Timeline::setPlaying(bool on)
         m_canvas->setPlaybackImage(QImage());
         const QSignalBlocker block(m_list);
         m_list->setCurrentRow(currentFrame());
+        const QSignalBlocker numberBlock(m_frameNumber);
+        m_frameNumber->setValue(qMax(1, currentFrame() + 1));
         return;
     }
     m_canvas->finishInteraction();
