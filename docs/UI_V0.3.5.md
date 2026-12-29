@@ -1,0 +1,87 @@
+# Reconstrução da interface — ArisPaint 0.3.5
+
+## Objetivo
+
+A v0.3.5 é uma atualização dedicada à interface, à estabilidade visual e à qualidade das interações. O trabalho preserva o formato de projeto, o motor de pincéis e os recursos já disponíveis, mas reorganiza a maneira como o usuário encontra e utiliza cada função.
+
+A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avançadas. Ações frequentes ficam visíveis; controles específicos aparecem junto da tarefa atual; opções menos usadas permanecem acessíveis em painéis organizados.
+
+## Princípios de experiência
+
+- **Clareza antes da densidade:** cada área tem uma função principal e uma hierarquia visual fácil de reconhecer.
+- **Ação principal evidente:** criar, abrir, importar, desenhar, reproduzir e exportar não devem exigir exploração de menus profundos.
+- **Opções contextuais:** os ajustes mudam conforme a ferramenta ou o modo ativo, sem duplicar controles em vários lugares.
+- **Descoberta gradual:** nomes explícitos, dicas úteis e atalhos visíveis; configurações avançadas não ocupam o espaço inicial de quem está começando.
+- **Consistência:** galerias, diálogos, painéis, timeline e janelas de prévia compartilham espaçamento, tipografia, cores, foco e comportamento de controles.
+- **Responsividade:** painéis devem recolher ou reorganizar-se sem comprimir a tela de desenho ou esconder comandos essenciais.
+
+## Estrutura visual pretendida
+
+### Galeria
+- Navegação clara entre Galeria, Recentes e Favoritos.
+- Cabeçalho compacto com busca, ordenação, seleção e acesso à pasta.
+- Ações primárias permanentes para criar uma ilustração e importar uma imagem.
+- Grade de projetos com miniaturas proporcionais, nome, data e estado de seleção.
+- Estado vazio com uma chamada principal para criar o primeiro documento e uma ação secundária para importar.
+
+### Criação de documento
+- Categorias separadas para ilustração, animação, quadrinhos e impressão.
+- Predefinições com finalidade e dimensões legíveis.
+- Prévia de proporção e orientação atualizada imediatamente.
+- Dimensões, fundo, transparência e limite de pixels agrupados num único bloco.
+- Configurações avançadas recolhidas por padrão, sem retirar o acesso a elas.
+
+### Área de desenho
+- Canvas como elemento central e com a maior área disponível.
+- Trilho de ferramentas à esquerda, com agrupamento lógico e identificação acessível.
+- Barra superior enxuta para arquivo, desfazer/refazer, zoom, visualização e espaço de trabalho.
+- Barra contextual próxima ao canvas para os ajustes usados pela ferramenta atual.
+- Painéis de cor, pincéis, camadas, navegador e referências organizados à direita, com recolhimento e restauração previsíveis.
+- Timeline inferior exibida quando o documento estiver em modo de animação.
+- Estados claros para desenho, seleção, transformação, reprodução, salvamento e gravação.
+
+### Desenho e resposta do traço
+- Preservar amostras e pressão recebidas da caneta, sem depender da taxa de atualização da tela.
+- Separar suavização temporal, correção constante e correção dependente da velocidade.
+- Manter a previsão visual independente dos pontos realmente gravados.
+- Evitar que a prévia redesenhe áreas maiores que as necessárias.
+- Evitar apagamento de fundo redundante durante a pintura.
+- Rever a continuidade entre início, movimento e soltura para que o último ponto não fique truncado.
+- Permitir configurações por pincel com valores compreensíveis e uma opção simples para iniciantes.
+
+### SpeedPaint
+- Prévia grande e estável, com proporção preservada.
+- Controles de reproduzir/pausar, reiniciar, quadro anterior/próximo e velocidade em posição previsível.
+- Timeline com capítulos, marcadores e navegação por tempo.
+- Arrastar a posição deve interromper a reprodução sem saltos inesperados e retomar a partir do ponto selecionado.
+- Decodificação e atualização visual devem ser separadas da medição do tempo para que quadros lentos não alterem a duração total.
+
+### Animação quadro a quadro
+- Timeline com hierarquia clara para quadros, camadas, seleção e duração.
+- Reprodução com relógio monotônico e atualização temporal precisa.
+- Prévia maior sem alterar o quadro editado.
+- Papel de seda com controles acessíveis de quadros anteriores/posteriores, opacidade e cor.
+- Comandos de adicionar, duplicar, excluir, mover e ajustar duração agrupados.
+- Áudio e exportação mantidos em áreas específicas para não sobrecarregar o fluxo básico.
+
+## Fundação técnica iniciada nesta versão
+
+- Centralizar métricas visuais e durações de interação no tema compartilhado.
+- Usar alvos de interação consistentes nas ferramentas e controles frequentes.
+- Marcar o canvas como superfície opaca porque o evento de pintura cobre integralmente a região danificada.
+- Usar temporizadores precisos nas reproduções de animação e SpeedPaint.
+- Manter relógios monotônicos como fonte da posição temporal; temporizadores apenas solicitam atualização de tela.
+- Preservar repintura por região e os dados incrementais do motor de pincéis.
+
+## Fora do escopo
+
+A v0.3.5 não tem como objetivo acrescentar ferramentas de pintura, novos formatos de projeto ou novos efeitos. Recursos já existentes serão preservados e poderão ser reorganizados visualmente, mas mudanças de comportamento que afetem compatibilidade devem ser evitadas.
+
+## Plano de validação
+
+- Testes automatizados de núcleo, interface, biblioteca e atualizador em Windows e Linux.
+- Testes de regressão para abrir, editar, salvar e reabrir projetos existentes.
+- Verificação de uso com mouse e mesa digitalizadora.
+- Verificação de janelas redimensionadas e escalas de tela diferentes.
+- Testes de reprodução, pausa, reinício, busca e mudança de velocidade em animações e SpeedPaint.
+- Verificação de que a prévia não altera os dados editáveis ou o histórico do documento.

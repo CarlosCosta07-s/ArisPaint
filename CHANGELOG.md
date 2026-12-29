@@ -1,5 +1,37 @@
 # Histórico de alterações
 
+A versão estável publicada continua sendo a **v0.2.5**. A próxima atualização em desenvolvimento é a **v0.3.5**, dedicada à reconstrução e estabilização da interface e das interações de desenho, SpeedPaint e animação.
+
+## Próxima versão — 0.3.5 (em desenvolvimento)
+
+A v0.3.5 terá foco exclusivo na experiência de uso. O objetivo é reorganizar a interface de ponta a ponta, reduzir a rigidez dos fluxos e tornar o aplicativo mais claro para iniciantes sem retirar o controle avançado de quem já desenha digitalmente.
+
+- Reconstrução progressiva da galeria, criação de documentos e área de edição.
+- Hierarquia visual consistente, controles maiores, rótulos claros e opções avançadas apresentadas quando forem relevantes.
+- Fluxo de desenho com resposta mais imediata, estabilização previsível e melhor continuidade entre eventos de mouse e caneta.
+- Linha do tempo, reprodução de animação e SpeedPaint com navegação mais fluida e sincronização temporal precisa.
+- Revisão de estados vazios, mensagens, acessibilidade, atalhos, painéis e comportamento responsivo.
+
+A compatibilidade dos documentos `.aris`, camadas, pincéis, gravações de SpeedPaint e projetos existentes será preservada. Esta atualização não tem como objetivo adicionar novas famílias de ferramentas; o foco é estabilizar e melhorar o uso das que já existem.
+
+### Etapas de trabalho
+
+1. Fundação visual e interação: tokens de estilo, tamanhos de controles, estados de foco, temporização e renderização da tela.
+2. Galeria e criação: navegação mais simples, ações principais evidentes e configuração de tela guiada por categorias.
+3. Área de desenho: organização dos painéis, controles contextuais, resposta do traço e navegação do canvas.
+4. Animação e SpeedPaint: reprodução, timeline, pré-visualização, busca e controle de velocidade.
+5. Estabilização: testes de regressão, tamanhos de janela, mouse/caneta, projetos antigos e fluxos completos.
+
+### Critérios de conclusão
+
+- Todas as ações principais devem ter nomes compreensíveis, estados visíveis e feedback imediato.
+- A interface deve continuar utilizável em janelas menores e em resoluções comuns de notebook.
+- A reprodução deve seguir relógio monotônico, sem acumular atraso conforme o tempo passa.
+- A edição de quadros e a gravação de SpeedPaint devem continuar sincronizadas com os dados reais do documento.
+- Os quatro grupos de testes automatizados devem passar em Windows e Linux antes da publicação.
+
+## v0.3.0 (candidata anterior)
+
 A versão estável publicada continua sendo a **v0.2.5** até a publicação da release **v0.3.0**. A candidata concluiu a validação automatizada em Windows e Linux e está pronta para publicação.
 
 ## Próxima versão — 0.3.0 (candidata pronta para lançamento)
