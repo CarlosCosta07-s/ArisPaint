@@ -7,6 +7,9 @@
 #include "core/ProcessRecorder.h"
 #include "ui/Canvas.h"
 
+#include <algorithm>
+
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QAudioOutput>
 #include <QMediaPlayer>
