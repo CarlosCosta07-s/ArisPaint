@@ -5620,6 +5620,8 @@ private slots:
             QStringLiteral("speedpaintFrameNumber"));
         auto *zoom = dialog.findChild<QComboBox *>(
             QStringLiteral("speedpaintTimelineZoom"));
+        auto *playbackOptions = dialog.findChild<QWidget *>(
+            QStringLiteral("speedpaintPlaybackOptions"));
         auto *scroll = dialog.findChild<QScrollBar *>(
             QStringLiteral("speedpaintTimelineScroll"));
         QVERIFY(timeline);
@@ -5631,6 +5633,10 @@ private slots:
         QVERIFY(frameNumber);
         QVERIFY(zoom);
         QVERIFY(scroll);
+        QVERIFY(playbackOptions);
+        QVERIFY(playbackOptions->isAncestorOf(speed));
+        QVERIFY(playbackOptions->isAncestorOf(
+            dialog.findChild<QCheckBox *>(QStringLiteral("speedpaintLoopCheck"))));
         QCOMPARE(zoom->currentData().toInt(), 100);
         QCOMPARE(timeline->minimum(), 0);
         QCOMPARE(timeline->maximum(), 2);

@@ -51,7 +51,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 
 ### SpeedPaint
 - Prévia grande e estável, com proporção preservada.
-- Controles de reproduzir/pausar, reiniciar, quadro anterior/próximo e velocidade em posição previsível.
+- Controles de reproduzir/pausar, reiniciar e navegar por quadros ficam numa faixa de transporte; velocidade e repetição ficam numa faixa própria.
 - Timeline com capítulos, marcadores e navegação por tempo.
 - Arrastar a posição deve interromper a reprodução sem saltos inesperados e retomar a partir do ponto selecionado.
 - A reprodução usa escala rápida para reduzir custo por quadro; pausa, busca e navegação manual restauram a escala suave para inspeção.

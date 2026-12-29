@@ -637,6 +637,20 @@ QDialog#newCanvasDialog QTabWidget#newCanvasCategories > QTabBar::tab:selected {
     font-size: 11px;
     font-weight: 600;
 }
+#speedpaintPlaybackOptions {
+    background: #24262b;
+    border: 1px solid #41454d;
+    border-radius: 9px;
+}
+#speedpaintPlaybackOptions QLabel {
+    color: #a9adb6;
+    font-size: 11px;
+    font-weight: 600;
+}
+#speedpaintPlaybackOptions QComboBox {
+    min-width: 76px;
+}
+
 /* Galeria com navegação lateral persistente e área de projetos independente. */
 #libraryNavigation {
     background: #222429;

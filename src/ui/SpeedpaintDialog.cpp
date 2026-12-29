@@ -729,6 +729,17 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     controls->addWidget(m_restartButton);
     controls->addWidget(m_frameNumber);
     controls->addWidget(moreButton);
+    controls->addStretch();
+
+    auto *playbackOptionsRow = new QWidget(this);
+    playbackOptionsRow->setObjectName(QStringLiteral("speedpaintPlaybackOptions"));
+    auto *playbackOptions = new QHBoxLayout(playbackOptionsRow);
+    playbackOptions->setContentsMargins(10, 4, 10, 4);
+    playbackOptions->setSpacing(8);
+    playbackOptions->addWidget(new QLabel(tr("Velocidade"), playbackOptionsRow));
+    playbackOptions->addWidget(m_speed);
+    playbackOptions->addWidget(m_loop);
+    playbackOptions->addStretch();
 
     auto *timelineNavigation = new QHBoxLayout;
     timelineNavigation->addWidget(new QLabel(tr("Zoom"), this));
@@ -739,11 +750,6 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     timelineNavigation->addWidget(m_previousChapterButton);
     timelineNavigation->addWidget(m_nextChapterButton);
     timelineNavigation->addWidget(m_timelineScroll, 1);
-    controls->addStretch();
-    controls->addWidget(new QLabel(tr("Velocidade"), this));
-    controls->addWidget(m_speed);
-    controls->addWidget(m_loop);
-
     auto *exportControls = new QHBoxLayout;
     auto *exportVideoButton = new QPushButton(tr("Exportar vídeo…"), this);
     exportVideoButton->setObjectName(QStringLiteral("speedpaintExportVideoButton"));
@@ -773,6 +779,7 @@ SpeedpaintDialog::SpeedpaintDialog(ProcessRecorder &recorder, QWidget *parent)
     root->addWidget(m_position);
     root->addLayout(timelineNavigation);
     root->addLayout(controls);
+    root->addWidget(playbackOptionsRow);
     root->addLayout(exportControls);
 
 
