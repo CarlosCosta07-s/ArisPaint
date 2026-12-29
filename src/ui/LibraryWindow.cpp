@@ -75,13 +75,6 @@ QString defaultLibraryFolder()
     return QDir(base).filePath(QStringLiteral("ArisPaint"));
 }
 
-QLabel *makeSectionLabel(const QString &text, QWidget *parent = nullptr)
-{
-    auto *label = new QLabel(text, parent);
-    label->setObjectName(QStringLiteral("librarySectionLabel"));
-    return label;
-}
-
 QString quickWheelUsageScopeForPath(const QString &path)
 {
     const QString normalizedPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());

@@ -424,7 +424,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     connect(m_background, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [updatePreview](int) { updatePreview(); });
 
-    const auto updatePresetSelection = [this, group] {
+    const auto updatePresetSelection = [this, group, categoryTabs] {
         const int width = m_width->value();
         const int height = m_height->value();
         for (QAbstractButton *button : group->buttons()) {
