@@ -1153,6 +1153,9 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
                   AnimationSettings::MaxHold,
                   tr("Por quantos tempos (1/FPS) este quadro fica na tela."));
     m_hold->setSuffix(tr(" tempo(s)"));
+    m_hold->setToolTip(
+        tr("Por quantos tempos (1/FPS) cada quadro selecionado permanece na tela. "
+           "Selecione vários quadros com Ctrl ou Shift para alterar suas durações juntos."));
     options->addSpacing(12);
     m_onion = new QCheckBox(tr("Papel de seda"));
     m_onion->setObjectName(QStringLiteral("onionCheck"));
@@ -1195,6 +1198,9 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     m_list->setFlow(QListView::LeftToRight);
     m_list->setWrapping(false);
     m_list->setMovement(QListView::Static);
+    m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_list->setToolTip(
+        tr("Selecione quadros com Ctrl ou Shift. A duração pode ser alterada em lote."));
     m_list->setIconSize(QSize(80, 56));
     m_list->setFixedHeight(96);
     m_list->setFocusPolicy(Qt::NoFocus);
@@ -1204,6 +1210,8 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
         if (!m_updating && row >= 0)
             selectFrame(row);
     });
+    connect(m_list, &QListWidget::itemSelectionChanged,
+            this, &Timeline::refreshInfo);
     connect(m_fps, &QSpinBox::valueChanged, this, [this](int fps) {
         AnimationSettings s = m_doc->animation();
         s.fps = fps;
@@ -1238,9 +1246,36 @@ Timeline::Timeline(Document *doc, Canvas *canvas, QWidget *parent)
     });
     connect(m_hold, &QSpinBox::valueChanged, this, [this](int hold) {
         const auto units = Animation::units(m_doc->layers());
-        const int unit = Animation::unitOf(units, m_doc->activeIndex());
-        if (unit >= Animation::firstFrame(*m_doc))
-            m_doc->setLayerFrameHold(units.at(unit).last, hold);
+        const int firstFrame = Animation::firstFrame(*m_doc);
+        QSet<int> selectedRows;
+        for (QListWidgetItem *item : m_list->selectedItems())
+            selectedRows.insert(m_list->row(item));
+
+        if (selectedRows.isEmpty() && currentFrame() >= 0)
+            selectedRows.insert(currentFrame());
+
+        QVector<int> targetLayers;
+        for (int row : selectedRows) {
+            const int unit = row + firstFrame;
+            if (row >= 0 && unit >= firstFrame && unit < units.size())
+                targetLayers.append(units.at(unit).last);
+        }
+        std::sort(targetLayers.begin(), targetLayers.end());
+        targetLayers.erase(std::unique(targetLayers.begin(), targetLayers.end()),
+                           targetLayers.end());
+
+        if (targetLayers.isEmpty())
+            return;
+        if (targetLayers.size() == 1) {
+            m_doc->setLayerFrameHold(targetLayers.first(), hold);
+            return;
+        }
+
+        m_doc->beginUndoMacro(
+            tr("Alterar duração de %1 quadros").arg(targetLayers.size()));
+        for (int layer : targetLayers)
+            m_doc->setLayerFrameHold(layer, hold);
+        m_doc->endUndoMacro();
     });
 
     m_refresh.setSingleShot(true);
@@ -1307,6 +1342,19 @@ void Timeline::selectFrame(int frame)
         m_doc->setActiveIndex(units.at(unit).last);
 }
 
+void Timeline::refreshInfo()
+{
+    const AnimationSettings settings = m_doc->animation();
+    const int duration = Animation::durationMs(Animation::holds(*m_doc), settings.fps);
+    const int selectedCount = m_list ? m_list->selectedItems().size() : 0;
+    const QString base = tr("%1 quadros · %2 s")
+        .arg(frameCount())
+        .arg(QString::number(duration / 1000.0, 'f', 1));
+    m_info->setText(selectedCount > 1
+        ? tr("%1 · %2 selecionados").arg(base).arg(selectedCount)
+        : base);
+}
+
 void Timeline::sync()
 {
     const AnimationSettings settings = m_doc->animation();
@@ -1329,9 +1377,7 @@ void Timeline::sync()
         m_hold->setEnabled(currentFrame() >= 0);
         m_audioButton->setText(settings.audio.isEmpty()
             ? tr("Áudio…") : tr("Áudio (%1)…").arg(settings.audio.size()));
-        const int ms = Animation::durationMs(Animation::holds(*m_doc), settings.fps);
-        m_info->setText(tr("%1 quadros · %2 s").arg(frameCount())
-                            .arg(QString::number(ms / 1000.0, 'f', 1)));
+        refreshInfo();
     }
     const auto units = Animation::units(m_doc->layers());
     const int unit = Animation::unitOf(units, m_doc->activeIndex());
@@ -1412,6 +1458,7 @@ void Timeline::rebuild()
     if (current >= 0)
         m_list->scrollToItem(m_list->item(current));
     m_updating = false;
+    refreshInfo();
 
     QImage onion;
     if (m_onion->isChecked() && current >= 0) {
