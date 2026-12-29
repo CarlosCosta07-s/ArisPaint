@@ -893,7 +893,7 @@ void ReferencePanel::loadLibraryCategories()
 
 void ReferencePanel::updateLibraryCategoryActions()
 {
-    if (!m_libraryCategoryEditor)
+    if (!m_libraryCategoryManagement)
         return;
     const QString category = m_libraryCategoryManagement
         ? m_libraryCategoryManagement->currentData().toString() : QString();
@@ -1315,14 +1315,14 @@ void ReferencePanel::showLibraryManager()
                 : tr("Adicionar ao painel"));
             m_libraryRenameButton->setEnabled(singleSelection);
             m_libraryDeleteButton->setEnabled(singleSelection);
-            m_libraryCategoryEditor->setEnabled(true);
-            if (!singleSelection)
-                return;
-            const QString category = selected.first()->data(
-                Qt::UserRole + 1).toString();
-            const QSignalBlocker blocker(m_libraryCategoryEditor);
-            const int index = m_libraryCategoryEditor->findData(category);
-            m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
+            m_libraryCategoryEditor->setEnabled(singleSelection);
+            if (singleSelection) {
+                const QString category = selected.first()->data(
+                    Qt::UserRole + 1).toString();
+                const QSignalBlocker blocker(m_libraryCategoryEditor);
+                const int index = m_libraryCategoryEditor->findData(category);
+                m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
+            }
         });
         connect(m_libraryCategoryEditor,
                 qOverload<int>(&QComboBox::currentIndexChanged),
@@ -1597,7 +1597,7 @@ void ReferencePanel::createLibraryCategory()
 
 void ReferencePanel::renameLibraryCategory()
 {
-    if (!m_libraryCategoryEditor)
+    if (!m_libraryCategoryManagement)
         return;
     const QString previous = m_libraryCategoryManagement
         ? m_libraryCategoryManagement->currentData().toString() : QString();
@@ -1657,7 +1657,7 @@ void ReferencePanel::renameLibraryCategory()
 
 void ReferencePanel::deleteLibraryCategory()
 {
-    if (!m_libraryCategoryEditor)
+    if (!m_libraryCategoryManagement)
         return;
     const QString category = m_libraryCategoryManagement
         ? m_libraryCategoryManagement->currentData().toString() : QString();
