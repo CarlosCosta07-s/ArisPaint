@@ -895,7 +895,8 @@ void ReferencePanel::updateLibraryCategoryActions()
 {
     if (!m_libraryCategoryEditor)
         return;
-    const QString category = m_libraryCategoryEditor->currentData().toString();
+    const QString category = m_libraryCategoryManagement
+        ? m_libraryCategoryManagement->currentData().toString() : QString();
     const bool customCategory = !category.isEmpty()
         && category != QStringLiteral("Geral");
     if (m_libraryCategoryRenameButton)
@@ -911,8 +912,11 @@ void ReferencePanel::refreshLibraryCategoryControls()
 
     const QString previousFilter = m_libraryCategoryFilter->currentData().toString();
     const QString previousEditor = m_libraryCategoryEditor->currentData().toString();
+    const QString previousManagement = m_libraryCategoryManagement
+        ? m_libraryCategoryManagement->currentData().toString() : QString();
     const QSignalBlocker filterBlocker(m_libraryCategoryFilter);
     const QSignalBlocker editorBlocker(m_libraryCategoryEditor);
+    const QSignalBlocker managementBlocker(m_libraryCategoryManagement);
 
     m_libraryCategoryFilter->clear();
     m_libraryCategoryFilter->addItem(tr("Todas"), QString());
@@ -922,6 +926,11 @@ void ReferencePanel::refreshLibraryCategoryControls()
     m_libraryCategoryEditor->clear();
     for (const QString &category : m_libraryCategories)
         m_libraryCategoryEditor->addItem(category, category);
+    if (m_libraryCategoryManagement) {
+        m_libraryCategoryManagement->clear();
+        for (const QString &category : m_libraryCategories)
+            m_libraryCategoryManagement->addItem(category, category);
+    }
 
     const int filterIndex = m_libraryCategoryFilter->findData(previousFilter);
     m_libraryCategoryFilter->setCurrentIndex(filterIndex >= 0 ? filterIndex : 0);
@@ -929,6 +938,14 @@ void ReferencePanel::refreshLibraryCategoryControls()
     const int generalIndex = m_libraryCategoryEditor->findData(QStringLiteral("Geral"));
     m_libraryCategoryEditor->setCurrentIndex(
         editorIndex >= 0 ? editorIndex : qMax(0, generalIndex));
+    if (m_libraryCategoryManagement) {
+        const int managementIndex =
+            m_libraryCategoryManagement->findData(previousManagement);
+        m_libraryCategoryManagement->setCurrentIndex(
+            managementIndex >= 0 ? managementIndex
+                                 : qMax(0, m_libraryCategoryManagement->findData(
+                                       QStringLiteral("Geral"))));
+    }
     updateLibraryCategoryActions();
 }
 
@@ -1233,6 +1250,16 @@ void ReferencePanel::showLibraryManager()
         categoryRow->addWidget(m_libraryCategoryEditor, 1);
         layout->addLayout(categoryRow);
 
+        auto *categoryManagementRow = new QHBoxLayout;
+        categoryManagementRow->addWidget(new QLabel(tr("Gerenciar categorias:")));
+        m_libraryCategoryManagement = new QComboBox(m_libraryDialog);
+        m_libraryCategoryManagement->setObjectName(
+            QStringLiteral("referenceLibraryCategoryManagement"));
+        for (const QString &category : m_libraryCategories)
+            m_libraryCategoryManagement->addItem(category, category);
+        categoryManagementRow->addWidget(m_libraryCategoryManagement, 1);
+        layout->addLayout(categoryManagementRow);
+
         auto *categoryActions = new QHBoxLayout;
         m_libraryCategoryAddButton = makeButton(
             tr("Nova categoria"), QStringLiteral("referenceLibraryAddCategoryButton"),
@@ -1299,10 +1326,10 @@ void ReferencePanel::showLibraryManager()
         });
         connect(m_libraryCategoryEditor,
                 qOverload<int>(&QComboBox::currentIndexChanged),
-                this, [this] {
-            updateLibraryCategoryActions();
-            updateLibraryCategory();
-        });
+                this, [this] { updateLibraryCategory(); });
+        connect(m_libraryCategoryManagement,
+                qOverload<int>(&QComboBox::currentIndexChanged),
+                this, [this] { updateLibraryCategoryActions(); });
         connect(m_libraryCategoryAddButton, &QPushButton::clicked,
                 this, &ReferencePanel::createLibraryCategory);
         connect(m_libraryCategoryRenameButton, &QPushButton::clicked,
@@ -1351,6 +1378,7 @@ void ReferencePanel::refreshLibraryManager()
         m_libraryRenameButton->setEnabled(false);
         m_libraryDeleteButton->setEnabled(false);
         m_libraryCategoryEditor->setEnabled(false);
+        m_libraryCategoryManagement->setEnabled(false);
         m_libraryCategoryAddButton->setEnabled(false);
         m_libraryCategoryRenameButton->setEnabled(false);
         m_libraryCategoryDeleteButton->setEnabled(false);
@@ -1473,7 +1501,8 @@ void ReferencePanel::refreshLibraryManager()
         : tr("Adicionar ao painel"));
     m_libraryRenameButton->setEnabled(singleSelection);
     m_libraryDeleteButton->setEnabled(singleSelection);
-    m_libraryCategoryEditor->setEnabled(true);
+    m_libraryCategoryEditor->setEnabled(singleSelection);
+    m_libraryCategoryManagement->setEnabled(true);
     if (singleSelection) {
         const QSignalBlocker blocker(m_libraryCategoryEditor);
         const int index = m_libraryCategoryEditor->findData(
@@ -1560,6 +1589,9 @@ void ReferencePanel::createLibraryCategory()
         return;
     }
     refreshLibraryManager();
+    const int newIndex = m_libraryCategoryManagement->findData(name);
+    if (newIndex >= 0)
+        m_libraryCategoryManagement->setCurrentIndex(newIndex);
     m_hint->setText(tr("Categoria “%1” criada.").arg(name));
 }
 
@@ -1567,7 +1599,8 @@ void ReferencePanel::renameLibraryCategory()
 {
     if (!m_libraryCategoryEditor)
         return;
-    const QString previous = m_libraryCategoryEditor->currentData().toString();
+    const QString previous = m_libraryCategoryManagement
+        ? m_libraryCategoryManagement->currentData().toString() : QString();
     if (previous.isEmpty() || previous == QStringLiteral("Geral"))
         return;
 
@@ -1615,9 +1648,9 @@ void ReferencePanel::renameLibraryCategory()
     }
 
     refreshLibraryManager();
-    const int newIndex = m_libraryCategoryEditor->findData(name);
+    const int newIndex = m_libraryCategoryManagement->findData(name);
     if (newIndex >= 0)
-        m_libraryCategoryEditor->setCurrentIndex(newIndex);
+        m_libraryCategoryManagement->setCurrentIndex(newIndex);
     updateLibraryCategoryActions();
     m_hint->setText(tr("Categoria renomeada para “%1”.").arg(name));
 }
@@ -1626,7 +1659,8 @@ void ReferencePanel::deleteLibraryCategory()
 {
     if (!m_libraryCategoryEditor)
         return;
-    const QString category = m_libraryCategoryEditor->currentData().toString();
+    const QString category = m_libraryCategoryManagement
+        ? m_libraryCategoryManagement->currentData().toString() : QString();
     if (category.isEmpty() || category == QStringLiteral("Geral"))
         return;
 
@@ -1666,6 +1700,10 @@ void ReferencePanel::deleteLibraryCategory()
     }
 
     refreshLibraryManager();
+    const int generalIndex = m_libraryCategoryManagement->findData(
+        QStringLiteral("Geral"));
+    if (generalIndex >= 0)
+        m_libraryCategoryManagement->setCurrentIndex(generalIndex);
     m_hint->setText(tr("Categoria excluída. As imagens foram preservadas em Geral."));
 }
 
