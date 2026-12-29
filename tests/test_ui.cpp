@@ -10349,6 +10349,11 @@ private slots:
                 list->item(row)->setSelected(true);
 
             QCOMPARE(list->selectedItems().size(), 3);
+            auto *selectionHint = dialog->findChild<QLabel *>(
+                QStringLiteral("referenceLibrarySelectionHint"));
+            QVERIFY(selectionHint);
+            QVERIFY(selectionHint->text().contains(QStringLiteral("Ctrl")));
+            QCOMPARE(load->text(), QStringLiteral("Adicionar 3 ao painel"));
             QVERIFY(load->isEnabled());
             QVERIFY(!rename->isEnabled());
             QVERIFY(!remove->isEnabled());
