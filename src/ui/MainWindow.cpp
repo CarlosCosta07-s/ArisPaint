@@ -1254,6 +1254,12 @@ QMenu *MainWindow::buildMenus()
             m_canvas->finishInteraction();
     }, false);
     add(nullptr, tr("Cancelar"), QKeySequence(Qt::Key_Escape), [this] {
+        // O atalho global da janela pode receber Esc antes do Canvas.
+        // Prioriza cancelar o retângulo rotacionado em construção.
+        if (m_canvas->tool() == Canvas::Tool::RotatedRectangle && m_canvas->busy()) {
+            m_canvas->cancelRotatedRectangle();
+            return;
+        }
         if (m_canvas->transforming()) {
             m_canvas->cancelTransform();
             m_canvas->setTool(Canvas::Tool::Brush);
