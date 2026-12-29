@@ -7428,6 +7428,7 @@ private slots:
         window.resize(1180, 820);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY(splitter->sizes().at(1) >= 150);
         splitter->setSizes({520, 220});
         QCoreApplication::processEvents();
         const QList<int> sizes = splitter->sizes();

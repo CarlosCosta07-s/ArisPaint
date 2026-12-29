@@ -422,8 +422,6 @@ MainWindow::MainWindow(QWidget *parent)
     canvasTimelineSplitter->setObjectName(QStringLiteral("canvasTimelineSplitter"));
     canvasTimelineSplitter->setHandleWidth(8);
     canvasTimelineSplitter->setChildrenCollapsible(false);
-    canvasTimelineSplitter->setCollapsible(0, false);
-    canvasTimelineSplitter->setCollapsible(1, true);
     canvasTimelineSplitter->setStretchFactor(0, 1);
     canvasTimelineSplitter->setStretchFactor(1, 0);
     canvasTimelineSplitter->addWidget(m_canvas);
@@ -431,6 +429,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_timeline->setMinimumHeight(150);
     m_timeline->setMaximumHeight(440);
     canvasTimelineSplitter->addWidget(m_timeline);
+    // Os índices de recolhimento só existem depois de os dois widgets entrarem no splitter.
+    canvasTimelineSplitter->setCollapsible(0, false);
+    canvasTimelineSplitter->setCollapsible(1, true);
     if (QWidget *handle = canvasTimelineSplitter->handle(1)) {
         handle->setAccessibleName(tr("Divisor entre desenho e linha do tempo"));
         handle->setToolTip(
@@ -439,6 +440,21 @@ MainWindow::MainWindow(QWidget *parent)
     }
     canvasTimelineSplitter->setSizes({620, 220});
     layout->addWidget(canvasTimelineSplitter, 1);
+    const auto allocateAnimationTimelineSpace = [canvasTimelineSplitter] {
+        // A geometria final só é conhecida após o próximo passe de layout.
+        QTimer::singleShot(0, canvasTimelineSplitter, [canvasTimelineSplitter] {
+            const int available = canvasTimelineSplitter->height();
+            if (available < 360)
+                return;
+            const int timelineHeight = qBound(180, available / 3, 320);
+            canvasTimelineSplitter->setSizes(
+                {qMax(240, available - timelineHeight), timelineHeight});
+        });
+    };
+    connect(m_doc, &Document::animationChanged, this,
+            allocateAnimationTimelineSpace);
+    connect(m_doc, &Document::replaced, this,
+            allocateAnimationTimelineSpace);
     layout->addWidget(buildBottomBar(sliders));
     buildPanels();
     layout->insertWidget(1, buildToolOptions());
