@@ -1,6 +1,6 @@
 # Histórico de alterações
 
-A versão estável publicada continua sendo a **v0.2.5**. A **v0.3.0 passou pela compilação e pelos testes automatizados em Windows e Linux** e já possui pacotes gerados. A publicação aguarda a verificação manual de instalação e inicialização dos pacotes.
+A versão estável publicada continua sendo a **v0.2.5** até a publicação da release **v0.3.0**. A candidata reúne os recursos abaixo e está passando pela validação automatizada final em Windows e Linux.
 
 ## Próxima versão — 0.3.0 (candidata a lançamento)
 
@@ -12,25 +12,24 @@ A versão estável publicada continua sendo a **v0.2.5**. A **v0.3.0 passou pela
 - **Conta-gotas configurável:** escolha entre amostrar a tela composta ou somente a camada atual.
 - **Menu contextual de camadas ampliado:** ações em seleção múltipla para etiquetar por cor, duplicar, agrupar, reorganizar, desagrupar e excluir camadas e pastas.
 - **Seleção em lote mais previsível:** operações no painel preservam a seleção explícita, sem acrescentar automaticamente a camada ativa.
+- **Referências com transformações independentes:** cada imagem mantém sua própria posição, escala e opacidade ao alternar entre referências abertas.
 
-### Validação automatizada
+### Critério de publicação
 
-- Compilação aprovada em Windows 2022 e Ubuntu 24.04.
-- Os quatro grupos de testes (`test_core`, `test_ui`, `test_library` e `test_updater`) passaram nas duas plataformas.
-- Os pacotes de Windows e Linux foram gerados; o pacote Linux teve suas instruções e dependências dinâmicas verificadas.
-- O workflow de manutenção da política `main-only` foi aprovado.
+A publicação depende da compilação e da aprovação dos quatro grupos de testes automatizados (`test_core`, `test_ui`, `test_library` e `test_updater`) em Windows e Linux, além da geração dos pacotes de distribuição.
 
-Execução: [Build #1493](https://github.com/CarlosCosta07-s/ArisPaint/actions/runs/52592899037).
+### Verificação pós-lançamento
 
-### Verificações manuais antes da publicação
+Os testes manuais de instalação, atualização e uso serão realizados **depois da publicação** da v0.3.0. Eles não são um bloqueio prévio de lançamento. A validação pós-release cobrirá:
 
-- Instalar o Windows Setup em um Windows limpo e conferir inicialização, atalhos e preservação de dados ao atualizar a instalação v0.2.5.
-- Extrair e executar o pacote portátil Windows em uma pasta sem instalação prévia.
-- Instalar as dependências descritas no `LEIA-ME.txt` em Ubuntu 24.04 e abrir o pacote Linux.
-- Abrir, salvar e reabrir um projeto `.aris` em cada plataforma.
-- Depois de publicar a release, confirmar que o atualizador identifica os três pacotes e valida o digest SHA-256 dos arquivos.
+- Instalação e inicialização do instalador Windows.
+- Extração e execução da versão portátil Windows.
+- Instalação das dependências documentadas e inicialização do pacote Linux.
+- Abertura, edição, salvamento e reabertura de projetos `.aris` de versões anteriores.
+- Identificação da nova versão pelo atualizador e verificação do SHA-256 dos pacotes.
+- Exportação de animações e SpeedPaint, incluindo os formatos que dependem do FFmpeg.
 
-Até essas verificações serem concluídas, a versão estável permanece na **v0.2.5**. A v0.3.0 ainda não foi marcada nem publicada como release.
+Problemas encontrados nessa etapa serão registrados e priorizados para correções de manutenção, sem confundir a validação pós-lançamento com a aprovação automatizada necessária antes da publicação.
 
 ## v0.2.5
 
