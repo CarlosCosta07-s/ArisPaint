@@ -3543,6 +3543,55 @@ private slots:
                  QStringLiteral("transparent"));
     }
 
+    void newCanvasCategoriesKeepPresetsAndControlsTogether()
+    {
+        NewCanvasDialog dialog;
+        auto *categories = dialog.findChild<QTabWidget *>(
+            QStringLiteral("newCanvasCategories"));
+        QVERIFY(categories);
+        QCOMPARE(categories->count(), 3);
+        QCOMPARE(categories->tabText(0), QStringLiteral("Ilustração"));
+        QCOMPARE(categories->tabText(1), QStringLiteral("Animação"));
+        QCOMPARE(categories->tabText(2), QStringLiteral("Impressão"));
+
+        const auto buttons = dialog.findChildren<QToolButton *>();
+        auto findPreset = [&buttons](const QString &name) -> QToolButton * {
+            for (QToolButton *button : buttons) {
+                if (button->property("presetDimensions").toString() == name)
+                    return button;
+            }
+            return nullptr;
+        };
+        auto *animation = findPreset(QStringLiteral("anim-wide"));
+        auto *print = findPreset(QStringLiteral("a4"));
+        auto *fps = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasFps"));
+        auto *pixelCount = dialog.findChild<QLabel *>(
+            QStringLiteral("newCanvasPixelCount"));
+        QVERIFY(animation);
+        QVERIFY(print);
+        QVERIFY(fps);
+        QVERIFY(pixelCount);
+
+        animation->click();
+        QCOMPARE(categories->currentIndex(), 1);
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Animation);
+        QCOMPARE(dialog.canvasSize(), QSize(1920, 1080));
+        QVERIFY(!fps->isHidden());
+
+        print->click();
+        QCOMPARE(categories->currentIndex(), 2);
+        QCOMPARE(dialog.canvasSize(), QSize(2480, 3508));
+        QCOMPARE(dialog.kind(), NewCanvasDialog::Kind::Illustration);
+        QVERIFY(fps->isHidden());
+
+        auto *width = dialog.findChild<QSpinBox *>(QStringLiteral("newCanvasWidth"));
+        QVERIFY(width);
+        width->setValue(1000);
+        QCOMPARE(categories->currentIndex(), 0);
+        QVERIFY(pixelCount->text().contains(QStringLiteral("1,00 MP"))
+                || pixelCount->text().contains(QStringLiteral("1.00 MP")));
+    }
+
     void quickWheelAutomaticModeRanksToolsUsedInTheCurrentArtwork()
     {
         QTemporaryDir directory;

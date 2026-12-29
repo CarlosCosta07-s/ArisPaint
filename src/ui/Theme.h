@@ -606,6 +606,37 @@ QWidget#colorSliders QLabel {
 #newProjectButton { padding-left: 18px; padding-right: 18px; min-width: 112px; }
 #newProjectButton::menu-button { width: 32px; border: none; }
 
+/* Criação de documento: cada categoria tem escolhas curtas e separadas. */
+QDialog#newCanvasDialog QTabWidget#newCanvasCategories::pane {
+    border: 1px solid #41454d;
+    border-radius: 10px;
+    top: -1px;
+}
+QDialog#newCanvasDialog QTabWidget#newCanvasCategories > QTabBar::tab {
+    min-height: 34px;
+    padding: 8px 14px;
+    margin-right: 3px;
+    border: 1px solid transparent;
+    border-radius: 8px 8px 0 0;
+}
+QDialog#newCanvasDialog QTabWidget#newCanvasCategories > QTabBar::tab:selected {
+    color: #ffffff;
+    background: #243d56;
+    border-color: #527da6;
+}
+#newCanvasCategoryDescription {
+    color: #a9adb6;
+    padding: 2px 4px 6px 4px;
+}
+#newCanvasPixelCount {
+    color: #d3d8e2;
+    background: #24262b;
+    border: 1px solid #41454d;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
 /* Speedpaint e paleta de comandos herdam os controles do aplicativo inteiro. */
 QDialog#speedpaintDialog { background: #27292d; }
 QDialog#speedpaintDialog QToolButton {

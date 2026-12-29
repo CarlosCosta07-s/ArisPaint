@@ -23,6 +23,7 @@
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QToolButton>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 namespace {
@@ -200,8 +201,8 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     setObjectName(QStringLiteral("newCanvasDialog"));
     setWindowTitle(tr("Nova"));
     setModal(true);
-    resize(780, qMin(700, availableHeight()));
-    setMinimumWidth(720);
+    resize(900, qMin(720, availableHeight()));
+    setMinimumWidth(680);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(22, 18, 22, 18);
@@ -221,34 +222,63 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     titleRow->addWidget(close);
     root->addLayout(titleRow);
 
-    // Lista de opções à esquerda; prévia e medidas à direita.
+    // Categorias separadas tornam a escolha inicial mais curta e previsível.
     auto *columns = new QHBoxLayout;
-    columns->setSpacing(20);
-    // A lista de formatos rola quando a janela é mais baixa que as opções.
-    auto *scroll = new QScrollArea(this);
-    scroll->setObjectName(QStringLiteral("newCanvasScroll"));
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto *listPage = new QWidget;
-    listPage->setObjectName(QStringLiteral("newCanvasListPage"));
-    listPage->setAttribute(Qt::WA_StyledBackground, false);
-    auto *list = new QVBoxLayout(listPage);
+    columns->setSpacing(18);
+    auto *presetColumn = new QWidget(this);
+    auto *list = new QVBoxLayout(presetColumn);
     list->setObjectName(QStringLiteral("newCanvasList"));
-    list->setContentsMargins(0, 0, 8, 0);
-    list->setSpacing(6);
-    scroll->setWidget(listPage);
-    columns->addWidget(scroll, 3);
+    list->setContentsMargins(0, 0, 0, 0);
+    list->setSpacing(8);
+    auto *categoryTabs = new QTabWidget(presetColumn);
+    categoryTabs->setObjectName(QStringLiteral("newCanvasCategories"));
+    categoryTabs->setDocumentMode(true);
+    categoryTabs->setMovable(false);
+    categoryTabs->setElideMode(Qt::ElideNone);
+
+    const auto addPresetCategory = [this, categoryTabs](const QString &name,
+                                                        const QString &description,
+                                                        const QString &objectName) {
+        auto *page = new QWidget(categoryTabs);
+        page->setObjectName(objectName);
+        auto *pageLayout = new QVBoxLayout(page);
+        pageLayout->setContentsMargins(8, 10, 8, 8);
+        pageLayout->setSpacing(8);
+        auto *descriptionLabel = new QLabel(description, page);
+        descriptionLabel->setObjectName(QStringLiteral("newCanvasCategoryDescription"));
+        descriptionLabel->setWordWrap(true);
+        pageLayout->addWidget(descriptionLabel);
+        auto *scroll = new QScrollArea(categoryTabs);
+        scroll->setObjectName(objectName + QStringLiteral("Scroll"));
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(page);
+        categoryTabs->addTab(scroll, name);
+        return pageLayout;
+    };
+    auto *illustrationList = addPresetCategory(
+        tr("Ilustração"), tr("Tamanhos para desenho digital, estudos e artes finais."),
+        QStringLiteral("newCanvasIllustrationPresets"));
+    auto *animationList = addPresetCategory(
+        tr("Animação"), tr("Escolha a proporção da cena. A taxa de quadros pode ser ajustada à direita."),
+        QStringLiteral("newCanvasAnimationPresets"));
+    auto *printList = addPresetCategory(
+        tr("Impressão"), tr("Páginas preparadas para impressão e quadrinhos."),
+        QStringLiteral("newCanvasPrintPresets"));
+    list->addWidget(categoryTabs, 1);
+    columns->addWidget(presetColumn, 3);
+
     auto *side = new QVBoxLayout;
     side->setSpacing(10);
     columns->addLayout(side, 2);
     root->addLayout(columns);
 
-    list->addWidget(sectionLabel(tr("ILUSTRAÇÃO"), this));
     auto *group = new QButtonGroup(this);
     group->setExclusive(true);
 
-    auto addPreset = [&](const QString &name, const QString &dimensions, int width, int height,
+    auto addPreset = [&](QVBoxLayout *target, const QString &name,
+                         const QString &dimensions, int width, int height,
                          bool selected = false, bool extra = false,
                          Kind kind = Kind::Illustration) {
         auto *button = new PanelRow(name, QStringLiteral("%1 × %2%3").arg(width).arg(height)
@@ -263,7 +293,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
         button->setProperty("presetHeight", height);
         button->setProperty("presetKind", int(kind));
         group->addButton(button);
-        list->addWidget(button);
+        target->addWidget(button);
         connect(button, &QToolButton::clicked, this, [this, width, height, kind] {
             m_width->setValue(width);
             m_height->setValue(height);
@@ -281,30 +311,28 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     if (custom.width() < 1 || custom.height() < 1
         || custom.width() > Document::MaxSide || custom.height() > Document::MaxSide)
         custom = QSize(1920, 1080);
-    addPreset(tr("Personalizado"), QStringLiteral("custom"),
+    addPreset(illustrationList, tr("Personalizado"), QStringLiteral("custom"),
               custom.width(), custom.height(), true);
-    addPreset(tr("HD (qualidade)"), QStringLiteral("qhd"), 2560, 1440);
-    addPreset(tr("1 : 1 (2K)"), QStringLiteral("square"), 2048, 2048);
-    addPreset(tr("A4 (retrato)"), QStringLiteral("a4"), 2480, 3508);
-    addPreset(tr("4 : 3"), QStringLiteral("classic"), 2048, 1536, false, true);
-    addPreset(tr("Vertical 9 : 16"), QStringLiteral("story"), 1440, 2560, false, true);
+    addPreset(illustrationList, tr("HD (qualidade)"), QStringLiteral("qhd"), 2560, 1440);
+    addPreset(illustrationList, tr("1 : 1 (2K)"), QStringLiteral("square"), 2048, 2048);
+    addPreset(illustrationList, tr("4 : 3"), QStringLiteral("classic"), 2048, 1536, false, true);
+    addPreset(illustrationList, tr("Vertical 9 : 16"), QStringLiteral("story"), 1440, 2560, false, true);
 
-    list->addWidget(sectionLabel(tr("ANIMAÇÃO QUADRO A QUADRO"), this));
-    addPreset(tr("Animação 1 : 1"), QStringLiteral("anim-square"), 1080, 1080, false, false,
-              Kind::Animation);
-    addPreset(tr("Animação 16 : 9"), QStringLiteral("anim-wide"), 1920, 1080, false, false,
-              Kind::Animation);
-    addPreset(tr("Animação 9 : 16"), QStringLiteral("anim-tall"), 1080, 1920, false, false,
-              Kind::Animation);
+    addPreset(animationList, tr("Animação 1 : 1"), QStringLiteral("anim-square"),
+              1080, 1080, false, false, Kind::Animation);
+    addPreset(animationList, tr("Animação 16 : 9"), QStringLiteral("anim-wide"),
+              1920, 1080, false, false, Kind::Animation);
+    addPreset(animationList, tr("Animação 9 : 16"), QStringLiteral("anim-tall"),
+              1080, 1920, false, false, Kind::Animation);
 
-    list->addWidget(sectionLabel(tr("PARA IMPRESSÃO"), this));
-    {
-        // Manuscrito B5 a 350 dpi, já com sangria de 3 mm.
-        const QSize page = Manga::canvasSize(Manga::Manuscript());
-        addPreset(tr("Manuscrito de mangá"), QStringLiteral("manuscript"), page.width(),
-                  page.height(), false, false, Kind::Manuscript);
-    }
-    list->addStretch();
+    addPreset(printList, tr("A4 (retrato)"), QStringLiteral("a4"), 2480, 3508);
+    // Manuscrito B5 a 350 dpi, já com sangria de 3 mm.
+    const QSize page = Manga::canvasSize(Manga::Manuscript());
+    addPreset(printList, tr("Manuscrito de mangá"), QStringLiteral("manuscript"),
+              page.width(), page.height(), false, false, Kind::Manuscript);
+    illustrationList->addStretch();
+    animationList->addStretch();
+    printList->addStretch();
 
     side->addWidget(sectionLabel(tr("DIMENSÕES E FUNDO"), this));
     auto *form = new QFormLayout;
@@ -365,13 +393,22 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
     auto *preview = new CanvasPreviewWidget(this);
     preview->setMaximumWidth(QWIDGETSIZE_MAX);
     side->addWidget(preview, 1);
+    auto *sizeSummary = new QLabel(this);
+    sizeSummary->setObjectName(QStringLiteral("newCanvasPixelCount"));
+    sizeSummary->setAlignment(Qt::AlignCenter);
+    side->addWidget(sizeSummary);
     side->addLayout(form);
 
-    preview->setCanvasSpec(canvasSize(), backgroundColor());
-
-    const auto updatePreview = [this, preview] {
+    const auto updatePreview = [this, preview, sizeSummary] {
         preview->setCanvasSpec(canvasSize(), backgroundColor());
+        const quint64 pixels = static_cast<quint64>(m_width->value())
+            * static_cast<quint64>(m_height->value());
+        sizeSummary->setText(tr("%1 × %2 px  ·  %3 MP")
+            .arg(m_width->value()).arg(m_height->value())
+            .arg(QString::number(pixels / 1000000.0, 'f', 2)));
+        sizeSummary->setProperty("pixelCount", QVariant::fromValue<qulonglong>(pixels));
     };
+    updatePreview();
     connect(m_width, qOverload<int>(&QSpinBox::valueChanged),
             this, [updatePreview](int) { updatePreview(); });
     connect(m_height, qOverload<int>(&QSpinBox::valueChanged),
@@ -393,6 +430,7 @@ NewCanvasDialog::NewCanvasDialog(QWidget *parent) : QDialog(parent)
             if (button->property("presetDimensions").toString()
                 == QStringLiteral("custom")) {
                 button->setChecked(true);
+                categoryTabs->setCurrentIndex(0);
                 setKind(Kind::Illustration); // medida própria: volta a ser ilustração
                 return;
             }
