@@ -62,9 +62,11 @@ bool isValidLibraryCategoryName(const QString &name)
     if (trimmed.isEmpty() || trimmed.size() > MaxLibraryCategoryNameLength
         || trimmed.compare(QStringLiteral("Todas"), Qt::CaseInsensitive) == 0)
         return false;
-    for (const QChar ch : trimmed)
-        if (ch.isNull() || ch.isControl())
+    for (const QChar ch : trimmed) {
+        if (ch.isNull() || ch.category() == QChar::Other_Control
+            || ch.category() == QChar::Other_Format)
             return false;
+    }
     return true;
 }
 
@@ -957,9 +959,23 @@ bool ReferencePanel::writeLibraryIndex(
             *error = tr("A biblioteca aceita até %1 imagens.").arg(MaxLibraryImages);
         return false;
     }
+    QSet<QString> normalizedCategories;
+    bool hasGeneralCategory = false;
+    for (const QString &category : m_libraryCategories) {
+        const QString normalized = category.toCaseFolded();
+        if (!isValidLibraryCategoryName(category)
+            || normalizedCategories.contains(normalized)) {
+            if (error)
+                *error = tr("A lista de categorias da biblioteca está inválida.");
+            return false;
+        }
+        normalizedCategories.insert(normalized);
+        hasGeneralCategory = hasGeneralCategory
+            || category == QStringLiteral("Geral");
+    }
     if (m_libraryCategories.isEmpty()
         || m_libraryCategories.size() > MaxLibraryCategories
-        || !m_libraryCategories.contains(QStringLiteral("Geral"))) {
+        || !hasGeneralCategory) {
         if (error)
             *error = tr("A lista de categorias da biblioteca está inválida.");
         return false;
