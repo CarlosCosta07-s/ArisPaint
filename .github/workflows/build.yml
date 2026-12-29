@@ -139,10 +139,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "windeployqt falhou com código $LASTEXITCODE"
           }
+
+          # O windeployqt pode não localizar as DLLs redistribuíveis no runner.
+          # Copia os arquivos oficiais do Visual Studio 2022 para implantação local.
           $requiredRuntimeFiles = @(
             'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
             'vcruntime140.dll', 'vcruntime140_1.dll'
           )
+          $runtimeDirectories = @()
+          if ($env:VCToolsRedistDir) {
+            $runtimeDirectories += Join-Path $env:VCToolsRedistDir 'x64\Microsoft.VC143.CRT'
+          }
+          $vcRedistRoot = Join-Path $env:VCINSTALLDIR 'Redist\MSVC'
+          if (Test-Path $vcRedistRoot -PathType Container) {
+            $runtimeDirectories += Join-Path $vcRedistRoot 'v143\x64\Microsoft.VC143.CRT'
+            $runtimeDirectories += @(
+              Get-ChildItem -Path $vcRedistRoot -Directory -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending |
+                ForEach-Object { Join-Path $_.FullName 'x64\Microsoft.VC143.CRT' }
+            )
+          }
+          $runtimeDirectory = $runtimeDirectories |
+            Where-Object { Test-Path $_ -PathType Container } |
+            Select-Object -First 1
+          if (!$runtimeDirectory) {
+            throw "A pasta redistribuível Microsoft.VC143.CRT não foi encontrada."
+          }
+          foreach ($runtimeFile in $requiredRuntimeFiles) {
+            $runtimeSource = Join-Path $runtimeDirectory $runtimeFile
+            if (!(Test-Path $runtimeSource -PathType Leaf)) {
+              throw "DLL redistribuível ausente na origem: $runtimeSource"
+            }
+            Copy-Item -LiteralPath $runtimeSource -Destination package -Force
+          }
           $missingRuntimeFiles = @($requiredRuntimeFiles | Where-Object {
             !(Test-Path (Join-Path package $_) -PathType Leaf)
           })
