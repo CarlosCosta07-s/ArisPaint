@@ -53,6 +53,20 @@ const QStringList LibraryCategories = {
     QStringLiteral("Cenários"), QStringLiteral("Poses"),
     QStringLiteral("Texturas")
 };
+constexpr int MaxLibraryCategories = 32;
+constexpr int MaxLibraryCategoryNameLength = 40;
+
+bool isValidLibraryCategoryName(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || trimmed.size() > MaxLibraryCategoryNameLength
+        || trimmed.compare(QStringLiteral("Todas"), Qt::CaseInsensitive) == 0)
+        return false;
+    for (const QChar ch : trimmed)
+        if (ch.isNull() || ch.isControl())
+            return false;
+    return true;
+}
 
 QPushButton *makeButton(const QString &text, const QString &name, const QString &tip)
 {
@@ -84,6 +98,7 @@ ReferencePanel::ReferencePanel(
         m_libraryDirectory = QDir(appData).filePath(
             QStringLiteral("reference-library"));
     }
+    loadLibraryCategories();
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
@@ -772,8 +787,10 @@ QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
 
     const QJsonObject root = document.object();
     const int indexVersion = root.value(QStringLiteral("version")).toInt(-1);
-    if ((indexVersion != 1 && indexVersion != 2)
-        || !root.value(QStringLiteral("items")).isArray()) {
+    if (indexVersion < 1 || indexVersion > 3
+        || !root.value(QStringLiteral("items")).isArray()
+        || (indexVersion >= 3
+            && !root.value(QStringLiteral("categories")).isArray())) {
         if (error)
             *error = tr("A versão do índice da biblioteca não é compatível.");
         return {};
@@ -800,7 +817,7 @@ QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
         entry.category = indexVersion >= 2
             ? object.value(QStringLiteral("category")).toString()
             : QStringLiteral("Geral");
-        if (!LibraryCategories.contains(entry.category))
+        if (!m_libraryCategories.contains(entry.category))
             entry.category = QStringLiteral("Geral");
         entry.width = object.value(QStringLiteral("width")).toInt(-1);
         entry.height = object.value(QStringLiteral("height")).toInt(-1);
@@ -831,12 +848,103 @@ QVector<ReferencePanel::LibraryEntry> ReferencePanel::readLibraryIndex(
     return entries;
 }
 
+void ReferencePanel::loadLibraryCategories()
+{
+    m_libraryCategories = LibraryCategories;
+    QFile indexFile(QDir(m_libraryDirectory).filePath(
+        QStringLiteral("library.json")));
+    if (!indexFile.exists() || indexFile.size() <= 0
+        || indexFile.size() > MaxLibraryIndexBytes
+        || !indexFile.open(QIODevice::ReadOnly))
+        return;
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(
+        indexFile.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+        return;
+
+    const QJsonObject root = document.object();
+    if (root.value(QStringLiteral("version")).toInt(-1) != 3
+        || !root.value(QStringLiteral("categories")).isArray())
+        return;
+
+    const QJsonArray categories = root.value(QStringLiteral("categories")).toArray();
+    if (categories.size() > MaxLibraryCategories)
+        return;
+
+    QStringList loaded = {QStringLiteral("Geral")};
+    for (const QJsonValue &value : categories) {
+        if (!value.isString())
+            continue;
+        const QString category = value.toString().trimmed();
+        if (!isValidLibraryCategoryName(category)
+            || category.compare(QStringLiteral("Geral"), Qt::CaseInsensitive) == 0)
+            continue;
+        const bool duplicate = std::any_of(loaded.cbegin(), loaded.cend(),
+            [&category](const QString &existing) {
+                return existing.compare(category, Qt::CaseInsensitive) == 0;
+            });
+        if (!duplicate && loaded.size() < MaxLibraryCategories)
+            loaded.append(category);
+    }
+    m_libraryCategories = loaded;
+}
+
+void ReferencePanel::updateLibraryCategoryActions()
+{
+    if (!m_libraryCategoryEditor)
+        return;
+    const QString category = m_libraryCategoryEditor->currentData().toString();
+    const bool customCategory = !category.isEmpty()
+        && category != QStringLiteral("Geral");
+    if (m_libraryCategoryRenameButton)
+        m_libraryCategoryRenameButton->setEnabled(customCategory);
+    if (m_libraryCategoryDeleteButton)
+        m_libraryCategoryDeleteButton->setEnabled(customCategory);
+}
+
+void ReferencePanel::refreshLibraryCategoryControls()
+{
+    if (!m_libraryCategoryFilter || !m_libraryCategoryEditor)
+        return;
+
+    const QString previousFilter = m_libraryCategoryFilter->currentData().toString();
+    const QString previousEditor = m_libraryCategoryEditor->currentData().toString();
+    const QSignalBlocker filterBlocker(m_libraryCategoryFilter);
+    const QSignalBlocker editorBlocker(m_libraryCategoryEditor);
+
+    m_libraryCategoryFilter->clear();
+    m_libraryCategoryFilter->addItem(tr("Todas"), QString());
+    for (const QString &category : m_libraryCategories)
+        m_libraryCategoryFilter->addItem(category, category);
+
+    m_libraryCategoryEditor->clear();
+    for (const QString &category : m_libraryCategories)
+        m_libraryCategoryEditor->addItem(category, category);
+
+    const int filterIndex = m_libraryCategoryFilter->findData(previousFilter);
+    m_libraryCategoryFilter->setCurrentIndex(filterIndex >= 0 ? filterIndex : 0);
+    const int editorIndex = m_libraryCategoryEditor->findData(previousEditor);
+    const int generalIndex = m_libraryCategoryEditor->findData(QStringLiteral("Geral"));
+    m_libraryCategoryEditor->setCurrentIndex(
+        editorIndex >= 0 ? editorIndex : qMax(0, generalIndex));
+    updateLibraryCategoryActions();
+}
+
 bool ReferencePanel::writeLibraryIndex(
     const QVector<LibraryEntry> &entries, QString *error) const
 {
     if (entries.size() > MaxLibraryImages) {
         if (error)
             *error = tr("A biblioteca aceita até %1 imagens.").arg(MaxLibraryImages);
+        return false;
+    }
+    if (m_libraryCategories.isEmpty()
+        || m_libraryCategories.size() > MaxLibraryCategories
+        || !m_libraryCategories.contains(QStringLiteral("Geral"))) {
+        if (error)
+            *error = tr("A lista de categorias da biblioteca está inválida.");
         return false;
     }
 
@@ -846,15 +954,22 @@ bool ReferencePanel::writeLibraryIndex(
         object.insert(QStringLiteral("id"), entry.id);
         object.insert(QStringLiteral("name"), entry.name);
         object.insert(QStringLiteral("sha256"), entry.sha256);
-        object.insert(QStringLiteral("category"), LibraryCategories.contains(entry.category)
+        object.insert(QStringLiteral("category"), m_libraryCategories.contains(entry.category)
             ? entry.category : QStringLiteral("Geral"));
         object.insert(QStringLiteral("width"), entry.width);
         object.insert(QStringLiteral("height"), entry.height);
         items.append(object);
     }
 
+    QJsonArray categories;
+    for (const QString &category : m_libraryCategories) {
+        if (isValidLibraryCategoryName(category))
+            categories.append(category);
+    }
+
     QJsonObject root;
-    root.insert(QStringLiteral("version"), 2);
+    root.insert(QStringLiteral("version"), 3);
+    root.insert(QStringLiteral("categories"), categories);
     root.insert(QStringLiteral("items"), items);
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (data.size() > MaxLibraryIndexBytes) {
@@ -1080,7 +1195,7 @@ void ReferencePanel::showLibraryManager()
         m_libraryCategoryFilter->setObjectName(
             QStringLiteral("referenceLibraryCategoryFilter"));
         m_libraryCategoryFilter->addItem(tr("Todas"), QString());
-        for (const QString &category : LibraryCategories)
+        for (const QString &category : m_libraryCategories)
             m_libraryCategoryFilter->addItem(category, category);
         filterRow->addWidget(m_libraryCategoryFilter, 1);
         layout->addLayout(filterRow);
@@ -1113,10 +1228,25 @@ void ReferencePanel::showLibraryManager()
         m_libraryCategoryEditor = new QComboBox(m_libraryDialog);
         m_libraryCategoryEditor->setObjectName(
             QStringLiteral("referenceLibraryCategoryEditor"));
-        for (const QString &category : LibraryCategories)
+        for (const QString &category : m_libraryCategories)
             m_libraryCategoryEditor->addItem(category, category);
         categoryRow->addWidget(m_libraryCategoryEditor, 1);
         layout->addLayout(categoryRow);
+
+        auto *categoryActions = new QHBoxLayout;
+        m_libraryCategoryAddButton = makeButton(
+            tr("Nova categoria"), QStringLiteral("referenceLibraryAddCategoryButton"),
+            tr("Criar uma categoria personalizada"));
+        m_libraryCategoryRenameButton = makeButton(
+            tr("Renomear"), QStringLiteral("referenceLibraryRenameCategoryButton"),
+            tr("Renomear a categoria selecionada; Geral é reservada"));
+        m_libraryCategoryDeleteButton = makeButton(
+            tr("Excluir"), QStringLiteral("referenceLibraryDeleteCategoryButton"),
+            tr("Excluir a categoria e mover suas imagens para Geral"));
+        categoryActions->addWidget(m_libraryCategoryAddButton);
+        categoryActions->addWidget(m_libraryCategoryRenameButton);
+        categoryActions->addWidget(m_libraryCategoryDeleteButton);
+        layout->addLayout(categoryActions);
 
         auto *actions = new QHBoxLayout;
         m_libraryLoadButton = makeButton(
@@ -1158,7 +1288,7 @@ void ReferencePanel::showLibraryManager()
                 : tr("Adicionar ao painel"));
             m_libraryRenameButton->setEnabled(singleSelection);
             m_libraryDeleteButton->setEnabled(singleSelection);
-            m_libraryCategoryEditor->setEnabled(singleSelection);
+            m_libraryCategoryEditor->setEnabled(true);
             if (!singleSelection)
                 return;
             const QString category = selected.first()->data(
@@ -1169,7 +1299,16 @@ void ReferencePanel::showLibraryManager()
         });
         connect(m_libraryCategoryEditor,
                 qOverload<int>(&QComboBox::currentIndexChanged),
-                this, [this] { updateLibraryCategory(); });
+                this, [this] {
+            updateLibraryCategoryActions();
+            updateLibraryCategory();
+        });
+        connect(m_libraryCategoryAddButton, &QPushButton::clicked,
+                this, &ReferencePanel::createLibraryCategory);
+        connect(m_libraryCategoryRenameButton, &QPushButton::clicked,
+                this, &ReferencePanel::renameLibraryCategory);
+        connect(m_libraryCategoryDeleteButton, &QPushButton::clicked,
+                this, &ReferencePanel::deleteLibraryCategory);
         connect(m_libraryLoadButton, &QPushButton::clicked,
                 this, &ReferencePanel::loadSelectedLibraryReference);
         connect(m_libraryRenameButton, &QPushButton::clicked,
@@ -1178,6 +1317,7 @@ void ReferencePanel::showLibraryManager()
                 this, &ReferencePanel::deleteSelectedLibraryReference);
     }
 
+    refreshLibraryCategoryControls();
     refreshLibraryManager();
     m_libraryDialog->show();
     m_libraryDialog->raise();
@@ -1189,6 +1329,7 @@ void ReferencePanel::refreshLibraryManager()
     if (!m_libraryList || !m_libraryDialog)
         return;
 
+    refreshLibraryCategoryControls();
     QStringList selectedIds;
     for (QListWidgetItem *selected : m_libraryList->selectedItems()) {
         const QString id = selected->data(Qt::UserRole).toString();
@@ -1210,6 +1351,9 @@ void ReferencePanel::refreshLibraryManager()
         m_libraryRenameButton->setEnabled(false);
         m_libraryDeleteButton->setEnabled(false);
         m_libraryCategoryEditor->setEnabled(false);
+        m_libraryCategoryAddButton->setEnabled(false);
+        m_libraryCategoryRenameButton->setEnabled(false);
+        m_libraryCategoryDeleteButton->setEnabled(false);
         m_libraryDialog->setWindowTitle(tr("Biblioteca de referências"));
         return;
     }
@@ -1329,13 +1473,15 @@ void ReferencePanel::refreshLibraryManager()
         : tr("Adicionar ao painel"));
     m_libraryRenameButton->setEnabled(singleSelection);
     m_libraryDeleteButton->setEnabled(singleSelection);
-    m_libraryCategoryEditor->setEnabled(singleSelection);
+    m_libraryCategoryEditor->setEnabled(true);
     if (singleSelection) {
         const QSignalBlocker blocker(m_libraryCategoryEditor);
         const int index = m_libraryCategoryEditor->findData(
             selected.first()->data(Qt::UserRole + 1).toString());
         m_libraryCategoryEditor->setCurrentIndex(qMax(0, index));
     }
+    updateLibraryCategoryActions();
+    m_libraryCategoryAddButton->setEnabled(true);
     m_libraryDialog->setWindowTitle(tr("Biblioteca de referências (%1/%2)")
         .arg(visibleEntries)
         .arg(entries.size()));
@@ -1348,7 +1494,7 @@ void ReferencePanel::updateLibraryCategory()
     const QListWidgetItem *selected = m_libraryList->selectedItems().first();
     const QString id = selected->data(Qt::UserRole).toString();
     const QString category = m_libraryCategoryEditor->currentData().toString();
-    if (id.isEmpty() || !LibraryCategories.contains(category))
+    if (id.isEmpty() || !m_libraryCategories.contains(category))
         return;
 
     QString error;
@@ -1368,6 +1514,159 @@ void ReferencePanel::updateLibraryCategory()
     }
     m_hint->setText(tr("Categoria da referência atualizada."));
     refreshLibraryManager();
+}
+
+void ReferencePanel::createLibraryCategory()
+{
+    if (m_libraryCategories.size() >= MaxLibraryCategories) {
+        m_hint->setText(tr("A biblioteca aceita até %1 categorias.")
+                            .arg(MaxLibraryCategories));
+        return;
+    }
+
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        m_libraryDialog, tr("Nova categoria"),
+        tr("Nome da categoria (até %1 caracteres):")
+            .arg(MaxLibraryCategoryNameLength),
+        QLineEdit::Normal, QString(), &accepted).trimmed();
+    if (!accepted)
+        return;
+    if (!isValidLibraryCategoryName(name)) {
+        m_hint->setText(tr("Use um nome de 1 a %1 caracteres; “Todas” é reservado.")
+                            .arg(MaxLibraryCategoryNameLength));
+        return;
+    }
+    const bool duplicate = std::any_of(
+        m_libraryCategories.cbegin(), m_libraryCategories.cend(),
+        [&name](const QString &existing) {
+            return existing.compare(name, Qt::CaseInsensitive) == 0;
+        });
+    if (duplicate) {
+        m_hint->setText(tr("Já existe uma categoria com esse nome."));
+        return;
+    }
+
+    QString error;
+    const QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+    m_libraryCategories.append(name);
+    if (!writeLibraryIndex(entries, &error)) {
+        m_libraryCategories.removeLast();
+        m_hint->setText(error);
+        return;
+    }
+    refreshLibraryManager();
+    m_hint->setText(tr("Categoria “%1” criada.").arg(name));
+}
+
+void ReferencePanel::renameLibraryCategory()
+{
+    if (!m_libraryCategoryEditor)
+        return;
+    const QString previous = m_libraryCategoryEditor->currentData().toString();
+    if (previous.isEmpty() || previous == QStringLiteral("Geral"))
+        return;
+
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        m_libraryDialog, tr("Renomear categoria"),
+        tr("Novo nome da categoria:"), QLineEdit::Normal,
+        previous, &accepted).trimmed();
+    if (!accepted || name == previous)
+        return;
+    if (!isValidLibraryCategoryName(name)) {
+        m_hint->setText(tr("Use um nome de 1 a %1 caracteres; “Todas” é reservado.")
+                            .arg(MaxLibraryCategoryNameLength));
+        return;
+    }
+    const bool duplicate = std::any_of(
+        m_libraryCategories.cbegin(), m_libraryCategories.cend(),
+        [&name, &previous](const QString &existing) {
+            return existing != previous
+                && existing.compare(name, Qt::CaseInsensitive) == 0;
+        });
+    if (duplicate) {
+        m_hint->setText(tr("Já existe uma categoria com esse nome."));
+        return;
+    }
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+    const int categoryIndex = m_libraryCategories.indexOf(previous);
+    if (categoryIndex < 0)
+        return;
+    for (LibraryEntry &entry : entries)
+        if (entry.category == previous)
+            entry.category = name;
+
+    m_libraryCategories[categoryIndex] = name;
+    if (!writeLibraryIndex(entries, &error)) {
+        m_libraryCategories[categoryIndex] = previous;
+        m_hint->setText(error);
+        return;
+    }
+
+    refreshLibraryManager();
+    const int newIndex = m_libraryCategoryEditor->findData(name);
+    if (newIndex >= 0)
+        m_libraryCategoryEditor->setCurrentIndex(newIndex);
+    updateLibraryCategoryActions();
+    m_hint->setText(tr("Categoria renomeada para “%1”.").arg(name));
+}
+
+void ReferencePanel::deleteLibraryCategory()
+{
+    if (!m_libraryCategoryEditor)
+        return;
+    const QString category = m_libraryCategoryEditor->currentData().toString();
+    if (category.isEmpty() || category == QStringLiteral("Geral"))
+        return;
+
+    QString error;
+    QVector<LibraryEntry> entries = readLibraryIndex(&error);
+    if (!error.isEmpty()) {
+        m_hint->setText(error);
+        return;
+    }
+
+    int affected = 0;
+    for (LibraryEntry &entry : entries) {
+        if (entry.category == category) {
+            entry.category = QStringLiteral("Geral");
+            ++affected;
+        }
+    }
+
+    const QString question = affected == 0
+        ? tr("Excluir a categoria “%1”?").arg(category)
+        : tr("Excluir a categoria “%1”? %2 imagem(ns) será(ão) movida(s) para Geral; os arquivos serão preservados.")
+              .arg(category).arg(affected);
+    if (QMessageBox::question(
+            m_libraryDialog, tr("Excluir categoria"), question,
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes)
+        return;
+
+    const int categoryIndex = m_libraryCategories.indexOf(category);
+    if (categoryIndex < 0)
+        return;
+    m_libraryCategories.removeAt(categoryIndex);
+    if (!writeLibraryIndex(entries, &error)) {
+        m_libraryCategories.insert(categoryIndex, category);
+        m_hint->setText(error);
+        return;
+    }
+
+    refreshLibraryManager();
+    m_hint->setText(tr("Categoria excluída. As imagens foram preservadas em Geral."));
 }
 
 void ReferencePanel::renameSelectedLibraryReference()
