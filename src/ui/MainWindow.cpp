@@ -431,6 +431,12 @@ MainWindow::MainWindow(QWidget *parent)
     m_timeline->setMinimumHeight(150);
     m_timeline->setMaximumHeight(440);
     canvasTimelineSplitter->addWidget(m_timeline);
+    if (QWidget *handle = canvasTimelineSplitter->handle(1)) {
+        handle->setAccessibleName(tr("Divisor entre desenho e linha do tempo"));
+        handle->setToolTip(
+            tr("Arraste para ampliar o desenho ou a linha do tempo. "
+               "A linha do tempo também pode ser recolhida."));
+    }
     canvasTimelineSplitter->setSizes({620, 220});
     layout->addWidget(canvasTimelineSplitter, 1);
     layout->addWidget(buildBottomBar(sliders));

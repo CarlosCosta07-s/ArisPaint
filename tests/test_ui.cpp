@@ -7416,6 +7416,10 @@ private slots:
         QCOMPARE(splitter->widget(1), static_cast<QWidget *>(timeline));
         QVERIFY(!splitter->isCollapsible(0));
         QVERIFY(splitter->isCollapsible(1));
+        QVERIFY(splitter->handle(1));
+        QCOMPARE(splitter->handle(1)->accessibleName(),
+                 QStringLiteral("Divisor entre desenho e linha do tempo"));
+        QVERIFY(splitter->handle(1)->toolTip().contains(QStringLiteral("Arraste")));
 
         window.initializeNewDocument(QSize(320, 180), Qt::white);
         window.startAnimation(16);
