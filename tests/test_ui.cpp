@@ -6984,6 +6984,49 @@ private slots:
         QTRY_COMPARE(list->count(), 2);
     }
 
+    void timelineBatchEditsSelectedFrameDurationsInOneUndoStep()
+    {
+        MainWindow window;
+        Document *document = window.document();
+        document->reset(QSize(64, 48), Qt::white);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.findChild<QAction *>(QStringLiteral("animationAction"))->trigger();
+
+        auto *list = window.findChild<QListWidget *>(QStringLiteral("frameList"));
+        auto *hold = window.findChild<QSpinBox *>(QStringLiteral("frameHoldSpin"));
+        auto *background = window.findChild<QCheckBox *>(
+            QStringLiteral("fixedBackgroundCheck"));
+        auto *info = window.findChild<QLabel *>(QStringLiteral("animationInfo"));
+        QVERIFY(list && hold && background && info);
+        QCOMPARE(list->selectionMode(), QAbstractItemView::ExtendedSelection);
+
+        // Desativa o fundo fixo para que as três camadas sejam quadros editáveis.
+        background->setChecked(false);
+        window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        window.findChild<QToolButton *>(QStringLiteral("addFrameButton"))->click();
+        QTRY_COMPARE(list->count(), 3);
+        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1}));
+
+        list->setCurrentRow(2);
+        list->clearSelection();
+        list->item(0)->setSelected(true);
+        list->item(2)->setSelected(true);
+        QCOMPARE(list->selectedItems().size(), 2);
+        QVERIFY(info->text().contains(QStringLiteral("2 selecionados")));
+        QVERIFY(hold->toolTip().contains(QStringLiteral("Ctrl")));
+
+        const int historyBefore = document->undoStack()->count();
+        hold->setValue(4);
+        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
+        QCOMPARE(document->undoStack()->count(), historyBefore + 1);
+
+        document->undoStack()->undo();
+        QCOMPARE(Animation::holds(*document), (QVector<int>{1, 1, 1}));
+        document->undoStack()->redo();
+        QCOMPARE(Animation::holds(*document), (QVector<int>{4, 1, 4}));
+    }
+
     void animationAudioTrackDialogEditsClipsAndReordersTracks()
     {
         MainWindow w;
