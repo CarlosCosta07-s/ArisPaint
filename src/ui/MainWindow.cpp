@@ -2303,6 +2303,26 @@ void MainWindow::setWorkspace(int index)
 {
     const int workspace = qBound(0, index, 2);
     if (m_toolRail) {
+        // No modo Básico, os nomes permanecem visíveis para quem ainda está
+        // aprendendo os ícones. Os espaços avançados recuperam a barra compacta.
+        const bool beginnerWorkspace = workspace == 0;
+        const Qt::ToolButtonStyle toolStyle = beginnerWorkspace
+            ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly;
+        m_toolRail->setToolButtonStyle(toolStyle);
+        m_toolRail->setMinimumWidth(beginnerWorkspace ? 168 : 48);
+        m_toolRail->setMaximumWidth(beginnerWorkspace ? 188 : 54);
+        for (QToolButton *button : m_toolRail->findChildren<QToolButton *>()) {
+            button->setToolButtonStyle(toolStyle);
+            button->setIconSize(QSize(22, 22));
+            if (beginnerWorkspace) {
+                button->setMinimumSize(138, 38);
+                button->setMaximumSize(182, 44);
+            } else {
+                button->setMinimumSize(ArisUiMetrics::ToolButtonTarget,
+                                       ArisUiMetrics::ToolButtonTarget);
+                button->setMaximumSize(50, 50);
+            }
+        }
         const QList<QAction *> actions = m_toolRail->actions();
         for (QAction *action : actions) {
             const QVariant essential = action->property("workspaceEssential");

@@ -33,7 +33,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 
 ### Área de desenho
 - Canvas como elemento central e com a maior área disponível.
-- Trilho de ferramentas à esquerda, com agrupamento lógico e identificação acessível.
+- Trilho de ferramentas à esquerda: no espaço Básico, ícones acompanhados de nomes; nos espaços avançados, barra compacta de ícones para ampliar a área do canvas.
 - Barra superior enxuta para arquivo, desfazer/refazer, zoom, visualização e espaço de trabalho.
 - Barra contextual próxima ao canvas para os ajustes usados pela ferramenta atual.
 - Painéis de cor, pincéis, camadas, navegador e referências organizados à direita, com recolhimento e restauração previsíveis.

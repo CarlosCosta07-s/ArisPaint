@@ -304,6 +304,8 @@ private slots:
             QCOMPARE(selector->itemText(2), QStringLiteral("Quadrinhos"));
 
             selector->setCurrentIndex(0);
+            QCOMPARE(toolRail->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+            QCOMPARE(toolRail->maximumWidth(), 188);
             QVERIFY(advanced->isHidden());
             QVERIFY(comic->isHidden());
             int basicVisible = 0;
@@ -320,6 +322,8 @@ private slots:
             QVERIFY(basicHidden >= 1);
 
             selector->setCurrentIndex(1);
+            QCOMPARE(toolRail->toolButtonStyle(), Qt::ToolButtonIconOnly);
+            QCOMPARE(toolRail->maximumWidth(), 54);
             for (QAction *action : toolRail->actions()) {
                 if (action->property("workspaceEssential").isValid())
                     QVERIFY(action->isVisible());
