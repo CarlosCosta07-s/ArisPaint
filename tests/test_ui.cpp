@@ -293,17 +293,37 @@ private slots:
             auto *selector = w.findChild<QComboBox *>(QStringLiteral("workspaceSelector"));
             auto *advanced = w.findChild<QWidget *>(QStringLiteral("advancedWorkspaceTools"));
             auto *comic = w.findChild<QWidget *>(QStringLiteral("comicWorkspaceTools"));
+            auto *toolRail = w.findChild<QToolBar *>(QStringLiteral("primaryToolRail"));
             QVERIFY(selector);
             QVERIFY(advanced);
             QVERIFY(comic);
+            QVERIFY(toolRail);
             QCOMPARE(selector->count(), 3);
-            QCOMPARE(selector->itemText(0), QStringLiteral("Essencial"));
+            QCOMPARE(selector->itemText(0), QStringLiteral("Básico"));
             QCOMPARE(selector->itemText(1), QStringLiteral("Ilustração"));
             QCOMPARE(selector->itemText(2), QStringLiteral("Quadrinhos"));
 
             selector->setCurrentIndex(0);
             QVERIFY(advanced->isHidden());
             QVERIFY(comic->isHidden());
+            int basicVisible = 0;
+            int basicHidden = 0;
+            for (QAction *action : toolRail->actions()) {
+                if (!action->property("workspaceEssential").isValid())
+                    continue;
+                if (action->isVisible())
+                    ++basicVisible;
+                else
+                    ++basicHidden;
+            }
+            QVERIFY(basicVisible >= 8);
+            QVERIFY(basicHidden >= 1);
+
+            selector->setCurrentIndex(1);
+            for (QAction *action : toolRail->actions()) {
+                if (action->property("workspaceEssential").isValid())
+                    QVERIFY(action->isVisible());
+            }
 
             selector->setCurrentIndex(1);
             QVERIFY(!advanced->isHidden());

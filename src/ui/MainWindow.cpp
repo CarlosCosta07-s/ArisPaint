@@ -1711,7 +1711,7 @@ void MainWindow::buildToolRail()
         return nullptr;
     };
 
-    auto addToolAction = [this](QAction *action) {
+    auto addToolAction = [this](QAction *action, bool essentialVisible) {
         if (!action)
             return;
         auto *button = new AnimatedToolButton(m_toolRail);
@@ -1720,14 +1720,23 @@ void MainWindow::buildToolRail()
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setMinimumSize(ArisUiMetrics::ToolButtonTarget, ArisUiMetrics::ToolButtonTarget);
         button->setMaximumSize(50, 50);
-        m_toolRail->addWidget(button);
+        QAction *widgetAction = m_toolRail->addWidget(button);
+        widgetAction->setProperty("workspaceEssential", essentialVisible);
     };
 
     for (int i = 0; i < int(std::size(quickTools)); ++i) {
         if (i == 3 || i == 7 || i == 10 || i == 14)
             m_toolRail->addSeparator();
-        if (QAction *action = findAction(quickTools[i]))
-            addToolAction(action);
+        const Canvas::Tool tool = quickTools[i];
+        const bool essentialVisible =
+            tool == Canvas::Tool::Brush || tool == Canvas::Tool::Pencil
+            || tool == Canvas::Tool::Eraser || tool == Canvas::Tool::Fill
+            || tool == Canvas::Tool::Picker || tool == Canvas::Tool::SelectRect
+            || tool == Canvas::Tool::Move || tool == Canvas::Tool::Line
+            || tool == Canvas::Tool::Rectangle || tool == Canvas::Tool::Ellipse
+            || tool == Canvas::Tool::Text || tool == Canvas::Tool::Hand;
+        if (QAction *action = findAction(tool))
+            addToolAction(action, essentialVisible);
     }
 
     m_toolRail->addSeparator();
@@ -1737,7 +1746,7 @@ void MainWindow::buildToolRail()
     allTools->setToolTip(tr("Abrir a biblioteca completa de ferramentas (F4)"));
     connect(allTools, &QAction::triggered, this,
             [this] { togglePanel(Panel::Tools); });
-    addToolAction(allTools);
+    addToolAction(allTools, true);
 
     addToolBar(Qt::LeftToolBarArea, m_toolRail);
 }
@@ -1927,10 +1936,10 @@ QWidget *MainWindow::buildTopBar()
     m_workspaceSelector->setObjectName(QStringLiteral("workspaceSelector"));
     m_workspaceSelector->setAccessibleName(tr("Espaço de trabalho"));
     m_workspaceSelector->setToolTip(
-        tr("Organiza os atalhos visíveis sem remover ferramentas ou recursos."));
+        tr("O espaço Básico mostra as ferramentas mais comuns. Todas continuam disponíveis na biblioteca de ferramentas."));
     m_workspaceSelector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     m_workspaceSelector->setMaximumWidth(132);
-    m_workspaceSelector->addItem(tr("Essencial"), 0);
+    m_workspaceSelector->addItem(tr("Básico"), 0);
     m_workspaceSelector->addItem(tr("Ilustração"), 1);
     m_workspaceSelector->addItem(tr("Quadrinhos"), 2);
     const int savedWorkspace = qBound(
@@ -2293,6 +2302,35 @@ void MainWindow::closePanels()
 void MainWindow::setWorkspace(int index)
 {
     const int workspace = qBound(0, index, 2);
+    if (m_toolRail) {
+        const QList<QAction *> actions = m_toolRail->actions();
+        for (QAction *action : actions) {
+            const QVariant essential = action->property("workspaceEssential");
+            if (essential.isValid())
+                action->setVisible(workspace != 0 || essential.toBool());
+        }
+        // Evita separadores soltos quando as ferramentas avançadas ficam ocultas.
+        for (int i = 0; i < actions.size(); ++i) {
+            QAction *action = actions.at(i);
+            if (!action->isSeparator())
+                continue;
+            bool previousVisible = false;
+            bool nextVisible = false;
+            for (int j = i - 1; j >= 0; --j) {
+                if (actions.at(j)->property("workspaceEssential").isValid()) {
+                    previousVisible = actions.at(j)->isVisible();
+                    break;
+                }
+            }
+            for (int j = i + 1; j < actions.size(); ++j) {
+                if (actions.at(j)->property("workspaceEssential").isValid()) {
+                    nextVisible = actions.at(j)->isVisible();
+                    break;
+                }
+            }
+            action->setVisible(previousVisible && nextVisible);
+        }
+    }
     if (m_advancedWorkspaceTools)
         m_advancedWorkspaceTools->setVisible(workspace != 0);
     if (m_comicWorkspaceTools)

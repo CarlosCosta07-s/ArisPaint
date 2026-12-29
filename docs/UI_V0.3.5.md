@@ -64,6 +64,11 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Comandos de adicionar, duplicar, excluir, mover e ajustar duração agrupados.
 - Áudio e exportação mantidos em áreas específicas para não sobrecarregar o fluxo básico.
 
+
+### Modo Básico do espaço de trabalho
+
+O espaço **Básico** apresenta primeiro as ferramentas de uso mais frequente e oculta temporariamente algumas opções especializadas do trilho lateral. A biblioteca de ferramentas permanece visível e mantém acesso a todas as ferramentas; os espaços Ilustração e Quadrinhos exibem o conjunto completo. Os separadores laterais são ajustados para não deixar divisões vazias.
+
 ## Fundação técnica iniciada nesta versão
 
 - Centralizar métricas visuais e durações de interação no tema compartilhado.
