@@ -10515,7 +10515,8 @@ private slots:
             QCOMPARE(load->text(), QStringLiteral("Adicionar 3 ao painel"));
             QVERIFY(load->isEnabled());
             QVERIFY(!rename->isEnabled());
-            QVERIFY(!remove->isEnabled());
+            QVERIFY(remove->isEnabled());
+            QCOMPARE(remove->text(), QStringLiteral("Excluir 3"));
 
             load->click();
             QCOMPARE(panel.referenceCount(), 3);
@@ -10766,6 +10767,99 @@ private slots:
         QCOMPARE(indexDocument.object().value(QStringLiteral("items")).toArray()
                      .first().toObject().value(QStringLiteral("category")).toString(),
                  QStringLiteral("Geral"));
+    }
+
+    void referenceLibraryAppliesCategoryToMultipleImagesAndDeletesBatch()
+    {
+        QTemporaryDir libraryDirectory;
+        QVERIFY(libraryDirectory.isValid());
+
+        MainWindow window;
+        window.document()->reset(QSize(64, 48), Qt::white);
+        ReferencePanel panel(
+            window.canvas(), &window, libraryDirectory.path());
+        panel.show();
+
+        auto *save = panel.findChild<QPushButton *>(
+            QStringLiteral("referenceSaveLibraryButton"));
+        QVERIFY(save);
+        const QVector<QPair<QString, QColor>> samples = {
+            {QStringLiteral("Estudo A"), QColor(Qt::red)},
+            {QStringLiteral("Estudo B"), QColor(Qt::blue)}
+        };
+        for (const auto &sample : samples) {
+            QImage image(16, 12, QImage::Format_ARGB32_Premultiplied);
+            image.fill(sample.second);
+            QString error;
+            QVERIFY2(panel.addReferenceImage(image, sample.first, &error),
+                     qPrintable(error));
+            save->click();
+        }
+        QCOMPARE(panel.libraryCount(), 2);
+
+        panel.findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryButton"))->click();
+        auto *dialog = panel.findChild<QDialog *>(
+            QStringLiteral("referenceLibraryDialog"));
+        QVERIFY(dialog && dialog->isVisible());
+        auto *list = dialog->findChild<QListWidget *>(
+            QStringLiteral("referenceLibraryList"));
+        auto *editor = dialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryEditor"));
+        auto *apply = dialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryApplyCategoryButton"));
+        auto *remove = dialog->findChild<QPushButton *>(
+            QStringLiteral("referenceLibraryDeleteButton"));
+        QVERIFY(list && editor && apply && remove);
+        QCOMPARE(list->count(), 2);
+
+        list->item(0)->setSelected(true);
+        list->item(1)->setSelected(true);
+        QCOMPARE(list->selectedItems().size(), 2);
+        QVERIFY(editor->isEnabled());
+        QVERIFY(apply->isEnabled());
+        QVERIFY(remove->isEnabled());
+        QVERIFY(editor->currentData().toString()
+                == QStringLiteral("__mixed_categories__"));
+
+        const int targetCategory = editor->findData(QStringLiteral("Personagens"));
+        QVERIFY(targetCategory >= 0);
+        editor->setCurrentIndex(targetCategory);
+        // Mudar o seletor não altera uma seleção múltipla implicitamente.
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Geral")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Geral")));
+        apply->click();
+        QVERIFY(list->item(0)->text().contains(QStringLiteral("Personagens")));
+        QVERIFY(list->item(1)->text().contains(QStringLiteral("Personagens")));
+
+        QFile indexFile(QDir(libraryDirectory.path()).filePath(
+            QStringLiteral("library.json")));
+        QVERIFY(indexFile.open(QIODevice::ReadOnly));
+        QJsonDocument document = QJsonDocument::fromJson(indexFile.readAll());
+        indexFile.close();
+        const QJsonArray items = document.object().value(
+            QStringLiteral("items")).toArray();
+        QCOMPARE(items.size(), 2);
+        for (const QJsonValue &value : items) {
+            QCOMPARE(value.toObject().value(QStringLiteral("category")).toString(),
+                     QStringLiteral("Personagens"));
+        }
+
+        QTimer::singleShot(0, [] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                auto *message = qobject_cast<QMessageBox *>(widget);
+                if (message && message->windowTitle()
+                    == QStringLiteral("Excluir referências salvas")) {
+                    message->button(QMessageBox::Yes)->click();
+                    return;
+                }
+            }
+        });
+        remove->click();
+        QCOMPARE(panel.libraryCount(), 0);
+        QVERIFY(list->count() == 1);
+        QVERIFY(list->item(0)->text().contains(
+            QStringLiteral("Nenhuma imagem salva")));
     }
 
     void referenceLibraryRejectsTamperedPng()
