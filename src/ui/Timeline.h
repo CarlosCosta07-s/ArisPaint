@@ -38,6 +38,7 @@ public:
 
 private:
     void sync();    // mostra na tela o quadro da camada ativa
+    void refreshInfo(); // duração total e quantidade de quadros selecionados
     void rebuild(); // miniaturas e papel de seda
 
     Document *m_doc;
