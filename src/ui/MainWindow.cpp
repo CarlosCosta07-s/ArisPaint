@@ -2356,14 +2356,14 @@ void MainWindow::setWorkspace(int index)
     if (m_comicWorkspaceTools)
         m_comicWorkspaceTools->setVisible(workspace == 2);
 
-    // Cada perfil abre apenas os painéis necessários à tarefa.
+    // O modo Básico mantém visíveis os painéis essenciais da pintura.
+    // Ajustes avançados e ferramentas especializadas só ocupam espaço quando pedidos.
     if (m_panelDocks[int(Panel::Tools)]) {
         closePanels();
-        if (workspace >= 1) {
+        m_panelDocks[int(Panel::Color)]->show();
+        m_panelDocks[int(Panel::Layers)]->show();
+        if (workspace >= 1)
             m_panelDocks[int(Panel::Brush)]->show();
-            m_panelDocks[int(Panel::Color)]->show();
-            m_panelDocks[int(Panel::Layers)]->show();
-        }
         if (workspace == 2) {
             m_panelDocks[int(Panel::Tools)]->show();
             m_panelDocks[int(Panel::Symmetry)]->show();

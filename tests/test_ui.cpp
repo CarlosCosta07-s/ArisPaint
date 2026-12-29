@@ -294,10 +294,16 @@ private slots:
             auto *advanced = w.findChild<QWidget *>(QStringLiteral("advancedWorkspaceTools"));
             auto *comic = w.findChild<QWidget *>(QStringLiteral("comicWorkspaceTools"));
             auto *toolRail = w.findChild<QToolBar *>(QStringLiteral("primaryToolRail"));
+            auto *colorDock = w.findChild<QDockWidget *>(QStringLiteral("panelDock_2"));
+            auto *brushDock = w.findChild<QDockWidget *>(QStringLiteral("panelDock_1"));
+            auto *layerDock = w.findChild<QDockWidget *>(QStringLiteral("panelDock_3"));
             QVERIFY(selector);
             QVERIFY(advanced);
             QVERIFY(comic);
             QVERIFY(toolRail);
+            QVERIFY(colorDock);
+            QVERIFY(brushDock);
+            QVERIFY(layerDock);
             QCOMPARE(selector->count(), 3);
             QCOMPARE(selector->itemText(0), QStringLiteral("Básico"));
             QCOMPARE(selector->itemText(1), QStringLiteral("Ilustração"));
@@ -308,6 +314,9 @@ private slots:
             QCOMPARE(toolRail->maximumWidth(), 188);
             QVERIFY(advanced->isHidden());
             QVERIFY(comic->isHidden());
+            QVERIFY(!colorDock->isHidden());
+            QVERIFY(!layerDock->isHidden());
+            QVERIFY(brushDock->isHidden());
             int basicVisible = 0;
             int basicHidden = 0;
             for (QAction *action : toolRail->actions()) {
@@ -324,6 +333,9 @@ private slots:
             selector->setCurrentIndex(1);
             QCOMPARE(toolRail->toolButtonStyle(), Qt::ToolButtonIconOnly);
             QCOMPARE(toolRail->maximumWidth(), 54);
+            QVERIFY(!colorDock->isHidden());
+            QVERIFY(!layerDock->isHidden());
+            QVERIFY(!brushDock->isHidden());
             for (QAction *action : toolRail->actions()) {
                 if (action->property("workspaceEssential").isValid())
                     QVERIFY(action->isVisible());

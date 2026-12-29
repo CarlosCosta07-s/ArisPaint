@@ -36,7 +36,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Trilho de ferramentas à esquerda: no espaço Básico, ícones acompanhados de nomes; nos espaços avançados, barra compacta de ícones para ampliar a área do canvas.
 - Barra superior enxuta para arquivo, desfazer/refazer, zoom, visualização e espaço de trabalho.
 - Barra contextual próxima ao canvas para os ajustes usados pela ferramenta atual.
-- Painéis de cor, pincéis, camadas, navegador e referências organizados à direita, com recolhimento e restauração previsíveis.
+- Painéis de cor, pincéis, camadas, navegador e referências organizados à direita, com recolhimento e restauração previsíveis. No espaço Básico, Cor e Camadas ficam visíveis desde a abertura; ajustes avançados de pincel aparecem quando solicitados.
 - Timeline inferior exibida quando o documento estiver em modo de animação.
 - Estados claros para desenho, seleção, transformação, reprodução, salvamento e gravação.
 
