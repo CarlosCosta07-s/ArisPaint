@@ -20,7 +20,7 @@ A execução **Build #1496** foi concluída com sucesso nos dois sistemas:
 
 - **Windows 2022:** compilação aprovada; `test_core`, `test_ui`, `test_library` e `test_updater` aprovados (4/4); instalador e pacote portátil gerados; runtime MSVC validado.
 - **Ubuntu 24.04:** compilação aprovada; os mesmos quatro grupos de testes aprovados (4/4); pacote Linux gerado e dependências verificadas no runner.
-- Os três pacotes de distribuição foram extraídos dos artefatos do CI e tiveram estrutura, integridade ZIP/TAR e hashes SHA-256 conferidos. Os hashes estão em [SHA256SUMS.txt](SHA256SUMS.txt).
+- Os três pacotes de distribuição foram extraídos dos artefatos do CI e tiveram estrutura, integridade ZIP/TAR e hashes SHA-256 conferidos. Os hashes estão em [SHA256SUMS.txt](docs/releases/SHA256SUMS.txt).
 
 ### Verificação pós-lançamento
 
