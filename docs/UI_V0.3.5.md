@@ -12,7 +12,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - **Ação principal evidente:** criar, abrir, importar, desenhar, reproduzir e exportar não devem exigir exploração de menus profundos.
 - **Opções contextuais:** os ajustes mudam conforme a ferramenta ou o modo ativo, sem duplicar controles em vários lugares.
 - **Descoberta gradual:** nomes explícitos, dicas úteis e atalhos visíveis; configurações avançadas não ocupam o espaço inicial de quem está começando.
-- **Consistência:** galerias, diálogos, painéis, timeline e janelas de prévia compartilham espaçamento, tipografia, cores, foco e comportamento de controles.
+- **Consistência:** galerias, diálogos, painéis, timeline e janelas de prévia compartilham espaçamento, tipografia, cores, foco e comportamento de controles. A identidade visual da v0.3.5 usa superfícies azul-ardósia, contornos frios e azul-ciano apenas para seleção e ações importantes.
 - **Responsividade:** painéis devem recolher ou reorganizar-se sem comprimir a tela de desenho ou esconder comandos essenciais.
 
 ## Estrutura visual pretendida

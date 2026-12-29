@@ -127,6 +127,10 @@ private slots:
     void sharedThemeCoversEditorLibraryPanelsAndDialogs()
     {
         const QString style = arisStyleSheet();
+        QCOMPARE(QString::fromLatin1(ArisColors::Base), QStringLiteral("#151d29"));
+        QCOMPARE(QString::fromLatin1(ArisColors::Chrome), QStringLiteral("#1c2836"));
+        QCOMPARE(QString::fromLatin1(ArisColors::Card), QStringLiteral("#253649"));
+        QVERIFY(style.contains(QStringLiteral("#68c6ec")));
         const QStringList requiredSelectors = {
             QStringLiteral("#editorTopBar"),
             QStringLiteral("QDockWidget::title"),

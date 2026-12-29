@@ -15,13 +15,13 @@ inline constexpr int SpaciousMotionMs = 240;
 }
 
 namespace ArisColors {
-inline constexpr const char *Base = "#1e1f22";     // fundo em volta do desenho
-inline constexpr const char *Chrome = "#27292d";   // barras e cabeçalhos
-inline constexpr const char *Card = "#303238";     // painéis e superfícies elevadas
-inline constexpr const char *Line = "#484b53";      // divisórias e contornos
-inline constexpr const char *Text = "#e8e9ed";
-inline constexpr const char *Muted = "#a9adb6";
-inline constexpr const char *Accent = "#4c9fff";    // azul de identidade
+inline constexpr const char *Base = "#151d29";     // fundo em volta do desenho
+inline constexpr const char *Chrome = "#1c2836";   // barras e cabeçalhos
+inline constexpr const char *Card = "#253649";     // painéis e superfícies elevadas
+inline constexpr const char *Line = "#3c5268";      // divisórias e contornos
+inline constexpr const char *Text = "#ecf4fc";
+inline constexpr const char *Muted = "#a9bbce";
+inline constexpr const char *Accent = "#53b5df";    // azul de identidade
 }
 
 inline QString arisStyleSheet()
@@ -963,6 +963,127 @@ QToolButton:disabled, QPushButton:disabled {
 QDialog#speedpaintDialog QToolButton,
 QDialog#speedpaintDialog QPushButton {
     min-height: 34px;
+}
+)");
+    // v0.3.5: identidade azul-ardósia compartilhada entre galeria, editor e diálogos.
+    style += QStringLiteral(R"(
+QWidget {
+    color: #ecf4fc;
+    selection-background-color: #315d7a;
+    selection-color: #ffffff;
+}
+QMainWindow, QDialog, #libraryMainColumn {
+    background: #1b2735;
+}
+#bar, QMenuBar, QStatusBar {
+    background: #1c2836;
+    color: #ecf4fc;
+    border-color: #35495f;
+}
+QMenuBar { border-bottom: 1px solid #35495f; }
+QMenu {
+    background: #253649;
+    color: #ecf4fc;
+    border: 1px solid #49647e;
+    padding: 5px;
+}
+QMenu::item { padding: 7px 22px 7px 10px; border-radius: 6px; }
+QMenu::item:selected { background: #315d7a; color: #ffffff; }
+QToolTip {
+    background: #253649;
+    color: #f4f8fd;
+    border: 1px solid #6385a3;
+    border-radius: 7px;
+}
+QToolButton:hover, QPushButton:hover {
+    background: #30475e;
+    border-color: #5a8eae;
+}
+QToolButton:pressed, QToolButton:checked,
+QPushButton:checked {
+    background: #1c4964;
+    border-color: #68c6ec;
+    color: #ffffff;
+}
+QPushButton {
+    color: #edf5fc;
+    background: #2b4055;
+    border: 1px solid #45617c;
+}
+QPushButton[primary="true"] {
+    color: #ffffff;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #287fa8, stop:1 #45b1dc);
+    border: 1px solid #78d4f5;
+}
+QPushButton[primary="true"]:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #3697c1, stop:1 #64c6e9);
+}
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    color: #ecf4fc;
+    background: #1a2939;
+    border: 1px solid #405a73;
+    border-radius: 8px;
+    selection-background-color: #315d7a;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid #72c9ed;
+}
+QListWidget, QListView, QTreeView {
+    color: #eaf3fb;
+    background: #1a2939;
+    border-color: #3b5269;
+}
+QListWidget::item:selected, QListView::item:selected,
+QTreeView::item:selected {
+    color: #ffffff;
+    background: #315d7a;
+    border-color: #68c6ec;
+}
+QDockWidget::title {
+    color: #edf5fc;
+    background: #253649;
+    border-bottom: 1px solid #3c5268;
+}
+#panel, #studioDock, #libraryInspector {
+    background: #253649;
+    border-color: #3c5268;
+}
+#toolOptionsRow {
+    background: #202f40;
+    border-top: 1px solid #3c5268;
+    border-bottom: 1px solid #3c5268;
+}
+#timeline {
+    background: #1a2939;
+    border-top: 1px solid #3c5268;
+}
+#animationPlaybackOptionsRow, #speedpaintPlaybackOptions {
+    background: #22364a;
+    border-color: #3c5268;
+}
+#libraryNavigation {
+    background: #172536;
+    border-right: 1px solid #3c5268;
+}
+#libraryNavigation QToolButton:checked {
+    color: #ffffff;
+    background: #1c4964;
+    border-color: #68c6ec;
+}
+#libraryNavigation QToolButton:hover:!checked {
+    background: #2b4055;
+}
+#canvasPresetCard {
+    color: #edf5fc;
+    background: #253649;
+    border-color: #405a73;
+}
+#canvasPresetCard:checked {
+    color: #ffffff;
+    background: #1c4964;
+    border-color: #68c6ec;
 }
 )");
     return style;
