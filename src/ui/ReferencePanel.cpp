@@ -371,6 +371,10 @@ ReferencePanel::ReferencePanel(
             [this] { rotateCurrentReference(90); });
     connect(m_canvas, &Canvas::referenceTransformChanged,
             this, &ReferencePanel::updateTransformControls);
+    connect(m_canvas, &Canvas::referencePropertiesChanged, this, [this] {
+        if (!m_applyingReference)
+            captureCurrentReference();
+    });
     connect(m_canvas, &Canvas::referenceOpacityChanged, this, [this] {
         const int value = qRound(m_canvas->referenceOpacity() * 100.0);
         if (m_opacity) {

@@ -238,6 +238,7 @@ signals:
     void transformingChanged(bool active);
     void referenceTransformChanged();
     void referenceOpacityChanged();
+    void referencePropertiesChanged();
 
 protected:
     void paintEvent(QPaintEvent *) override;

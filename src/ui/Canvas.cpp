@@ -446,6 +446,7 @@ void Canvas::setReferenceScale(qreal scale)
     m_referenceScale = qBound(qreal(0.05), scale, qreal(8.0));
     update();
     emit referenceTransformChanged();
+    emit referencePropertiesChanged();
 }
 
 QRectF Canvas::referenceBounds() const
@@ -464,6 +465,7 @@ void Canvas::setReferencePosition(const QPointF &position)
     m_referencePosition = position;
     update();
     emit referenceTransformChanged();
+    emit referencePropertiesChanged();
 }
 
 void Canvas::centerReferenceImage()
