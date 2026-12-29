@@ -468,29 +468,32 @@ public:
         m_frame = image;
         m_playbackRendering = playbackRendering;
         setProperty("playbackRendering", m_playbackRendering);
-        updatePixmap();
+        update();
     }
 
 protected:
-    void resizeEvent(QResizeEvent *event) override
+    void paintEvent(QPaintEvent *event) override
     {
-        QLabel::resizeEvent(event);
-        updatePixmap();
+        // Deixa o estilo pintar o fundo/borda antes de desenhar o frame.
+        QLabel::paintEvent(event);
+        if (m_frame.isNull())
+            return;
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, !m_playbackRendering);
+        const QRectF available = QRectF(rect()).adjusted(8.0, 8.0, -8.0, -8.0);
+        if (available.isEmpty())
+            return;
+        QSizeF targetSize(m_frame.size());
+        targetSize.scale(available.size(), Qt::KeepAspectRatio);
+        const QRectF target(
+            available.center().x() - targetSize.width() / 2.0,
+            available.center().y() - targetSize.height() / 2.0,
+            targetSize.width(), targetSize.height());
+        painter.drawImage(target, m_frame);
     }
 
 private:
-    void updatePixmap()
-    {
-        if (m_frame.isNull()) {
-            clear();
-            return;
-        }
-        const Qt::TransformationMode mode = m_playbackRendering
-            ? Qt::FastTransformation : Qt::SmoothTransformation;
-        setPixmap(QPixmap::fromImage(m_frame).scaled(
-            size() - QSize(16, 16), Qt::KeepAspectRatio, mode));
-    }
-
     QImage m_frame;
     bool m_playbackRendering = false;
 };

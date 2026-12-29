@@ -54,7 +54,7 @@ A prioridade é reduzir a curva de aprendizado sem esconder as ferramentas avan�
 - Controles de reproduzir/pausar, reiniciar e navegar por quadros ficam numa faixa de transporte; velocidade e repetição ficam numa faixa própria.
 - Timeline com capítulos, marcadores e navegação por tempo.
 - Arrastar a posição deve interromper a reprodução sem saltos inesperados e retomar a partir do ponto selecionado.
-- A reprodução usa escala rápida para reduzir custo por quadro; pausa, busca e navegação manual restauram a escala suave para inspeção.
+- A prévia desenha o frame original diretamente no widget, sem gerar um QPixmap escalado a cada tick. Usa interpolação rápida durante a reprodução e suave ao pausar, buscar ou navegar manualmente.
 - Decodificação e atualização visual devem ser separadas da medição do tempo para que quadros lentos não alterem a duração total.
 
 ### Animação quadro a quadro

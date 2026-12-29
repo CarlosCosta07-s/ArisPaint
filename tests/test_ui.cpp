@@ -5610,6 +5610,12 @@ private slots:
         QVERIFY(preview);
         QVERIFY(play);
         QVERIFY(!preview->property("playbackRendering").toBool());
+        QImage renderedPreview(preview->size(), QImage::Format_ARGB32_Premultiplied);
+        renderedPreview.fill(Qt::transparent);
+        preview->render(&renderedPreview);
+        const QColor previewCenter = renderedPreview.pixelColor(renderedPreview.rect().center());
+        QVERIFY(previewCenter.red() > 180);
+        QVERIFY(previewCenter.green() < 100);
 
         play->click();
         QVERIFY(dialog.isPlaying());
