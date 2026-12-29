@@ -10668,6 +10668,8 @@ private slots:
             QStringLiteral("referenceLibraryList"));
         auto *editor = dialog->findChild<QComboBox *>(
             QStringLiteral("referenceLibraryCategoryEditor"));
+        auto *categoryManagement = dialog->findChild<QComboBox *>(
+            QStringLiteral("referenceLibraryCategoryManagement"));
         auto *filter = dialog->findChild<QComboBox *>(
             QStringLiteral("referenceLibraryCategoryFilter"));
         auto *addCategory = dialog->findChild<QPushButton *>(
@@ -10676,7 +10678,7 @@ private slots:
             QStringLiteral("referenceLibraryRenameCategoryButton"));
         auto *deleteCategory = dialog->findChild<QPushButton *>(
             QStringLiteral("referenceLibraryDeleteCategoryButton"));
-        QVERIFY(list && editor && filter && addCategory
+        QVERIFY(list && editor && categoryManagement && filter && addCategory
                 && renameCategory && deleteCategory);
 
         QTimer::singleShot(0, [] {
@@ -10690,12 +10692,14 @@ private slots:
             }
         });
         addCategory->click();
-        int categoryIndex = editor->findData(QStringLiteral("Estudos de luz"));
+        int categoryIndex = categoryManagement->findData(
+            QStringLiteral("Estudos de luz"));
         QVERIFY(categoryIndex >= 0);
+        categoryManagement->setCurrentIndex(categoryIndex);
 
         // Assign the saved image to the category, then rename that category.
         list->setCurrentRow(0);
-        editor->setCurrentIndex(categoryIndex);
+        editor->setCurrentIndex(editor->findData(QStringLiteral("Estudos de luz")));
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Estudos de luz")));
         QTimer::singleShot(0, [] {
             for (QWidget *widget : QApplication::topLevelWidgets()) {
@@ -10708,11 +10712,12 @@ private slots:
             }
         });
         renameCategory->click();
-        QVERIFY(editor->findData(QStringLiteral("Iluminação")) >= 0);
+        QVERIFY(categoryManagement->findData(QStringLiteral("Iluminação")) >= 0);
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Iluminação")));
 
         // Deleting a category preserves its images by moving them to Geral.
-        editor->setCurrentIndex(editor->findData(QStringLiteral("Iluminação")));
+        categoryManagement->setCurrentIndex(
+            categoryManagement->findData(QStringLiteral("Iluminação")));
         QTimer::singleShot(0, [] {
             for (QWidget *widget : QApplication::topLevelWidgets()) {
                 auto *message = qobject_cast<QMessageBox *>(widget);
@@ -10725,6 +10730,8 @@ private slots:
         deleteCategory->click();
         QCOMPARE(panel.libraryCount(), 1);
         QVERIFY(list->item(0)->text().contains(QStringLiteral("Geral")));
+        QCOMPARE(categoryManagement->currentData().toString(),
+                 QStringLiteral("Geral"));
 
         QFile indexFile(QDir(libraryDirectory.path()).filePath(
             QStringLiteral("library.json")));
