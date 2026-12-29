@@ -7097,6 +7097,17 @@ private slots:
         QCOMPARE(originalNames.size(), 5);
         QVERIFY(originalNames.at(0) != originalNames.at(1));
 
+        // Uma seleção que encosta no início não pode ser parcialmente movida.
+        list->setCurrentRow(2);
+        list->clearSelection();
+        list->item(0)->setSelected(true);
+        list->item(2)->setSelected(true);
+        const int boundaryHistory = document->undoStack()->count();
+        moveLeft->click();
+        QCOMPARE(document->undoStack()->count(), boundaryHistory);
+        for (int i = 0; i < originalNames.size(); ++i)
+            QCOMPARE(document->layer(i).name, originalNames.at(i));
+
         list->setCurrentRow(3);
         list->clearSelection();
         list->item(1)->setSelected(true);
