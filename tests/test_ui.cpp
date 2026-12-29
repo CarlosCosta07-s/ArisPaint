@@ -10275,11 +10275,18 @@ private slots:
         QVERIFY(!panel->isCanvasMode());
         QCOMPARE(panel->currentReferenceIndex(), 1);
         QCOMPARE(window.canvas()->referenceImage().pixelColor(2, 2), QColor(Qt::green));
+
+        // Cada referência conserva seus próprios ajustes de transformação.
+        QCOMPARE(window.canvas()->referenceOpacity(), qreal(0.5));
+        QCOMPARE(window.canvas()->referenceScale(), qreal(1.0));
+        QCOMPARE(window.canvas()->referencePosition(), QPointF(21, 15));
+
+        // Ao voltar à primeira imagem, seus ajustes personalizados são restaurados.
+        strip->setCurrentRow(0);
+        QCOMPARE(panel->currentReferenceIndex(), 0);
         QCOMPARE(window.canvas()->referenceOpacity(), qreal(0.37));
         QCOMPARE(window.canvas()->referenceScale(), qreal(1.7));
         QCOMPARE(window.canvas()->referencePosition(), QPointF(4, 6));
-
-        strip->setCurrentRow(0);
         QVERIFY(panel->removeCurrentReference());
         QCOMPARE(panel->referenceCount(), 2);
         QCOMPARE(strip->count(), 2);
