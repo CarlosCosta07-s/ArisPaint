@@ -77,6 +77,8 @@ private:
     void showLibraryManager();
     void refreshLibraryManager();
     void updateLibraryCategory();
+    void updateLibrarySelectionActions();
+    void applyLibraryCategoryToSelection();
     void createLibraryCategory();
     void renameLibraryCategory();
     void deleteLibraryCategory();
@@ -130,6 +132,7 @@ private:
     QComboBox *m_libraryCategoryEditor = nullptr;
     QComboBox *m_libraryCategoryManagement = nullptr;
     QPushButton *m_libraryCategoryAddButton = nullptr;
+    QPushButton *m_libraryCategoryApplyButton = nullptr;
     QPushButton *m_libraryCategoryRenameButton = nullptr;
     QPushButton *m_libraryCategoryDeleteButton = nullptr;
     QListWidget *m_libraryList = nullptr;
