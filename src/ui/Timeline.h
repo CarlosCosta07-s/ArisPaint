@@ -38,6 +38,7 @@ public:
 
 private:
     void sync();    // mostra na tela o quadro da camada ativa
+    void syncFrameNumber(); // mantém o campo de navegação alinhado ao quadro ativo
     void refreshInfo(); // duração total e quantidade de quadros selecionados
     void rebuild(); // miniaturas e papel de seda
 
@@ -46,6 +47,7 @@ private:
     QListWidget *m_list;
     QToolButton *m_playButton;
     QSpinBox *m_fps;
+    QSpinBox *m_frameNumber;
     QCheckBox *m_onion;
     QCheckBox *m_background;
     QComboBox *m_playbackMode;
